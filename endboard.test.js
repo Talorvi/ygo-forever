@@ -50,3 +50,46 @@ test('Endboardy: wbudowana talia Toon • każda linia trafia do jednej grupy, o
  assert.equal(own.reduce((n,g)=>n+g.count,0),solo.length)
  assert.ok(own.length>=1&&own.length<=solo.length)
 })
+
+import {boardEffects} from './board-effects.js'
+import {interactions,value} from './evaluate.js'
+import {card} from './cards.js'
+const effects=b=>boardEffects(b,card)
+const world=7293697,box=8915275,terror=53094821,scan=34298391,cat=72921536,chimera=1769875
+
+test('Toon Terror i Mind Scan: wymagania, negacja z niszczeniem, HOPT',()=>{
+ const b=frame([box],[world,terror,terror,scan],[terror,terror])
+ assert.deepEqual(interactions(b).map(x=>x.id),[box,terror,scan])
+ assert.match(interactions(b).at(-1).condition,/spoza aktywacji/)
+ assert.equal(interactions({...b,facedown:b.spells}).length,1)
+ assert.equal(interactions({...frame([],[scan],[scan]),grave:[21296502,world]}).length,1)
+ assert.equal(interactions({...frame([],[scan]),grave:[cat,world]}).length,0)
+})
+test('Shuraig + Double Dragon Lords + Evil Box: Chimera uruchamia, nie zakłóca',()=>{
+ const b={...frame([99726621,65711558,box],[world]),grave:[chimera,cat],hand:[],banished:[]}
+ assert.equal(card(cat).name,'Animimicat')
+ assert.equal(card(cat).race,16384n)
+ assert.deepEqual(interactions(b).map(x=>x.id),[99726621,65711558,box,cat])
+ assert.equal(interactions({...b,spells:[]}).length,3)
+ const other={...b,grave:[chimera],banished:[cat]}
+ assert.equal(interactions(other).length,2)
+ assert.ok(value(other)<value(b))
+ const group=endboards([line('a',[1],b,[1,2]),line('b',[2],other,[1])])[0]
+ assert.equal(group.count,2)
+ assert.equal(interactions(group.frame).length,2)
+ assert.equal(interactions({...frame([]),grave:[chimera,cat]}).length,0)
+})
+test('Ręka, lock, set, Quick Effect i aktywator bez zakłócenia',()=>{
+ const b={...frame([]),hand:[14558127,14558127,94145021,10045474]}
+ assert.deepEqual(interactions(b).map(x=>x.kind),['negacja','lock','negacja'])
+ assert.equal(interactions({...b,monsters:[52331012]}).length,2)
+ assert.equal(interactions(frame([],[40975243],[40975243])).length,0)
+ assert.equal(interactions(frame([50954680])).length,1)
+ assert.equal(interactions(frame([15291624]))[0].kind,'lock')
+})
+test('Pełna niewrażliwość a warunkowa, aktywowane efekty, cel i zniszczenie',()=>{
+ const b=frame([54082269,11738489,83827392,60465049,37818794])
+ assert.deepEqual(effects(b).towers.map(x=>x.id),[54082269,11738489])
+ assert.deepEqual(effects(b).protection.map(x=>x.id),[83827392,60465049,37818794,37818794])
+ assert.equal(effects(frame([54082269],[],[54082269])).towers.length,0)
+})

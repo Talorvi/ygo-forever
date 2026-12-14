@@ -362,6 +362,26 @@ function endPick(g,opening){
 }
 function endClear(){endFilter=null;draw()}
 // Cel linii i wszystkie pola końcowe tego otwarcia, nad planszą.
+function effectCount(parent,l,label){
+ const {interactions,towers,protection,notes}=boardEffects(end(l),id=>deck.cards[id])
+ const box=el(parent,'details',null,'effect-count')
+ const summary=el(box,'summary')
+ el(summary,'b','Interakcje: '+interactions.length+' · Wieże: '+towers.length)
+ el(summary,'span',label+' · szacunek','muted')
+ el(box,'p',names(l.opening)+' · '+endRoute(l)+' · #'+l.key)
+ el(box,'p','Tura rywala. Silnik potwierdził pole, nie aktywacje. Koszty i cele mogą się wykluczać.','muted')
+ for(const [title,items] of [['Zakłócenia',interactions],['Wieże',towers],['Inna ochrona',protection],['Nie doliczono',notes]]){
+   if(!items.length)continue
+   el(box,'strong',title)
+   for(const x of items){
+     const p=el(box,'p')
+     el(p,'b',nm(x.id)+' ('+x.zone+')')
+     if(items!==notes)el(p,'span',' → '+x.kind)
+     el(p,'small',x.condition)
+   }
+ }
+ if(!interactions.length&&!towers.length)el(box,'p','Nie rozpoznano zakłóceń ani pełnej niewrażliwości.')
+}
 function endStrip(parent){
  const groups=openingBoards(line.opening),mine=boardKey(end(line))
  const box=el(parent,'section',null,'box goalbar')
@@ -371,6 +391,7 @@ function endStrip(parent){
  miniBoard(goal,end(line),progress)
  const done=progress.filter(x=>x[1]).length
  el(goal,'p',progress.length?'Na polu '+done+' z '+progress.length+' kart celu':'Ta linia kończy się pustym polem','muted')
+ effectCount(goal,line,'Ta linia')
  const rest=el(box,'div',null,'endlist')
  const head=el(rest,'div',null,'row')
  el(head,'span','ENDBOARDY TEGO OTWARCIA · '+groups.length,'tag')
@@ -419,6 +440,7 @@ function endboardsView(){
    const from=el(card,'p',null,'muted')
    from.textContent='Najczęściej z • '+g.openings.slice(0,3).map(o=>names(o.opening)+(o.count>1?' ×'+o.count:'')).join(' · ')+(g.openings.length>3?' · i '+(g.openings.length-3)+' innych':'')
    endScore(card,g)
+   effectCount(card,g.best,g.score?'Najlepsza linia':'Najkrótsza linia')
    const actions=el(card,'div',null,'flex')
    button(actions,hit.scores&&g.score?'Odtwórz najlepszą':'Odtwórz najkrótszą',()=>endPick(g),'primary')
    button(actions,'Pokaż linie',()=>{endFilter={key:g.key,opening:null,label:names([...g.frame.monsters,...g.frame.spells])||'puste pole'};draw()})

@@ -152,3 +152,11 @@ aside .row #deckinfo{flex:1;min-width:0}
 .endchip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .learnart{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:8px 0}.learnart>b{color:var(--dim)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.effect-count{margin:6px 0;border-block:1px solid var(--line);overflow-wrap:anywhere}
+.goal .effect-count{max-width:28rem}
+.effect-count summary{cursor:pointer;padding:7px 0;color:var(--hi)}
+.effect-count summary:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+.effect-count summary span,.effect-count small{display:block;color:var(--dim);font-size:.94rem}
+.effect-count summary span{padding-left:1.15em}
+.effect-count strong{display:block;margin-top:10px;color:var(--hi)}
+.effect-count p{margin:4px 0 9px}
