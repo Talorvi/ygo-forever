@@ -4717,10 +4717,10 @@ function fieldTrial(deck, line, progress2) {
 
 // hands09.js
 function alignDecks(a, b2) {
-  const sorted = (d) => ({ ...d, main: d.main.slice().sort((x2, y) => x2 - y), extra: d.extra.slice().sort((x2, y) => x2 - y) });
-  const first = sorted(a);
+  const sorted2 = (d) => ({ ...d, main: d.main.slice().sort((x2, y) => x2 - y), extra: d.extra.slice().sort((x2, y) => x2 - y) });
+  const first = sorted2(a);
   if (!b2) return [first];
-  const second = sorted(b2);
+  const second = sorted2(b2);
   if (first.main.length === second.main.length) {
     const spare = second.main.slice();
     const slots = first.main.map((id) => {
@@ -4836,6 +4836,227 @@ function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, de
   }) };
 }
 
+// manual-data.js
+function cleanText(s, max) {
+  return typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
+function cleanRemarks(list2, limit = Infinity) {
+  if (!Array.isArray(list2)) return [];
+  const out = [];
+  for (const r of list2.slice(0, 600)) {
+    const at2 = r?.[0], text = cleanText(r?.[1], 600);
+    if (Number.isInteger(at2) && at2 >= 0 && at2 < limit && text) out.push([at2, text]);
+  }
+  return out.sort((a, b2) => a[0] - b2[0]);
+}
+
+// combo-text.js
+var comboNorm = (s) => String(s).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+function comboWords(s) {
+  return comboNorm(s).match(/[a-z0-9]+/g) || [];
+}
+var COMBO_STOP = new Set("the a an of to and or from in on with for into its it if then by at as is this that your my their using use uses used via off any all one both also again new second third first itself up so no we he cc combo x".split(" "));
+var COMBO_ACTION = new Set("activate activates activating activation discard discards send sends sent dump mill search searches add adds normal special summon summons summoned banish banishes tribute tributes set sets chain link xyz synchro fusion effect eff trigger triggers ignition quick target targets draw revive ss ns cl hand deck gy grave graveyard field extra banished cost resolve card cards monster spell trap place".split(" "));
+var comboPlain = (w2) => COMBO_STOP.has(w2) || COMBO_ACTION.has(w2);
+function comboDistance(a, b2, max) {
+  if (Math.abs(a.length - b2.length) > max) return max + 1;
+  let prev = Array.from({ length: b2.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j2 = 1; j2 <= b2.length; j2++) row[j2] = Math.min(prev[j2] + 1, row[j2 - 1] + 1, prev[j2 - 1] + (a[i - 1] === b2[j2 - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b2.length];
+}
+function comboSame(t, w2) {
+  if (t === w2) return 1;
+  if (/^\d+$/.test(t) || /^\d+$/.test(w2)) return 0;
+  if (t === w2 + "s" || w2 === t + "s") return 0.9;
+  if (t.length >= 4 && w2.length > t.length && w2.startsWith(t)) return 0.8;
+  if (t.length >= 5 && w2.length >= 5 && comboDistance(t, w2, t.length >= 9 ? 2 : 1) <= (t.length >= 9 ? 2 : 1)) return 0.7;
+  return 0;
+}
+function cardMatcher(cards) {
+  const list2 = [], seen = /* @__PURE__ */ new Set(), df = /* @__PURE__ */ new Map();
+  for (const c of cards) {
+    if (!c?.name || seen.has(c.id)) continue;
+    seen.add(c.id);
+    const tokens = comboWords(c.name);
+    if (!tokens.length) continue;
+    list2.push({ id: c.id, name: c.name, tokens });
+    for (const t of new Set(tokens)) df.set(t, (df.get(t) || 0) + 1);
+  }
+  const weight = (t) => 1 / Math.sqrt(df.get(t) || 1);
+  function runAt(c, words, i) {
+    let best = null;
+    for (let j2 = 0; j2 < c.tokens.length; j2++) {
+      let k = i, p2 = j2, score2 = 0, strong = false;
+      while (k < words.length && p2 < c.tokens.length) {
+        const t = words[k], s = comboSame(t, c.tokens[p2]);
+        if (s) {
+          score2 += s * weight(c.tokens[p2]);
+          if (!comboPlain(t) && t.length >= 3) strong = true;
+          k++;
+          p2++;
+        } else if (/^[a-z]{2,5}$/.test(t) && !comboPlain(t) && p2 + t.length <= c.tokens.length && [...t].every((ch, x2) => c.tokens[p2 + x2][0] === ch)) {
+          for (let x2 = 0; x2 < t.length; x2++) score2 += 0.6 * weight(c.tokens[p2 + x2]);
+          strong = true;
+          k++;
+          p2 += t.length;
+        } else break;
+      }
+      if (k === i || !strong) continue;
+      const len = k - i, full = j2 === 0 && p2 === c.tokens.length;
+      if (!best || len > best.len || len === best.len && (score2 > best.score || score2 === best.score && full && !best.full)) best = { len, score: score2, full };
+    }
+    return best;
+  }
+  function mentions(text) {
+    const words = comboWords(text), out = [];
+    for (let i = 0; i < words.length; ) {
+      let top = null, hits = [];
+      for (const c of list2) {
+        const r = runAt(c, words, i);
+        if (!r) continue;
+        if (!top || r.len > top.len || r.len === top.len && r.score > top.score + 1e-9) {
+          top = r;
+          hits = [{ c, r }];
+        } else if (r.len === top.len && Math.abs(r.score - top.score) <= 1e-9) hits.push({ c, r });
+      }
+      if (!top) {
+        i++;
+        continue;
+      }
+      if (hits.some((h) => h.r.full)) hits = hits.filter((h) => h.r.full);
+      if (hits.length <= 4) out.push({ at: i, len: top.len, text: words.slice(i, i + top.len).join(" "), ids: hits.map((h) => h.c.id) });
+      i += top.len;
+    }
+    return out;
+  }
+  return { mentions, names: list2.map((c) => c.name) };
+}
+function stepKinds(text) {
+  const t = " " + comboWords(text).join(" ") + " ", k = /* @__PURE__ */ new Set(), has = (re2) => re2.test(t);
+  if (has(/ (normal summons?|ns) /)) k.add("normal");
+  if (has(/ (special summons?|ss|revives?|reborn) /)) k.add("special");
+  if (has(/ (link|xyz|synchro|fusion) (summons?|into|climb)| (link|xyz|synchro|fusion) | using | overlay /)) k.add("extra");
+  if (has(/ summon/)) k.add("summon");
+  if (has(/ (activat\w*|effects?|eff|ignition|quick|triggers?|use|chain|cl) /) || has(/ (chain|cl) ?\d/)) k.add("activate");
+  if (has(/ discard/)) k.add("discard");
+  if (has(/ (sends?|sent|dumps?|mills?|foolish) /)) k.add("send");
+  if (has(/ (search\w*|adds?|added|to hand|fetch\w*) /)) k.add("add");
+  if (has(/ (banish\w*|remov\w*) /)) k.add("banish");
+  if (has(/ tribut/)) k.add("tribute");
+  if (has(/ sets? /)) k.add("set");
+  if (has(/ (returns?|bounces?|shuffles?) /)) k.add("return");
+  if (has(/ detach/)) k.add("detach");
+  return k;
+}
+function comboSteps(texts, matcher) {
+  const recent = /* @__PURE__ */ new Map();
+  let clock = 0;
+  return texts.map((text) => {
+    const mentions = matcher.mentions(text);
+    for (const m2 of mentions) {
+      if (m2.ids.length > 1) {
+        const known = m2.ids.filter((id) => recent.has(id)).sort((x2, y) => recent.get(y) - recent.get(x2));
+        if (known.length) m2.ids = [known[0]];
+      }
+      if (m2.ids.length === 1) recent.set(m2.ids[0], ++clock);
+    }
+    return { text, kinds: stepKinds(text), mentions };
+  });
+}
+var COMBO_HINT = { 500: "tribute", 531: "tribute", 501: "discard", 503: "banish", 504: "send", 506: "add", 505: "return", 507: "return", 579: "return", 519: "detach" };
+function stepFits(kinds, note) {
+  const k = note?.k, has = (x2) => kinds.has(x2);
+  if (!k || "uodxf".includes(k)) return 0;
+  if (k === "y" && !(note.c && note.a)) return 0;
+  if (!kinds.size) return 1;
+  const summons = has("normal") || has("special") || has("extra") || has("summon");
+  if (k === "a") return has("activate") ? 2 : has("special") || has("summon") && !has("normal") && !has("extra") ? 1 : summons || has("set") ? 0 : 1;
+  if (k === "n") return has("normal") ? 2 : has("summon") && !has("special") && !has("extra") ? 1 : 0;
+  if (k === "p") return has("special") || has("extra") ? 2 : has("summon") && !has("normal") ? 1 : 0;
+  if (k === "t") return has("set") ? 2 : 0;
+  if (k === "j" || k === "y") return has("activate") ? 2 : 1;
+  if (k === "r") return has("tribute") ? 2 : 1;
+  if (k === "s") {
+    const h = typeof note.h === "number" ? note.h : 0, want = COMBO_HINT[h];
+    if (want) return has(want) ? 2 : 1;
+    if (h === 509 || h === 508) return summons ? 2 : 1;
+    if (h >= 511 && h <= 513 || h === 533) return has("extra") ? 2 : 1;
+    return 1;
+  }
+  return 0;
+}
+function noteCards(note) {
+  return note?.ids?.length ? note.ids : note?.c ? [note.c] : [];
+}
+var comboAction = (o3) => "anptjy".includes(o3.note?.k);
+function stepHits(step, options, used) {
+  const hits = [];
+  for (const o3 of options) {
+    const ids = noteCards(o3.note);
+    if (!ids.length) continue;
+    if (comboAction(o3) && used?.has(o3.label)) continue;
+    const fit = stepFits(step.kinds, o3.note);
+    if (!fit) continue;
+    const at2 = ids.map((id) => step.mentions.findIndex((m2) => m2.ids.includes(id)));
+    if (at2.some((x2) => x2 < 0)) continue;
+    hits.push({ o: o3, fit, first: Math.min(...at2), cover: new Set(at2).size, lead: at2.includes(0) ? 1 : 0 });
+  }
+  return hits;
+}
+function stepMatches(step, o3) {
+  return stepHits(step, [o3]).length > 0;
+}
+function stepChoice(step, next, options, used, usedNext) {
+  const mark = (hits, n2) => hits.map((h) => ({ ...h, next: n2 }));
+  const a = mark(stepHits(step, options, used), 0), b2 = next ? mark(stepHits(next, options, usedNext), 1) : [];
+  const acts = [...a.filter((h) => comboAction(h.o)), ...b2.filter((h) => comboAction(h.o) && h.lead)];
+  let rest = acts.length ? acts : a.length ? a : b2.filter((h) => !comboAction(h.o));
+  if (!rest.length) return null;
+  for (const pick of acts.length ? [(h) => h.fit, (h) => h.lead, (h) => -h.next, (h) => h.cover, (h) => -h.first] : [(h) => h.fit, (h) => h.cover, (h) => -h.first]) {
+    const top = Math.max(...rest.map(pick));
+    rest = rest.filter((h) => pick(h) === top);
+  }
+  const ahead = rest[0].next === 1;
+  if (rest.length === 1) return { index: rest[0].o.index, next: ahead };
+  return { many: rest.map((h) => h.o.index), next: ahead };
+}
+function parseComboText(text) {
+  const combos = [];
+  let cur = null, last = 0;
+  const flush = () => {
+    if (cur && (cur.steps.length || cur.head.length)) combos.push(cur);
+    cur = null;
+    last = 0;
+  };
+  for (const raw of String(text).replaceAll("\r", "").split("\n")) {
+    const t = raw.trim();
+    if (!t) continue;
+    const num = t.match(/^(?:step\s*)?(\d{1,3})\s*[.):]\s*(\S.*)$/i), dot = !num && t.match(/^[-*•–]\s+(\S.*)$/);
+    if (num || dot) {
+      const n2 = num ? +num[1] : last + 1;
+      if (cur && cur.steps.length && num && n2 === 1) flush();
+      cur ??= { head: [], steps: [] };
+      cur.steps.push((num ? num[2] : dot[1]).slice(0, 300));
+      last = n2;
+    } else {
+      if (cur?.steps.length) flush();
+      cur ??= { head: [], steps: [] };
+      if (cur.head.length < 6) cur.head.push(t.slice(0, 200));
+    }
+  }
+  flush();
+  return combos.filter((c) => c.steps.length).slice(0, 60).map((c, i) => {
+    const hand = c.head.map((h) => h.match(/^#*\s*(?:starting\s+|opening\s+)?(?:hand|ręka|reka|opening|start(?:er)?s?)\b[^:=]*[:=]\s*(.+)$/i)).find(Boolean);
+    const title = c.head.find((h) => !/^#*\s*(?:starting\s+|opening\s+)?(?:hand|ręka|reka|opening|start(?:er)?s?)\b[^:=]*[:=]/i.test(h));
+    const name2 = (title || "").replace(/^#+\s*/, "").replace(/^(?:combo|nazwa|name)\s*[:=]\s*/i, "").trim();
+    return { name: name2 || "Combo " + (i + 1), handText: hand ? hand[1] : name2, handFrom: hand ? "hand" : name2 ? "name" : null, steps: c.steps.slice(0, 120) };
+  });
+}
+
 // manual.js
 var MANUAL_HAND = 5;
 var MANUAL_STEPS = 512;
@@ -4947,9 +5168,26 @@ var hash = (picks) => {
   for (const p2 of picks) h = Math.imul(h ^ p2 + 1, 16777619) >>> 0;
   return h.toString(36);
 };
-function record(deck, opening, raw, tag, source) {
+var shown2 = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
+function record(deck, opening, raw, tag, source, extra = {}) {
   if (!replay(deck, opening, raw)) throw Error("Kontrolne odtworzenie da\u0142o inne pole.");
-  const route = lesson(deck, opening, { ...raw, score: score(raw.board) });
+  const at2 = [];
+  let total = 0;
+  const route = lesson(deck, opening, { ...raw, score: score(raw.board) }, {}, (m2, step) => {
+    at2.push(total);
+    if (shown2(step)) total++;
+  });
+  const said = /* @__PURE__ */ new Map();
+  const notes = [...cleanRemarks(extra.remarks, total), ...cleanRemarks(extra.marks, at2.length).map(([i, t]) => [Math.min(at2[i], total - 1), t])].sort((a, b2) => a[0] - b2[0]);
+  for (const [i, t] of notes) said.set(i, said.has(i) ? (said.get(i) + " / " + t).slice(0, 600) : t);
+  let first = 0;
+  for (const f of route.frames) {
+    const row = f.moves.map((_, j2) => said.get(first + j2) ?? null);
+    if (row.some(Boolean)) f.remarks = row;
+    first += f.moves.length;
+  }
+  const title = typeof extra.title === "string" ? extra.title.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  Object.assign(route, title ? { title } : null, said.size ? { remarks: [...said] } : null);
   const ids = new Set(route.frames.flatMap((f) => [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]));
   const known = /* @__PURE__ */ new Set([...deck.main, ...deck.extra]);
   return {
@@ -4957,10 +5195,10 @@ function record(deck, opening, raw, tag, source) {
     cards: lookup([...ids].filter((id) => !known.has(id)))
   };
 }
-function manualLine(deck, hand, picks, source = { kind: "manual" }) {
+function manualLine(deck, hand, picks, source = { kind: "manual" }, extra) {
   const opening = manualHand(deck, hand);
   if (!picks.length) throw Error("Linia nie ma \u017Cadnej decyzji.");
-  return record(deck, opening, manualSteps(deck, opening, picks), "m", source);
+  return record(deck, opening, manualSteps(deck, opening, picks), "m", source, extra);
 }
 function manualImport(deck, text) {
   let data;
@@ -4973,12 +5211,13 @@ function manualImport(deck, text) {
   if (!data || !Array.isArray(data.opening) || !Array.isArray(data.picks)) throw Error("Plik nie zawiera r\u0119ki startowej (opening) i decyzji (picks).");
   if (!data.opening.every(Number.isInteger)) throw Error("Nieprawid\u0142owa r\u0119ka startowa.");
   const opening = manualHand(deck, data.opening);
+  if (!data.picks.length) throw Error("Linia nie ma \u017Cadnej decyzji.");
   const raw = manualSteps(deck, opening, data.picks);
   if (Array.isArray(data.labels)) {
     const i = raw.steps.findIndex((s, i2) => s.label !== data.labels[i2]);
     if (i >= 0 || data.labels.length !== raw.steps.length) throw Error("Decyzja " + ((i < 0 ? raw.steps.length : i) + 1) + " znaczy w tej talii co\u015B innego ni\u017C w pliku (" + (raw.steps[i]?.label ?? "koniec") + " zamiast " + (data.labels[i] ?? "koniec") + ").");
   }
-  const out = record(deck, opening, raw, "m", { kind: "import", ...typeof data.key === "string" ? { from: data.key.slice(0, 120) } : {} });
+  const out = record(deck, opening, raw, "m", { kind: "import", ...typeof data.key === "string" ? { from: data.key.slice(0, 120) } : {} }, { title: data.name ?? data.title, remarks: data.remarks });
   if (Array.isArray(data.frames) && !data.labels) {
     const same = data.frames.length === out.line.frames.length && out.line.frames.every((f, i) => equal(f.moves, data.frames[i].moves));
     if (!same) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia w silniku dla tej talii.");
@@ -5060,6 +5299,201 @@ function variantsAround(deck, line, { budget = 6, better: better2 = 3, shorter =
     base: { value: base, ...count(seed.board), decisions: seed.steps.length },
     found: out
   };
+}
+var LIST_VERSION = 2;
+var refuse = (code, reason) => Object.assign(Error(reason), { code });
+var sorted = (ids) => ids.filter(Boolean).sort((a, b2) => a - b2);
+function followMoves(deck, opening, moves, hint) {
+  const steps = [];
+  let board, k = 0, aligned = true, fail = null;
+  run(deck, opening, (m2, snapshot) => {
+    const options = choices(m2, deck);
+    if (k === moves.length && m2.type === z.SELECT_IDLECMD) {
+      board = snapshot();
+      return;
+    }
+    const h = aligned ? options[hint[steps.length]] : null;
+    let step = h && (!shown2(h) || h.label === moves[k]) ? h : null;
+    if (!step) {
+      aligned = false;
+      step = options.find((c) => shown2(c) && c.label === moves[k]) ?? options.find((c) => !shown2(c));
+    }
+    if (!step || steps.length >= MANUAL_STEPS) {
+      fail = steps.length + 1;
+      return;
+    }
+    if (shown2(step)) k++;
+    steps.push(step);
+    return step.response;
+  });
+  if (!board) throw refuse("illegal", "decyzja nielegalna w kroku " + (fail ?? steps.length + 1) + (moves[k] ? " \u2022 plik oczekuje \u201E" + moves[k] + "\u201D" : " \u2022 linia nie ko\u0144czy si\u0119 w swobodnej decyzji"));
+  return { steps, board };
+}
+function importEntry(deck, e2, fileDeck) {
+  if (!e2 || !Array.isArray(e2.opening) || !Array.isArray(e2.picks) || !e2.opening.every(Number.isInteger)) throw refuse("format", "brak r\u0119ki startowej (opening) lub decyzji (picks)");
+  if (!e2.picks.length) throw refuse("format", "linia nie ma \u017Cadnej decyzji");
+  checkPicks(e2.picks);
+  if (e2.labels || !e2.moves && e2.frames) return { ...manualImport(deck, e2), how: "exact" };
+  const have = /* @__PURE__ */ new Set([...deck.main, ...deck.extra]);
+  const used = [.../* @__PURE__ */ new Set([...e2.opening, ...Array.isArray(e2.cards) ? e2.cards.filter(Number.isInteger) : []])];
+  const missing = used.filter((id) => !have.has(id));
+  if (missing.length) {
+    const other = e2.opening.every((id) => !have.has(id)) || missing.length * 2 >= used.length;
+    const names = missing.slice(0, 4).map((id) => card(id)?.name ?? "#" + id).join(", ") + (missing.length > 4 ? " i " + (missing.length - 4) + " innych" : "");
+    throw refuse(other ? "deck" : "card", other ? "inna talia \u2022 brak " + missing.length + " z " + used.length + " u\u017Cytych kart (" + names + ")" : "brak karty w talii \u2022 " + names);
+  }
+  let opening;
+  try {
+    opening = manualHand(deck, e2.opening);
+  } catch (err) {
+    throw refuse("card", "brak karty w talii \u2022 " + err.message);
+  }
+  const moves = Array.isArray(e2.moves) ? e2.moves : Array.isArray(e2.frames) ? e2.frames.flatMap((f2) => f2?.moves || []) : null;
+  const differs = fileDeck && !(equal(fileDeck.main, deck.main) && equal(fileDeck.extra, deck.extra));
+  let raw, how = "exact";
+  try {
+    try {
+      raw = manualSteps(deck, opening, e2.picks);
+    } catch (err) {
+      throw refuse("illegal", err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/, "decyzja nielegalna w kroku $1"));
+    }
+    if (moves) {
+      const mine = raw.steps.filter(shown2), i = mine.findIndex((s, i2) => s.label !== moves[i2]);
+      if (i >= 0 || mine.length !== moves.length) {
+        const j2 = i < 0 ? Math.min(mine.length, moves.length) : i;
+        throw refuse("illegal", "decyzja nielegalna w kroku " + (mine[j2] ? raw.steps.indexOf(mine[j2]) + 1 : raw.steps.length) + " \u2022 w tej talii znaczy \u201E" + (mine[j2]?.label ?? "koniec") + "\u201D, w pliku \u201E" + (moves[j2] ?? "koniec") + "\u201D");
+      }
+    }
+  } catch (err) {
+    if (!differs || !e2.field || !moves?.length || !moves.every((x2) => typeof x2 === "string")) throw err;
+    try {
+      raw = followMoves(deck, opening, moves, e2.picks);
+    } catch (again) {
+      throw refuse(again.code || "illegal", again.message + (differs ? " \u2022 lista talii r\xF3\u017Cni si\u0119 od tej z pliku" : ""));
+    }
+    how = "adapted";
+  }
+  const f = e2.field;
+  if (f && !(equal(sorted(raw.board.monsters), sorted(f.monsters || [])) && equal(sorted(raw.board.spells), sorted(f.spells || [])))) throw refuse("illegal", "po odtworzeniu w tej talii powstaje inne pole ko\u0144cowe ni\u017C w pliku");
+  const was = ["manual", "import", "text", "variant"].includes(e2.origin) ? e2.origin : void 0;
+  return { ...record(deck, opening, raw, "m", { kind: "import", ...typeof e2.key === "string" ? { from: e2.key.slice(0, 120) } : {}, ...was ? { was } : {} }, { title: e2.name ?? e2.title, remarks: e2.remarks }), how };
+}
+function manualImportList(deck, text) {
+  let data;
+  try {
+    data = typeof text === "string" ? JSON.parse(text) : text;
+  } catch {
+    throw Error("To nie jest plik JSON z TCG Explorera. List\u0119 spisan\u0105 tekstem wklej w polu \u201ELista tekstowa od gracza\u201D.");
+  }
+  if (!data || typeof data !== "object") throw Error("Plik nie zawiera linii.");
+  if (Number(data.version) > LIST_VERSION) throw Error("Plik ma wersj\u0119 formatu " + data.version + ", a ta aplikacja czyta wersje do " + LIST_VERSION + ".");
+  if (data.kind === "lines" && (data.version !== LIST_VERSION || !Array.isArray(data.lines))) throw Error("Nieprawid\u0142owy format listy combo.");
+  const entries = Array.isArray(data) ? data : Array.isArray(data.lines) ? data.lines : [data];
+  if (!entries.length) throw Error("Plik nie zawiera \u017Cadnej linii.");
+  if (entries.length > 500) throw Error("Plik ma wi\u0119cej ni\u017C 500 linii.");
+  const results = entries.map((e2, i) => {
+    const name2 = typeof (e2?.name ?? e2?.title) === "string" ? String(e2.name ?? e2.title).slice(0, 120) : "";
+    const label = name2 || (Array.isArray(e2?.opening) && e2.opening.length <= 5 && e2.opening.every(Number.isInteger) ? e2.opening.map((id) => card(id)?.name ?? "#" + id).join(" + ") : "linia " + (i + 1));
+    try {
+      return { ok: true, label, ...importEntry(deck, e2, data.deck ?? e2?.deck) };
+    } catch (err) {
+      return { ok: false, label, code: err.code || "illegal", reason: err.message };
+    }
+  });
+  return { version: Number(data.version) || 1, title: typeof data.deck?.title === "string" ? data.deck.title.slice(0, 120) : "", results };
+}
+function textDrive(deck, hand, texts, { picks = [], meta = [], cur = 0, pick, auto = true, autoPass = true } = {}) {
+  const opening = manualHand(deck, hand);
+  checkPicks(picks);
+  if (!Array.isArray(texts) || !texts.length || texts.length > 120) throw Error("Combo z tekstu ma od 1 do 120 krok\xF3w.");
+  const matcher = cardMatcher([.../* @__PURE__ */ new Set([...deck.main, ...deck.extra])].map((id) => ({ id, name: card(id)?.name })));
+  const steps = comboSteps(texts.map((t) => String(t).slice(0, 300)), matcher);
+  const last = steps.length - 1, used = steps.map(() => /* @__PURE__ */ new Set()), done = [], marks = [], track = stepTracker();
+  let at2 = Math.max(0, Math.min(last, cur | 0)), stop = null, manual = pick;
+  if (picks.length) at2 = 0;
+  const ahead = () => {
+    for (let i = at2 + 1; i <= last && i <= at2 + 3; i++) if (steps[i].mentions.length) return i;
+    return -1;
+  };
+  run(deck, opening, (m2, snapshot) => {
+    const options = choices(m2, deck), idle = m2.type === z.SELECT_IDLECMD, n2 = done.length;
+    const take = (index, how) => {
+      const step = options[index];
+      if (!step) throw Error("Decyzja " + (n2 + 1) + " nie ma opcji nr " + (index + 1) + ".");
+      if (how !== "forced") used[at2].add(step.label);
+      track.decide(m2, step);
+      done.push(index);
+      marks.push({ how, step: at2 });
+      return step.response;
+    };
+    if (n2 >= MANUAL_STEPS) {
+      stop = { why: "limit", options: [] };
+      return;
+    }
+    if (n2 < picks.length) {
+      const known = meta[n2];
+      if (known && Number.isInteger(known.step) && known.step >= at2 && known.step <= last) at2 = known.step;
+      return take(picks[n2], ["forced", "text", "default", "manual"].includes(known?.how) ? known.how : "manual");
+    }
+    if (n2 === picks.length && picks.length) at2 = Math.max(0, Math.min(last, cur | 0));
+    if (!idle && options.length === 1) return take(0, "forced");
+    const view = options.map((c, index) => ({ index, label: c.label, note: track.preview(m2, c) }));
+    if (manual != null) {
+      const o3 = view[manual], next2 = ahead();
+      manual = null;
+      if (o3 && next2 >= 0 && !stepMatches(steps[at2], o3) && stepMatches(steps[next2], o3)) at2 = next2;
+      return take(o3 ? o3.index : -1, "manual");
+    }
+    if (!auto) {
+      stop = { why: "paused", options: [] };
+      return;
+    }
+    const next = ahead(), r = stepChoice(steps[at2], next < 0 ? null : steps[next], view, used[at2], used[next]);
+    if (r?.index != null) {
+      if (r.next) at2 = next;
+      return take(r.index, "text");
+    }
+    if (r) {
+      stop = { why: "many", options: r.many, ...r.next ? { next } : {} };
+      return;
+    }
+    const out = m2.type === z.SELECT_CHAIN ? options.findIndex((c) => c.label === "Pas") : m2.type === z.SELECT_UNSELECT_CARD ? options.findIndex((c) => c.label === "Zatwierd\u017A") : -1;
+    if (autoPass && out >= 0) return take(out, "default");
+    stop = { why: idle && at2 >= last && used[at2].size ? "end" : "none", options: [] };
+  }, { onMessages: (ms) => track.feed(ms) });
+  const count = (how) => marks.filter((x2) => x2.how === how).length;
+  return {
+    picks: done,
+    meta: marks,
+    cur: at2,
+    stop: stop || { why: "none", options: [] },
+    steps: steps.map((s) => ({ text: s.text, cards: [...new Set(s.mentions.flatMap((x2) => x2.ids))] })),
+    stats: { decisions: done.length, forced: count("forced"), text: count("text"), defaults: count("default"), manual: count("manual") },
+    state: manualState(deck, opening, done)
+  };
+}
+function textMarks(texts, meta) {
+  const first = /* @__PURE__ */ new Map();
+  meta.forEach((x2, i) => {
+    if (!first.has(x2.step)) first.set(x2.step, i);
+  });
+  const out = [];
+  let wait = [];
+  texts.forEach((t, i) => {
+    wait.push(i + 1 + ". " + t);
+    if (first.has(i)) {
+      out.push([first.get(i), wait.join(" / ")]);
+      wait = [];
+    }
+  });
+  return out;
+}
+function assistedCombo(deck, hand, text, progress2) {
+  const combos = parseComboText(text);
+  if (combos.length !== 1) throw Error("Wklej jedno combo z numerowanymi krokami.");
+  const { name: name2, steps } = combos[0];
+  const { picks, meta, cur, stop, state } = textDrive(deck, hand, steps, progress2);
+  return { state, guide: { text, name: name2, step: steps[stop.next ?? cur], stop, progress: { picks, meta, cur }, marks: textMarks(steps, meta) } };
 }
 
 // studio-worker.js
@@ -5157,7 +5591,9 @@ self.onmessage = async ({ data }) => {
       return send({ type: "described", rows, strings });
     }
     if (data.type === "manual") return send({ type: "manual", state: manualState(deck, data.hand, data.picks) });
-    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text) : manualLine(deck, data.hand, data.picks) });
+    if (data.type === "manualList") return send({ type: "manualList", ...manualImportList(deck, data.text) });
+    if (data.type === "manualText") return send({ type: "manualText", ...assistedCombo(deck, data.hand, data.text, data.progress) });
+    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text) : manualLine(deck, data.hand, data.picks, data.extra ? { kind: "text" } : void 0, data.extra) });
     if (data.type === "variants") {
       if (![2, 6, 12, 24, 48].includes(data.budget)) throw Error("Nieznany bud\u017Cet");
       return send({ type: "variants", report: variantsAround(deck, data.line, { budget: data.budget }, progress) });

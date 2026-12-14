@@ -9,7 +9,7 @@ import {followup} from './followup.js'
 import {probe,defenses,rankRoutes} from './studio-probe.js'
 import {traps} from './interruptions.js'
 import {resilience} from './insight.js'
-import {manualState,manualLine,manualImport,manualSteps,variantsAround} from './manual.js'
+import {manualState,manualLine,manualImport,manualImportList,assistedCombo,manualSteps,variantsAround} from './manual.js'
 import {score} from './discovery.js'
 
 const send=message=>self.postMessage(message)
@@ -96,7 +96,9 @@ self.onmessage=async({data})=>{
   }
   // Tryb „Własne combo”: stan po wyborach, zapis po kontrolnym odtworzeniu, import pliku, warianty wokół linii.
   if(data.type==='manual')return send({type:'manual',state:manualState(deck,data.hand,data.picks)})
-  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks))})
+  if(data.type==='manualList')return send({type:'manualList',...manualImportList(deck,data.text)})
+  if(data.type==='manualText')return send({type:'manualText',...assistedCombo(deck,data.hand,data.text,data.progress)})
+  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra))})
   if(data.type==='variants'){
     if(![2,6,12,24,48].includes(data.budget))throw Error('Nieznany budżet')
     return send({type:'variants',report:variantsAround(deck,data.line,{budget:data.budget},progress)})

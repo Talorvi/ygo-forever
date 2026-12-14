@@ -1,16 +1,49 @@
 // Dane linii wprowadzonej ręcznie, wspólne dla strony i testów. Bez silnika i bez DOM.
 // Pochodzenie linii: tags zawiera 'manual' (wprowadzona lub zaimportowana) albo 'variant' (wariant znaleziony wokół linii),
-// a source opisuje szczegóły: {kind:'manual'|'import'|'variant', from: klucz linii źródłowej, why:'better'|'shorter'}.
+// a source opisuje szczegóły: {kind:'manual'|'import'|'text'|'variant', from: klucz linii źródłowej, why:'better'|'shorter'}.
+// Pola opcjonalne linii własnej: title (nazwa nadana przez gracza), remarks [[numer pokazanego kroku, tekst]] (notatki gracza),
+// a w etapach frames[i].remarks równoległe do moves. Starsze zapisy ich nie mają i działają bez zmian.
 export function lineOrigin(l){
  const s=l?.source
  if(!s)return ''
  if(s.kind==='variant')return s.why==='shorter'?'krótsza droga do pola linii ręcznej':'wariant z lepszym polem'
- return s.kind==='import'?'zaimportowana z pliku':'wprowadzona ręcznie'
+ return s.kind==='import'?'zaimportowana z pliku':s.kind==='text'?'zaimportowana z tekstu':'wprowadzona ręcznie'
+}
+// Krótka nazwa pochodzenia do listy combo.
+export function originShort(l){
+ return ({manual:'ręczna',import:'import pliku',text:'import tekstu',variant:'wariant solvera'})[l?.source?.kind]||'solver'
+}
+export function isOwn(l){return !!(l?.source&&l.picks)}
+function cleanText(s,max){return typeof s==='string'?s.replace(/\s+/g,' ').trim().slice(0,max):''}
+// Notatki gracza: [[numer kroku, tekst]], rosnąco, bez pustych.
+export function cleanRemarks(list,limit=Infinity){
+ if(!Array.isArray(list))return []
+ const out=[]
+ for(const r of list.slice(0,600)){
+   const at=r?.[0],text=cleanText(r?.[1],600)
+   if(Number.isInteger(at)&&at>=0&&at<limit&&text)out.push([at,text])
+ }
+ return out.sort((a,b)=>a[0]-b[0])
+}
+// Lista własnych combo talii w jednym pliku (wersja formatu 2). Dla każdej linii: nazwa, ręka, wybory,
+// etykiety pokazywanych kroków i pole końcowe do kontroli, użyte karty i notatki gracza. Resztę odtwarza silnik.
+export function listFile(deck,title,lines){
+ const known=new Set([...deck.main,...deck.extra])
+ const flat=x=>[...new Set(x.filter(id=>known.has(id)))]
+ return {app:'TCG Explorer',kind:'lines',version:2,deck:{title:cleanText(title,120),main:deck.main,extra:deck.extra},
+   lines:lines.filter(l=>l.picks).map(l=>{
+     const end=l.frames.at(-1),name=cleanText(l.title,120)
+     return {key:l.key,...(name?{name}:{}),origin:l.source?.kind||'solver',opening:l.opening,picks:l.picks,moves:l.frames.flatMap(f=>f.moves),
+       cards:flat(l.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]).filter(Boolean)),
+       field:{monsters:end.monsters.filter(Boolean).sort((a,b)=>a-b),spells:end.spells.filter(Boolean).sort((a,b)=>a-b)},
+       ...(cleanRemarks(l.remarks).length?{remarks:cleanRemarks(l.remarks)}:{})}
+   })}
 }
 export function isManual(l){return !!l?.tags?.includes('manual')}
 // Plik linii do eksportu i importu: ręka, wybory i etykiety etapów do kontroli. Resztę odtwarza silnik.
 export function lineFile(deck,l){
  return {app:'TCG Explorer',kind:'line',version:1,key:l.key,origin:lineOrigin(l)||'znaleziona przez solver',opening:l.opening,picks:l.picks,
+   ...(l.title?{name:l.title}:{}),...(l.remarks?{remarks:cleanRemarks(l.remarks)}:{}),
    frames:l.frames.map(f=>({moves:f.moves})),deck:{main:deck.main,extra:deck.extra}}
 }
 // Linie ręczne talii w zwartej postaci dla zadania „Ranking linii” w kolejce.

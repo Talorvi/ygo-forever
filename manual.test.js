@@ -14,8 +14,8 @@ import {openingOdds} from './insight-data.js'
 import {plan} from './desktop-plan.js'
 import {explainStep} from './step-notes.js'
 import {drive} from './fraktall-path.js'
-import {manualHand,manualState,manualUndo,manualLine,manualSteps,manualImport,variantsAround,MANUAL_HAND} from './manual.js'
-import {lineFile,lineOrigin,isManual,manualBrief,handLeft} from './manual-data.js'
+import {manualHand,manualState,manualUndo,manualLine,manualSteps,manualImport,manualImportList,variantsAround,MANUAL_HAND} from './manual.js'
+import {listFile,lineFile,lineOrigin,isManual,manualBrief,handLeft} from './manual-data.js'
 
 const toon=parse(readFileSync('toon.ydk','utf8')),MAGE=34314989,RABBIT=45536531
 // Prowadzi linię tak jak interfejs: stan → wybór jednej z pokazanych opcji → nowy stan.
@@ -208,4 +208,23 @@ test('Wzorzec Fraktalla prowadzony przez tryb ręczny: 174 decyzje, pięć inter
  assert.ok(best&&best.interactions>=6&&best.value>16.35)
  assert.ok(best.line.frames.at(-1).monsters.includes(99726621),'drugi Shuraig na polu')
  assert.ok(report.found.some(f=>f.why==='shorter'&&f.decisions<174))
+})
+
+test('Lista v2: odtworzenie obu linii z nazwami i notatkami, odrzucenie złych decyzji oraz pola',()=>{
+ const lines=[RABBIT,MAGE].map((id,i)=>{
+   const {state}=lead(toon,[id],s=>s.canEnd?null:s.prompt.options[0].index)
+   return manualLine(toon,[id],state.picks,undefined,{title:'Test '+i,remarks:[[0,'Uwaga '+i]]}).line
+ })
+ const file=listFile(toon,'Toon',lines),a=file.lines[0]
+ file.lines.push({...a,picks:[254]},{...a,field:{monsters:[-1],spells:[]}},a)
+ const {results}=manualImportList(toon,JSON.stringify(file))
+ assert.deepEqual(results.map(r=>r.ok),[true,true,false,false,true])
+ assert.match(results[2].reason,/kroku 1/)
+ assert.match(results[3].reason,/pole/)
+ for(const [i,l] of lines.entries()){
+   const x=results[i].line
+   assert.deepEqual([x.key,x.title,x.remarks,x.frames],[l.key,l.title,l.remarks,l.frames])
+   assert.deepEqual(manualImportList(toon,lineFile(toon,l)).results[0].line.remarks,l.remarks)
+ }
+ assert.throws(()=>manualImportList(toon,{...file,version:3}),/wersj/)
 })

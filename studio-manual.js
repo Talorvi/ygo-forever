@@ -10,7 +10,8 @@ function ownStop(){
  ownEngine.w.terminate();URL.revokeObjectURL(ownEngine.url)
  ownEngine=null
 }
-function ownReset(){ownStop();ownHand=[];ownState=null;ownFocus=null;ownIssue='';ownFresh=null}
+let ownReport=null,ownGuide=null,ownDraft='',ownJson=''
+function ownReset(){ownStop();ownReport=ownGuide=null;ownDraft=ownJson='';ownHand=[];ownState=null;ownFocus=null;ownIssue='';ownFresh=null}
 // Jedno pytanie do silnika naraz. Worker żyje, dopóki otwarta jest ta zakładka i ta sama talia.
 function ownCall(message){
  return new Promise((resolve,reject)=>{
@@ -57,13 +58,14 @@ function ownPaint(){
  const s=v.querySelector('.ownstatus')
  if(s)s.textContent=ownEngine?.ready?'Silnik odtwarza linię od początku…':'Wczytywanie silnika i bazy kart…'
 }
-async function ownStep(picks,hand=ownHand){
+async function ownStep(picks,hand=ownHand,guide=null){
  if(ownBusy)return
  const owner=deck
  ownBusy=true;ownIssue='';ownImporting=false;ownFocus=null;ownPaint()
  try{
-   const m=await ownCall({type:'manual',hand,picks})
+   const m=await ownCall(guide?{type:'manualText',hand,...guide}:{type:'manual',hand,picks})
    if(deck!==owner)return
+   ownGuide=m.guide||null
    for(const [id,x] of Object.entries(m.state.cards))if(!deck.cards[id])deck.cards[id]=x
    ownState=m.state;ownHand=m.state.opening.slice()
    if(!picks.length){picked=ownHand[0];pickedBlock=null}
@@ -99,12 +101,22 @@ async function ownSave(message){
  const owner=deck
  ownBusy=true;ownIssue='';ownImporting=message.text!=null;ownPaint()
  try{
-   const m=await ownCall({type:'manualSave',...message})
+   const extra=ownGuide?{title:ownGuide.name,marks:ownGuide.marks}:null
+   const m=await ownCall({type:'manualSave',...message,extra})
    if(deck!==owner)return
-   const before=deck.lines.length,l=ownStore(m.line,m.cards)
-   ownState=null;ownHand=[];ownFocus=null;ownFresh=l.key
+   if(extra){
+     const {d,added,skipped}=await ownAppend(owner,[{...m,ok:true,label:extra.title}])
+     if(added)library.set(d.id,d)
+     if(deck!==owner)return
+     if(!added)throw Error(skipped[0])
+     deck=d;filter='Wszystkie';endFilter=null;decks()
+     if(ownEngine)ownEngine.deck=d
+     ownReport={added,skipped};ownDraft=''
+   }
+   const before=deck.lines.length,l=extra?deck.lines.at(-1):ownStore(m.line,m.cards)
+   ownState=null;ownHand=[];ownFocus=null;ownGuide=null;ownFresh=l.key
    line=l;frame=0;picked=null
-   if(deck===owner)toast(deck.lines.length>before?'Linia odtworzona kontrolnie i zapisana w bibliotece talii.':'Ta linia już jest w bibliotece talii.')
+   if(!extra&&deck===owner)toast(deck.lines.length>before?'Linia odtworzona kontrolnie i zapisana w bibliotece talii.':'Ta linia już jest w bibliotece talii.')
  }catch(e){if(deck===owner)ownIssue=e.message}
  ownBusy=false
  if(tab===OWN_TAB)draw()
@@ -157,19 +169,26 @@ function ownHome(){
  button(bar,'Wyczyść rękę',()=>{ownHand=[];content()}).disabled=!ownHand.length||ownBusy
  el(box,'p',ownBusy?'Wczytywanie silnika i bazy kart…':'','muted ownstatus').setAttribute('role','status')
  if(ownIssue&&!ownImporting)el(box,'p',ownIssue,'err')
- ownSaved()
  ownImportBox()
+ ownSaved()
 }
 function ownSaved(){
- const mine=deck.lines.filter(l=>l.source&&l.picks)
+ const mine=deck.lines.filter(isOwn)
  const box=el(v,'section',null,'box inspect ownlock')
  el(box,'span','BIBLIOTEKA TALII','tag')
  el(box,'h2','Linie ręczne i ich warianty · '+mine.length)
  if(!mine.length){el(box,'p','Jeszcze nic tu nie ma. Zakończona linia pojawi się tutaj, na liście linii po lewej (filtr „Własne”) i we wszystkich widokach talii.');return}
+ button(box,'Eksport listy JSON',()=>download('wlasne-combo.json',JSON.stringify(listFile(deck.deck,deck.title,mine))))
  for(const l of mine){
    const card=el(box,'article',null,'rankcard'+(l.key===ownFresh?' fresh':''))
    lineArt(card,l)
-   el(card,'strong',names(l.opening))
+   el(card,'strong',l.title||names(l.opening))
+   if(l.title)el(card,'p',names(l.opening))
+   if(l.remarks?.length){
+     const notes=el(card,'details')
+     el(notes,'summary','Notatki · '+l.remarks.length)
+     for(const [i,t] of l.remarks)el(notes,'p','Krok '+(i+1)+': '+t)
+   }
    const fx=boardEffects(end(l),id=>deck.cards[id])
    el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions.length+(fx.towers.length?' · wieże '+fx.towers.length:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
    const from=l.source.kind==='variant'&&deck.lines.find(x=>x.key===l.source.from)
@@ -183,26 +202,89 @@ function ownSaved(){
    button(bar,'Usuń',()=>ownRemove(l),'plain')
  }
 }
+// Czytaj i dopisuj w jednej transakcji, również gdy inna karta zapisała coś w trakcie odtwarzania.
+function ownAppend(owner,results){
+ return new Promise((resolve,reject)=>{
+   if(!db)return reject(Error('Pamięć lokalna jest niedostępna. Spróbuj ponownie.'))
+   const id=owner===base?'own-'+base.id:owner.id
+   const tx=db.transaction('decks','readwrite'),store=tx.objectStore('decks'),req=store.get(id)
+   let d,added=0,reason='Nie udało się zapisać listy w pamięci lokalnej.'
+   const skipped=[]
+   tx.onabort=()=>reject(Error(reason))
+   tx.oncomplete=()=>resolve({d,added,skipped})
+   req.onsuccess=()=>{
+     d=req.result||structuredClone(library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:base.cards,format:base.format,coverage:[],lines:[],scope:'solo',budget:base.budget})
+     if(JSON.stringify(d.deck)!==JSON.stringify(owner.deck)){
+       reason='Talia zmieniła się podczas importu. Otwórz ją ponownie.';tx.abort();return
+     }
+     const signature=l=>l.opening.join()+'|'+l.picks.join()
+     const seen=new Set(d.lines.filter(isOwn).map(signature))
+     results.forEach(({ok,label,line:l,cards,reason},i)=>{
+       if(!ok||seen.has(signature(l))){skipped.push((i+1)+'. '+label+': '+(ok?'duplikat':reason));return}
+       seen.add(signature(l))
+       const same=x=>x.opening.join()===l.opening.join()
+       if(owner===base&&!d.lines.some(same)){
+         d.lines.push(...base.lines.filter(same));d.coverage.push(...base.coverage.filter(same))
+       }
+       for(const [key,c] of Object.entries(cards))d.cards[key]??=c
+       d.lines.push(l);added++
+     })
+     if(added)store.put(d)
+   }
+ })
+}
+async function ownImport(text){
+ if(ownBusy)return
+ const owner=deck
+ ownBusy=true;ownIssue='';ownImporting=true;ownReport=null;ownPaint()
+ try{
+   const {results}=await ownCall({type:'manualList',text})
+   if(deck!==owner)return
+   const {d,added,skipped}=await ownAppend(owner,results)
+   if(added)library.set(d.id,d)
+   if(deck!==owner)return
+   if(added){
+     deck=d;line=d.lines.at(-1);frame=0;ownFresh=line.key;filter='Wszystkie';endFilter=null
+     if(ownEngine)ownEngine.deck=d
+     decks();ownJson=''
+   }
+   ownReport={added,skipped}
+ }catch(e){if(deck===owner)ownIssue=e.message}
+ ownBusy=false
+ if(tab===OWN_TAB)draw()
+}
 function ownImportBox(){
  const box=el(v,'section',null,'box inspect manualimport ownlock')
  el(box,'span','IMPORT','tag')
- el(box,'h2','Wczytaj plik linii')
- el(box,'p','Wklej zawartość pliku JSON zapisanego przyciskiem „Eksport JSON” albo wybierz plik. Silnik odtworzy decyzje na tej talii i odrzuci zapis, który do niej nie pasuje. Opisów combo zwykłym tekstem aplikacja nie czyta.')
+ el(box,'h2','Wczytaj listę combo lub jedną linię')
+ el(box,'p','Wybierz plik JSON lub wklej jego treść. Silnik sprawdzi każdą linię na tej talii. Duplikaty i błędne linie zostaną pominięte.')
  const text=el(box,'textarea')
  text.setAttribute('aria-label','Zawartość pliku linii JSON');text.placeholder='{"app":"TCG Explorer","kind":"line", …}';text.spellcheck=false
+ text.value=ownJson;text.oninput=()=>{ownJson=text.value}
  const bar=el(box,'div',null,'flex')
  const file=el(bar,'input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','Plik linii JSON')
  file.onchange=async()=>{
    const f=file.files[0]
    if(!f)return
+   text.value=ownJson=''
    if(f.size>2000000){toast('Plik linii ma najwyżej 2 MB.');return}
-   text.value=await f.text()
+   try{text.value=ownJson=await f.text()}catch{toast('Nie udało się odczytać pliku.')}
  }
  button(bar,'Sprawdź i zaimportuj',()=>{
    if(!text.value.trim()){toast('Wklej zawartość pliku linii albo wybierz plik.');return}
-   ownSave({text:text.value})
+   ownImport(text.value)
  },'primary')
  if(ownIssue&&ownImporting)el(box,'p','Nie zaimportowano • '+ownIssue,'err').setAttribute('role','alert')
+ if(ownReport){
+   el(box,'strong','Zapisano: '+ownReport.added+' · Pominięto: '+ownReport.skipped.length).setAttribute('role','status')
+   for(const reason of ownReport.skipped)el(box,'p',reason)
+ }
+ const section=el(box,'details');section.open=!!ownDraft
+ el(section,'summary','Lista tekstowa od gracza')
+ el(section,'p','Wybierz rękę powyżej. Wklej jedno combo: opcjonalny tytuł i numerowane kroki, każdy w osobnym wierszu. Niejasne decyzje wybierzesz ręcznie.')
+ const draft=el(section,'textarea');draft.setAttribute('aria-label','Kroki combo');draft.value=ownDraft
+ draft.oninput=()=>{ownDraft=draft.value}
+ button(section,'Prowadź z tekstu',()=>ownStep([],ownHand,{text:draft.value})).disabled=!ownHand.length
 }
 function ownEditor(){
  const s=ownState,stage=el(v,'div',null,'stage')
@@ -229,6 +311,10 @@ function ownEditor(){
  const ask=el(work,'section',null,'box manualask')
  el(ask,'span','DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
  el(ask,'h2',s.prompt.idle?'Co zagrywasz?':'Wybierz jedną z opcji')
+ if(ownGuide){
+   el(ask,'strong',ownGuide.step)
+   el(ask,'p',ownGuide.stop.why==='many'?'Pasuje kilka opcji. Wybierz ręcznie.':ownGuide.stop.why==='end'?'Koniec tekstu. Zakończ linię lub graj dalej.':'Brak jednoznacznego dopasowania. Wybierz ręcznie.')
+ }
  const why=s.prompt.options.map(o=>stepInfo(o.label,o.note).why).find(Boolean)
  if(why)el(ask,'p','W ramach • '+why)
  el(ask,'p','Pole teraz • ocena '+learnNumber(s.value)+' · interakcje '+s.interactions+' · decyzje '+s.picks.length,'muted ownstatus').setAttribute('role','status')
@@ -245,7 +331,7 @@ function ownEditor(){
    }
    for(const o of list){
      const i=all.indexOf(o),x=stepInfo(o.label,o.note,150)
-     const b=button(opts,'',()=>ownStep([...s.picks,o.index]),'manualopt')
+     const b=button(opts,'',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):ownStep([...s.picks,o.index]),'manualopt')
      const ids=o.cards.length?o.cards.map(c=>c[0]):o.note?.ids||(o.note?.c?[o.note.c]:[])
      if(ids.length)thumbs(b,ids.slice(0,4))
      // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
@@ -265,7 +351,7 @@ function ownEditor(){
  button(bar,'Od początku',()=>ownStep([])).disabled=!s.picks.length
  button(bar,'Zmień rękę',()=>{
    if(s.picks.length&&!confirm('Porzucić tę linię i wybrać rękę od nowa?'))return
-   ownState=null;ownIssue='';content()
+   ownGuide=null;ownState=null;ownIssue='';content()
  },'plain')
  el(ask,'p',s.canEnd?'Linię można zakończyć w każdej swobodnej decyzji Main Phase 1. Silnik odtworzy ją wtedy kontrolnie od początku i zapisze w bibliotece talii.':'Zakończenie jest możliwe w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji. Rywal pasuje, jak w liniach solvera.','muted')
  const trail=el(work,'section',null,'box manualtrail')

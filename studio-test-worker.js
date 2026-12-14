@@ -95,6 +95,17 @@ assert.equal(kept.type,'manualSaved')
 assert.deepEqual([kept.line.tags,kept.line.picks],[['manual'],own.picks])
 await send({type:'manualSave',text:JSON.stringify({opening:kept.line.opening,picks:kept.line.picks,frames:kept.line.frames.map(f=>({moves:f.moves}))})})
 assert.equal(results.at(-1).line.source.kind,'import')
+await send({type:'manualList',text:JSON.stringify({kind:'lines',version:2,lines:[kept.line,null]})})
+assert.deepEqual(results.at(-1).results.map(x=>x.ok),[true,false])
+const assisted={type:'manualText',hand:[45536531,45536531],text:`Królik
+1. Funny Dark Rabbit`}
+await send(assisted)
+const guide=results.at(-1).guide
+assert.equal(guide.stop.why,'many')
+assert.deepEqual(guide.progress.picks,[])
+await send({...assisted,progress:{...guide.progress,pick:1}})
+assert.equal(results.at(-1).state.picks[0],1)
+assert.equal(results.at(-1).guide.progress.meta[0].how,'manual')
 results.length=0
 await send({type:'variants',line:kept.line,budget:2})
 const around=results.at(-1)

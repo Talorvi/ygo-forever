@@ -8,7 +8,8 @@ import {value as boardValue} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
 import {card} from './cards.js'
 import {fieldKeys} from './studio-analysis.js'
-import {undoPicks} from './manual-data.js'
+import {undoPicks,cleanRemarks} from './manual-data.js'
+import {parseComboText,cardMatcher,comboSteps,stepChoice,stepMatches} from './combo-text.js'
 
 // Tryb „Własne combo”. Linię prowadzi gracz: stan to ręka startowa i lista
 // wyborów (indeksy opcji z choices(), jak `picks` w zapisie linii). Każdy stan
@@ -110,18 +111,34 @@ const hash=picks=>{
 }
 // Zapis w formacie linii solvera (lesson) po kontrolnym odtworzeniu od początku.
 // source: {kind:'manual'|'import'|'variant', ...}. Klucz zależy tylko od ręki i wyborów.
-function record(deck,opening,raw,tag,source){
+// extra: title (nazwa gracza), remarks [[numer pokazanego kroku, tekst]] albo marks [[numer decyzji, tekst]].
+const shown=s=>!/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label)
+function record(deck,opening,raw,tag,source,extra={}){
  if(!replay(deck,opening,raw))throw Error('Kontrolne odtworzenie dało inne pole.')
- const route=lesson(deck,opening,{...raw,score:score(raw.board)})
+ const at=[]
+ let total=0
+ const route=lesson(deck,opening,{...raw,score:score(raw.board)},{},(m,step)=>{at.push(total);if(shown(step))total++})
+ // Notatka przy decyzji bez własnego wiersza (pas, strefa) przechodzi do najbliższego pokazanego kroku.
+ const said=new Map()
+ const notes=[...cleanRemarks(extra.remarks,total),...cleanRemarks(extra.marks,at.length).map(([i,t])=>[Math.min(at[i],total-1),t])].sort((a,b)=>a[0]-b[0])
+ for(const [i,t] of notes)said.set(i,said.has(i)?(said.get(i)+' / '+t).slice(0,600):t)
+ let first=0
+ for(const f of route.frames){
+   const row=f.moves.map((_,j)=>said.get(first+j)??null)
+   if(row.some(Boolean))f.remarks=row
+   first+=f.moves.length
+ }
+ const title=typeof extra.title==='string'?extra.title.replace(/\s+/g,' ').trim().slice(0,120):''
+ Object.assign(route,title?{title}:null,said.size?{remarks:[...said]}:null)
  const ids=new Set(route.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]))
  const known=new Set([...deck.main,...deck.extra])
  return {line:{...route,key:opening.join('-')+'_'+tag+route.picks.length+'-'+hash(route.picks),tags:[source.kind==='variant'?'variant':'manual'],source},
    cards:lookup([...ids].filter(id=>!known.has(id)))}
 }
-export function manualLine(deck,hand,picks,source={kind:'manual'}){
+export function manualLine(deck,hand,picks,source={kind:'manual'},extra){
  const opening=manualHand(deck,hand)
  if(!picks.length)throw Error('Linia nie ma żadnej decyzji.')
- return record(deck,opening,manualSteps(deck,opening,picks),'m',source)
+ return record(deck,opening,manualSteps(deck,opening,picks),'m',source,extra)
 }
 // Import pliku linii (lineFile z manual-data.js albo pełny zapis linii): wszystko sprawdza silnik na bieżącej talii.
 export function manualImport(deck,text){
@@ -131,13 +148,14 @@ export function manualImport(deck,text){
  if(!data||!Array.isArray(data.opening)||!Array.isArray(data.picks))throw Error('Plik nie zawiera ręki startowej (opening) i decyzji (picks).')
  if(!data.opening.every(Number.isInteger))throw Error('Nieprawidłowa ręka startowa.')
  const opening=manualHand(deck,data.opening)
+ if(!data.picks.length)throw Error('Linia nie ma żadnej decyzji.')
  const raw=manualSteps(deck,opening,data.picks)
  // Etykiety z pliku (albo etapy pełnego zapisu) muszą zgadzać się z tym, co pokazuje silnik dla tej talii.
  if(Array.isArray(data.labels)){
    const i=raw.steps.findIndex((s,i)=>s.label!==data.labels[i])
    if(i>=0||data.labels.length!==raw.steps.length)throw Error('Decyzja '+((i<0?raw.steps.length:i)+1)+' znaczy w tej talii coś innego niż w pliku ('+(raw.steps[i]?.label??'koniec')+' zamiast '+(data.labels[i]??'koniec')+').')
  }
- const out=record(deck,opening,raw,'m',{kind:'import',...(typeof data.key==='string'?{from:data.key.slice(0,120)}:{})})
+ const out=record(deck,opening,raw,'m',{kind:'import',...(typeof data.key==='string'?{from:data.key.slice(0,120)}:{})},{title:data.name??data.title,remarks:data.remarks})
  if(Array.isArray(data.frames)&&!data.labels){
    const same=data.frames.length===out.line.frames.length&&out.line.frames.every((f,i)=>equal(f.moves,data.frames[i].moves))
    if(!same)throw Error('Zapis linii różni się od odtworzenia w silniku dla tej talii.')
@@ -212,4 +230,167 @@ export function variantsAround(deck,line,{budget=6,better=3,shorter=2}={},progre
  }
  return {source:line.key,runs:found.runs,stats:found.stats,issues:[...issues],
    base:{value:base,...count(seed.board),decisions:seed.steps.length},found:out}
+}
+
+// Lista combo w jednym pliku (listFile, wersja 2), a także pojedynczy plik linii lub tablica linii.
+// Każda linia osobno: kontrola kart, odtworzenie w silniku, wynik {ok,line,cards,how} albo {ok:false,code,reason}.
+export const LIST_VERSION=2
+const refuse=(code,reason)=>Object.assign(Error(reason),{code})
+const sorted=ids=>ids.filter(Boolean).sort((a,b)=>a-b)
+// Odtwarza linię po znaczeniu, gdy indeksy opcji się przesunęły: kolejne etykiety pokazywanych kroków muszą
+// być legalne, a pasy, strefy i pozycje silnik podaje sam. `hint` to wybory z pliku, używane, dopóki pasują.
+function followMoves(deck,opening,moves,hint){
+ const steps=[]
+ let board,k=0,aligned=true,fail=null
+ run(deck,opening,(m,snapshot)=>{
+   const options=choices(m,deck)
+   if(k===moves.length&&m.type===M.SELECT_IDLECMD){board=snapshot();return}
+   const h=aligned?options[hint[steps.length]]:null
+   let step=h&&(!shown(h)||h.label===moves[k])?h:null
+   if(!step){
+     aligned=false
+     step=options.find(c=>shown(c)&&c.label===moves[k])??options.find(c=>!shown(c))
+   }
+   if(!step||steps.length>=MANUAL_STEPS){fail=steps.length+1;return}
+   if(shown(step))k++
+   steps.push(step)
+   return step.response
+ })
+ if(!board)throw refuse('illegal','decyzja nielegalna w kroku '+(fail??steps.length+1)+(moves[k]?' • plik oczekuje „'+moves[k]+'”':' • linia nie kończy się w swobodnej decyzji'))
+ return {steps,board}
+}
+function importEntry(deck,e,fileDeck){
+ if(!e||!Array.isArray(e.opening)||!Array.isArray(e.picks)||!e.opening.every(Number.isInteger))throw refuse('format','brak ręki startowej (opening) lub decyzji (picks)')
+ if(!e.picks.length)throw refuse('format','linia nie ma żadnej decyzji')
+ checkPicks(e.picks)
+ if(e.labels||(!e.moves&&e.frames))return {...manualImport(deck,e),how:'exact'}
+ const have=new Set([...deck.main,...deck.extra])
+ const used=[...new Set([...e.opening,...(Array.isArray(e.cards)?e.cards.filter(Number.isInteger):[])])]
+ const missing=used.filter(id=>!have.has(id))
+ if(missing.length){
+   const other=e.opening.every(id=>!have.has(id))||missing.length*2>=used.length
+   const names=missing.slice(0,4).map(id=>card(id)?.name??'#'+id).join(', ')+(missing.length>4?' i '+(missing.length-4)+' innych':'')
+   throw refuse(other?'deck':'card',other?'inna talia • brak '+missing.length+' z '+used.length+' użytych kart ('+names+')':'brak karty w talii • '+names)
+ }
+ let opening
+ try{opening=manualHand(deck,e.opening)}catch(err){throw refuse('card','brak karty w talii • '+err.message)}
+ const moves=Array.isArray(e.moves)?e.moves:Array.isArray(e.frames)?e.frames.flatMap(f=>f?.moves||[]):null
+ const differs=fileDeck&&!(equal(fileDeck.main,deck.main)&&equal(fileDeck.extra,deck.extra))
+ let raw,how='exact'
+ try{
+   try{raw=manualSteps(deck,opening,e.picks)}catch(err){throw refuse('illegal',err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/,'decyzja nielegalna w kroku $1'))}
+   if(moves){
+     const mine=raw.steps.filter(shown),i=mine.findIndex((s,i)=>s.label!==moves[i])
+     if(i>=0||mine.length!==moves.length){
+       const j=i<0?Math.min(mine.length,moves.length):i
+       throw refuse('illegal','decyzja nielegalna w kroku '+(mine[j]?raw.steps.indexOf(mine[j])+1:raw.steps.length)+' • w tej talii znaczy „'+(mine[j]?.label??'koniec')+'”, w pliku „'+(moves[j]??'koniec')+'”')
+     }
+   }
+ }catch(err){
+   if(!differs||!e.field||!moves?.length||!moves.every(x=>typeof x==='string'))throw err
+   // Lista talii różni się od tej z pliku albo wybory są przesunięte: próba po etykietach, przyjęta tylko z tym samym polem.
+   try{raw=followMoves(deck,opening,moves,e.picks)}catch(again){throw refuse(again.code||'illegal',again.message+(differs?' • lista talii różni się od tej z pliku':''))}
+   how='adapted'
+ }
+ const f=e.field
+ if(f&&!(equal(sorted(raw.board.monsters),sorted(f.monsters||[]))&&equal(sorted(raw.board.spells),sorted(f.spells||[]))))throw refuse('illegal','po odtworzeniu w tej talii powstaje inne pole końcowe niż w pliku')
+ const was=['manual','import','text','variant'].includes(e.origin)?e.origin:undefined
+ return {...record(deck,opening,raw,'m',{kind:'import',...(typeof e.key==='string'?{from:e.key.slice(0,120)}:{}),...(was?{was}:{})},{title:e.name??e.title,remarks:e.remarks}),how}
+}
+export function manualImportList(deck,text){
+ let data
+ try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON z TCG Explorera. Listę spisaną tekstem wklej w polu „Lista tekstowa od gracza”.')}
+ if(!data||typeof data!=='object')throw Error('Plik nie zawiera linii.')
+ if(Number(data.version)>LIST_VERSION)throw Error('Plik ma wersję formatu '+data.version+', a ta aplikacja czyta wersje do '+LIST_VERSION+'.')
+ if(data.kind==='lines'&&(data.version!==LIST_VERSION||!Array.isArray(data.lines)))throw Error('Nieprawidłowy format listy combo.')
+ const entries=Array.isArray(data)?data:Array.isArray(data.lines)?data.lines:[data]
+ if(!entries.length)throw Error('Plik nie zawiera żadnej linii.')
+ if(entries.length>500)throw Error('Plik ma więcej niż 500 linii.')
+ const results=entries.map((e,i)=>{
+   const name=typeof (e?.name??e?.title)==='string'?String(e.name??e.title).slice(0,120):''
+   const label=name||(Array.isArray(e?.opening)&&e.opening.length<=5&&e.opening.every(Number.isInteger)?e.opening.map(id=>card(id)?.name??'#'+id).join(' + '):'linia '+(i+1))
+   try{return {ok:true,label,...importEntry(deck,e,data.deck??e?.deck)}}
+   catch(err){return {ok:false,label,code:err.code||'illegal',reason:err.message}}
+ })
+ return {version:Number(data.version)||1,title:typeof data.deck?.title==='string'?data.deck.title.slice(0,120):'',results}
+}
+
+// Import wspomagany listy tekstowej. `texts` to kroki jednego combo. Silnik prowadzi linię, a przy każdej
+// decyzji wybiera opcję, gdy dokładnie jedna pasuje do bieżącego kroku tekstu (albo do następnego, wtedy
+// wskaźnik kroku się przesuwa). meta[i] = {how,step}: forced jedyna możliwość, text dopasowanie do tekstu,
+// default pas lub zatwierdzenie bez wzmianki w tekście (tylko przy autoPass), manual wybór gracza.
+// Zatrzymuje się, gdy pasuje kilka opcji albo żadna; `pick` to wybór gracza w miejscu zatrzymania.
+export function textDrive(deck,hand,texts,{picks=[],meta=[],cur=0,pick,auto=true,autoPass=true}={}){
+ const opening=manualHand(deck,hand)
+ checkPicks(picks)
+ if(!Array.isArray(texts)||!texts.length||texts.length>120)throw Error('Combo z tekstu ma od 1 do 120 kroków.')
+ const matcher=cardMatcher([...new Set([...deck.main,...deck.extra])].map(id=>({id,name:card(id)?.name})))
+ const steps=comboSteps(texts.map(t=>String(t).slice(0,300)),matcher)
+ const last=steps.length-1,used=steps.map(()=>new Set()),done=[],marks=[],track=stepTracker()
+ let at=Math.max(0,Math.min(last,cur|0)),stop=null,manual=pick
+ if(picks.length)at=0
+ // Następny krok z rozpoznaną kartą; kroki bez kart (komentarze) są pomijane.
+ const ahead=()=>{for(let i=at+1;i<=last&&i<=at+3;i++)if(steps[i].mentions.length)return i;return -1}
+ run(deck,opening,(m,snapshot)=>{
+   const options=choices(m,deck),idle=m.type===M.SELECT_IDLECMD,n=done.length
+   const take=(index,how)=>{
+     const step=options[index]
+     if(!step)throw Error('Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
+     if(how!=='forced')used[at].add(step.label)
+     track.decide(m,step)
+     done.push(index);marks.push({how,step:at})
+     return step.response
+   }
+   if(n>=MANUAL_STEPS){stop={why:'limit',options:[]};return}
+   if(n<picks.length){
+     const known=meta[n]
+     if(known&&Number.isInteger(known.step)&&known.step>=at&&known.step<=last)at=known.step
+     return take(picks[n],['forced','text','default','manual'].includes(known?.how)?known.how:'manual')
+   }
+   // Wskaźnik kroku ustawiony przez gracza obowiązuje od pierwszej nowej decyzji.
+   if(n===picks.length&&picks.length)at=Math.max(0,Math.min(last,cur|0))
+   if(!idle&&options.length===1)return take(0,'forced')
+   const view=options.map((c,index)=>({index,label:c.label,note:track.preview(m,c)}))
+   if(manual!=null){
+     const o=view[manual],next=ahead()
+     manual=null
+     if(o&&next>=0&&!stepMatches(steps[at],o)&&stepMatches(steps[next],o))at=next
+     return take(o?o.index:-1,'manual')
+   }
+   if(!auto){stop={why:'paused',options:[]};return}
+   const next=ahead(),r=stepChoice(steps[at],next<0?null:steps[next],view,used[at],used[next])
+   if(r?.index!=null){
+     if(r.next)at=next
+     return take(r.index,'text')
+   }
+   if(r){stop={why:'many',options:r.many,...(r.next?{next}:{})};return}
+   // Gracze nie zapisują pasów ani zatwierdzeń: bez wzmianki w tekście przyjmujemy je domyślnie.
+   const out=m.type===M.SELECT_CHAIN?options.findIndex(c=>c.label==='Pas'):m.type===M.SELECT_UNSELECT_CARD?options.findIndex(c=>c.label==='Zatwierdź'):-1
+   if(autoPass&&out>=0)return take(out,'default')
+   stop={why:idle&&at>=last&&used[at].size?'end':'none',options:[]}
+ },{onMessages:ms=>track.feed(ms)})
+ const count=how=>marks.filter(x=>x.how===how).length
+ return {picks:done,meta:marks,cur:at,stop:stop||{why:'none',options:[]},steps:steps.map(s=>({text:s.text,cards:[...new Set(s.mentions.flatMap(x=>x.ids))]})),
+   stats:{decisions:done.length,forced:count('forced'),text:count('text'),defaults:count('default'),manual:count('manual')},
+   state:manualState(deck,opening,done)}
+}
+// Notatki z kroków tekstu: tekst kroku staje przy pierwszej decyzji, którą mu przypisano; kroki bez decyzji dołączają do następnego.
+export function textMarks(texts,meta){
+ const first=new Map()
+ meta.forEach((x,i)=>{if(!first.has(x.step))first.set(x.step,i)})
+ const out=[]
+ let wait=[]
+ texts.forEach((t,i)=>{
+   wait.push((i+1)+'. '+t)
+   if(first.has(i)){out.push([first.get(i),wait.join(' / ')]);wait=[]}
+ })
+ return out
+}
+
+export function assistedCombo(deck,hand,text,progress){
+ const combos=parseComboText(text)
+ if(combos.length!==1)throw Error('Wklej jedno combo z numerowanymi krokami.')
+ const {name,steps}=combos[0]
+ const {picks,meta,cur,stop,state}=textDrive(deck,hand,steps,progress)
+ return {state,guide:{text,name,step:steps[stop.next??cur],stop,progress:{picks,meta,cur},marks:textMarks(steps,meta)}}
 }
