@@ -160,7 +160,7 @@ function learnDetail(box,report,r){
    const cell=el(parts,'div',null,'rankcard')
    const top=el(cell,'div',null,'row')
    el(top,'strong',label);el(top,'b',learnNumber(value)+' / '+max,'tag')
-   const meter=el(cell,'progress');meter.max=max;meter.value=value;meter.setAttribute('aria-label',label)
+   gauge(cell,value,max,label+': '+learnNumber(value)+' z '+max+' punktów tego składnika wyniku','Długość słupka • punkty zdobyte w tym składniku ('+learnNumber(value)+') względem jego maksimum ('+max+'). To ocena linii, nie postęp liczenia.')
    el(cell,'p',note,'muted')
  }
  el(box,'p','Wynik '+learnNumber(r.total)+' / 100 · kopie '+r.copies.join(' + ')+' · otwarcie w '+percent(r.odds)+' rąk startowych'+(r.incomplete?' · niepełne składniki • '+r.incomplete+' (liczone jako 0)':''))

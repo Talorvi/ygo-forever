@@ -6,6 +6,13 @@ function el(parent,tag,text,cls){
  if(cls)n.className=cls
  parent.append(n);return n
 }
+// Słupek udziału (częstość, punkty, odsetek). To nie postęp: bez role=progressbar i bez animacji.
+function gauge(parent,value,max,label,tip){
+ const g=el(parent,'div',null,'gauge')
+ g.setAttribute('role','img');g.setAttribute('aria-label',label);g.title=tip||label
+ el(g,'span').style.width=(max>0?Math.max(0,Math.min(1,value/max))*100:0).toFixed(1)+'%'
+ return g
+}
 function button(parent,text,fn,cls){const b=el(parent,'button',text,cls);b.onclick=fn;return b}
 function select(parent,items,label){
  const s=el(parent,'select');s.setAttribute('aria-label',label)

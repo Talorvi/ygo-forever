@@ -55,7 +55,7 @@ footer{padding:12px 2.4%;border-top:1px solid var(--line)}iframe{width:100%;heig
 @media(max-width:620px){.metrics{grid-template-columns:1fr 1fr}.resource{grid-template-columns:1fr}.rankrow{font-size:12px}}
 .labbar{margin-bottom:16px}.studycols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
 .studycols .rankcard{display:flex;flex-direction:column;justify-content:flex-end;overflow-wrap:anywhere;min-width:0}.studycols .rankcard>strong{flex:1}
-.studycols progress{height:8px;margin:6px 0}.bigrate{font-size:clamp(26px,3vw,40px);color:var(--hi);letter-spacing:-1px}
+.bigrate{font-size:clamp(26px,3vw,40px);color:var(--hi);letter-spacing:-1px}
 .delta{padding:10px 16px;border-left:3px solid var(--hi);background:#193239;margin-bottom:12px}.delta p{margin:4px 0}
 .tablewrap{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:8px}.tablewrap table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .tablewrap th,.tablewrap td{text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;padding:9px 10px}.tablewrap th{position:sticky;top:0;background:#233541}
@@ -63,7 +63,7 @@ footer{padding:12px 2.4%;border-top:1px solid var(--line)}iframe{width:100%;heig
 .handslist{max-height:345px;overflow:auto;margin-bottom:10px}.handslist details{border-bottom:1px solid var(--line);padding:4px 0}
 .labgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}.labresult .flex{margin-top:8px}.labresult .rankcard .flex{margin-top:6px}
 @media(min-width:901px) and (max-width:1450px){header nav{width:100%;order:3}header nav button{padding:7px 9px}}
-.rankcard>strong,.rankcard .row strong{overflow-wrap:anywhere}.rankcard progress{margin:8px 0 0}
+.rankcard>strong,.rankcard .row strong{overflow-wrap:anywhere}.gauge{padding:5px 0;margin:4px 0 0;min-width:0;background:linear-gradient(var(--line),var(--line)) left bottom 5px/100% 1px no-repeat}.gauge span{display:block;height:4px;min-width:2px;background:var(--gauge)}
 .prog{margin:10px 0 4px}.progtrack{height:10px;border:1px solid var(--line);border-radius:6px;background:var(--focus);overflow:hidden}
 .progtrack span{display:block;width:0;height:100%;border-radius:5px;background:var(--hi);transition:width .4s}
 .prog.idle .progtrack span{background:var(--dim)}
@@ -90,13 +90,13 @@ footer{padding:12px 2.4%;border-top:1px solid var(--line)}iframe{width:100%;heig
 
 .learnfirst{border-color:var(--hi);background:linear-gradient(180deg,#143034,#141f2a 70%)}.learnfirst h2{font-size:clamp(22px,2.4vw,30px)}
 .learnwhy{margin:0 0 14px;padding-left:20px;color:var(--fg)}.learnwhy li{margin:4px 0;overflow-wrap:anywhere}
-.learnparts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}.learnparts .rankcard{margin:0;min-width:0}.learnparts progress{width:100%}
+.learnparts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}.learnparts .rankcard{margin:0;min-width:0}
 .learntable{margin:12px 0}.learntable tr.on td{background:#193a3c}.learntable td:last-child{white-space:normal}
 .learntrap{margin:6px 0;background:#111b26;border-radius:6px;padding:3px 8px}.learntrap summary.err{color:#ffb59b}.learntrap p,.learncard p,.rankrow span{overflow-wrap:anywhere}
 .learncard details{margin-top:8px}
 
 /* Widok z obrazkami, PSCT i endboardami. ui-design: keep literal-color i default-font — arkusz od początku używa literałów i system-ui */
-:root{--ink:#0b1219;--well:#101b25;--p-condition:#1b4a37;--p-cost:#5b2a30;--p-effect:#1f3f68;--l-condition:#86e3ad;--l-cost:#ffa3a3;--l-effect:#93c5ff;
+:root{--gauge:#8f9fd6;--ink:#0b1219;--well:#101b25;--p-condition:#1b4a37;--p-cost:#5b2a30;--p-effect:#1f3f68;--l-condition:#86e3ad;--l-cost:#ffa3a3;--l-effect:#93c5ff;
 --c-hopt:#ffd166;--c-sopt:#ffb86b;--c-restrict:#ff8fa3;--c-summon:#c9b0ff;--c-continuous:#a9bccd;--c-target:#7ee8fa;--c-quick:#f4f48a;--c-trigger:#8fe3a0;--c-timing:#ff9b54;--c-conj:#ffffff}
 nav{flex:1;justify-content:center;gap:4px 20px}.navgroup{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
 .navlabel{font:bold 10px/1 ui-monospace,monospace;letter-spacing:1.2px;color:var(--dim);margin-right:4px;padding:4px 5px;border:1px solid var(--line);border-radius:4px}

@@ -396,6 +396,7 @@ function endboardsView(){
  el(box,'h2','Do których pól talia dochodzi najczęściej?')
  if(!all.length){el(box,'p','Brak zapisanych linii. Uruchom analizę otwarć albo zadanie w kolejce.');return}
  el(box,'p','Identyczne pola końcowe z różnych otwarć są zgrupowane. O identyczności decydują ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii znalezionych w ograniczonym wyszukiwaniu, nie częstości w grze.')
+ el(box,'p','Procent przy polu to udział jego linii we wszystkich liniach talii. Słupek porównuje liczbę linii z najczęstszym polem (pełny słupek = najczęstsze pole) i nie jest postępem żadnego liczenia.')
  const bar=el(box,'div',null,'flex')
  const sorter=select(bar,[['count','Najwięcej linii'],['openings','Najwięcej otwarć'],['cards','Najwięcej kart na polu'],...(hit.scores?[['score','Najwyższy wynik rankingu']]:[])],'Kolejność endboardów')
  sorter.value=endSort
@@ -405,15 +406,16 @@ function endboardsView(){
  const by={count:g=>g.count,openings:g=>g.openings.length,cards:g=>g.cards,score:g=>g.score?.total??-1}[endSort]
  const rows=all.slice().sort((a,b)=>!a.cards-!b.cards||by(b)-by(a))
  const grid=el(v,'div',null,'endgrid')
- const top=rows[0]?.count||1
+ const top=all.reduce((n,g)=>Math.max(n,g.count),1)
  for(const g of rows.slice(0,endShown)){
    const card=el(grid,'article',null,'rankcard endboard'+(endFilter?.key===g.key&&!endFilter.opening?' on':''))
    miniBoard(card,g.frame)
    el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
    if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
-   const meter=el(card,'progress');meter.max=top;meter.value=g.count
-   meter.setAttribute('aria-label','Liczba linii do tego pola')
-   el(card,'p',g.count+' linii ('+percent(g.count/deck.lines.length)+') · '+g.openings.length+' otwarć · najkrótsza • '+endRoute(g.shortest))
+   const share=percent(g.count/deck.lines.length)+' wszystkich linii talii'
+   gauge(card,g.count,top,'Częstość pola: '+g.count+' linii, '+share+'. Słupek liczony względem najczęstszego pola ('+top+' linii).',
+     'Długość słupka • liczba linii do tego pola ('+g.count+') względem najczęstszego pola ('+top+'). To porównanie pól, nie postęp liczenia.')
+   el(card,'p',g.count+' linii · '+share+' · '+g.openings.length+' otwarć · najkrótsza • '+endRoute(g.shortest))
    const from=el(card,'p',null,'muted')
    from.textContent='Najczęściej z • '+g.openings.slice(0,3).map(o=>names(o.opening)+(o.count>1?' ×'+o.count:'')).join(' · ')+(g.openings.length>3?' · i '+(g.openings.length-3)+' innych':'')
    endScore(card,g)

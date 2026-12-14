@@ -56,7 +56,7 @@ footer{padding:12px 2.4%;border-top:1px solid var(--line)}iframe{width:100%;heig
 @media(max-width:620px){.metrics{grid-template-columns:1fr 1fr}.resource{grid-template-columns:1fr}.rankrow{font-size:12px}}
 .labbar{margin-bottom:16px}.studycols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
 .studycols .rankcard{display:flex;flex-direction:column;justify-content:flex-end;overflow-wrap:anywhere;min-width:0}.studycols .rankcard>strong{flex:1}
-.studycols progress{height:8px;margin:6px 0}.bigrate{font-size:clamp(26px,3vw,40px);color:var(--hi);letter-spacing:-1px}
+.bigrate{font-size:clamp(26px,3vw,40px);color:var(--hi);letter-spacing:-1px}
 .delta{padding:10px 16px;border-left:3px solid var(--hi);background:#193239;margin-bottom:12px}.delta p{margin:4px 0}
 .tablewrap{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:8px}.tablewrap table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .tablewrap th,.tablewrap td{text-align:right;border-bottom:1px solid var(--line);white-space:nowrap;padding:9px 10px}.tablewrap th{position:sticky;top:0;background:#233541}
@@ -64,7 +64,7 @@ footer{padding:12px 2.4%;border-top:1px solid var(--line)}iframe{width:100%;heig
 .handslist{max-height:345px;overflow:auto;margin-bottom:10px}.handslist details{border-bottom:1px solid var(--line);padding:4px 0}
 .labgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}.labresult .flex{margin-top:8px}.labresult .rankcard .flex{margin-top:6px}
 @media(min-width:901px) and (max-width:1450px){header nav{width:100%;order:3}header nav button{padding:7px 9px}}
-.rankcard>strong,.rankcard .row strong{overflow-wrap:anywhere}.rankcard progress{margin:8px 0 0}
+.rankcard>strong,.rankcard .row strong{overflow-wrap:anywhere}.gauge{padding:5px 0;margin:4px 0 0;min-width:0;background:linear-gradient(var(--line),var(--line)) left bottom 5px/100% 1px no-repeat}.gauge span{display:block;height:4px;min-width:2px;background:var(--gauge)}
 .prog{margin:10px 0 4px}.progtrack{height:10px;border:1px solid var(--line);border-radius:6px;background:var(--focus);overflow:hidden}
 .progtrack span{display:block;width:0;height:100%;border-radius:5px;background:var(--hi);transition:width .4s}
 .prog.idle .progtrack span{background:var(--dim)}
@@ -91,13 +91,13 @@ footer{padding:12px 2.4%;border-top:1px solid var(--line)}iframe{width:100%;heig
 
 .learnfirst{border-color:var(--hi);background:linear-gradient(180deg,#143034,#141f2a 70%)}.learnfirst h2{font-size:clamp(22px,2.4vw,30px)}
 .learnwhy{margin:0 0 14px;padding-left:20px;color:var(--fg)}.learnwhy li{margin:4px 0;overflow-wrap:anywhere}
-.learnparts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}.learnparts .rankcard{margin:0;min-width:0}.learnparts progress{width:100%}
+.learnparts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:12px 0}.learnparts .rankcard{margin:0;min-width:0}
 .learntable{margin:12px 0}.learntable tr.on td{background:#193a3c}.learntable td:last-child{white-space:normal}
 .learntrap{margin:6px 0;background:#111b26;border-radius:6px;padding:3px 8px}.learntrap summary.err{color:#ffb59b}.learntrap p,.learncard p,.rankrow span{overflow-wrap:anywhere}
 .learncard details{margin-top:8px}
 
 /* Widok z obrazkami, PSCT i endboardami. ui-design: keep literal-color i default-font — arkusz od początku używa literałów i system-ui */
-:root{--ink:#0b1219;--well:#101b25;--p-condition:#1b4a37;--p-cost:#5b2a30;--p-effect:#1f3f68;--l-condition:#86e3ad;--l-cost:#ffa3a3;--l-effect:#93c5ff;
+:root{--gauge:#8f9fd6;--ink:#0b1219;--well:#101b25;--p-condition:#1b4a37;--p-cost:#5b2a30;--p-effect:#1f3f68;--l-condition:#86e3ad;--l-cost:#ffa3a3;--l-effect:#93c5ff;
 --c-hopt:#ffd166;--c-sopt:#ffb86b;--c-restrict:#ff8fa3;--c-summon:#c9b0ff;--c-continuous:#a9bccd;--c-target:#7ee8fa;--c-quick:#f4f48a;--c-trigger:#8fe3a0;--c-timing:#ff9b54;--c-conj:#ffffff}
 nav{flex:1;justify-content:center;gap:4px 20px}.navgroup{display:flex;align-items:center;flex-wrap:wrap;gap:2px}
 .navlabel{font:bold 10px/1 ui-monospace,monospace;letter-spacing:1.2px;color:var(--dim);margin-right:4px;padding:4px 5px;border:1px solid var(--line);border-radius:4px}
@@ -1686,7 +1686,7 @@ function showStudy(study){
    const rate=el(box,'div',null,'flex')
    el(rate,'b',percent(s.p),'bigrate')
    el(rate,'span',s.hits+' / '+s.n+' potwierdzonych')
-   const bar=el(box,'progress');bar.max=s.n;bar.value=s.hits;bar.setAttribute('aria-label','Odsetek potwierdzonych prób')
+   gauge(box,s.hits,s.n,'Potwierdzone próby: '+s.hits+' z '+s.n+' ('+percent(s.p)+')','Długość słupka • odsetek rąk, w których potwierdzono cel ('+s.hits+' z '+s.n+'). To wynik testu, nie postęp liczenia.')
    el(box,'p','Przedział 95% • '+percent(s.lo)+' – '+percent(s.hi))
    el(box,'p','Bez celu w limicie • '+s.miss+' · w tym bez rozwinięcia • '+s.stalled+' · niepełne • '+s.unknown,'muted')
  }
@@ -2644,7 +2644,7 @@ function learnDetail(box,report,r){
    const cell=el(parts,'div',null,'rankcard')
    const top=el(cell,'div',null,'row')
    el(top,'strong',label);el(top,'b',learnNumber(value)+' / '+max,'tag')
-   const meter=el(cell,'progress');meter.max=max;meter.value=value;meter.setAttribute('aria-label',label)
+   gauge(cell,value,max,label+': '+learnNumber(value)+' z '+max+' punktów tego składnika wyniku','Długość słupka • punkty zdobyte w tym składniku ('+learnNumber(value)+') względem jego maksimum ('+max+'). To ocena linii, nie postęp liczenia.')
    el(cell,'p',note,'muted')
  }
  el(box,'p','Wynik '+learnNumber(r.total)+' / 100 · kopie '+r.copies.join(' + ')+' · otwarcie w '+percent(r.odds)+' rąk startowych'+(r.incomplete?' · niepełne składniki • '+r.incomplete+' (liczone jako 0)':''))
@@ -3584,6 +3584,7 @@ function endboardsView(){
  el(box,'h2','Do których pól talia dochodzi najczęściej?')
  if(!all.length){el(box,'p','Brak zapisanych linii. Uruchom analizę otwarć albo zadanie w kolejce.');return}
  el(box,'p','Identyczne pola końcowe z różnych otwarć są zgrupowane. O identyczności decydują ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii znalezionych w ograniczonym wyszukiwaniu, nie częstości w grze.')
+ el(box,'p','Procent przy polu to udział jego linii we wszystkich liniach talii. Słupek porównuje liczbę linii z najczęstszym polem (pełny słupek = najczęstsze pole) i nie jest postępem żadnego liczenia.')
  const bar=el(box,'div',null,'flex')
  const sorter=select(bar,[['count','Najwięcej linii'],['openings','Najwięcej otwarć'],['cards','Najwięcej kart na polu'],...(hit.scores?[['score','Najwyższy wynik rankingu']]:[])],'Kolejność endboardów')
  sorter.value=endSort
@@ -3593,15 +3594,16 @@ function endboardsView(){
  const by={count:g=>g.count,openings:g=>g.openings.length,cards:g=>g.cards,score:g=>g.score?.total??-1}[endSort]
  const rows=all.slice().sort((a,b)=>!a.cards-!b.cards||by(b)-by(a))
  const grid=el(v,'div',null,'endgrid')
- const top=rows[0]?.count||1
+ const top=all.reduce((n,g)=>Math.max(n,g.count),1)
  for(const g of rows.slice(0,endShown)){
    const card=el(grid,'article',null,'rankcard endboard'+(endFilter?.key===g.key&&!endFilter.opening?' on':''))
    miniBoard(card,g.frame)
    el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
    if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
-   const meter=el(card,'progress');meter.max=top;meter.value=g.count
-   meter.setAttribute('aria-label','Liczba linii do tego pola')
-   el(card,'p',g.count+' linii ('+percent(g.count/deck.lines.length)+') · '+g.openings.length+' otwarć · najkrótsza • '+endRoute(g.shortest))
+   const share=percent(g.count/deck.lines.length)+' wszystkich linii talii'
+   gauge(card,g.count,top,'Częstość pola: '+g.count+' linii, '+share+'. Słupek liczony względem najczęstszego pola ('+top+' linii).',
+     'Długość słupka • liczba linii do tego pola ('+g.count+') względem najczęstszego pola ('+top+'). To porównanie pól, nie postęp liczenia.')
+   el(card,'p',g.count+' linii · '+share+' · '+g.openings.length+' otwarć · najkrótsza • '+endRoute(g.shortest))
    const from=el(card,'p',null,'muted')
    from.textContent='Najczęściej z • '+g.openings.slice(0,3).map(o=>names(o.opening)+(o.count>1?' ×'+o.count:'')).join(' · ')+(g.openings.length>3?' · i '+(g.openings.length-3)+' innych':'')
    endScore(card,g)
@@ -3619,6 +3621,13 @@ function el(parent,tag,text,cls){
  if(text!=null)n.textContent=text
  if(cls)n.className=cls
  parent.append(n);return n
+}
+// Słupek udziału (częstość, punkty, odsetek). To nie postęp: bez role=progressbar i bez animacji.
+function gauge(parent,value,max,label,tip){
+ const g=el(parent,'div',null,'gauge')
+ g.setAttribute('role','img');g.setAttribute('aria-label',label);g.title=tip||label
+ el(g,'span').style.width=(max>0?Math.max(0,Math.min(1,value/max))*100:0).toFixed(1)+'%'
+ return g
 }
 function button(parent,text,fn,cls){const b=el(parent,'button',text,cls);b.onclick=fn;return b}
 function select(parent,items,label){

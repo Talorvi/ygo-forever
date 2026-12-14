@@ -180,7 +180,7 @@ function showStudy(study){
    const rate=el(box,'div',null,'flex')
    el(rate,'b',percent(s.p),'bigrate')
    el(rate,'span',s.hits+' / '+s.n+' potwierdzonych')
-   const bar=el(box,'progress');bar.max=s.n;bar.value=s.hits;bar.setAttribute('aria-label','Odsetek potwierdzonych prób')
+   gauge(box,s.hits,s.n,'Potwierdzone próby: '+s.hits+' z '+s.n+' ('+percent(s.p)+')','Długość słupka • odsetek rąk, w których potwierdzono cel ('+s.hits+' z '+s.n+'). To wynik testu, nie postęp liczenia.')
    el(box,'p','Przedział 95% • '+percent(s.lo)+' – '+percent(s.hi))
    el(box,'p','Bez celu w limicie • '+s.miss+' · w tym bez rozwinięcia • '+s.stalled+' · niepełne • '+s.unknown,'muted')
  }
