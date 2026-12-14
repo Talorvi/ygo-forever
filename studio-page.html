@@ -1,0 +1,33 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TCG Explorer • Studio 1.1</title><style>/*STYLE*/</style></head>
+<body>
+<header>
+<div class="brand"><svg viewBox="0 0 42 42" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 2 38 12 38 30 21 40 4 30 4 12Z M4 12 21 22 38 12 M21 22V40 M12 7 30 17 30 27 21 32 M12 17V26L21 31"/></svg><strong>TCG <span>Explorer</span></strong><small>1.1</small></div>
+<nav id="tabs"></nav>
+<button id="import" class="primary">＋ Importuj YDK</button>
+</header>
+<div id="layout">
+<aside>
+<div class="row"><label for="decks">TALIA</label><button id="manage" class="plain">Zarządzaj</button></div>
+<select id="decks"></select><div id="deckinfo" class="muted"></div>
+<input type="search" id="query" placeholder="Szukaj karty lub celu…" aria-label="Szukaj w liniach">
+<div id="filters" class="flex"></div>
+<div class="row count"><label id="count"></label><button id="sort" class="plain">Sortuj ↓</button></div>
+<div id="list"></div>
+</aside>
+<main><div id="summary"></div><div id="view"></div></main>
+</div>
+<iframe id="previous" title="Raport Toon Tri-Brigade 0.5" sandbox="allow-scripts" hidden></iframe>
+<footer><span>TCG · Main Phase 1 · Gra jako pierwszy · Wyniki zależą od budżetu i kolejności talii</span><button class="plain" id="about">Dane i licencje</button></footer>
+<dialog id="modal"><div class="row"><h2 id="modal-title"></h2><button id="close" aria-label="Zamknij">✕</button></div><div id="content"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script id="trials" type="application/octet-stream">/*TRIALS*/</script>
+<script id="data" type="application/json">/*SEED*/</script>
+<script id="handSample" type="application/json">/*HANDS*/</script>
+<script id="bundle" type="application/octet-stream">/*WORKER*/</script>
+<script id="payload" type="application/octet-stream">/*PAYLOAD*/</script>
+<script id="sample" type="text/plain">/*SAMPLE*/</script>
+<script id="report" type="application/octet-stream">/*OLD*/</script>
+<template id="licence"><pre>/*LICENSE*/</pre></template>
+<script>/*DESKTOP*/
+/*APP*/</script></body></html>

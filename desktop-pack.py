@@ -1,0 +1,32 @@
+"""Pack the already built UI with portable Node.js runtimes, without npm installation."""
+import argparse,hashlib,tarfile,zipfile,stat
+from pathlib import Path
+p=argparse.ArgumentParser()
+p.add_argument('archives',type=Path,help='directory with npm pack tarballs')
+p.add_argument('dest',type=Path,help='output folder')
+args=p.parse_args()
+args.dest.mkdir(exist_ok=True,parents=True)
+hashes={'linux':'6d747cda21df616c78e9ed4f8a816cbacd25f24c1abb4d9aa26773d000e24bd9',
+        'win':'e284d488d0c7ed4cac1661a5af10a034e42a112689b329f4d0e2551e868462fd'}
+files="""desktop.js desktop-plan.js desktop-queue.js desktop-thread.js package.json studio.bundle.mjs studio.payload
+studio.html cards.js tcg.js studio-analysis.js studio-lab-data.js data/db/cards.cdb data/lists/0TCG.lflist.conf
+README.md NOTICE.txt COPYING LICENSE-Node.txt START.txt demo.ydk toon.ydk""".split()
+for key,digest in hashes.items():
+ archive=args.archives/f'node-{key}-x64-24.22.3.tgz'
+ if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:raise ValueError('Check Node.js tarball')
+ windows=key=='win'
+ suffix='Windows' if windows else 'Linux'
+ target=args.dest/f'TCG-Explorer-1.1-{suffix}-x64.zip'
+ runtime='node.exe' if windows else 'node'
+ with tarfile.open(archive) as packed,zipfile.ZipFile(target,'w') as z:
+  def put(name,data):
+   info=zipfile.ZipInfo('TCG-Explorer-1.1/'+name)
+   info.create_system=3
+   mode=0o755 if name in ['Start.sh','node','node.exe'] else 0o644
+   info.external_attr=(stat.S_IFREG|mode)<<16
+   z.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=5)
+  for f in files:put(f,Path(f).read_bytes())
+  if windows:put('Start.cmd',Path('Start.cmd').read_text().replace('\n','\r\n').encode())
+  else:put('Start.sh',Path('Start.sh').read_bytes())
+  put(runtime,packed.extractfile('package/bin/'+runtime).read())
+ print(target,hashlib.sha256(target.read_bytes()).hexdigest())

@@ -1,0 +1,68 @@
+import createCore,{OcgDuelMode as D,OcgMessageType as M,OcgProcessResult as P} from 'ocgcore-wasm'
+import {readFileSync,existsSync} from 'node:fs'
+import {card,name} from './cards.js'
+const lib=await createCore({sync:true})
+const scripts=new Map()
+function read(file){
+  if(!/^[\w.]+\.lua$/.test(file)) return null
+  if(!scripts.has(file)){
+    const path='data/scripts/'+(/^c\d+\.lua$/.test(file)?'official/':'')+file
+    scripts.set(file,existsSync(path)?readFileSync(path,'utf8'):null)
+  }
+  return scripts.get(file)
+}
+const team={startingDrawCount:0,drawCountPerTurn:1,startingLP:8000}
+export function run(deck,opening,visit,{seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck}={}){
+  const errors=[]
+  const h=lib.createDuel({team1:team,team2:{...team,startingDrawCount:5},
+    flags:D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER,
+    seed,cardReader:card,scriptReader:read,
+    errorHandler:(type,msg)=>errors.push(msg)})
+  if(!h) throw Error('createDuel')
+  try{
+    for(const f of ['constant.lua','utility.lua'])
+      if(!lib.loadScript(h,f,read(f))) throw Error(errors.join('\n')||f)
+    const add=(code,location,player=0)=>lib.duelNewCard(h,{code,location,team:player,
+      duelist:0,controller:player,sequence:0,position:8})
+    const rest=deck.main.slice()
+    for(const id of opening){
+      const i=rest.indexOf(id)
+      if(i<0) throw Error('Brak kopii '+name(id))
+      rest.splice(i,1)
+    }
+    rest.forEach(id=>add(id,1))
+    deck.extra.forEach(id=>add(id,64))
+    opening.forEach(id=>add(id,2))
+    ;(opponentDeck??deck.main).forEach(id=>add(id,1,1))
+    if(opponentSpell)add(opponentSpell,1,1)
+    lib.startDuel(h)
+    const zone=(location,flags=1)=>lib.duelQueryLocation(h,{controller:0,location,flags}).filter(Boolean)
+    const snapshot=()=>{
+      const monsters=zone(4,3), spells=zone(8,3)
+      const ids=cards=>cards.map(c=>c.code)
+      return {monsters:ids(monsters),spells:ids(spells),hand:ids(zone(2)),grave:ids(zone(16)),
+        banished:ids(zone(32)),facedown:ids([...monsters,...spells].filter(c=>c.position&10))}
+    }
+    const layout=()=>{
+      const slots=location=>lib.duelQueryLocation(h,{controller:0,location,flags:3})
+        .map(c=>c?[c.code,c.position]:null)
+      return {m:slots(4),s:slots(8),x:zone(64).map(c=>c.code),d:zone(1).length}
+    }
+    for(let i=0;i<5000;i++){
+      const state=lib.duelProcess(h)
+      const messages=lib.duelGetMessage(h)
+      onMessages?.(messages)
+      if(onDraw)for(const m of messages)if(m.type===M.DRAW&&m.player===0)onDraw(m.drawn)
+      if(errors.length) throw Error(errors[0])
+      if(messages.some(m=>m.type===M.RETRY)) throw Error('RETRY')
+      if(state===P.END) return
+      if(state===P.CONTINUE) continue
+      const msg=messages.at(-1)
+      if(!msg) throw Error('Brak decyzji')
+      const response=visit(msg,snapshot,()=>zone(64).map(c=>c.code),layout)
+      if(!response) return
+      lib.duelSetResponse(h,response)
+    }
+    throw Error('Limit przetwarzania')
+  }finally{lib.destroyDuel(h)}
+}

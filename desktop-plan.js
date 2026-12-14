@@ -1,0 +1,101 @@
+import {parse,openings,name,format,card} from './cards.js'
+import {comparePair} from './studio-analysis.js'
+import {tallyHands,pairedHands} from './studio-lab-data.js'
+import {availableParallelism,freemem,totalmem} from 'node:os'
+export const encoder=d=>['#main',...d.main,'#extra',...d.extra,'!side',...d.side,''].join('\n')
+export function machine(){
+ const cpu=availableParallelism(),gb=Math.min(totalmem(),process.constrainedMemory()||Infinity)/2**30,free=Math.min(freemem(),process.availableMemory())/2**30
+ const max=Math.min(cpu,24,Math.max(1,Math.floor(Math.min(gb*.65,free*.8))))
+ return {cpu,gb:Math.round(gb*10)/10,max,suggested:Math.min(max,Math.max(1,cpu-2),12)}
+}
+function number(n,min,max){
+ if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Liczba poza zakresem '+min+'–'+max)
+ return n
+}
+export function variants(deck,limit,seed){
+ const ids=[...new Set(deck.main)].sort((a,b)=>a-b),list=[]
+ for(const from of ids)for(const to of ids){
+   if(from===to)continue
+   const main=deck.main.slice()
+   main[main.indexOf(from)]=to
+   try{parse(encoder({...deck,main}))}catch{continue}
+   list.push({from,to,label:'−1 '+name(from)+' / +1 '+name(to)})
+ }
+ if(!list.length)throw Error('Brak legalnych zmian o jedną kopię w Main Decku.')
+ // Seeded permutation gives a repeatable subset, independent of input order.
+ let x=seed^0x352ce719
+ for(let i=list.length-1;i>0;i--){
+   x=(Math.imul(x,1664525)+1013904223)>>>0
+   const j=Math.floor(x/4294967296*(i+1))
+   ;[list[i],list[j]]=[list[j],list[i]]
+ }
+ return {available:list.length,changes:[{label:'Oryginał'},...list.slice(0,limit)]}
+}
+export function changed(deck,change){
+ const main=deck.main.slice()
+ if(change.from)main[main.indexOf(change.from)]=change.to
+ return {...deck,main}
+}
+export function plan(input){
+ const {kind,budget,seed,threads,scope,goal}=input
+ const deck=parse(input.ydk)
+ const title=String(input.title||'Talia').slice(0,100)
+ number(threads,1,24)
+ if(![2,6,12,24,48,96].includes(budget))throw Error('Nieprawidłowy budżet')
+ const p={deck,title,kind,budget,threads}
+ if(kind==='scan'){
+   if(!['all','solo','pairs'].includes(scope))throw Error('Nieprawidłowy zakres')
+   const total=openings(deck.main).filter(o=>scope!=='solo'||o.length===1).length
+   return {...p,scope,total,dual:!!input.dual,simulate:!!input.simulate}
+ }
+ if(kind!=='opt')throw Error('Nieznany typ zadania')
+ number(seed,0,4294967295)
+ const checkBudget=input.checkBudget??budget
+ if(![2,6,12,24].includes(checkBudget)||checkBudget<budget)throw Error('Budżet kontrolny musi być co najmniej równy wstępnemu')
+ if(budget>24)throw Error('Maksymalnie 24 przebiegi dla pięciu kart')
+ if(goal.type==='extra'&&!deck.extra.length)throw Error('Pusty Extra Deck')
+ if(goal.type==='card'&&![...deck.extra,...deck.main].includes(goal.id))throw Error('Karta spoza talii')
+ if(!['extra','card'].includes(goal.type))throw Error('Nieznany cel')
+ const n=number(input.n,5,1000),hold=number(input.hold,10,5000)
+ const pool=variants(deck,number(input.limit,1,512),seed)
+ const train=n*pool.changes.length
+ return {...p,seed,n,hold,checkBudget,goal,...pool,train,total:train+hold}
+}
+export function rank(p,samples){
+ const scores=p.changes.map((change,id)=>({...change,id,hits:0,issues:0,n:0}))
+ for(const {idx,result} of samples){
+   const row=scores[Math.floor(idx/p.n)]
+   row.hits+=Number(result.hit);row.issues+=Number(result.warn);row.n++
+ }
+ if(scores.some(s=>s.n!==p.n))throw Error('Brak prób w rankingu')
+ return scores.sort((a,b)=>b.hits-a.hits||a.issues-b.issues||a.id-b.id)
+}
+export function optimizeReport(p,scores,tests){
+ const chosen=scores.find(s=>s.id!==0)
+ const rows=[tests.map(r=>r[0]),tests.map(r=>r[1])]
+ const paired=pairedHands(...rows),rates=rows.map(tallyHands)
+ const better=paired.half!==null&&paired.delta>paired.half&&rates.every(s=>!s.warnings)&&!chosen.issues
+ return {scores,chosen,better,paired,rates,rows,ydk:encoder(changed(p.deck,chosen)),available:p.available,
+   n:p.n,hold:p.hold,seed:p.seed,budget:p.budget,checkBudget:p.checkBudget,goal:p.goal}
+}
+export function reopen(id,p,records){
+ const cards={}
+ for(const code of new Set(Object.values(p.deck).flat())){
+   const {name,attack,defense,type,level,attribute,text}=card(code)
+   cards[code]={name,attack,defense,type,level,attribute,text}
+ }
+ const references=records.filter(r=>r.coverage.opening.length===1).map(r=>r.coverage)
+ const solos=new Map(references.map(r=>[r.opening[0],r]))
+ const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,
+   budget:p.budget,scope:p.scope,dual:p.dual,threads:p.threads,simulate:p.simulate}
+ for(const r of records){
+   if(p.scope==='pairs'&&r.coverage.opening.length===1)continue
+   result.coverage.push(r.coverage)
+   Object.assign(cards,r.cards)
+   for(const l of r.lines){
+     l.comparison=comparePair(l,solos)
+     result.lines.push(l)
+   }
+ }
+ return result
+}

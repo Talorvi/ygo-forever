@@ -1,0 +1,24 @@
+#interruptions h1{margin-top:19px}
+#interruptions .groups button{padding:9px 14px}
+#interruptions .intro{margin-top:15px}
+.htwrap{overflow:auto;padding-bottom:7px}
+.httable{border-spacing:4px;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.httable th{color:#afbed3;text-align:center;padding:3px 4px;white-space:nowrap}
+.httable th:first-child{text-align:left;position:sticky;left:0;background:#0d131e}
+.httable th.section{color:#65e8c1;font:600 12px monospace;letter-spacing:1px;padding-top:12px}
+.httable td{text-align:center}
+.httable button{padding:7px 5px;width:100%;min-width:64px;border:1px solid transparent;white-space:nowrap}
+.httable button.selected,.httable button:hover{outline:2px solid #fff}
+.htbad{background:#562c3e;color:#ffc2cb}
+.htmix{background:#493922;color:#ffdb89}
+.htgood{background:#183c3c;color:#8ef0ce}
+.htdraw{background:#203456;color:#b1d4ff}
+.htna{background:#161f2e;color:#899bb8}
+.htdetail{margin-top:18px;scroll-margin-top:14px}
+.htdetail select{width:100%;font-size:15px;padding:12px}
+.htdetail summary{color:#a7cdff}
+.htsplit{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:22px}
+.htsplit .zones{margin:0;align-self:start}
+.outcome{padding:10px 14px;border-left:3px solid #5ecdb0;background:#173333;color:#b9ffeb}
+.outcome.halt{border-color:#e2af6c;background:#372d21;color:#ffdaab}
+@media(max-width:700px){.htsplit{grid-template-columns:1fr}.httable th:first-child{max-width:127px;white-space:normal}.httable th.section{white-space:nowrap}.httable{font-size:12px}.htdetail{padding:13px}}

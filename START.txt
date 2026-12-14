@@ -1,0 +1,28 @@
+TCG Explorer 1.1
+
+Wersja bez instalacji • po rozpakowaniu otwórz studio.html w Chrome lub Edge.
+Kolejka zadań wymaga Node.js 24. W pakiecie z GitHuba zainstaluj Node.js
+z https://nodejs.org/ przed użyciem skryptu startowego.
+
+Jeśli działa wersja 1.0, najpierw użyj w niej „Kolejka” → „Zakończ proces”.
+
+1. Rozpakuj cały ZIP. Nie uruchamiaj programu z wnętrza archiwum.
+2. Windows x64 • dwukrotnie kliknij Start.cmd.
+   Linux x64 • uruchom ./Start.sh w terminalu w katalogu programu.
+   Gdy narzędzie rozpakowujące pominie uprawnienia, wykonaj sh Start.sh
+3. Pozostaw okno konsoli otwarte. Interfejs działa pod adresem http://127.0.0.1:43651
+   Jeśli okno nie otworzy się automatycznie, otwórz ten adres w Chrome, Chromium lub Edge.
+4. Aby poznać gotowe linie, otwórz „Próby” → „Gotowe próby Toon”.
+   Aby przetestować własne ustawienia, wybierz „Sprawdź obie kolejności”.
+   Do analizy całej talii przejdź do zakładki „Kolejka”. Możesz użyć wbudowanego Toon Tri-Brigade
+   albo wybrać „Importuj YDK” i „Otwórz w kolejce zadań”.
+5. Zacznij od „Przeszukaj otwarcia” albo „Optymalizuj proporcje”.
+   Tylko zadania dodane do kolejki są wykonywane w tle i zapisywane w SQLite.
+6. Możesz zamknąć okno interfejsu. Aby je przywrócić, ponownie użyj Start
+   lub przejdź pod adres z punktu 3. Aby zatrzymać proces, wybierz
+   „Kolejka” → „Zakończ proces”. Uruchom program ponownie, by wznowić pracę.
+   Zadań zatrzymanych przyciskiem „Wstrzymaj” nie wznawiamy automatycznie.
+
+Plik README.md zawiera instrukcję, ograniczenia i opis interpretacji wyników.
+Pakiety przenośne zawierają Node.js 24.22.3. Nie jest potrzebne pobieranie pakietów.
+Program korzysta z lokalnej przeglądarki. Nie wymaga konta ani serwera zewnętrznego.

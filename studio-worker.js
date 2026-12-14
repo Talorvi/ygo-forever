@@ -1,0 +1,109 @@
+import {pressure} from './pressure.js'
+import {fieldTrial} from './pressure-field.js'
+import {alignDecks,handTest} from './hands09.js'
+import {discover} from './discovery.js'
+import {parse,openings,format} from './cards.js'
+import {lesson,lookup} from './studio-engine.js'
+import {fieldKeys} from './studio-analysis.js'
+import {followup} from './followup.js'
+import {probe,defenses,rankRoutes} from './studio-probe.js'
+import {traps} from './interruptions.js'
+
+const send=message=>self.postMessage(message)
+let session
+async function init(data){
+ const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+ const {db,scripts}=await new Response(stream).json()
+ globalThis.database=db
+ globalThis.scripts=scripts
+ send({type:'ready'})
+}
+function analyze(deck,opening,budget,target,reference,dual=false,simulate=false){
+ const r=discover(deck,opening,{budget,width:4})
+ if(dual){
+   const old=discover(deck,opening,{budget,width:4,optimize:false})
+   r.runs+=old.runs
+   r.issues=[...new Set([...r.issues,...old.issues])]
+   r.lines.push(...old.lines)
+   r.lines.sort((a,b)=>b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
+ }
+ const layouts=new Map(),lines=[],ids=new Set()
+ for(const l of r.lines){
+   const b=l.board,keys=fieldKeys(b),k=keys.join()
+   const group=layouts.get(k)
+   if(!group)layouts.set(k,{keys,best:l})
+   else if(l.actions<group.best.actions||l.actions===group.best.actions&&l.steps.length<group.best.steps.length)group.best=l
+ }
+ if(!reference)for(const {best:l} of layouts.values()){
+   if(target&&![...l.board.monsters,...l.board.spells].includes(target))continue
+   try{
+     const route=lesson(deck,opening,l)
+     if(simulate)route.next=followup(deck,route)
+     for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
+     lines.push({...route,key:opening.join('-')+'_'+lines.length,tags:[]})
+   }catch(e){r.issues.push(e.message)}
+   if(lines.length>=3)break
+ }
+ const coverage={opening,runs:r.runs,issues:r.issues,stats:r.stats}
+ if(opening.length===1)coverage.fields=Array.from(layouts.values(),x=>x.keys)
+ return {coverage,lines,cards:lookup([...ids].filter(id=>!deck.main.includes(id)&&!deck.extra.includes(id)))}
+}
+self.onmessage=async({data})=>{
+ try{
+  if(data.type==='init')return await init(data.payload)
+  if(data.type==='parse'){
+   const deck=parse(data.ydk)
+   const all=openings(deck.main)
+   session={deck,all}
+   return send({type:'parsed',deck,cards:lookup([...Object.values(deck).flat(),...traps]),format,
+    solo:all.filter(h=>h.length===1).length,total:all.length})
+  }
+  if(!session)throw Error('Wczytaj talię ponownie.')
+  const {deck,all}=session
+  if(data.type==='pressure'){
+    const defense=fieldTrial(deck,data.line)
+    const report=pressure(deck,data.line,data.ids,data.policy,m=>send({type:'checking',...m}))
+    const ids=new Set()
+    for(const g of report.groups)for(const r of g.rows)for(const f of r.result?.frames||[]){
+      for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
+    }
+    return send({type:'pressure',report,defense,cards:lookup([...ids])})
+  }
+  if(data.type==='handSetup'){
+    const other=data.other?parse(data.other):null
+    session.lists=alignDecks(deck,other)
+    session.config=data.config
+    return send({type:'handsReady',other,cards:other?lookup(Object.values(other).flat()):{}})
+  }
+  if(data.type==='singleHand')return send({type:'singleHand',result:handTest(session.lists.at(-1),session.config,data.index)})
+  if(data.type==='handJob'){
+    const results=session.lists.map(list=>handTest(list,session.config,data.index))
+    return send({type:'handResult',index:data.index,results})
+  }
+  if(data.type==='followup')return send({type:'next',next:followup(deck,data.line)})
+  if(data.type==='rank'){
+    const ranking=rankRoutes(deck,data.line,data.count,m=>send({type:'ranking',...m}))
+    return send({type:'ranked',ranking})
+  }
+  if(data.type==='defense')return send({type:'defense',rows:defenses(deck,data.line)})
+  if(data.type==='probe'){
+    const report=probe(deck,data.line,data.trap,m=>send({type:'testing',...m}))
+    return send({type:'report',report})
+  }
+  const {budget,scope,target}=data
+  if(![2,6,12,24,48,96].includes(budget))throw Error('Nieznany budżet')
+  if(data.type==='job'){
+    const opening=all[data.index]
+    if(!opening)throw Error('Brak otwarcia')
+    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate)})
+  }
+  if(data.type!=='go')throw Error('Nieznane zadanie')
+  const jobs=all.filter(h=>scope==='all'||scope==='solo'&&h.length===1||scope==='pairs'&&h.length===2)
+  if(!jobs.length)throw Error('Brak otwarć')
+  let done=0
+  for(const opening of jobs)send({type:'result',done:++done,total:jobs.length,...analyze(deck,opening,budget,target,false)})
+  send({type:'complete'})
+ }catch(e){send({type:'error',message:e.message})}
+}
+send({type:'loaded'})

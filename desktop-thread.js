@@ -1,0 +1,45 @@
+import {parentPort,workerData} from 'node:worker_threads'
+import {readFileSync} from 'node:fs'
+import {encoder,changed} from './desktop-plan.js'
+const p=workerData
+// Use the very same compiled engine as the interactive trainer.
+let response
+globalThis.self={postMessage:m=>{response=m}}
+await import('./studio.bundle.mjs')
+async function call(data){
+ response=null
+ await self.onmessage({data})
+ if(!response||response.type==='error')throw Error(response?.message||'Brak wyniku silnika')
+ return response
+}
+await call({type:'init',payload:readFileSync('studio.payload','utf8')})
+await call({type:'parse',ydk:encoder(p.deck)})
+let last=-1
+parentPort.on('message',async({idx,winner})=>{
+ try{
+   let result
+   if(p.kind==='scan'){
+     const {coverage,lines,cards}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,dual:p.dual,simulate:p.simulate})
+     result={coverage,lines,cards}
+   }else{
+     const test=idx>=p.train
+     const candidate=test?winner:Math.floor(idx/p.n)
+     const key=test?-2:candidate
+     if(key!==last){
+       const config={goal:p.goal,seed:p.seed,budget:test?p.checkBudget:p.budget}
+       const other=candidate?encoder(changed(p.deck,p.changes[candidate])):null
+       await call({type:'handSetup',other,config})
+       last=key
+     }
+     if(test){
+       // Hold-out deals use their own range of indices and never train the optimizer.
+       result=(await call({type:'handJob',index:p.n+idx-p.train})).results
+     }else{
+       const row=(await call({type:'singleHand',index:idx%p.n})).result
+       result={hit:row.hit,warn:!!row.issues.length}
+     }
+   }
+   parentPort.postMessage({idx,result})
+ }catch(e){parentPort.postMessage({error:e.message})}
+})
+parentPort.postMessage({ready:true})

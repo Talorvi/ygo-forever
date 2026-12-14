@@ -1,0 +1,142 @@
+import {Worker} from 'node:worker_threads'
+import {DatabaseSync} from 'node:sqlite'
+import {plan,rank,reopen,optimizeReport,machine} from './desktop-plan.js'
+import {randomUUID} from 'node:crypto'
+
+export class Queue{
+ constructor(file){
+   this.db=new DatabaseSync(file)
+   this.db.exec(`
+     PRAGMA journal_mode=WAL;
+     PRAGMA synchronous=FULL;
+     PRAGMA foreign_keys=ON;
+     CREATE TABLE IF NOT EXISTS jobs(
+       id TEXT PRIMARY KEY, created INTEGER NOT NULL, state TEXT NOT NULL, config TEXT NOT NULL,
+       error TEXT, count INTEGER DEFAULT 0, lines INTEGER DEFAULT 0, warnings INTEGER DEFAULT 0
+     );
+     CREATE TABLE IF NOT EXISTS steps(
+       job TEXT REFERENCES jobs(id) ON DELETE CASCADE, idx INTEGER NOT NULL, result TEXT NOT NULL,
+       PRIMARY KEY(job,idx)
+     ) WITHOUT ROWID;
+     UPDATE jobs SET state='queued' WHERE state='running';
+   `)
+   this.record=this.db.prepare('INSERT INTO steps VALUES(?,?,?)')
+   this.advance=this.db.prepare('UPDATE jobs SET count=count+1,lines=lines+?,warnings=warnings+? WHERE id=?')
+   this.live=null
+   this.pump()
+ }
+ add(input){
+   const config=plan(input),id=randomUUID()
+   this.db.prepare("INSERT INTO jobs(id,created,state,config) VALUES(?,?,'queued',?)").run(id,Date.now(),JSON.stringify(config))
+   this.pump()
+   return id
+ }
+ list(){
+   return this.db.prepare('SELECT * FROM jobs ORDER BY rowid DESC').all().map(row=>{
+     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold}=JSON.parse(row.config)
+     delete row.config
+     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,
+       active:this.live?.id===row.id?this.live.pool.length:0}
+   })
+ }
+ state(id,status,error=null){
+   this.db.prepare('UPDATE jobs SET state=?,error=? WHERE id=?').run(status,error,id)
+ }
+ stop(){
+   if(!this.live)return
+   const {pool}=this.live
+   this.live=null
+   for(const w of pool)w.terminate()
+ }
+ action(id,cmd){
+   const row=this.db.prepare('SELECT state FROM jobs WHERE id=?').get(id)
+   if(!row)throw Error('Nie znaleziono zadania')
+   if(cmd==='pause'&&['running','queued'].includes(row.state)){
+     if(this.live?.id===id)this.stop()
+     this.state(id,'paused')
+   }else if(cmd==='resume'&&['paused','failed'].includes(row.state))this.state(id,'queued')
+   else if(cmd==='remove'&&['done','paused','failed'].includes(row.state))
+     this.db.prepare('DELETE FROM jobs WHERE id=?').run(id)
+   else throw Error('Stan zadania uległ zmianie')
+   this.pump()
+ }
+ scores(id,p){
+   const rows=this.db.prepare('SELECT idx,result FROM steps WHERE job=? AND idx<? ORDER BY idx').all(id,p.train)
+   return rank(p,rows.map(r=>({idx:r.idx,result:JSON.parse(r.result)})))
+ }
+ result(id){
+   const row=this.db.prepare('SELECT state,config FROM jobs WHERE id=?').get(id)
+   if(row?.state!=='done')throw Error('Wyniki będą dostępne po zakończeniu')
+   const p=JSON.parse(row.config)
+   const records=this.db.prepare('SELECT result FROM steps WHERE job=? AND idx>=? ORDER BY idx').all(id,p.train||0).map(r=>JSON.parse(r.result))
+   if(p.kind==='scan')return {kind:p.kind,data:reopen(id,p,records)}
+   return {kind:p.kind,data:optimizeReport(p,this.scores(id,p),records),deck:p.deck,title:p.title,cards:reopen(id,p,[]).cards}
+ }
+ pump(){
+   if(this.closed||this.live)return
+   const row=this.db.prepare("SELECT id,config FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1").get()
+   if(!row)return
+   const {id}=row,p=JSON.parse(row.config)
+   this.state(id,'running')
+   const saved=new Set(this.db.prepare('SELECT idx FROM steps WHERE job=?').all(id).map(r=>r.idx))
+   const work=this.live={id,pool:[]}
+   let cursor=0,busy=0,limit=p.train||p.total,winner
+   const end=(status,err)=>{
+     if(this.live!==work)return
+     this.stop()
+     this.state(id,status,err?.message??null)
+     setImmediate(()=>this.pump())
+   }
+   const next=w=>{
+     if(this.live!==work)return
+     while(cursor<limit&&saved.has(cursor))cursor++
+     if(cursor===limit){
+       if(busy)return
+       if(limit===p.total)return end('done')
+       winner=this.scores(id,p).find(s=>s.id!==0).id
+       limit=p.total
+       for(const item of work.pool)if(item.ready)next(item)
+       return
+     }
+     w.task=cursor++;busy++
+     w.postMessage({idx:w.task,winner})
+   }
+   const handle=(w,m)=>{
+     if(this.live!==work)return
+     try{
+       if(m.error)throw Error(m.error)
+       if(m.ready)w.ready=true
+       else{
+         if(m.idx!==w.task||!m.result)throw Error('Niezgodny numer próby')
+         const r=m.result
+         const warning=p.kind==='scan'?r.coverage.issues.length>0:Array.isArray(r)?r.some(x=>x.issues.length):r.warn
+         this.db.exec('BEGIN IMMEDIATE')
+         try{
+           this.record.run(id,m.idx,JSON.stringify(r))
+           this.advance.run(r.lines?.length||0,Number(warning),id)
+           this.db.exec('COMMIT')
+         }catch(e){this.db.exec('ROLLBACK');throw e}
+         busy--;w.task=null
+       }
+       next(w)
+     }catch(e){end('failed',e)}
+   }
+   try{
+     if(saved.size===p.total)return end('done')
+     const slots=Math.min(p.threads,machine().max,p.total-saved.size)
+     for(let i=0;i<slots;i++){
+       const w=new Worker(new URL('./desktop-thread.js',import.meta.url),{workerData:p})
+       work.pool.push(w)
+       w.on('message',m=>handle(w,m))
+       w.on('error',e=>end('failed',e))
+       w.on('exit',code=>end('failed',Error('Wątek zatrzymany • '+code)))
+     }
+   }catch(e){end('failed',e)}
+ }
+ close(){
+   this.closed=true
+   if(this.live)this.state(this.live.id,'queued')
+   this.stop()
+   this.db.close()
+ }
+}

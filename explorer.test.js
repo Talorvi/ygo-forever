@@ -1,0 +1,365 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {parse,openings} from './cards.js'
+import {search,replay} from './search.js'
+const raw=readFileSync('demo.ydk','utf8')
+const deck=parse(raw),rabbit=85138716,dai=911883,target=84013237
+test('Otwarcia bez permutacji i duplikatów',()=>{
+  assert.deepEqual(openings([1,1,2]),[[1],[2],[1,1],[1,2]])
+  assert.equal(openings(deck.main).length,118)
+})
+test('Import sprawdza limit kopii, rozmiar, listę TCG i strefy',()=>{
+  assert.throws(()=>parse(raw+'85138717\n'),/Limit/)
+  assert.throws(()=>parse(raw.replace('91152256\n','')),/rozmiar/)
+  assert.throws(()=>parse(raw.replace('84013237','21044178')),/Limit/)
+  assert.throws(()=>parse(raw.replace('98978921','91152256')),/strefa/)
+})
+test('Rescue Rabbit osiąga cel, replay odrzuca błędne pole',()=>{
+  const r=search(deck,[rabbit],{budget:1,target})
+  assert.deepEqual(r.issues,[])
+  const line=r.lines[0]
+  assert.deepEqual(line.board.monsters,[target])
+  assert.ok(replay(deck,[rabbit],line))
+  assert.equal(replay(deck,[rabbit],{...line,board:{}}),false)
+})
+test('Unexpected Dai z potworem i osobno',()=>{
+  for(const hand of [[dai],[4148264],[dai,4148264]]){
+    const r=search(deck,hand,{budget:3,target})
+    assert.deepEqual(r.issues,[])
+    assert.equal(r.lines.length>0,hand.length===2)
+  }
+})
+test('Bez celu wyniki obejmują Link Spider',()=>{
+  const r=search(deck,[4148264],{budget:1})
+  assert.ok(r.lines.some(l=>l.board.monsters.includes(98978921)))
+})
+const toon=parse(readFileSync('toon.ydk','utf8'))
+test('Lista RDYCS ma 46/15/15 kart i 337 otwarć',()=>{
+  assert.deepEqual(Object.values(toon).map(x=>x.length),[46,15,15])
+  assert.equal(openings(toon.main).length,337)
+})
+test('Fraktall przechodzi przez Arms Mouser do ustawionego Toon Terror',()=>{
+  const r=search(toon,[87209160],{profile:'toon',depth:128,budget:1})
+  assert.deepEqual(r.issues,[])
+  const l=r.lines[0]
+  assert.deepEqual(l.board.facedown,[53094821])
+  assert.ok(l.board.monsters.includes(33781156))
+  const frames=[]
+  assert.ok(replay(toon,r.opening,l,frames))
+  assert.deepEqual(frames.at(-1).board,l.board)
+})
+test('Fraktall może wybrać trzy wykluczenia i wejść w Shuraiga',()=>{
+  const line=search(toon,[87209160],{profile:'link',depth:128,budget:1}).lines[0]
+  assert.deepEqual(line.board.monsters,[99726621])
+  assert.equal(line.board.banished.length,3)
+})
+test('Test wyboru nazwy oraz poświęcenia potwora',()=>{
+  for(const hand of [[34314989,7293697],[45536531,8915275]]){
+    const r=search(toon,hand,{profile:'link',depth:128,budget:5})
+    assert.deepEqual(r.issues,[])
+  }
+})
+test('Tenki i Kitt otwierają alternatywną linię do Shuraiga',()=>{
+  const r=search(toon,[56196385,57103969],{profile:'link',depth:128,budget:32})
+  assert.ok(r.lines[0].board.monsters.includes(99726621))
+})
+import {discover,fingerprint} from './discovery.js'
+import {sample} from './trials.js'
+test('Tryb uniwersalny potwierdza drogę od Nervalla do Shuraiga',()=>{
+  const opening=[14816857]
+  const r=discover(toon,opening,{budget:12,width:4})
+  const line=r.lines.find(l=>l.board.monsters.includes(99726621))
+  assert.ok(line)
+  assert.ok(r.hashes.includes(fingerprint(line)))
+  assert.ok(replay(toon,opening,line))
+  assert.equal(sample(toon,opening,line,'link',3).hits,3)
+})
+test('Ograniczenie budżetu i deduplikacja widocznego pola',()=>{
+  const r=discover(deck,[rabbit],{budget:4,width:2})
+  assert.ok(r.runs>0&&r.runs<=4)
+  assert.equal(new Set(r.lines.map(l=>JSON.stringify(l.board))).size,r.lines.length)
+  assert.ok(r.lines.every(l=>replay(deck,[rabbit],l)))
+})
+import {probe,RAIGEKI,DUSTER} from './probe-field.js'
+import {identify} from './match.js'
+import {trial} from './trials.js'
+test('Toon Terror zatrzymuje oba zaklęcia w niezależnych próbach',()=>{
+  const opening=[45536531]
+  const line=search(toon,opening,{profile:'toon',depth:128,budget:1}).lines[0]
+  for(const spell of [RAIGEKI,DUSTER]){
+    const defended=probe(toon,opening,line,spell)
+    assert.equal(defended.negated,true)
+    assert.equal(defended.reply,53094821)
+    const control=probe(toon,opening,line,spell,false)
+    assert.equal(control.negated,false)
+    assert.equal(control.after[spell===RAIGEKI?'monsters':'spells'].length,0)
+  }
+})
+test('Almiraj chroni Shuraiga przed Raigeki bez negacji',()=>{
+  const opening=[14816857]
+  const line=discover(toon,opening,{budget:12,width:4}).lines.find(l=>l.board.monsters.includes(99726621))
+  const result=probe(toon,opening,line,RAIGEKI)
+  assert.equal(result.negated,false)
+  assert.equal(result.extraDelta,3)
+  assert.deepEqual(result.after.monsters,[99726621])
+  assert.deepEqual(probe(toon,opening,line,RAIGEKI,false).after.monsters,[])
+  assert.equal(probe(toon,opening,line,DUSTER).status,'unavailable')
+})
+test('Przy drugiej kopii wybierany jest efekt z pola',()=>{
+  const opening=[45536531]
+  const line=search(toon,opening,{profile:'toon',depth:128,budget:1}).lines[0]
+  const annotated=identify(toon,opening,line)
+  let duplicate=false
+  for(let n=1;n<=10;n++){
+    trial(toon,opening,annotated,'toon',n,true,undefined,(_,hand)=>{
+      if(hand.includes(7293697))duplicate=true
+    })
+  }
+  assert.ok(duplicate)
+})
+import {prepare,windows,testWindow,inspect} from './interruptions.js'
+const baseline=JSON.parse(readFileSync('consistency.json','utf8'))
+function starter(profile,id){
+  return prepare(toon,baseline.find(r=>r.profile===profile&&r.opening[0]===id))
+}
+test('Ash na Rabbit i na Evil Box prowadzi do różnych wyników',()=>{
+  const ctx=starter('toon',45536531)
+  const {tests,windows:n}=inspect(ctx,14558127,6)
+  assert.equal(n,3)
+  assert.equal(tests[0].outcome,'miss')
+  assert.equal(tests.at(-1).outcome,'adapted')
+  assert.ok(tests.at(-1).board.facedown.includes(53094821))
+})
+test('Brak legalnego Nibiru przy krótkiej linii, legalne po przywołaniu Shuraiga',()=>{
+  assert.equal(windows(starter('toon',45536531),27204311).spots.length,0)
+  const p=inspect(starter('link',14816857),27204311,3)
+  assert.equal(p.tests.length,1)
+  assert.equal(p.tests[0].outcome,'miss')
+  assert.ok(p.tests[0].board.monsters.includes(27204312))
+})
+test('D.D. Crow wybiera różne karty w tym samym oknie',()=>{
+  const ctx=starter('link',14816857)
+  const {spots,path}=windows(ctx,24508238)
+  const spot=spots.find(s=>s.chain.at(-1)===56196385)
+  const tests=testWindow(ctx,24508238,path,spot,2)
+  assert.ok(tests.length>=2)
+  assert.equal(tests.length,new Set(tests.map(t=>t.target.slot)).size)
+})
+test('Fuwalos liczy dobrania w badanym odcinku',()=>{
+  const ctx=starter('link',14816857)
+  const {spots,path}=windows(ctx,42141493)
+  assert.equal(testWindow(ctx,42141493,path,spots[0],1)[0].draws,3)
+  assert.equal(testWindow(ctx,42141493,path,spots.at(-1),1)[0].draws,0)
+})
+
+import {fieldKeys,covers,comparePair,hints} from './studio-analysis.js'
+import {lesson} from './studio-engine.js'
+import {probe as probeLine} from './studio-probe.js'
+test('Porównanie uwzględnia kopie, strefy i zakrycie',()=>{
+ const f=fieldKeys({monsters:[1,1],spells:[2],facedown:[2]})
+ assert.ok(covers(f,['m1+','m1+','s2-']))
+ assert.ok(!covers(f,['m1+','m1+','m1+']))
+ assert.ok(!covers(f,['s2+']))
+ assert.ok(!covers(f,['s1+']))
+})
+test('Para wykraczająca poza sumę, suma i pole z solo',()=>{
+ const refs=new Map([[1,{fields:[['m3+']],issues:[]}],[2,{fields:[['m4+']],issues:[]}]])
+ const classify=(monsters,hand=[],opening=[1,2])=>comparePair({opening,frames:[{monsters,hand,spells:[],facedown:[]}]},refs)?.kind
+ assert.equal(classify([3]),'solo')
+ assert.equal(classify([3,4]),'combined')
+ assert.equal(classify([3,3],[],[1,1]),'combined')
+ assert.equal(classify([3,5]),'candidate')
+ assert.equal(classify([3,5],[1]),'hand')
+ assert.equal(classify([]),undefined)
+ assert.equal(classify([3,5],[],[1,8]),undefined)
+ refs.get(2).issues.push('test')
+ assert.equal(classify([3,5]),'partial')
+})
+test('Wskazówki efektów rozpoznają słowa kluczowe',()=>{
+ assert.deepEqual(hints({text:'(Quick Effect): negate the activation, and if you do, destroy it.'}),['negacja','usuwanie','efekt szybki'])
+ assert.deepEqual(hints({text:'A normal monster.'}),[])
+})
+test('Test handtrapu dla importowanej talii odrzuca zły zapis i sprawdza kilka dróg',()=>{
+ const opening=[rabbit,dai]
+ const raw=discover(deck,opening,{budget:2}).lines.find(l=>l.board.monsters.includes(target))
+ const l=lesson(deck,opening,raw)
+ assert.throws(()=>probeLine(deck,{...l,picks:[999]},10045474),/decyzji/)
+ const result=probeLine(deck,l,10045474)
+ assert.equal(result.rows.length,3)
+ for(const row of result.rows){
+   assert.deepEqual(row.issues,[])
+   assert.ok(row.tests.length)
+   assert.ok(row.tests.some(t=>t.outcome==='miss'))
+   assert.ok(row.tests.some(t=>t.outcome!=='miss'))
+   if(row.line)assert.deepEqual(fieldKeys(row.line.frames.at(-1)),fieldKeys(raw.board))
+ }
+})
+
+import {followup} from './followup.js'
+import {summarize,rankRoutes} from './studio-probe.js'
+test('Pamięć rozpoznaje prefiksy, a odłożona gałąź wraca do kolejki',()=>{
+ const opening=[rabbit,dai]
+ const args={budget:8,width:2}
+ const a=discover(deck,opening,args)
+ const b=discover(deck,opening,args)
+ assert.ok(a.stats.prefixHits>0&&a.stats.resumed>0&&a.stats.revisits>0)
+ assert.deepEqual(a,b)
+ assert.ok(a.runs<=args.budget)
+ assert.ok(a.lines.every(l=>replay(deck,opening,l)))
+ const old=discover(deck,opening,{...args,optimize:false})
+ assert.equal(old.stats.prefixHits,0)
+ assert.deepEqual(a.issues,[])
+})
+test('Po pasie przeciwnika zasoby i aktywacje pochodzą z trzeciej tury',()=>{
+ const opening=[rabbit,dai]
+ const line=lesson(deck,opening,discover(deck,opening,{budget:2}).lines.find(l=>l.board.monsters.includes(target)))
+ const n=followup(deck,line)
+ assert.deepEqual(n.draws,[69247929])
+ assert.deepEqual(n.actions.effects,[98978921])
+ assert.equal(n.options,2)
+ assert.ok(followup(deck,{...line,picks:[999]}).issue)
+})
+test('Ranking odróżnia brak okna, niepełny test, sukces i przerwanie',()=>{
+ const base={issues:[],windows:0,tests:[]}
+ assert.equal(summarize(base).status,'closed')
+ assert.equal(summarize({...base,issues:['Błąd']}).status,'unknown')
+ assert.equal(summarize({...base,windows:1}).status,'unknown')
+ const tests=[{number:1,outcome:'adapted',draws:2}]
+ assert.equal(summarize({...base,windows:1,tests}).status,'held')
+ tests.push({number:1,outcome:'miss',draws:1})
+ const x=summarize({...base,windows:1,tests})
+ assert.equal(x.status,'blocked')
+ assert.equal(x.draws,2)
+})
+test('Ranking sprawdza te same handtrapy dla wszystkich wariantów',()=>{
+ const opening=[rabbit,dai]
+ const line=lesson(deck,opening,discover(deck,opening,{budget:2}).lines.find(l=>l.board.monsters.includes(target)))
+ const r=rankRoutes(deck,line,3)
+ assert.equal(r.rows.length,3)
+ assert.equal(r.reports.length,3)
+ for(const row of r.rows){
+   assert.deepEqual(row.results.map(t=>t.trap),[14558127,10045474,97268402])
+   assert.equal(row.safe,0)
+   assert.equal(row.unknown,0)
+   assert.equal(row.next.options,2)
+ }
+})
+
+import {deal,alignDecks,handTest,reached} from './hands09.js'
+import {tallyHands,pairedHands,cardSignals,guideRows,handCsv} from './studio-lab-data.js'
+test('Losowanie pięciu fizycznych kopii bez zwracania jest powtarzalne',()=>{
+ const [a,b]=alignDecks(deck,{...deck,main:deck.main.slice().reverse()})
+ assert.deepEqual(a,b)
+ for(let i=0;i<100;i++){
+   const x=deal(a,2026,i)
+   assert.deepEqual(x,deal(b,2026,i))
+   assert.deepEqual(x.hand,x.deck.main.slice(0,5))
+   assert.deepEqual(x.deck.main.slice().sort(),deck.main.slice().sort())
+ }
+ assert.notDeepEqual(deal(a,0,1).deck.main,deal(a,1,1).deck.main)
+ assert.throws(()=>deal(a,-1,0))
+})
+test('Porównanie proporcji zachowuje jedną zmienioną pozycję i obsługuje różne rozmiary',()=>{
+ const variant=parse(readFileSync('variant09.ydk','utf8'))
+ const [a,b]=alignDecks(toon,variant)
+ assert.equal(a.main.filter((v,i)=>v!==b.main[i]).length,1)
+ for(let n=0;n<40;n++){
+   const x=deal(a,5,n),y=deal(b,5,n)
+   assert.equal(x.deck.main.filter((v,i)=>v!==y.deck.main[i]).length,1)
+ }
+ assert.equal(alignDecks(toon,deck)[1].main.length,40)
+})
+test('Cele uwzględniają odkrycie, strefy, kopie i przynależność do Extra Decku',()=>{
+ const b={monsters:[1,1],spells:[2],facedown:[2]}
+ assert.equal(reached(b,{type:'card',id:2}),false)
+ assert.ok(reached(b,{type:'card',id:2,set:true}))
+ assert.ok(reached(b,{type:'extra',extra:[1]}))
+ assert.ok(!reached(b,{type:'extra',extra:[2]}))
+ assert.ok(reached(b,{type:'field',keys:['m1+','m1+','s2-']}))
+ assert.ok(!reached(b,{type:'field',keys:['m1+','m1+','m1+']}))
+})
+test('Wyniki A/B, przedział Wilsona i próby nierozstrzygnięte',()=>{
+ const rows=[true,false,true,false].map((hit,index)=>({hit,index,issues:index===3?['limit']:[]}))
+ const s=tallyHands(rows)
+ assert.equal(s.p,0.5)
+ assert.equal(s.unknown,1)
+ assert.equal(s.miss,1)
+ assert.ok(s.lo<0.16&&s.hi>0.84)
+ const p=pairedHands(rows,rows.map(r=>({...r,hit:r.index<2})))
+ assert.deepEqual(p,{both:1,onlyA:1,onlyB:1,neither:1,delta:0,half:null})
+ assert.throws(()=>pairedHands(rows,rows.slice(1)))
+})
+test('Sygnały kart wymagają odpowiedniej liczby obserwacji',()=>{
+ const rows=Array.from({length:50},(_,i)=>({issues:[],hand:i<15?[1,1]:i<30?[1]:[2],hit:i>=15,fromDeck:[1]}))
+ const [flag]=cardSignals([1,1,2],rows)
+ assert.deepEqual(flag.flags,['Możliwy garnet','Sprawdź kopie'])
+ assert.equal(flag.fetched,35)
+ assert.equal(flag.multiple,15)
+ assert.ok(cardSignals([1],rows.slice(0,12))[0].flags.includes('Mała próba'))
+})
+test('Przykład 0.9 można powtórzyć w silniku i wyeksportować',()=>{
+ const study=JSON.parse(readFileSync('sample09.json'))
+ const [a,b]=alignDecks(toon,parse(study.other))
+ const seed=JSON.parse(readFileSync('studio-seed.json'))
+ for(const [i,d] of [a,b].entries())assert.deepEqual(handTest(d,study.config,0),study.rows[i][0])
+ assert.deepEqual(study.rows.map(rs=>tallyHands(rs).hits),[277,275])
+ assert.equal(handCsv({...study,cards:seed.cards}).split('\r\n').length,602)
+ const guide=guideRows(seed).flatMap(section=>section.lines)
+ assert.equal(guide.length,10)
+ assert.equal(new Set(guide.map(l=>l.opening.join())).size,10)
+})
+
+import {pressure,retained} from './pressure.js'
+import {fieldTrial} from './pressure-field.js'
+import {trialTable,trialHeader} from './studio-pressure-data.js'
+const trials=JSON.parse(readFileSync('studio-seed.json'))
+const fraktallTrial=trials.lines[1]
+test('Obrona zachowuje liczbę kopii, strefę oraz pozycję odkrytą lub zakrytą',()=>{
+ const field={monsters:[7,7,9],spells:[12],facedown:[7,12]}
+ assert.equal(retained(['m7+','m7+','m7-','m12-','s12+'],field),2)
+ assert.equal(retained(['s12-','m7-','m7+','m9+'],field),4)
+})
+test('Dwie pułapki z ręki w jednej symulacji i obie kolejności okien',()=>{
+ const report=pressure(trials.deck,fraktallTrial,[94145021,24508238])
+ assert.deepEqual(report.groups.map(g=>g.windows),[2,16])
+ const [first,second]=report.groups[0].rows.map(r=>r.result)
+ assert.equal(first.kept,3)
+ assert.equal(second.kept,5)
+ assert.equal(second.hit,true)
+ assert.deepEqual(second.played.map(p=>p.id),[94145021,24508238])
+ assert.ok(second.played[1].chain>second.played[0].chain)
+ assert.equal(second.frames.at(-1).offset,second.log.length)
+ assert.ok(report.groups.every(g=>g.rows.every(r=>!r.issues.length)))
+ assert.equal(report.groups[1].rows.at(-1).result.played.length,1)
+ assert.throws(()=>pressure(trials.deck,fraktallTrial,[94145021,94145021]),/różne/)
+ assert.throws(()=>pressure(trials.deck,fraktallTrial,[94145021,24508238],{second:4}),/zakres/)
+})
+test('Wspólny łańcuch i późniejsza reakcja wymagają osobnego sprawdzenia legalności',()=>{
+ const attempt=policy=>pressure(trials.deck,fraktallTrial,[97268402,10045474],{cap:1,budget:2,...policy}).groups[0].rows[0].result.played
+ assert.equal(attempt({}).length,1)
+ const together=attempt({sameChain:true})
+ assert.equal(together.length,2)
+ assert.equal(together[0].chain,together[1].chain)
+ assert.equal(attempt({sameChain:true,second:2}).length,1)
+})
+test('Wydany Toon Terror nie broni przed drugim zaklęciem',()=>{
+ const defense=fieldTrial(trials.deck,fraktallTrial)
+ assert.deepEqual(defense.map(g=>g.best.independent),[1,1])
+ for(const g of defense){
+   assert.equal(g.best.spent,1)
+   assert.ok(g.best.events[0].negated)
+   assert.ok(!g.best.events[1].offered.includes(53094821))
+   assert.ok(g.best.kept>g.control.kept)
+ }
+ const report={groups:[{order:[94145021,24508238],windows:0,rows:[]}],policy:{}}
+ assert.ok(trialTable(fraktallTrial,{report,defense},String).every(r=>r.length===trialHeader().length))
+})
+test('Almiraj i Toon Terror chronią pole w dwóch kolejnych łańcuchach',()=>{
+ const route=trials.lines.find(l=>l.key==='ce912409082518cb8b4414816857-91500017')
+ const both=fieldTrial(trials.deck,route)
+ assert.deepEqual(both.map(g=>g.best.independent),[2,2])
+ assert.deepEqual(both[0].best.events.map(e=>e.reply),[60303245,53094821])
+ assert.equal(both[0].best.events[0].saved,1)
+ assert.ok(both.every(g=>g.best.events.every(e=>e.confirmed&&e.protected)))
+})

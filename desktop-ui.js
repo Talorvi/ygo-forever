@@ -1,0 +1,159 @@
+let jobPoll
+async function desktopAPI(action,args={}){
+ const response=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-TCG':window.tcgToken},body:JSON.stringify({action,...args})})
+ const data=await response.json()
+ if(data.error)throw Error(data.error)
+ return data
+}
+async function desktopHome(){
+ clearTimeout(jobPoll)
+ const top=el(v,'section',null,'box inspect')
+ const hardware=el(top,'div','Ładowanie kolejki…','tag')
+ el(top,'h2','Analizy w tle')
+ el(top,'p','Zamknięcie okna aplikacji nie zatrzymuje obliczeń. Pozostaw uruchomiony proces w konsoli. Każda zakończona próba trafia do bazy na dysku.')
+ const bar=el(top,'div',null,'flex')
+ const root=el(v,'section',null,'box inspect')
+ const foot=el(v,'p','','muted')
+ let lock=false
+ const problem=e=>{if(top.isConnected)toast('Kolejka • '+e.message)}
+ async function refresh(){
+   if(!top.isConnected||lock)return
+   clearTimeout(jobPoll)
+   lock=true
+   try{
+     const {jobs,machine,data}=await desktopAPI('list')
+     if(!top.isConnected)return
+     hardware.textContent=machine.cpu+' CPU LOGICZNYCH · '+machine.gb+' GB RAM · LIMIT '+machine.max+' WĄTKÓW'
+     if(!bar.children.length){
+       button(bar,'Przeszukaj otwarcia',()=>jobForm('scan',machine),'primary')
+       button(bar,'Optymalizuj proporcje',()=>jobForm('opt',machine))
+       button(bar,'Zakończ proces',async()=>{
+         if(!confirm('Zatrzymać obliczenia i zamknąć proces? Po ponownym uruchomieniu zadania z kolejki będą kontynuowane.'))return
+         try{
+           await desktopAPI('quit')
+           clearTimeout(jobPoll)
+           document.body.replaceChildren()
+           el(document.body,'p','Zapisano kolejkę. Możesz zamknąć to okno i później uruchomić aplikację ponownie.','box')
+         }catch(e){problem(e)}
+       },'plain')
+     }
+     foot.textContent='Folder danych • '+data
+     root.replaceChildren()
+     el(root,'h2','Zadania i zapisane wyniki')
+     if(!jobs.length)el(root,'p','Wybierz talię po lewej lub zaimportuj plik YDK. Dodaj zadanie przyciskiem powyżej.')
+     for(const job of jobs){
+       const card=el(root,'article',null,'rankcard')
+       const title=el(card,'div',null,'row')
+       el(title,'strong',job.title)
+       el(title,'span',({running:'W TOKU',paused:'PAUZA',failed:'BŁĄD',done:'GOTOWE',queued:'OCZEKUJE'})[job.state],job.state==='failed'?'err':'tag')
+       const opt=job.kind==='opt'
+       const label=opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]
+       el(card,'p',label+' · budżet '+job.budget+' · '+new Date(job.created).toLocaleString('pl-PL'))
+       const prog=el(card,'progress');prog.value=job.count;prog.max=job.total
+       prog.setAttribute('aria-label','Zapisane próby')
+       el(card,'p',job.count+' / '+job.total+' · '+percent(job.count/job.total)+(opt?(job.count>=job.train?' · etap kontrolny':' · wybór wariantu'):' · linie '+job.lines)+(job.active?' · wątki '+job.active:'')+' · ostrzeżenia '+job.warnings)
+       if(job.error)el(card,'p',job.error,'err')
+       const controls=el(card,'div',null,'flex')
+       const act=async cmd=>{
+         try{await desktopAPI(cmd,{id:job.id});await refresh()}catch(e){problem(e)}
+       }
+       if(['running','queued'].includes(job.state))button(controls,'Wstrzymaj',()=>act('pause'))
+       else{
+         if(job.state==='done')button(controls,opt?'Pokaż ranking':'Otwórz linie',async()=>{
+           try{
+             const item=await desktopAPI('result',{id:job.id})
+             if(!top.isConnected)return
+             if(opt)showOptimization(item)
+             else{
+               const d=library.get(item.data.id)||item.data
+               saveDeck(d);chooseDeck(d)
+             }
+           }catch(e){problem(e)}
+         },'primary')
+         else button(controls,'Wznów',()=>act('resume'))
+         button(controls,'Usuń z kolejki',()=>{
+           if(confirm('Trwale usunąć to zadanie i jego wyniki z SQLite? Kopie otwarte w bibliotece przeglądarki pozostaną dostępne.'))act('remove')
+         },'plain')
+       }
+     }
+   }catch(e){problem(e)}
+   finally{lock=false;if(top.isConnected)jobPoll=setTimeout(refresh,2400)}
+ }
+ await refresh()
+}
+function jobForm(kind,machine){
+ const opt=kind==='opt'
+ modal(opt?'Optymalizator proporcji':'Przeszukaj otwarcia')
+ el(c,'p',deck.title+' · '+deck.deck.main.length+' Main · '+deck.deck.extra.length+' Extra')
+ const grid=el(c,'div',null,'labgrid')
+ function menu(label,values,initial){
+   const col=el(grid,'div');el(col,'label',label)
+   const result=select(col,values.map(x=>Array.isArray(x)?x:[x,x]),label)
+   if(initial!==undefined)result.value=String(initial)
+   return result
+ }
+ const threads=menu('Wątki',Array.from({length:machine.max},(_,i)=>i+1),machine.suggested)
+ const budget=menu('Przebiegi',opt?[2,6,12,24]:[2,6,12,24,48,96],opt?6:12)
+ let config
+ if(opt){
+   const limit=menu('Liczba zmian',[[4,'Do 4'],[8,'Do 8'],[24,'Do 24'],[64,'Do 64'],[512,'Do 512']],8)
+   const n=menu('Ręce na wariant',[10,30,60,100,300,1000],60)
+   const hold=menu('Pary kontrolne',[20,100,200,500,1000,5000],200)
+   const checkBudget=menu('Budżet kontrolny',[2,6,12,24],6)
+   budget.onchange=()=>{if(+checkBudget.value<+budget.value)checkBudget.value=budget.value}
+   const col=el(grid,'div');el(col,'label','Ziarno')
+   const seed=el(col,'input');seed.type='number';seed.value='2026';seed.min=0;seed.max=4294967295;seed.required=true
+   el(c,'label','Cel na polu')
+   const target=select(c,[...(deck.deck.extra.length?[[0,'Odkryty potwór z Extra Decku']]:[]),...[...new Set([...deck.deck.extra,...deck.deck.main])].map(id=>[id,nm(id)])],'Cel optymalizacji')
+   const state=select(c,[[0,'Odkryta'],[1,'Zakryta']],'Stan karty')
+   target.onchange=()=>state.hidden=target.value==='0';target.onchange()
+   el(c,'p','Każda zmiana zastępuje jedną kopię inną kartą z Main Decku. Z legalnych zmian wybieramy próbkę według ziarna. Najlepszy zmieniony wariant porównamy z oryginałem na oddzielnej serii rąk.')
+   const estimate=el(c,'p','','muted')
+   function cost(){estimate.textContent='Do '+((+limit.value+1)*n.value+2*hold.value)+' symulowanych rąk. Duże serie mogą trwać wiele godzin.'}
+   n.onchange=hold.onchange=limit.onchange=cost;cost()
+   config=()=>{
+     if(!seed.checkValidity())throw Error('Podaj ziarno od 0 do 4294967295.')
+     const goal=+target.value?{type:'card',id:+target.value,set:!!+state.value}:{type:'extra'}
+     return {goal,checkBudget:+checkBudget.value,seed:+seed.value,n:+n.value,hold:+hold.value,limit:+limit.value}
+   }
+ }else{
+   const scope=menu('Zakres',[['all','Solo i pary'],['solo','Tylko solo'],['pairs','Pary z kontrolą solo']])
+   const mode=menu('Metoda',[[0,'0.8'],[1,'0.8 + 0.7']])
+   const future=menu('Symuluj turę 3',[[1,'Tak'],[0,'Nie']])
+   config=()=>({scope:scope.value,dual:!!+mode.value,simulate:!!+future.value})
+   el(c,'p','Zapisz do trzech zweryfikowanych pól na otwarcie. Wyniki otworzysz w odtwarzaczu i treningu. Połączenie metod przydziela osobny budżet każdej z nich.')
+ }
+ const msg=el(c,'p','','err')
+ const start=button(c,'Dodaj do kolejki',async()=>{
+   try{
+     start.disabled=true
+     await desktopAPI('add',{kind,title:deck.title,ydk:ydk(deck.deck),budget:+budget.value,threads:+threads.value,...config()})
+     close();content()
+   }catch(e){start.disabled=false;msg.textContent=e.message}
+ },'primary')
+}
+function showOptimization(item){
+ v.replaceChildren()
+ const {data:r,deck:original,title,cards}=item
+ const top=el(v,'section',null,'box inspect')
+ button(top,'← Wróć do kolejki',content,'plain')
+ el(top,'h2','Optymalizator • '+title)
+ el(top,'p','Sprawdzono '+(r.scores.length-1)+' z '+r.available+' legalnych zmian jednej kopii. Budżet • '+r.budget+' · ziarno '+r.seed)
+ el(top,'h3','Wariant kontrolny • '+r.chosen.label)
+ el(top,'p',r.better?'W osobnym teście wariant uzyskał wyższy wynik dla wybranego celu.':'Wynik kontrolny nie daje podstaw do zalecenia tej zmiany.',r.better?'ok':'')
+ el(top,'p','Poniżej porównanie na nowych rękach od próby '+(r.n+1)+'. Wynik dotyczy gry bez reakcji przeciwnika i zależy od limitu przeszukiwania.','muted')
+ const d=el(top,'details')
+ el(d,'summary','Ranking wstępny · '+r.n+' rąk na listę')
+ const grid=el(d,'div',null,'tablewrap')
+ const table=el(grid,'table')
+ const header=el(table,'tr')
+ for(const h of ['Lista','Trafienia','Wynik','Ostrzeżenia'])el(header,'th',h)
+ for(const s of r.scores){
+   const row=el(table,'tr')
+   for(const x of [s.label,s.hits+' / '+s.n,percent(s.hits/s.n),s.issues])el(row,'td',x)
+ }
+ button(d,'Pobierz ranking CSV',()=>download('ranking.csv',labCsv([['Zmiana','Trafienia','Próby','Ostrzeżenia'],...r.scores.map(s=>[s.label,s.hits,s.n,s.issues])])))
+ const b=structuredClone(original)
+ b.main[b.main.indexOf(r.chosen.from)]=r.chosen.to
+ showStudy({originalTitle:title,title:r.chosen.label,config:{count:r.hold,budget:r.checkBudget,goal:r.goal,seed:r.seed},cards,rows:r.rows,decks:[original,b],other:r.ydk})
+}

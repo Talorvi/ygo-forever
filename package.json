@@ -1,0 +1,19 @@
+{
+  "private": true,
+  "type": "module",
+  "name": "tcg-explorer",
+  "scripts": {
+    "test": "node --test --test-isolation=none explorer.test.js",
+    "studio": "node studio-seed.js && node build05.js && node studio-build.js",
+    "test:worker": "node studio-test-worker.js",
+    "desktop": "node desktop.js",
+    "test:desktop": "node --test --test-isolation=none desktop.test.js desktop-recovery.test.js",
+    "build:desktop": "node build05.js && node studio-build.js"
+  },
+  "dependencies": {
+    "ocgcore-wasm": "^0.1.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  }
+}

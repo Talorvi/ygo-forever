@@ -1,0 +1,654 @@
+'use strict'
+const $=id=>document.getElementById(id)
+function el(parent,tag,text,cls){
+ const n=document.createElement(tag)
+ if(text!=null)n.textContent=text
+ if(cls)n.className=cls
+ parent.append(n);return n
+}
+function button(parent,text,fn,cls){const b=el(parent,'button',text,cls);b.onclick=fn;return b}
+function select(parent,items,label){
+ const s=el(parent,'select');s.setAttribute('aria-label',label)
+ for(const [k,v] of items)el(s,'option',v).value=k
+ return s
+}
+const base=JSON.parse($('data').textContent),library=new Map([[base.id,base]])
+const c=$('content'),v=$('view')
+let deck=base,line=base.lines[1],frame=line.frames.length-1,tab='Odtwarzacz',filter='Wszystkie',sort=0
+let timer,notice,quiz,worker,db,photos=new Map(),stars=new Set()
+try{stars=new Set(JSON.parse(localStorage.getItem('tcg06.stars')||'[]'))}catch{}
+const nm=id=>deck.cards[id]?.name||'#'+id
+const names=ids=>ids.map(nm).join(' + ')||'—'
+const end=l=>l.frames.at(-1)
+const key=l=>deck.id+':'+l.key
+const fav=l=>stars.has(key(l))
+const goal=l=>l.tags.includes('toon')?'Toon Terror':l.tags.includes('link')?'Shuraig':names([...end(l).monsters,...end(l).spells])
+const shuffle=items=>{const a=items.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function stop(){clearInterval(timer);timer=null}
+function toast(text){$('toast').hidden=false;$('toast').textContent=text;clearTimeout(notice);notice=setTimeout(()=>$('toast').hidden=true,4200)}
+function modal(title){stop();$('modal-title').textContent=title;c.replaceChildren();if(!$('modal').open)$('modal').showModal()}
+function close(){if($('modal').open)$('modal').close()}
+$('close').onclick=close
+$('modal').onclose=()=>{if(!$("modal").open)worker?.terminate()}
+function saveDeck(d){
+ library.set(d.id,d)
+ if(db){
+  try{const t=db.transaction('decks','readwrite');t.objectStore('decks').put(d);t.onabort=()=>toast('Brak miejsca na zapis. Wyniki dostępne do zamknięcia strony.')}
+  catch{toast('Sesja tymczasowa. Nie udało się zapisać talii.')}
+ }else toast('Talia dostępna do zamknięcia strony. Pamięć lokalna jest niedostępna.')
+}
+function decks(){
+ $('decks').replaceChildren()
+ for(const d of library.values())el($('decks'),'option',d.title).value=d.id
+ $('decks').value=deck.id
+}
+try{
+ const req=indexedDB.open('tcg-explorer06',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('decks',{keyPath:'id'})
+ req.onsuccess=()=>{
+  db=req.result
+  const get=db.transaction('decks').objectStore('decks').getAll()
+  get.onsuccess=()=>{for(const d of get.result)library.set(d.id,d);decks()}
+ }
+}catch{}
+function chooseDeck(d){
+ stop();deck=d;filter='Wszystkie';$('query').value='';line=d.lines[0];frame=0;tab=d.scope==='hands'?'Test talii':'Odtwarzacz';labPage='Ręce';quiz=null;decks();draw()
+}
+$('decks').onchange=()=>chooseDeck(library.get($('decks').value))
+function openLine(l,at=0){
+ stop();line=l;frame=at;quiz=null
+ if(tab==='Drzewo'||tab==='Quiz Toon'&&!line?.probes)tab='Odtwarzacz'
+ draw()
+}
+function favorite(){
+ if(fav(line))stars.delete(key(line));else stars.add(key(line))
+ try{localStorage.setItem('tcg06.stars',JSON.stringify([...stars]))}catch{toast('Ulubione tylko w tej sesji')}
+ draw()
+}
+const terms=new WeakMap()
+function keywords(l){
+ if(!terms.has(l))terms.set(l,[names(l.opening),goal(l),names([...end(l).monsters,...end(l).spells]),...l.frames.flatMap(f=>f.moves)].join(' ').toLowerCase())
+ return terms.get(l)
+}
+function showList(){
+ const q=$('query').value.trim().toLowerCase()
+ const source=tab==='Quiz Toon'?deck.lines.filter(l=>l.probes):deck.lines
+ const rows=source.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='★'&&fav(l))&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
+ if(sort===2)rows.sort((a,b)=>(b.next?.options??-1)-(a.next?.options??-1))
+ if(sort===1)rows.sort((a,b)=>a.frames.length-b.frames.length)
+ $('count').textContent='LINIE  ·  '+rows.length+' / '+source.length
+ const list=$('list'),scroll=list.scrollTop
+ list.replaceChildren()
+ for(const l of rows){
+  const b=button(list,'',()=>openLine(l),l===line?'on':'')
+  el(b,'b',(fav(l)?'★  ':'')+names(l.opening))
+  const t=goal(l)
+  if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
+  el(b,'span',(l.frames.length-1)+' et.  ·  '+(t.length>39?t.slice(0,38)+'…':t),'muted')
+  if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
+  b.title=t
+ }
+ if(!rows.length)el(list,'p','Brak pasujących linii. Zmień filtr lub wyszukiwanie.')
+ list.scrollTop=scroll
+}
+$('query').oninput=showList
+$('sort').onclick=()=>{sort=(sort+1)%3;$('sort').textContent=['Sortuj ↓','Najkrótsze ↑','Tura 3 ↓'][sort];showList()}
+function cardInfo(id){
+ const x=deck.cards[id]
+ modal(nm(id))
+ el(c,'div','ID '+id,'tag')
+ if(x?.type&1)el(c,'p','ATK '+(x.attack<0?'?':x.attack)+'   ·   '+(x.type&0x4000000?'LINK '+x.level:'DEF '+(x.defense<0?'?':x.defense)))
+ if(photos.has(id)){const img=el(c,'img');img.src=photos.get(id);img.style='width:45%;display:block;margin:auto'}
+ el(c,'p',x?.text||'Brak opisu w bazie.')
+}
+function tile(parent,id,pos=0){
+ const x=deck.cards[id]||{},type=x.type||0
+ const [t,color]=type&2?['SPELL','#60d8b8']:type&4?['TRAP','#ef89bd']:type&0x4000000?['LINK '+x.level,'#79b6ff']:type&0x2000?['SYN','#ddeaff']:type&0x800000?['XYZ','#b5baff']:type&64?['FUS','#d0a4ff']:['LV '+(x.level||'?'),'#f6b971']
+ const b=button(parent,'',()=>cardInfo(id),'tile'+(pos&10?' hiddenCard':''))
+ b.style.setProperty('--tile',color)
+ b.title=nm(id)+(pos&10?' · zakryta':'')
+ b.setAttribute('aria-label',b.title)
+ if(photos.has(id)){const img=el(b,'img');img.src=photos.get(id);img.alt=''}
+ else el(b,'em',nm(id).split(/[\s-]/).filter(Boolean).slice(0,3).map(w=>w[0]).join(''))
+ el(b,'i',pos&10?'SET':t)
+ el(b,'strong',nm(id))
+ return b
+}
+function pile(title,ids){
+ modal(title+' · '+ids.length)
+ if(!ids.length)el(c,'p','Strefa jest pusta.')
+ const cards=el(c,'div',null,'rowcards')
+ ids.forEach(id=>tile(cards,id))
+}
+function field(parent,f,at=frame,total=line.frames.length-1){
+ const area=el(parent,'section',null,'board')
+ const top=el(area,'div',null,'row')
+ el(top,'span','MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
+ const grid=el(area,'div',null,'boardgrid')
+ const slot=(col,row,data,label)=>{
+   const n=data?tile(grid,...data):el(grid,'div',label,'slot')
+   n.style.gridColumn=col;n.style.gridRow=row
+ }
+ function stack(col,row,short,title,ids,n=ids.length){
+   const b=button(grid,short+'\n'+n,()=>pile(title,ids),'slot pile')
+   b.style.gridColumn=col;b.style.gridRow=row
+   if(short==='DECK')b.disabled=true
+ }
+ slot(3,1,f.m[5],'EX 1');slot(5,1,f.m[6],'EX 2')
+ for(let j=0;j<5;j++){slot(j+2,2,f.m[j],'M'+(j+1));slot(j+2,3,f.s[j],'S/T '+(j+1))}
+ slot(1,2,f.s[5],'FIELD')
+ stack(7,1,'OUT','Wykluczone',f.banished);stack(7,2,'GY','Cmentarz',f.grave)
+ stack(7,3,'DECK','Talia',[],f.d);stack(1,3,'EXTRA','Extra Deck',f.x)
+ el(area,'label','RĘKA  ·  '+f.hand.length)
+ const hand=el(area,'div',null,'rowcards')
+ if(!f.hand.length)el(hand,'span','Brak kart w ręce','muted')
+ f.hand.forEach(id=>tile(hand,id))
+ return area
+}
+function navigate(n){stop();frame=Math.max(0,Math.min(n,line.frames.length-1));content()}
+function player(){
+ const split=el(v,'div',null,'split'),left=el(split,'div')
+ field(left,line.frames[frame])
+ const max=line.frames.length-1
+ const range=el(left,'input');range.type='range';range.min=0;range.max=max;range.value=frame;range.setAttribute('aria-label','Etap combo')
+ range.oninput=()=>navigate(+range.value)
+ const controls=el(left,'div',null,'controls')
+ button(controls,'↤',()=>navigate(0)).disabled=!frame
+ button(controls,'← Wstecz',()=>navigate(frame-1)).disabled=!frame
+ button(controls,timer?'Ⅱ Pauza':frame===max?'▶ Powtórz':'▶ Odtwórz',()=>{
+  if(timer)stop()
+  else{
+   if(frame===max)frame=0
+   timer=setInterval(()=>{frame++;if(frame>=max)stop();content()},2400)
+  }
+  content()
+ },'primary')
+ button(controls,'Dalej →',()=>navigate(frame+1)).disabled=frame===max
+ button(controls,'↦',()=>navigate(max)).disabled=frame===max
+ el(left,'p','Kliknij kartę, aby przeczytać efekt. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
+ const right=el(split,'div',null,'box timeline')
+ el(right,'div','PRZEBIEG COMBO','tag')
+ line.frames.forEach((f,i)=>{
+   const b=button(right,'',()=>navigate(i),i===frame?'on':'')
+   el(b,'small',i===max?'WYNIK W MAIN PHASE':'ETAP '+i+' → '+(i+1))
+   el(b,'b',f.moves[0]||goal(line))
+   if(i===frame)for(const m of f.moves.slice(1))el(b,'div',m,'action')
+ })
+ const current=right.querySelector('.on')
+ if(current)right.scrollTop=Math.max(0,current.offsetTop-70)
+}
+function tree(){
+ const related=deck.lines.filter(l=>l.opening.join()===line.opening.join())
+ const root={kids:new Map(),ends:[]}
+ for(const l of related){
+   let node=root
+   for(const f of l.frames.slice(0,-1)){
+     const id=f.moves.join(' • ')
+     if(!node.kids.has(id))node.kids.set(id,{kids:new Map(),ends:[],count:0})
+     node=node.kids.get(id);node.count++
+   }
+   node.ends.push(l)
+ }
+ const pane=el(v,'div',null,'box tree')
+ el(pane,'h2','Wspólne decyzje · '+related.length+' linii')
+ el(pane,'p','Gałęzie łączą etapy o tych samych opisach. Wybierz wynik, żeby odtworzyć sekwencję.')
+ function show(parent,node){
+   for(const l of node.ends)button(parent,'▶ '+goal(l)+' · '+(l.frames.length-1)+' et.',()=>openLine(l),'branch')
+   for(const [label,kid] of node.kids){
+     const d=el(parent,'details');d.open=true
+     el(d,'summary',label+'  ('+kid.count+')');show(d,kid)
+   }
+ }
+ show(pane,root)
+}
+function practice(){
+ if(!quiz){
+  const questions=line.frames.flatMap((f,i)=>f.quizzes.map(q=>({...q,i})))
+  quiz={questions,index:0,correct:0}
+ }
+ const q=quiz.questions[quiz.index]
+ if(!q){
+  const pane=el(v,'div',null,'box')
+  el(pane,'h2',quiz.questions.length?'Wynik  '+quiz.correct+' / '+quiz.questions.length:'Brak etapów z kilkoma opisanymi wyborami.')
+  el(pane,'p','Punkty za prawidłowy wybór za pierwszym razem. Pytania dotyczą odtwarzanej linii.')
+  if(quiz.questions.length)button(pane,'Ćwicz ponownie',()=>{quiz=null;content()},'primary')
+  return
+ }
+ frame=q.i
+ const f=line.frames[frame],split=el(v,'div',null,'split')
+ field(el(split,'div'),f)
+ const pane=el(split,'div',null,'box')
+ el(pane,'span','DECYZJA '+(quiz.index+1)+' / '+quiz.questions.length,'tag')
+ el(pane,'h2','Co dalej w tej linii?')
+ el(pane,'p','Plansza pokazuje początek etapu. Uwzględnij wykonane w nim decyzje.')
+ f.moves.slice(0,q.at).forEach(s=>el(pane,'div',s,'action'))
+ const actions=el(pane,'div'),msg=el(pane,'p')
+ for(const option of shuffle(q.options)){
+   const b=button(actions,option,()=>{
+    if(option===q.options[0]){
+     if(!q.tried)quiz.correct++
+     msg.textContent='Tak, to zapisany wybór.';msg.className='ok'
+     for(const btn of actions.children)btn.disabled=true
+     button(pane,'Dalej →',()=>{quiz.index++;content()},'primary')
+    }else{
+     q.tried=true;b.disabled=true;msg.className='err'
+     msg.textContent='Silnik oferował ten wybór, ale nagrana linia prowadzi inną drogą. Spróbuj ponownie.'
+    }
+   },'answer')
+ }
+}
+function interception(){
+ if(!line.probes){el(v,'p','Ćwiczenia handtrapów przygotowano dla trzynastu linii Toon Tri-Brigade.');return}
+ if(!quiz){
+  const groups=line.probes.filter(p=>p.tests.some(t=>t.outcome==='miss')&&p.tests.some(t=>t.outcome!=='miss'))
+  quiz={groups:shuffle(groups),index:0,correct:0}
+ }
+ const p=quiz.groups[quiz.index],pane=el(v,'div',null,'box')
+ if(!p){
+  el(pane,'h2',quiz.groups.length?'Wynik  '+quiz.correct+' / '+quiz.groups.length:'Brak kontrastujących wyników dla tej linii.')
+  el(pane,'p','Pytania wymagają przynajmniej jednej skutecznej i jednej nieskutecznej próby przerwania.')
+  button(pane,'Inna linia',()=>openLine(shuffle(deck.lines.filter(l=>l.probes&&l!==line&&l.probes.some(p=>p.tests.some(t=>t.outcome==='miss')&&p.tests.some(t=>t.outcome!=='miss'))))[0]||line))
+  return
+ }
+ const bad=t=>t.outcome==='miss'
+ const options=shuffle([shuffle(p.tests.filter(bad))[0],...shuffle(p.tests.filter(t=>!bad(t))).slice(0,2)])
+ el(pane,'span','PYTANIE '+(quiz.index+1)+' / '+quiz.groups.length,'tag')
+ el(pane,'h2',nm(p.trap))
+ el(pane,'p','Kiedy po użyciu tej karty solver nie zdołał osiągnąć celu? Test dotyczy jednej karty startowej i ograniczonego budżetu.')
+ const answers=el(pane,'div')
+ for(const t of options){
+   button(answers,'#'+t.number+'  '+t.when+(t.target?' → '+nm(t.target.id)+' [indeks '+t.target.slot+']':''),()=>{
+    for(const b of answers.children)b.disabled=true
+    if(bad(t))quiz.correct++
+    const correct=options.find(bad)
+    el(pane,'h3',bad(t)?'Trafnie!':'Po tej odpowiedzi solver osiągnął cel.',bad(t)?'ok':'err')
+    el(pane,'p','Próba bez wyniku • #'+correct.number+' '+correct.when+(correct.target?' → '+nm(correct.target.id):''))
+    if(!bad(t))for(const m of t.moves)el(pane,'div',m,'action')
+    button(pane,'Dalej →',()=>{quiz.index++;content()},'primary')
+   },'answer')
+ }
+}
+const pairCount=d=>new Set(d.lines.filter(l=>l.comparison?.kind==='candidate').map(l=>l.opening.join())).size
+let lastTrap=14558127
+const reports=new WeakMap(),defenseReports=new WeakMap()
+function analysis(){
+ const box=el(v,'section',null,'box inspect')
+ const f=end(line)
+ el(box,'span','WYNIK · MAIN PHASE 1','tag')
+ el(box,'h2',names([...f.monsters,...f.spells]))
+ if(line.opening.length===2){
+   const diff=line.comparison
+   if(diff?.kind==='candidate')el(box,'p','Możliwa synergia. Żadna z kart startowych nie pozostała w ręce. Nawet po połączeniu wyników obu prób solo nie znaleziono całego pola.','ok')
+   else if(diff?.kind==='combined')el(box,'p','Suma pól. Obie karty zniknęły z ręki. Zawartość tego pola mieści się w połączonych wynikach solo. To porównanie zasobów, bez założenia, że obie sekwencje da się wykonać w jednej turze.')
+   else if(diff?.kind==='solo')el(box,'p','Takie pole lub pole z dodatkowymi kartami znaleziono też solo • '+names(diff.solo))
+   else if(diff?.kind==='hand')el(box,'p','Co najmniej jedna karta o nazwie startera jest w ręce końcowej. Udział obu kopii pozostaje niepewny.')
+   else if(diff?.kind==='partial')el(box,'p','Niepełne porównanie. W próbach solo wystąpiły ostrzeżenia.','err')
+   else el(box,'p','Uruchom nową analizę par w sekcji Zarządzaj, aby porównać je z próbami solo.')
+   if(diff)el(box,'p','Porównanie uwzględnia kopie i zakrycie kart. Budżet solo • '+deck.budget+' przebiegów'+(deck===base?' na metodę oraz dodatkowe linie z biblioteki':deck.dual?' na metodę':'')+'. Nie dowodzi konieczności obu kart.','muted')
+ }
+ el(box,'h3','Potencjalne interakcje')
+ let any=false
+ for(const [id,pos] of [...f.m,...f.s].filter(Boolean)){
+   const tags=hints(deck.cards[id])
+   if(!tags.length)continue
+   any=true
+   const row=el(box,'div',null,'flex hint')
+   button(row,nm(id),()=>cardInfo(id),'plain')
+   if(pos&10)el(row,'span','zakryta','muted')
+   for(const t of tags)el(row,'span',t,'chip')
+ }
+ if(!any)el(box,'p','Brak rozpoznanych słów kluczowych na polu.')
+ el(box,'p','Wskazówki z angielskiego tekstu. Kliknij nazwę, aby sprawdzić warunki, koszty i ograniczenia efektu.','muted')
+ if(line.picks&&fieldKeys(f).length){
+   button(box,'Sprawdź obronę pola',runDefense)
+   el(box,'p','Silnik sprawdzi odpowiedzi na Raigeki oraz Harpie’s Feather Duster w turze przeciwnika.','muted')
+   if(defenseReports.has(line))showDefense(box,defenseReports.get(line))
+ }
+ const panel=el(v,'section',null,'box inspect')
+ el(panel,'span','SYMULACJA · PRZECIWNIK','tag')
+ el(panel,'h2','Test handtrapu')
+ el(panel,'p','Sprawdź, czy po jednej odpowiedzi przeciwnika uda się odtworzyć wszystkie karty pola. Dodatkowe karty są dozwolone. Test obejmuje wybraną linię i maksymalnie dwie inne drogi do tego samego pola.')
+ if(!line.picks){el(panel,'p','Starszy zapis. Uruchom analizę talii ponownie.');return}
+ if(!fieldKeys(f).length){el(panel,'p','Wybierz linię z kartami na polu.');return}
+ const bar=el(panel,'div',null,'flex')
+ const menu=select(bar,base.traps.map(id=>[id,base.cards[id].name]),'Handtrap')
+ menu.value=String(lastTrap)
+ const results=el(panel,'div')
+ const render=()=>{
+   results.replaceChildren()
+   const report=reports.get(line)?.get(lastTrap)
+   if(report)showReport(results,report)
+ }
+ menu.onchange=()=>{lastTrap=+menu.value;render()}
+ button(bar,'Przetestuj',()=>runTrap(+menu.value),'primary')
+ el(panel,'p','Do 24 przebiegów wyszukiwania wariantów. Dla każdej drogi do 16 okien i 4 prób na cel. Wyniki testu pozostają w tej sesji.','muted')
+ render()
+}
+function runDefense(){
+ const source=line
+ modal('Obrona pola')
+ el(c,'p','Symulacja dwóch niezależnych tur przeciwnika…')
+ button(c,'Przerwij',close)
+ session(ydk(deck.deck),w=>w.postMessage({type:'defense',line:source}),(w,m,group)=>{
+   if(m.type!=='defense')return
+   group.terminate()
+   defenseReports.set(source,m.rows)
+   close();content()
+ })
+}
+function showDefense(box,rows){
+ const field=b=>names([...b.monsters,...b.spells])
+ for(const row of rows){
+   const pane=el(box,'div',null,'probe')
+   el(pane,'h3',row.spell===12580477?'Raigeki':'Harpie’s Feather Duster')
+   if(row.issue){el(pane,'p','Brak rozstrzygnięcia • '+row.issue,'err');continue}
+   if(row.unavailable){el(pane,'p','Silnik nie zaoferował aktywacji zaklęcia.');continue}
+   el(pane,'p','Pole po pasie • '+field(row.control))
+   if(!row.responses.length)el(pane,'p','Silnik nie zaoferował bezpośredniej odpowiedzi.')
+   for(const a of row.responses){
+     const result=a.issue?'Błąd próby • '+a.issue:a.negated?'Negacja aktywacji':a.disabled?'Negacja efektu':'Brak potwierdzonej negacji'
+     el(pane,'div',nm(a.code)+' · '+result,'action '+(a.negated||a.disabled?'ok':''))
+     if(a.after)el(pane,'p','Pole po reakcji • '+field(a.after),'muted')
+   }
+   if(row.truncated)el(pane,'p','Pokazano pierwszych 12 odpowiedzi.')
+ }
+ el(box,'p','Każda odpowiedź jest testowana osobno, z uproszczonym wyborem kosztów i celów. Brak negacji może oznaczać inny efekt ochronny.','muted')
+}
+function runTrap(trap){
+ const source=line
+ modal('Test • '+base.cards[trap].name)
+ const status=el(c,'p','Sprawdzanie linii i wyszukiwanie wariantów…')
+ button(c,'Przerwij',close)
+ session(ydk(deck.deck),w=>w.postMessage({type:'probe',line:source,trap}),(w,m,group)=>{
+   if(m.type==='testing')status.textContent='Wariant '+(m.index+1)+' / '+m.total+' · okno '+m.number+' / '+Math.min(16,m.windows)
+   if(m.type!=='report')return
+   group.terminate()
+   if(!reports.has(source))reports.set(source,new Map())
+   reports.get(source).set(trap,m.report)
+   close();content()
+ })
+}
+function showReport(parent,report){
+ el(parent,'p','Przebiegi wyszukiwania • '+report.runs+' · porównane drogi • '+report.rows.length)
+ for(const msg of report.warnings)el(parent,'p',msg,'err')
+ const selected=line
+ for(const [i,row] of report.rows.entries()){
+   const route=row.line||selected
+   const box=el(parent,'div',null,'probe')
+   const hits=row.tests.filter(t=>t.outcome!=='miss').length
+   const title=(i?'Wariant '+(i+1):'Wybrana linia')+' · '+(route.frames.length-1)+' etapów'
+   el(box,'h3',title)
+   const counts=row.tests.length?'Osiągnięte pole • '+hits+' / '+row.tests.length+' prób z różnymi oknami lub celami':row.issues.length?'Brak rozstrzygnięcia':'Brak okna aktywacji na tej drodze'
+   el(box,'p',counts,hits&&hits===row.tests.length&&!row.issues.length?'ok':'')
+   for(const msg of row.issues)el(box,'p',msg,'err')
+   if(i){
+     button(box,'Odtwórz wariant',()=>playRoute(route))
+   }
+   for(const t of row.tests){
+     const d=el(box,'details')
+     const outcome={direct:'Cel osiągnięty',adapted:'Cel po zmianie',miss:'Brak wyniku'}[t.outcome]
+     const desc='#'+t.number+' · '+t.when+(t.target?' → '+nm(t.target.id)+' ['+t.target.slot+']':'')
+     el(d,'summary',desc+' · '+outcome+(t.draws?' · dobrania rywala '+t.draws:''),t.outcome==='miss'?'err':'')
+     el(d,'p',t.moves.length?'Decyzje gracza po odpowiedzi':'Brak dalszych zapisanych ruchów.')
+     for(const m of t.moves)el(d,'div',m,'action')
+   }
+ }
+ el(parent,'p','Każda próba dotyczy jednej aktywacji. Brak wyniku oznacza, że w limicie nie odnaleziono celu. Liczba prób zależy od liczby okien i możliwych celów. Nie jest to prawdopodobieństwo wygranej.','muted')
+}
+function content(){
+ clearTimeout(jobPoll)
+ v.replaceChildren()
+ if(tab==='Kolejka'){desktopHome();return}
+ if(tab==='Test talii'){laboratory();return}
+ if(!line){el(v,'p','Nie znaleziono pasującej linii. Zobacz szczegóły w sekcji Zarządzaj.');return}
+ if(tab==='Drzewo')tree()
+ else if(tab==='Strategia')strategy()
+ else if(tab==='Próby')pressureView()
+ else if(tab==='Analiza')analysis()
+ else if(tab==='Trening')practice()
+ else if(tab==='Quiz Toon')interception()
+ else player()
+}
+async function archive(){
+ const iframe=$('previous')
+ if(iframe.hasAttribute('srcdoc'))return
+ try{
+  const bytes=Uint8Array.from(atob($('report').textContent),s=>s.charCodeAt(0))
+  iframe.srcdoc=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+ }catch{toast('Do otwarcia raportu potrzebna jest nowsza przeglądarka.')}
+}
+function draw(){
+ const old=tab==='Raport 0.5'
+ $('layout').hidden=old;$('previous').hidden=!old
+ $('tabs').replaceChildren()
+ for(const label of ['Odtwarzacz',...(window.tcgToken?['Kolejka']:[]),'Test talii','Strategia','Próby','Analiza','Drzewo','Trening','Quiz Toon','Raport 0.5']){
+  const b=button($('tabs'),label,()=>{
+   stop();tab=label;quiz=null
+   if(tab==='Quiz Toon'){
+    if(deck!==base){deck=base;decks();toast('Trening handtrapów korzysta z przykładowej talii Toon Tri-Brigade.')}
+    filter='Wszystkie';$('query').value=''
+    if(!line?.probes)line=base.lines[0]
+   }
+   if(tab==='Trening'||tab==='Quiz Toon')frame=0
+   draw()
+  },tab===label?'on':'')
+  if(label==='Quiz Toon')b.title='Ćwiczenia Toon Tri-Brigade'
+ }
+ if(old){archive();return}
+ $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+deck.coverage.length+' otwarć'
+ $('filters').replaceChildren()
+ for(const type of ['Wszystkie','Solo','Pary',...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),'★']){
+  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo' })[type]||type
+ }
+ showList()
+ const head=$('summary');head.replaceChildren()
+ if(tab==='Kolejka'){
+   el(head,'div','DESKTOP · '+deck.title,'tag')
+   el(head,'h1','Kolejka')
+ }else if(tab==='Test talii'){
+   el(head,'div',deck.format+'   /   '+deck.title,'tag')
+   el(head,'h1','Test talii')
+ }else if(line){
+   frame=Math.min(frame,line.frames.length-1)
+   el(head,'div',deck.format+'   /   '+deck.title+'   /   '+(line.opening.length===1?'SOLO':'PARA'),'tag')
+   const row=el(head,'div',null,'row')
+   el(row,'h1',names(line.opening))
+   button(row,fav(line)?'★':'☆',favorite).title='Dodaj lub usuń z ulubionych'
+   el(head,'p','Cel • '+goal(line)+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
+ }
+ content()
+}
+function download(file,text){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}))
+ a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+function ydk(d){return ['#main',...d.main,'#extra',...d.extra,'!side',...d.side].join('\n')+'\n'}
+function manage(){
+ modal('Biblioteka talii')
+ el(c,'p',deck.title+' · '+deck.lines.length+' linii z '+deck.coverage.length+' otwarć')
+ const actions=el(c,'div',null,'flex')
+ button(actions,'Eksport YDK',()=>download(deck.title+'.ydk',ydk(deck.deck)))
+ button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title))
+ if(deck!==base)button(actions,'Usuń z biblioteki',()=>{
+   if(!confirm('Usunąć tę analizę z pamięci przeglądarki?'))return
+   if(db)db.transaction('decks','readwrite').objectStore('decks').delete(deck.id)
+   library.delete(deck.id);close();chooseDeck(base)
+ })
+ for(const [key,ids] of Object.entries(deck.deck)){
+   const d=el(c,'details')
+   el(d,'summary',key.toUpperCase()+' · '+ids.length)
+   for(const id of new Set(ids))el(d,'p',ids.filter(i=>i===id).length+' × '+nm(id))
+ }
+ const t=el(c,'details')
+ el(t,'summary','Otwarcia i ostrzeżenia')
+ for(const r of [...deck.coverage,...(deck.scope==='pairs'?deck.references||[]:[])]){
+   const lines=deck.lines.filter(l=>l.opening.join()===r.opening.join()).length
+   el(t,'p',names(r.opening)+' • '+(deck.scope==='pairs'&&r.fields?'porównanie solo':lines+' linii')+(r.issues?.length?' • '+r.issues.join(', '):''),r.issues?.length?'err':'')
+ }
+ el(c,'h3','Własne grafiki')
+ el(c,'p','Wybierz pliki PNG, JPG lub WebP nazwane identyfikatorem karty, np. 87209160.png. Pozostaną dostępne do zamknięcia strony.')
+ const images=el(c,'input');images.type='file';images.accept='image/png,image/jpeg,image/webp';images.multiple=true
+ images.onchange=()=>{
+   let n=0
+   for(const file of images.files){
+     const m=file.name.match(/^(\d+)\.(png|jpe?g|webp)$/i)
+     if(!m)continue
+     const id=Number(m[1])
+     if(photos.has(id))URL.revokeObjectURL(photos.get(id))
+     photos.set(id,URL.createObjectURL(file));n++
+   }
+   close();draw();toast('Wczytane grafiki: '+n)
+ }
+}
+$('manage').onclick=manage
+$('about').onclick=()=>{
+ modal('TCG Explorer • 1.1')
+ el(c,'p','Lokalny analizator talii TCG. Dane Project Ignis 2026.10 oraz korekty kart z listy Nathana Oh. Gra jako pierwszy, ręka minimalna, stałe ziarno, przeciwnik pasuje. Nie wszystkie decyzje są obsługiwane. Brak wyniku przy limicie nie wyklucza combo.')
+ el(c,'p','Pola pokazujemy w Main Phase 1. Wybór stref i pozycji jest ograniczony. Punkty za zasoby są heurystyką. Odtworzenie w silniku nie rozstrzyga wszystkich rulingów turniejowych.')
+ for(const url of ['https://github.com/n1xx1/ocgcore-wasm','https://github.com/edo9300/ygopro-core','https://github.com/ProjectIgnis/CardScripts','https://github.com/ProjectIgnis/BabelCDB','https://github.com/ProjectIgnis/LFLists']){
+   const a=el(el(c,'p'),'a',url);a.href=url;a.target='_blank';a.rel='noopener'
+ }
+ const d=el(c,'details');el(d,'summary','Licencje MIT i AGPLv3')
+ d.append($('licence').content.cloneNode(true))
+}
+function importBox(){
+ modal('Importuj talię')
+ el(c,'p','Obliczenia odbywają się na tym urządzeniu. Plik YDK musi zawierać 40–60 kart w Main Decku.')
+ const zone=button(c,'Przeciągnij plik .ydk lub wybierz go z dysku',()=>input.click(),'drop')
+ const input=el(c,'input');input.type='file';input.accept='.ydk';input.hidden=true
+ input.onchange=()=>readFile(input.files[0])
+ zone.ondragover=e=>e.preventDefault()
+ zone.ondrop=e=>{e.preventDefault();e.stopPropagation();readFile(e.dataTransfer.files[0])}
+ button(c,'Przetestuj import na przykładowej talii',()=>begin($('sample').textContent,'Utopia • demo'))
+}
+async function readFile(file){
+ if(!file)return
+ if(!/\.ydk$/i.test(file.name)||file.size>65536){modal('Nieprawidłowy plik');el(c,'p','Wybierz plik .ydk do 64 KB.');return}
+ try{begin(await file.text(),file.name.replace(/\.ydk$/i,''))}catch(e){modal('Nie można odczytać pliku');el(c,'p',e.message)}
+}
+$('import').onclick=importBox
+window.addEventListener('dragover',e=>e.preventDefault())
+window.addEventListener('drop',e=>{e.preventDefault();if(!worker)readFile(e.dataTransfer.files[0])})
+function session(text,onparsed,ondata){
+  worker?.terminate()
+  const pool=new Set()
+  let url
+  const group={terminate(){
+    for(const w of pool)w.terminate()
+    pool.clear()
+    if(url)URL.revokeObjectURL(url)
+    if(worker===group)worker=null
+  }}
+  worker=group
+  const fail=msg=>{
+    group.terminate()
+    c.replaceChildren();el(c,'p',msg,'err')
+    button(c,'Zamknij',close)
+  }
+  function spawn(){
+    try{
+      if(!url)url=URL.createObjectURL(new Blob([Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0))],{type:'text/javascript'}))
+      const w=new Worker(url,{type:'module'})
+      pool.add(w)
+      w.onerror=e=>{if(worker===group)fail('Błąd silnika. Spróbuj zmniejszyć liczbę wątków. '+(e.message||''))}
+      w.onmessage=({data:m})=>{
+        if(worker!==group||!$('modal').open)return
+        try{
+          if(m.type==='error')return fail(m.message)
+          if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
+          if(m.type==='ready')return w.postMessage({type:'parse',ydk:text})
+          if(m.type==='parsed')return onparsed(w,m,spawn)
+          ondata(w,m,group)
+        }catch(e){fail(e.message)}
+      }
+    }catch(e){fail(e.message)}
+  }
+  spawn()
+}
+function begin(text,title){
+ modal('Analiza talii')
+ el(c,'p','Wczytywanie silnika i bazy kart…')
+ let result,next=0,total=0,done=0,started
+ const batch=[]
+ function assign(w){
+   if(next<total)w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,simulate:result.simulate})
+ }
+ session(text,(w,m,spawn)=>{
+   if(result)return assign(w)
+   c.replaceChildren();el(c,'label','Nazwa w bibliotece')
+   const titleBox=el(c,'input');titleBox.value=title;titleBox.maxLength=80
+   el(c,'p',m.deck.main.length+' Main · '+m.deck.extra.length+' Extra · '+m.deck.side.length+' Side')
+   button(c,'Przejdź od razu do testu 5 kart',()=>{
+     worker.terminate()
+     const entry={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],scope:'hands'}
+     saveDeck(entry);chooseDeck(entry);setupStudy()
+   })
+   if(window.tcgToken)button(c,'Otwórz w kolejce zadań',()=>{
+     worker.terminate()
+     const entry={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],scope:'hands'}
+     close();saveDeck(entry);chooseDeck(entry);tab='Kolejka';draw()
+   })
+   el(c,'p','Poniżej możesz zamiast tego wyszukać linie z jednej lub dwóch kart.')
+   el(c,'label','Otwarcia')
+   const scope=select(c,[['all','Solo i pary • '+m.total],['solo','Tylko solo • '+m.solo],['pairs','Tylko pary • '+(m.total-m.solo)+' i porównanie z solo']],'Zakres')
+   el(c,'label','Budżet na otwarcie')
+   const budget=select(c,[[2,'Szybki • 2 przebiegi'],[6,'Standard • 6 przebiegów'],[12,'Dokładny • 12 przebiegów'],[24,'Rozszerzony • 24 przebiegi']],'Budżet')
+   budget.value='6'
+   el(c,'label','Wyszukiwanie')
+   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę']],'Metoda')
+   el(c,'label','Zasoby w następnej turze')
+   const future=select(c,[['later','Na żądanie w zakładce Strategia'],['now','Oblicz od razu dla wszystkich wyników']],'Symulacja tury 3')
+   el(c,'label','Filtr wyników')
+   const ids=[...new Set([...m.deck.extra,...m.deck.main])]
+   const target=select(c,[[0,'Dowolny układ pola'],...ids.map(id=>[id,m.cards[id].name])],'Wymagana karta na polu')
+   const limit=Math.min(8,navigator.hardwareConcurrency||2)
+   const auto=Math.min(4,Math.max(1,limit-1))
+   el(c,'label','Wątki obliczeniowe')
+   const threads=select(c,Array.from({length:limit},(_,i)=>[i+1,String(i+1)+(i+1===auto?' • zalecane':'')]),'Liczba wątków')
+   threads.value=String(auto)
+   el(c,'p','Każdy wątek ładuje własną kopię silnika i danych. Do trzech pól na otwarcie. Filtr uwzględnia karty zakryte. W trybie par sprawdzamy też solo jako punkt odniesienia. Zamknięcie okna przerywa obliczenia.')
+   button(c,'Analizuj talię',()=>{
+     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',simulate:future.value==='now'}
+     total=result.scope==='solo'?m.solo:m.total
+     started=performance.now()
+     c.replaceChildren()
+     el(c,'h3',result.title)
+     const bar=el(c,'progress');bar.id='progress';bar.max=total;bar.value=0
+     el(c,'p','Przygotowanie otwarć…').id='status'
+     button(c,'Przerwij',close)
+     assign(w)
+     for(let i=1;i<result.threads&&worker;i++)spawn()
+   },'primary')
+ },(w,m,group)=>{
+   if(m.type!=='result')return
+   if(batch[m.index]||m.index>=total)throw Error('Nieprawidłowy indeks otwarcia')
+   batch[m.index]=m
+   $('progress').value=++done
+   $('status').textContent=done+' / '+total+' otwarć · wątki '+result.threads+' · '+Math.round((performance.now()-started)/1000)+' s'
+   if(done!==total)return assign(w)
+   group.terminate()
+   const solos=new Map()
+   for(const {coverage,lines,cards} of batch){
+     if(coverage.opening.length===1){
+       solos.set(coverage.opening[0],coverage)
+       if(result.scope==='pairs')continue
+     }
+     result.lines.push(...lines);result.coverage.push(coverage);Object.assign(result.cards,cards)
+   }
+   for(const l of result.lines)l.comparison=comparePair(l,solos)
+   result.references=[...solos.values()]
+   result.seconds=Math.round((performance.now()-started)/100)/10
+   c.replaceChildren();el(c,'h2','Analiza ukończona')
+   el(c,'p',result.lines.length+' linii · '+result.coverage.length+' otwarć · '+batch.filter(x=>x.coverage.issues.length).length+' otwarć z ostrzeżeniami.')
+   el(c,'p','Pary z możliwą synergią • '+pairCount(result)+' · wątki '+result.threads+' · czas '+result.seconds+' s')
+   if(result.simulate)el(c,'p','Potwierdzone symulacje tury 3 • '+result.lines.filter(l=>l.next&&!l.next.issue).length+' / '+result.lines.length)
+   saveDeck(result)
+   button(c,'Otwórz wyniki',()=>{close();chooseDeck(result)},'primary')
+ })
+}
+window.addEventListener('keydown',e=>{
+ if($('modal').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||tab!=='Odtwarzacz'||!line)return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();navigate(frame+(e.key==='ArrowLeft'?-1:1))}
+})
+decks();draw()

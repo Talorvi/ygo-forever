@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TCG Explorer • Analiza otwarć</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d131e;color:#eef3ff;font:15px/1.5 system-ui}
+main{max-width:1180px;padding:32px 4%;margin:auto}header,.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #29394d;padding-bottom:18px}b,small,strong{color:#65e8c1}header b,small{font: bold 12px monospace;letter-spacing:1.6px}
+h1{font-size:clamp(25px,4vw,42px);margin:26px 0 0;letter-spacing:-.04em}h2{font-size:20px;line-height:1.3}
+p,footer,header span{color:#afbed3}button,select,input{font:inherit;background:#182335;color:inherit;padding:10px 12px;border:1px solid #34445a;border-radius:8px;max-width:100%}button,select{cursor:pointer}button:hover,button.active{background:#193a3e;border-color:#65e8c1}button:disabled{opacity:.45}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:24px 0}.stats div,article,aside{background:#141e2e;border:1px solid #29394d;padding:18px;border-radius:14px}
+.stats div{color:#b9c9de}.stats strong{display:block;font-size:30px}
+.grid{display:grid;grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);gap:18px}aside>*{width:100%;margin-bottom:10px}
+#list{max-height:510px;overflow:auto}#list button{display:block;text-align:left;width:100%;margin-bottom:6px}#list span{display:block;font-size:12px;color:#aabed9}
+li{padding:7px 4px;border-bottom:1px solid #26334a}li::marker{font:bold 13px monospace;color:#65e8c1}
+article p{font-size:14px}footer{margin-top:24px;font-size:13px}label{cursor:pointer}article select{padding:5px}
+@media(max-width:730px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}#list{max-height:200px}main{padding:16px}}
+
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}nav:empty{display:none}
+a{color:#65e8c1}summary{cursor:pointer;color:#aec4df}details{margin-top:16px}
+#usage{color:#b4cadf;line-height:1.55}.zones{margin:14px 0;padding:12px;background:#0d1626;border-radius:10px}
+.zones p{margin:5px 0;overflow-wrap:anywhere}.zones b{font-size:13px}
+progress{width:100%;height:6px;accent-color:#65e8c1}
+
+#matrix{margin:0 0 18px}#matrix[open]{background:#141e2e;border-radius:12px;padding:14px}
+#matrix table{border-spacing:3px;white-space:nowrap;font-size:12px}
+#matrix th{position:sticky;top:0;background:#141e2e;color:#b9c9de;z-index:1}
+#matrix tr>*:first-child{left:0;position:sticky;background:#141e2e;text-align:left;padding-right:6px;max-width:185px;overflow:hidden;text-overflow:ellipsis}
+#matrix button{padding:0;width:27px;height:26px;font-size:11px;border:0;border-radius:4px}
+#matrix button:hover{outline:2px solid #fff}
+#matrix .new{background:#75e8b5;color:#061a18}
+#matrix .exact{background:#126455}
+#matrix .other{background:#375793}
+#matrix .lost{background:#8c4c35}
+#matrix .none{color:#8190ac}
+#matrix .score{background:#284b60}
+#matrix summary{color:#6be0c1;font-weight:600}
+#usage .warn{color:#ffce85}
+#detail>h2{margin-bottom:5px}
+</style>
+<main>
+<header><b>◆ TCG EXPLORER</b><span id="format"></span></header>
+<nav id="switch"></nav><h1 id="title"></h1><div id="usage"></div><details id="deck"><summary>Lista talii</summary></details>
+<p>Gra jako pierwszy gracz · Ręka minimalna · Przeciwnik pasuje · Main Phase 1</p>
+<div class="stats" id="stats"></div>
+<details id="matrix" hidden></details><div class="grid">
+<aside><small>OTWARCIA</small>
+<input id="query" type="search" placeholder="Wyszukaj kartę…" aria-label="Nazwa karty">
+<select id="filter" aria-label="Filtr wyników">
+<option value="short">Solo i pary bez wyniku solo</option>
+<option value="hit">Wszystkie z wynikiem</option>
+<option value="solo">Tylko solo z wynikiem</option>
+<option value="pair">Pary bez wyniku solo</option>
+<option value="also">Pary ze starterem solo</option>
+<option value="miss">Bez wyniku</option>
+<option value="all">Wszystkie otwarcia</option></select>
+<div id="list"></div></aside>
+<article id="detail"></article></div>
+<footer id="note"></footer>
+</main>
+<script>
+const input=/*DATA*/
+const sets=Array.isArray(input)?input:[input]
+function load(data){
+
+const {results,names,target,budget}=data
+const $=id=>document.getElementById(id)
+function add(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+const labels=a=>a.map(id=>names[id]).join(' + ')||'—'
+const overall=data.profile==='auto'
+const compared=data.auto&&!overall
+const labelsByStatus={new:'Nowe w 0.3',lost:'Tylko w 0.2',exact:'Identyczna sekwencja',other:'Inna ścieżka do celu',none:'Brak w obu'}
+$('filter').querySelectorAll('[data-extra]').forEach(x=>x.remove())
+if(compared)for(const value of ['new','exact','other','lost']){
+  const option=add($('filter'),'option',labelsByStatus[value])
+  option.value=value;option.dataset.extra='1'
+}
+if(data.auto){$('filter').value=compared?'new':'all';$('query').value=''}
+const solo=new Set(results.filter(r=>r.opening.length===1&&r.lines.length).map(r=>r.opening[0]))
+function kind(r){return !r.lines.length?'miss':r.opening.length===1?'solo':r.opening.some(c=>solo.has(c))?'also':'pair'}
+const types={miss:'Bez wyniku',solo:'Solo',also:'Para ze starterem solo',pair:'Para bez wyniku solo'}
+$('format').textContent=data.format+'   /   '+data.deck.main.length+' Main + '+data.deck.extra.length+' Extra'
+$('stats').replaceChildren()
+$('switch').replaceChildren()
+for(const item of sets)if(sets.length>1){
+ const b=add($('switch'),'button',item.auto?({auto:'Odkryte pola',toon:'Toon Terror',link:'Shuraig'})[item.profile]:item.profile==='toon'?'01   /   Toon Terror':'02   /   Shuraig')
+ if(item===data)b.className='active'
+ b.onclick=()=>load(item)
+}
+$('deck').replaceChildren()
+add($('deck'),'summary','Lista talii • '+data.deck.main.length+' / '+data.deck.extra.length+' / '+data.deck.side.length)
+for(const [zone,ids] of Object.entries(data.deck)){
+ add($('deck'),'h2',zone.toUpperCase())
+ for(const id of new Set(ids))add($('deck'),'div',ids.filter(v=>v===id).length+' × '+names[id])
+}
+$('title').textContent=data.title?data.title:target?'Cel · '+names[target]:'Przegląd osiągniętych pól'
+for(const [n,t] of [[results.length,'Sprawdzone otwarcia'],[solo.size,'Solo z wynikiem'],[results.filter(r=>kind(r)==='pair').length,'Pary bez wyniku solo'],[results.filter(r=>r.lines.length).length,'Łącznie z wynikiem']]){
+ const box=add($('stats'),'div','');add(box,'strong',n);add(box,'span',t)
+}
+$('note').textContent='Limit '+budget+' przebiegów na otwarcie. Każdą pokazaną linię powtórzono w silniku. Wynik dotyczy jednej kolejności talii i jednego ziarna losowego. Brak wyniku przy tym limicie nie wyklucza combo. Para bez wyniku solo nie dowodzi, że obie karty są konieczne. Lista Project Ignis i symulacja nie potwierdzają legalności turniejowej.'
+if(data.profile){
+
+ $('note').textContent='Budżet bazowy '+budget+' przebiegów. '+$('note').textContent.split('otwarcie. ')[1]
+}
+const note=$('usage')
+note.replaceChildren()
+if(sets.length>1&&!data.auto){
+ add(note,'b','Toon Tri-Brigade · Nathan Oh · 10. miejsce')
+ const a=add(note,'a','Lista Konami ↗')
+ a.href='https://yugiohblog.konami.com/2026/ycs/north-latin-america-rdycs-2026-advanced-main-event-top-32-deck-lists/'
+ note.insertBefore(document.createTextNode('  ·  '),a)
+ add(note,'p',data.profile==='toon'?'Szukamy odkrytego Perfect Toon World, ustawionego Toon Terror i co najmniej jednego z trzech odkrytych potworów (Funny Dark Rabbit, Animimicat, Evil Box). Zacznij od Fraktalla.':'Celem jest odkryty Shuraig. Sprawdź sposób przywołania w sekwencji. Samo osiągnięcie pola nie sprawdza skuteczności przerwania.')
+ const starters=data.deck.main.filter(id=>solo.has(id)).length
+ let miss=1
+ for(let i=0;i<5;i++)miss*=Math.max(0,data.deck.main.length-starters-i)/(data.deck.main.length-i)
+ add(note,'div',starters+' kopii starterów solo w Main Decku. Szansa dobrania przynajmniej jednej w pięciu kartach wynosi '+((1-miss)*100).toFixed(1).replace('.',',')+'%. To prawdopodobieństwo dobrania karty, a nie ukończenia combo.')
+ $('note').textContent+=' Po głównej analizie dodatkowo sprawdzono znane linie solo dla nierozstrzygniętych par. Jeśli próba zawiodła, dołożono do 32 przebiegów. Profile mają własne priorytety i pomijają aktywację Pot of Prosperity.'
+}
+const matrix=$('matrix')
+matrix.replaceChildren();matrix.hidden=!data.auto
+if(data.auto){
+ const s=data.stats,c=s.compared.find(x=>x.profile===data.profile)
+ if(sets.length>1){
+   add(note,'b','Toon Tri-Brigade · Nathan Oh · Remote Duel YCS 2026   ')
+   add(note,'a','Lista Konami ↗').href='https://yugiohblog.konami.com/2026/ycs/north-latin-america-rdycs-2026-advanced-main-event-top-32-deck-lists/'
+ }
+ const cards=overall?[[s.starts,'Otwarcia'],[s.runs,'Przebiegi'],[s.states,'Różne stany łącznie'],[s.replayed,'Powtórzone linie łącznie']]:
+ [[c.hit+' / '+c.base,'Cele z 0.2 osiągnięte ponownie'],[c.exact,'W tym identyczne sekwencje'],[c.novel,'Nowe otwarcia'],[c.miss,'Tylko w 0.2']]
+ $('stats').replaceChildren()
+ for(const [n,t] of cards){
+   const box=add($('stats'),'div','');add(box,'strong',n);add(box,'span',t)
+ }
+ add(note,'p',overall?'Dla każdego otwarcia pokazujemy do dwóch najwyżej ocenionych układów pola. Punkty opisują zasoby i cechy kart, bez testu skuteczności ich efektów. Nawet proste ustawienie karty może dać wynik.':'Po zakończeniu poszukiwań sprawdziliśmy, które otwarcia osiągnęły cel. Filtr „Nowe w 0.3” pokazuje wyniki pominięte w poprzedniej analizie. Każdą nową linię sprawdziliśmy w 10 dodatkowych tasowaniach.')
+ if(overall&&sets.some(d=>d.profile==='link'&&d.results.some(r=>r.full))){
+   const b=add(note,'button','Otwórz nową linię Nervalla →')
+   b.onclick=()=>load(sets.find(x=>x.profile==='link'))
+ }
+ if(compared)add(note,'div',data.profile==='toon'?'Cel wymaga Perfect Toon World, ustawionego Toon Terror i odkrytego Funny Dark Rabbit, Animimicat lub Evil Box.':'Celem jest odkryty Shuraig. Zacznij od samego Nervalla.')
+ $('note').textContent='Przeszukiwanie wiązkowe • szerokość '+s.width+' • do '+budget+' przebiegów na otwarcie • limit 128 decyzji. Jedno ziarno i kolejność dla głównego testu. Każdy prezentowany zapis powtórzono w silniku. Nowe oznacza brak wyniku w porównywanej wersji 0.2. Brak wyniku przy tym budżecie nie wyklucza combo. Wersje stosują inne budżety i zasady selekcji. Symulacja nie potwierdza pełnej zgodności turniejowej.'
+ const ids=[...new Set(data.deck.main)]
+ add(matrix,'summary','Macierz otwarć · '+ids.length+' kart')
+ add(matrix,'p',overall?'Liczba różnych układów pola w badanych ścieżkach. Kliknij wynik, żeby otworzyć linię.':'＋ nowe w 0.3   ·   = identyczna linia   ·   ≈ inna ścieżka   ·   − tylko w 0.2   ·   · brak w obu. Przekątna oznacza dwie kopie.')
+ const hint=add(matrix,'b','Najedź na komórkę lub wybierz ją klawiaturą.')
+ const pane=add(matrix,'div','');pane.style='overflow:auto;max-height:430px'
+ const table=add(pane,'table',''),head=add(table,'tr','')
+ for(const t of ['Starter','Solo',...ids.map((_,i)=>i+1)])add(head,'th',t)
+ const lookup=new Map(results.map(r=>[r.opening.join(),r]))
+ ids.forEach((id,i)=>{
+    const row=add(table,'tr','')
+    add(row,'td',(i+1)+' · '+names[id])
+    for(const other of [null,...ids]){
+      const cell=add(row,'td','')
+      const r=other?(lookup.get([id,other].join())||lookup.get([other,id].join())):lookup.get(String(id))
+      if(!r)continue
+      const btn=add(cell,'button',overall?r.layouts:({new:'+',exact:'=',other:'≈',lost:'−',none:'·'})[r.status])
+      btn.className=r.status||'score'
+      btn.title=labels(r.opening)+' • '+(overall?r.layouts+' układów':labelsByStatus[r.status])
+      btn.setAttribute('aria-label',btn.title)
+      btn.onmouseenter=btn.onfocus=()=>hint.textContent=btn.title
+      btn.onclick=()=>{
+        $('query').value='';$('filter').value='all';render(r)
+        matrix.open=false
+        $('detail').scrollIntoView?.({block:'start'})
+      }
+    }
+ })
+}
+function show(r,idx=0,full=false){
+ const el=$('detail');el.replaceChildren()
+ const row=add(el,'div','');row.className='row'
+ add(row,'small',(r.status?labelsByStatus[r.status]:types[kind(r)]).toUpperCase())
+ if(r.lines.length>1){
+   const select=add(row,'select','');select.setAttribute('aria-label','Linia')
+   r.lines.forEach((l,i)=>add(select,'option',l.old?'Linia z 0.2':'Linia '+(i+1)+' / '+r.lines.length))
+   select.selectedIndex=idx;select.onchange=()=>show(r,select.selectedIndex,full)
+ }
+ add(el,'h2',labels(r.opening))
+ add(el,'p',r.runs+' przebiegów · '+r.cut+' pominiętych gałęzi')
+ if(r.deep)add(el,'p','Ta para wymagała pogłębionego wyszukiwania. Druga karta zmienia dostępne wybory.')
+ if(r.extended)add(el,'p','Potwierdzono ponownie linię solo z drugą kartą na ręce.')
+ for(const issue of r.issues)add(el,'p','⚠ '+issue)
+ const line=r.lines[idx]
+ if(!line){add(el,'p','W badanych ścieżkach nie znaleziono pasującego pola.');return}
+ if(r.repeat)add(el,'b','Powtórki po tasowaniu  '+r.repeat.hits+' / '+r.repeat.total+(r.full?'   ·   Pełne ręce ze starterem  '+r.full.hits+' / '+r.full.total:''))
+ if(r.repeat)add(el,'p','Odtworzenie tej samej kolejności wyborów według nazw. Inna dostępna linia może prowadzić do tego samego pola.')
+ if(r.full?.failed){
+    const summary=add(el,'details','')
+    add(summary,'summary','Dlaczego pierwotna linia się zatrzymała?')
+    for(const [label,n] of Object.entries(r.full.failed))add(summary,'p',label+' · '+n+' prób')
+    add(summary,'p','W ponownym wyszukiwaniu solver znalazł inne dojście do celu w '+r.full.recovered+' z '+(r.full.total-r.full.hits)+' pozostałych rąk. Łącznie '+(r.full.hits+r.full.recovered)+' / '+r.full.total+' w tej próbce.')
+    for(const test of (data.audit||[])){
+      const sample=add(summary,'details','')
+      add(sample,'summary','Próba '+test.trial+' · '+(test.recovered?'alternatywna linia':'bez wyniku'))
+      add(sample,'p',test.hand.join(' + '))
+      if(test.route){
+        const moves=add(sample,'ol','')
+        for(const s of test.route.steps)if(! /^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label))add(moves,'li',s.label)
+      }
+    }
+ }
+ if(line.draws?.length)add(el,'p','Dobrania w trakcie linii · '+labels(line.draws))
+ if(line.score!==undefined)add(el,'p','Ocena zasobów '+line.score+'   ·   Akcje w Main Phase '+line.actions+'   ·   Decyzje silnika '+line.steps.length)
+ const {board,steps}=line
+ if(line.frames?.length){
+   const frames=line.frames
+   const player=add(el,'section','')
+   function frame(i){
+     player.replaceChildren()
+     const bar=add(player,'div','');bar.className='row'
+     const back=add(bar,'button','← Wstecz')
+     back.disabled=i===0;back.onclick=()=>frame(i-1)
+     add(bar,'b','Etap '+i+' / '+(frames.length-1))
+     const next=add(bar,'button',i===frames.length-1?'Od początku':'Dalej →')
+     next.onclick=()=>frame((i+1)%frames.length)
+     const progress=add(player,'progress','');progress.max=frames.length-1;progress.value=i
+     const f=frames[i], b=f.board
+     if(i===0)add(player,'p','Stan przed pierwszą decyzją swobodną w Main Phase.')
+     const moves=steps.slice(i?frames[i-1].offset:0,f.offset).filter(s=>! /^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label))
+     if(moves.length){
+       const ol=add(player,'ol','')
+       for(const s of moves)add(ol,'li',s.label)
+     }
+     const zones=add(player,'div','');zones.className='zones'
+     for(const [k,t] of Object.entries({monsters:'Potwory',spells:'Zaklęcia i pułapki',facedown:'W tym zakryte',hand:'Ręka',grave:'GY',banished:'Wykluczone'})){
+       const row=add(zones,'p','');add(row,'b',t+'  ·  ');row.append(labels(b[k]))
+     }
+   }
+   frame(0)
+ }
+ const detail=add(el,'details','');detail.open=!line.frames||full
+ add(detail,'summary','Cała linia i wynik końcowy')
+ const area=add(detail,'div','')
+ add(area,'small','POLE W MAIN PHASE')
+ add(area,'h2',labels([...board.monsters,...board.spells]))
+ add(area,'p','Ręka · '+labels(board.hand))
+ add(area,'p','GY · '+labels(board.grave))
+ const label=add(area,'label','')
+ const box=add(label,'input','');box.type='checkbox';box.checked=full
+ box.onchange=()=>show(r,idx,box.checked)
+ label.append(' Pokaż wszystkie decyzje silnika ('+steps.length+')')
+ const ol=add(area,'ol','')
+ for(const s of steps)if(full||! /^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label))add(ol,'li',s.label)
+}
+function render(chosen){
+ const f=$('filter').value,q=$('query').value.toLowerCase(),list=$('list')
+ list.replaceChildren();$('detail').replaceChildren()
+ for(const r of results){
+   const k=kind(r),text=labels(r.opening)
+   if(!(f==='all'||f===k||f===r.status||f==='hit'&&k!=='miss'||f==='short'&&['solo','pair'].includes(k))||!text.toLowerCase().includes(q))continue
+   const b=add(list,'button',text);add(b,'span',(r.status?labelsByStatus[r.status]:types[k])+(r.issues.length?' ⚠':''))
+   b.onclick=()=>{list.querySelector('.active')?.classList.remove('active');b.classList.add('active');show(r)}
+ }
+ if(list.firstChild){
+    const preferred=[...list.children].find(b=>b.firstChild.textContent===(chosen?.opening?labels(chosen.opening):data.profile==='link'&&data.auto?'Tri-Brigade Nervall':'Tri-Brigade Fraktall'))
+    ;(preferred||list.firstChild).click()
+ }
+ else add($('detail'),'p','Brak otwarć dla tych filtrów. Wybierz „Wszystkie otwarcia” lub zmień wyszukiwanie.')
+}
+$('filter').onchange=render;$('query').oninput=render;render()
+}
+load(sets[0])
+</script></html>

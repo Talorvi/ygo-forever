@@ -1,0 +1,92 @@
+import http from 'node:http'
+import {randomBytes} from 'node:crypto'
+import {existsSync,mkdirSync,readFileSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+import {dirname,join} from 'node:path'
+import {homedir} from 'node:os'
+import {spawn} from 'node:child_process'
+process.chdir(dirname(fileURLToPath(import.meta.url)))
+const {Queue}=await import('./desktop-queue.js')
+const {machine}=await import('./desktop-plan.js')
+const token=randomBytes(32).toString('hex')
+const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')
+const port=Number(process.env.TCG_PORT||43651)
+const host='127.0.0.1:'+port,origin='http://'+host
+const page=readFileSync('studio.html','utf8').replace('/*DESKTOP*/','window.tcgToken="'+token+'";')
+const noWindow=process.argv.includes('--no-window')
+let queue
+function openApp(){
+ if(noWindow)return
+ let cmd,args=['--app='+origin]
+ if(process.platform==='win32'){
+   const roots=[process.env['ProgramFiles(x86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean)
+   cmd=roots.flatMap(root=>['Microsoft/Edge/Application/msedge.exe','Google/Chrome/Application/chrome.exe'].map(f=>join(root,f))).find(existsSync)
+   if(!cmd){cmd=join(process.env.SystemRoot,'explorer.exe');args=[origin]}
+ }else{
+   cmd=['/usr/bin/google-chrome','/usr/bin/chromium','/usr/bin/chromium-browser','/snap/bin/chromium'].find(existsSync)
+   if(!cmd){cmd='xdg-open';args=[origin]}
+ }
+ const app=spawn(cmd,args,{detached:true,stdio:'ignore'})
+ app.on('error',()=>console.log('Otwórz ręcznie '+origin))
+ app.unref()
+}
+const server=http.createServer(async(req,res)=>{
+ const send=(code,obj)=>{
+   res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'})
+   res.end(JSON.stringify(obj))
+ }
+ res.setHeader('Cache-Control','no-store')
+ res.setHeader('X-Content-Type-Options','nosniff')
+ res.setHeader('Referrer-Policy','no-referrer')
+ res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+ res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' blob: data:; worker-src 'self' blob:")
+ if(req.headers.host!==host)return send(403,{error:'Host'})
+ if(req.method==='GET'&&req.url==='/status')return send(200,{app:'TCG-Explorer-1'})
+ if(req.method==='GET'&&req.url==='/'&&queue){
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
+   return res.end(page)
+ }
+ if(!queue||req.method!=='POST'||req.url!=='/api'||req.headers.origin!==origin||
+    req.headers['x-tcg']!==token||req.headers['content-type']!=='application/json')return send(403,{error:'Brak dostępu'})
+ try{
+   let body=''
+   req.setEncoding('utf8')
+   for await(const part of req){
+     body+=part
+     if(body.length>80000)return send(413,{error:'Zbyt duże żądanie'})
+   }
+   const input=JSON.parse(body)
+   switch(input.action){
+     case 'list':return send(200,{jobs:queue.list(),machine:machine(),data})
+     case 'add':return send(200,{id:queue.add(input)})
+     case 'result':return send(200,queue.result(input.id))
+     case 'pause':case 'resume':case 'remove':
+       queue.action(input.id,input.action)
+       return send(200,{ok:true})
+     case 'quit':
+       send(200,{ok:true});shutdown();return
+     default:return send(400,{error:'Nieznana operacja'})
+   }
+ }catch(e){send(400,{error:e.message})}
+})
+function shutdown(){
+ if(!queue)return
+ queue.close();queue=null
+ server.close()
+}
+server.on('error',async e=>{
+ if(e.code==='EADDRINUSE'&&!noWindow){
+   try{
+     const status=await fetch(origin+'/status',{redirect:'error',signal:AbortSignal.timeout(2000)}).then(r=>r.json())
+     if(status.app==='TCG-Explorer-1'){openApp();return}
+   }catch{}
+ }
+ console.error('Nie można uruchomić aplikacji na '+origin+' • '+e.message);process.exitCode=1
+})
+server.listen(port,'127.0.0.1',()=>{
+ mkdirSync(data,{recursive:true,mode:0o700})
+ queue=new Queue(join(data,'jobs-v1.sqlite'))
+ console.log('TCG Explorer • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
+ openApp()
+})
+process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown)

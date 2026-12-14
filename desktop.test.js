@@ -1,0 +1,75 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync,mkdtempSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {setTimeout as delay} from 'node:timers/promises'
+import {plan,changed,encoder} from './desktop-plan.js'
+import {parse} from './cards.js'
+import {Queue} from './desktop-queue.js'
+const scan={title:'Próba',ydk:readFileSync('demo.ydk','utf8'),kind:'scan',scope:'all',threads:2,budget:2}
+const opt={...scan,kind:'opt',n:5,hold:10,limit:2,seed:123,goal:{type:'extra'},checkBudget:6}
+const file=()=>join(mkdtempSync(join(tmpdir(),'tcg-test-')),'db.sqlite')
+async function until(q,id,fn){
+ for(let i=0;i<1800;i++){
+   const job=q.list().find(j=>j.id===id)
+   if(job.state==='failed')throw Error(job.error)
+   if(fn(job))return job
+   await delay(50)
+ }
+ throw Error('Timeout')
+}
+test('Zamiany zachowują rozmiar i limity TCG oraz kolejność przy tym samym ziarnie',()=>{
+ const a=plan({...opt,limit:512})
+ assert.deepEqual(a,plan({...opt,limit:512}))
+ assert.ok(a.available>1)
+ const keys=new Set()
+ for(const c of a.changes){
+   const b=parse(encoder(changed(a.deck,c)))
+   assert.equal(b.main.length,a.deck.main.length)
+   keys.add(b.main.slice().sort().join())
+ }
+ assert.equal(keys.size,a.changes.length)
+ assert.throws(()=>plan({...opt,budget:12,checkBudget:2}))
+ assert.throws(()=>plan({...opt,threads:99}))
+ assert.throws(()=>plan({...opt,goal:{type:'card',id:666}}))
+})
+test('Pauza, kolejka, ponowne otwarcie SQLite i wznowienie bez powtórzeń',async()=>{
+ const path=file()
+ let q=new Queue(path)
+ try{
+   const a=q.add(scan),b=q.add(opt)
+   q.action(b,'pause')
+   await until(q,a,j=>j.count>3)
+   q.action(a,'pause')
+   const saved=q.list().find(j=>j.id===a).count
+   q.close();q=new Queue(path)
+   assert.ok(q.list().every(j=>j.state==='paused'))
+   q.action(a,'resume')
+   assert.equal(q.list().find(j=>j.id===a).count,saved)
+   await until(q,a,j=>j.count>saved)
+   q.close();q=new Queue(path)
+   q.action(b,'resume')
+   assert.equal(q.list().find(j=>j.id===b).state,'queued')
+   const done=await until(q,a,j=>j.state==='done')
+   const {data}=q.result(a)
+   assert.equal(done.count,118)
+   assert.equal(data.coverage.length,118)
+   assert.equal(new Set(data.coverage.map(x=>x.opening.join())).size,118)
+   assert.equal(data.lines.length,done.lines)
+   assert.ok(data.lines.some(l=>l.frames.at(-1).monsters.includes(84013237)))
+   const job=await until(q,b,j=>j.state==='done')
+   assert.equal(job.count,25)
+   const result=q.result(b).data
+   assert.equal(result.checkBudget,6)
+   assert.equal(result.scores.length,3)
+   assert.equal(result.rows[0][0].index,5)
+   assert.equal(result.rows[1].length,10)
+   assert.ok(result.scores.every(r=>r.n===5))
+   q.close();q=new Queue(path)
+   assert.deepEqual(result,q.result(b).data)
+   q.action(a,'remove')
+   assert.equal(q.list().length,1)
+   assert.equal(q.db.prepare('select count(*) as n from steps where job=?').get(a).n,0)
+ }finally{q.close()}
+})

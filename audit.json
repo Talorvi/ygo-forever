@@ -1,0 +1,6464 @@
+[
+  {
+    "profile": "link",
+    "opening": [
+      "Tri-Brigade Nervall"
+    ],
+    "sample": {
+      "hits": 82,
+      "total": 100,
+      "errors": 0,
+      "failed": {
+        "Wybierz · Tri-Brigade Kitt": 9,
+        "Wybierz · Tri-Brigade Springans Kitt": 8,
+        "Wybierz · Tri-Brigade Fraktall": 1
+      },
+      "recovered": 9
+    },
+    "cases": [
+      {
+        "trial": 6,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Funny Dark Rabbit",
+          "Dark-Eyes Illusionist Faceless Mage",
+          "Typhoon",
+          "Tri-Brigade Kitt"
+        ],
+        "recovered": false,
+        "issues": []
+      },
+      {
+        "trial": 10,
+        "reason": "Wybierz · Tri-Brigade Springans Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Tri-Brigade Springans Kitt",
+          "Rainbow Bridge Bifrost",
+          "Tri-Brigade Fraktall",
+          "Ash Blossom & Joyous Spring"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              8915275,
+              14816857,
+              99726621
+            ],
+            "spells": [
+              53094821,
+              7293697
+            ],
+            "hand": [
+              14558127
+            ],
+            "grave": [
+              19304410,
+              52331012
+            ],
+            "banished": [
+              60465049,
+              90465153,
+              22850702,
+              87209160,
+              56196385,
+              87209160
+            ],
+            "facedown": [
+              53094821
+            ]
+          },
+          "steps": [
+            {
+              "label": "Aktywuj · Tri-Brigade Fraktall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Rainbow Bridge Bifrost",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Wybierz · Psychic End Punisher",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Mannadium Prime-Heart",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Chaos Angel",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Perfect Toon World",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Evil Box",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  8
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Evil Box",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tak",
+              "response": {
+                "type": 3,
+                "yes": true
+              }
+            },
+            {
+              "label": "Wybierz · Toon Terror",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Opcja 2",
+              "response": {
+                "type": 4,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Evil Box",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Rainbow Bridge Bifrost",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Liczba · 3",
+              "response": {
+                "type": 19,
+                "value": 2
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall + Tri-Brigade Kitt + Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1,
+                  2
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Strefa 3",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 2
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 6
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 1
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Shuraig the Ominous Omen · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 9,
+          "score": 17
+        }
+      },
+      {
+        "trial": 15,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Tri-Brigade Kitt",
+          "Funny Dark Rabbit",
+          "Mulcharmy Fuwalos",
+          "Pot of Prosperity"
+        ],
+        "recovered": false,
+        "issues": []
+      },
+      {
+        "trial": 18,
+        "reason": "Wybierz · Tri-Brigade Fraktall",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Tri-Brigade Fraktall",
+          "Tri-Brigade Fraktall",
+          "Tri-Brigade Fraktall",
+          "Perfect Toon World"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              8915275,
+              30581601,
+              99726621
+            ],
+            "spells": [
+              53094821,
+              7293697
+            ],
+            "hand": [
+              87209160,
+              87209160
+            ],
+            "grave": [
+              14816857,
+              52331012
+            ],
+            "banished": [
+              19304410,
+              87209160,
+              56196385
+            ],
+            "facedown": [
+              53094821
+            ]
+          },
+          "steps": [
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Fraktall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  1
+                ]
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Tri-Brigade Springans Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Liczba · 2",
+              "response": {
+                "type": 19,
+                "value": 1
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt + Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Ancient Warriors Oath - Double Dragon Lords",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  2
+                ]
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Evil Box",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  6
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Evil Box",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tak",
+              "response": {
+                "type": 3,
+                "yes": true
+              }
+            },
+            {
+              "label": "Wybierz · Toon Terror",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Opcja 2",
+              "response": {
+                "type": 4,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 2
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Ancient Warriors Oath - Double Dragon Lords",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Evil Box",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Ancient Warriors Oath - Double Dragon Lords",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 2
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Liczba · 1",
+              "response": {
+                "type": 19,
+                "value": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 3",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 2
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 5
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Shuraig the Ominous Omen · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 9,
+          "score": 18.6
+        }
+      },
+      {
+        "trial": 19,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Perfect Toon World",
+          "Tri-Brigade Kitt",
+          "Rainbow Bridge Bifrost",
+          "Typhoon"
+        ],
+        "recovered": false,
+        "issues": []
+      },
+      {
+        "trial": 25,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Tri-Brigade Kitt",
+          "Infinite Impermanence",
+          "Typhoon",
+          "Funny Dark Rabbit"
+        ],
+        "recovered": false,
+        "issues": []
+      },
+      {
+        "trial": 30,
+        "reason": "Wybierz · Tri-Brigade Springans Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Rainbow Bridge Bifrost",
+          "Ash Blossom & Joyous Spring",
+          "Tri-Brigade Springans Kitt",
+          "Terraforming"
+        ],
+        "recovered": false,
+        "issues": []
+      },
+      {
+        "trial": 36,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Tri-Brigade Kitt",
+          "Nibiru, the Primal Being",
+          "Fire Formation - Tenki",
+          "Fire Formation - Tenki"
+        ],
+        "recovered": false,
+        "issues": []
+      },
+      {
+        "trial": 44,
+        "reason": "Wybierz · Tri-Brigade Springans Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Nibiru, the Primal Being",
+          "Tri-Brigade Springans Kitt",
+          "Typhoon",
+          "Rainbow Bridge Bifrost"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              8915275,
+              99726621
+            ],
+            "spells": [
+              53094821,
+              7293697
+            ],
+            "hand": [
+              27204311
+            ],
+            "grave": [
+              56196385,
+              14883228,
+              87209160,
+              14816857,
+              30581601,
+              19304410,
+              47163170
+            ],
+            "banished": [
+              60465049,
+              90465153,
+              22850702
+            ],
+            "facedown": [
+              53094821
+            ]
+          },
+          "steps": [
+            {
+              "label": "Aktywuj · Rainbow Bridge Bifrost",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Wybierz · Psychic End Punisher",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Mannadium Prime-Heart",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Chaos Angel",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Perfect Toon World",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Evil Box",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Evil Box",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tak",
+              "response": {
+                "type": 3,
+                "yes": true
+              }
+            },
+            {
+              "label": "Wybierz · Toon Terror",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Opcja 2",
+              "response": {
+                "type": 4,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Evil Box",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Rainbow Bridge Bifrost",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Strefa 3",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 2
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 3
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Tri-Brigade Nervall",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  2
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Liczba · 1",
+              "response": {
+                "type": 19,
+                "value": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 3",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 2
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt + Typhoon",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1
+                ]
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Strefa 4",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 3
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 5
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Shuraig the Ominous Omen · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 10,
+          "score": 15.3
+        }
+      },
+      {
+        "trial": 48,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Nibiru, the Primal Being",
+          "Infinite Impermanence",
+          "Ash Blossom & Joyous Spring",
+          "Tri-Brigade Kitt"
+        ],
+        "recovered": false,
+        "issues": []
+      },
+      {
+        "trial": 50,
+        "reason": "Wybierz · Tri-Brigade Springans Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Tri-Brigade Springans Kitt",
+          "Infinite Impermanence",
+          "Terraforming",
+          "Infinite Impermanence"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              8915275,
+              99726621
+            ],
+            "spells": [
+              53094821,
+              10045474,
+              7293697
+            ],
+            "hand": [],
+            "grave": [
+              10045474,
+              56196385,
+              87209160,
+              14816857,
+              30581601,
+              19304410,
+              47163170
+            ],
+            "banished": [],
+            "facedown": [
+              53094821,
+              10045474
+            ]
+          },
+          "steps": [
+            {
+              "label": "Aktywuj · Terraforming",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Perfect Toon World",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Evil Box",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  8
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Evil Box",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tak",
+              "response": {
+                "type": 3,
+                "yes": true
+              }
+            },
+            {
+              "label": "Wybierz · Toon Terror",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Opcja 2",
+              "response": {
+                "type": 4,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Evil Box",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Terraforming",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Strefa 3",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 2
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 4
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Tri-Brigade Nervall",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Liczba · 1",
+              "response": {
+                "type": 19,
+                "value": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 3",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 2
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Infinite Impermanence + Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1
+                ]
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Strefa 4",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 3
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 6
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Shuraig the Ominous Omen · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Ustaw · Infinite Impermanence",
+              "response": {
+                "type": 1,
+                "action": 4,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 11,
+          "score": 16.6
+        }
+      },
+      {
+        "trial": 52,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Mulcharmy Fuwalos",
+          "Fire Formation - Tenki",
+          "Ash Blossom & Joyous Spring",
+          "Tri-Brigade Kitt"
+        ],
+        "recovered": false,
+        "issues": []
+      },
+      {
+        "trial": 53,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Nibiru, the Primal Being",
+          "Foolish Burial",
+          "Ghost Ogre & Snow Rabbit",
+          "Tri-Brigade Kitt"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              14816857,
+              99726621
+            ],
+            "spells": [],
+            "hand": [
+              27204311
+            ],
+            "grave": [
+              81439173,
+              59438930
+            ],
+            "banished": [
+              87209160,
+              26847978,
+              87209160,
+              30581601,
+              56196385
+            ],
+            "facedown": []
+          },
+          "steps": [
+            {
+              "label": "Aktywuj · Foolish Burial",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  1
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Kitt",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 2
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Liczba · 1",
+              "response": {
+                "type": 19,
+                "value": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Ferrijit the Barren Blossom",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Ferrijit the Barren Blossom",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Ghost Ogre & Snow Rabbit",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tri-Brigade Ferrijit the Barren Blossom · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Fire Formation - Tenki",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Liczba · 4",
+              "response": {
+                "type": 19,
+                "value": 2
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Ferrijit the Barren Blossom + Tri-Brigade Fraktall + Yummy★Snatchy + Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1,
+                  2,
+                  3
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Tri-Brigade Shuraig the Ominous Omen · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 6,
+          "score": 10
+        }
+      },
+      {
+        "trial": 61,
+        "reason": "Wybierz · Tri-Brigade Springans Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Infinite Impermanence",
+          "Ash Blossom & Joyous Spring",
+          "Fire Formation - Tenki",
+          "Tri-Brigade Springans Kitt"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              14816857,
+              99726621
+            ],
+            "spells": [
+              57103969
+            ],
+            "hand": [
+              10045474,
+              14558127
+            ],
+            "grave": [
+              19304410,
+              52331012
+            ],
+            "banished": [
+              87209160,
+              56196385,
+              87209160
+            ],
+            "facedown": []
+          },
+          "steps": [
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Fire Formation - Tenki",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tak",
+              "response": {
+                "type": 3,
+                "yes": true
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Fraktall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  2
+                ]
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Liczba · 3",
+              "response": {
+                "type": 19,
+                "value": 2
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall + Tri-Brigade Kitt + Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1,
+                  2
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 6
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 1
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Shuraig the Ominous Omen · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 6,
+          "score": 11.7
+        }
+      },
+      {
+        "trial": 63,
+        "reason": "Wybierz · Tri-Brigade Springans Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Tri-Brigade Springans Kitt",
+          "Ash Blossom & Joyous Spring",
+          "Terraforming",
+          "Toon Bookmark"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              8915275,
+              99726621
+            ],
+            "spells": [
+              53094821,
+              34298391,
+              7293697
+            ],
+            "hand": [],
+            "grave": [
+              91500017,
+              34314989,
+              56196385,
+              14558127,
+              87209160,
+              14816857,
+              30581601,
+              19304410,
+              47163170
+            ],
+            "banished": [],
+            "facedown": [
+              53094821
+            ]
+          },
+          "steps": [
+            {
+              "label": "Aktywuj · Terraforming",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Perfect Toon World",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Evil Box",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Evil Box",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tak",
+              "response": {
+                "type": 3,
+                "yes": true
+              }
+            },
+            {
+              "label": "Wybierz · Toon Terror",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Opcja 2",
+              "response": {
+                "type": 4,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Evil Box",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Terraforming",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Toon Bookmark",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Dark-Eyes Illusionist Faceless Mage",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Dark-Eyes Illusionist Faceless Mage",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Opcja 1",
+              "response": {
+                "type": 4,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Mind Scan",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Strefa 3",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 2
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 4
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Tri-Brigade Nervall",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  3
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Liczba · 1",
+              "response": {
+                "type": 19,
+                "value": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 3",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 2
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt + Ash Blossom & Joyous Spring",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1
+                ]
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Strefa 4",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 3
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 6
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Yummy★Snatchy",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Bearbrumm the Rampant Rampager",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Shuraig the Ominous Omen · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 12,
+          "score": 16.6
+        }
+      },
+      {
+        "trial": 77,
+        "reason": "Wybierz · Tri-Brigade Springans Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Mulcharmy Fuwalos",
+          "Fire Formation - Tenki",
+          "Tri-Brigade Springans Kitt",
+          "Funny Dark Rabbit"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              14816857,
+              99726621
+            ],
+            "spells": [
+              57103969
+            ],
+            "hand": [
+              42141493,
+              45536531
+            ],
+            "grave": [
+              19304410,
+              52331012
+            ],
+            "banished": [
+              87209160,
+              56196385,
+              87209160
+            ],
+            "facedown": []
+          },
+          "steps": [
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Fire Formation - Tenki",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tak",
+              "response": {
+                "type": 3,
+                "yes": true
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Fraktall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Liczba · 3",
+              "response": {
+                "type": 19,
+                "value": 2
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall + Tri-Brigade Kitt + Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1,
+                  2
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 6
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 1
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Shuraig the Ominous Omen · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 6,
+          "score": 11.7
+        }
+      },
+      {
+        "trial": 98,
+        "reason": "Wybierz · Tri-Brigade Springans Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Ghost Ogre & Snow Rabbit",
+          "Tri-Brigade Fraktall",
+          "Tri-Brigade Springans Kitt",
+          "Rainbow Bridge Bifrost"
+        ],
+        "recovered": true,
+        "issues": [],
+        "route": {
+          "board": {
+            "monsters": [
+              14816857,
+              99726621
+            ],
+            "spells": [
+              53094821,
+              7293697
+            ],
+            "hand": [
+              87209160
+            ],
+            "grave": [
+              59438930,
+              19304410,
+              52331012
+            ],
+            "banished": [
+              87209160,
+              56196385,
+              87209160,
+              60465049,
+              90465153,
+              22850702,
+              8915275
+            ],
+            "facedown": [
+              53094821
+            ]
+          },
+          "steps": [
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Fraktall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Kitt",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Tri-Brigade Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Normal Summon · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 0,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Nervall",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 2
+              }
+            },
+            {
+              "label": "Liczba · 3",
+              "response": {
+                "type": 19,
+                "value": 2
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall + Tri-Brigade Kitt + Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0,
+                  1,
+                  2
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Ghost Ogre & Snow Rabbit",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Tri-Brigade Nervall · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Fraktall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Rainbow Bridge Bifrost",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Wybierz · Psychic End Punisher",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Mannadium Prime-Heart",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Chaos Angel",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Perfect Toon World",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Perfect Toon World",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Wybierz · Evil Box",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  8
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Evil Box",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 1
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Tak",
+              "response": {
+                "type": 3,
+                "yes": true
+              }
+            },
+            {
+              "label": "Wybierz · Toon Terror",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Opcja 2",
+              "response": {
+                "type": 4,
+                "index": 1
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 8,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Evil Box",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Rainbow Bridge Bifrost",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Aktywuj · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 1,
+                "action": 5,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Strefa 2",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 1
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pozycja ATK",
+              "response": {
+                "type": 11,
+                "position": 1
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Special Summon · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 1,
+                "action": 1,
+                "index": 5
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Springans Kitt",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Rugal the Silver Sheller",
+              "response": {
+                "type": 7,
+                "index": 0
+              }
+            },
+            {
+              "label": "Strefa 6",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 5
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Tri-Brigade Springans Kitt · Tak",
+              "response": {
+                "type": 2,
+                "yes": true
+              }
+            },
+            {
+              "label": "Dołącz do łańcucha · Tri-Brigade Shuraig the Ominous Omen",
+              "response": {
+                "type": 8,
+                "index": 0
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Perfect Toon World · Nie",
+              "response": {
+                "type": 2,
+                "yes": false
+              }
+            },
+            {
+              "label": "Wybierz · Evil Box",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Wybierz · Tri-Brigade Nervall",
+              "response": {
+                "type": 5,
+                "indicies": [
+                  0
+                ]
+              }
+            },
+            {
+              "label": "Strefa 1",
+              "response": {
+                "type": 10,
+                "places": [
+                  {
+                    "player": 0,
+                    "location": 4,
+                    "sequence": 0
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Pas",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            },
+            {
+              "label": "Przeciwnik pasuje",
+              "response": {
+                "type": 8,
+                "index": null
+              }
+            }
+          ],
+          "actions": 9,
+          "score": 14.1
+        }
+      },
+      {
+        "trial": 99,
+        "reason": "Wybierz · Tri-Brigade Kitt",
+        "hand": [
+          "Tri-Brigade Nervall",
+          "Infinite Impermanence",
+          "Tri-Brigade Kitt",
+          "Tri-Brigade Fraktall",
+          "Funny Dark Rabbit"
+        ],
+        "recovered": false,
+        "issues": []
+      }
+    ]
+  }
+]

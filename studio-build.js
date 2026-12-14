@@ -1,0 +1,59 @@
+import {build} from 'esbuild'
+import {readdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
+import {gzipSync} from 'node:zlib'
+import {card} from './cards.js'
+const read=f=>readFileSync(f,'utf8')
+if(!process.argv.includes('--ui')){
+ const db={},scripts={}
+ const source=new DatabaseSync('data/db/cards.cdb',{readOnly:true})
+ for(const {id} of source.prepare('SELECT id FROM datas').iterate()){
+   const c=card(id)
+   if(c)db[id]={...c,race:String(c.race)}
+ }
+ for(const dir of ['','official/'])for(const f of readdirSync('data/scripts/'+dir)){
+   if(f.endsWith('.lua'))scripts[f]=read('data/scripts/'+dir+f)
+ }
+ const list=read('data/lists/0TCG.lflist.conf')
+ const payload=gzipSync(JSON.stringify({db,scripts}),{level:8}).toString('base64')
+ writeFileSync('studio.payload',payload)
+ const out=await build({entryPoints:['studio-worker.js'],platform:'browser',format:'esm',target:'es2022',write:false,bundle:true,
+  plugins:[{name:'offline',setup(b){
+    b.onLoad({filter:/\/cards\.js$/},args=>{
+      const original=read(args.path)
+      return {contents:`export function card(id){
+        const c=globalThis.database[id]
+        if(!c)return null
+        if(typeof c.race!=='bigint')c.race=BigInt(c.race)
+        return c
+      }
+      const list=${JSON.stringify(list)}
+      export const name=id=>card(id)?.name??String(id)
+      `+original.slice(original.indexOf('export const format'))}
+    })
+    b.onLoad({filter:/\/engine\.js$/},args=>{
+      const js=read(args.path).replace("import {readFileSync,existsSync} from 'node:fs'",'')
+      return {contents:js.slice(0,js.indexOf('const scripts='))+
+        'function read(file){return Object.hasOwn(globalThis.scripts,file)?globalThis.scripts[file]:null} '+js.slice(js.indexOf('const team='))}
+    })
+    b.onLoad({filter:/\/discovery\.js$/},args=>{
+      const js=read(args.path)
+      return {contents:js.slice(0,js.indexOf('import {createHash}'))+js.slice(js.indexOf('const sum=')).replace('seen.add(fingerprint(line))','')}
+    })
+  }}]})
+ writeFileSync('studio.bundle.mjs',out.outputFiles[0].text)
+ console.log('Baza',Object.keys(db).length,'Skrypty',Object.keys(scripts).length)
+}
+if(existsSync('studio-page.html')){
+ const content=read('studio-page.html').replace('/*STYLE*/',()=>read('studio.css'))
+ .replace('/*APP*/',()=>read('studio-analysis.js').replaceAll('export function','function')+'\n'+read('studio-lab-data.js').replaceAll('export function','function')+'\n'+read('studio-lab.js')+'\n'+read('desktop-ui.js')+'\n'+read('studio-pressure-data.js').replaceAll('export function','function')+'\n'+read('studio-pressure.js')+'\n'+read('studio-strategy.js')+'\n'+read('studio-app.js'))
+ .replace('/*TRIALS*/',()=>gzipSync(read('pressure-samples.json')).toString('base64'))
+ .replace('/*HANDS*/',()=>read('sample09.json').replaceAll('<','\\u003c'))
+ .replace('/*SEED*/',()=>read('studio-seed.json').replaceAll('<','\\u003c'))
+ .replace('/*WORKER*/',()=>Buffer.from(read('studio.bundle.mjs')).toString('base64'))
+ .replace('/*PAYLOAD*/',()=>read('studio.payload'))
+ .replace('/*OLD*/',()=>gzipSync(read('explorer05.html')).toString('base64'))
+ .replace('/*SAMPLE*/',()=>read('demo.ydk'))
+ .replace('/*LICENSE*/',()=>[read('NOTICE.txt'),read('node_modules/ocgcore-wasm/LICENSE.md'),read('data/scripts/COPYING')].join('\n').replaceAll('&','&amp;').replaceAll('<','&lt;'))
+ writeFileSync('studio.html',content)
+}

@@ -1,0 +1,259 @@
+{
+  "budget": 12,
+  "width": 4,
+  "seconds": 44.206,
+  "workers": 2,
+  "starts": 337,
+  "runs": 3198,
+  "visits": 18170,
+  "states": 5949,
+  "issues": {},
+  "compared": [
+    {
+      "profile": "toon",
+      "base": 215,
+      "hit": 155,
+      "exact": 55,
+      "novel": 4,
+      "miss": 60
+    },
+    {
+      "profile": "link",
+      "base": 55,
+      "hit": 43,
+      "exact": 24,
+      "novel": 13,
+      "miss": 12
+    }
+  ],
+  "trials": [
+    {
+      "profile": "toon",
+      "opening": [
+        "Dark-Eyes Illusionist Faceless Mage",
+        "Pot of Prosperity"
+      ],
+      "repeat": {
+        "hits": 0,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "toon",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Tri-Brigade Kitt"
+      ],
+      "repeat": {
+        "hits": 1,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": [
+        "Rainbow Bridge Bifrost"
+      ]
+    },
+    {
+      "profile": "toon",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Pot of Prosperity"
+      ],
+      "repeat": {
+        "hits": 4,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "toon",
+      "opening": [
+        "Tri-Brigade Kitt",
+        "Pot of Prosperity"
+      ],
+      "repeat": {
+        "hits": 1,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "full": {
+        "hits": 82,
+        "total": 100,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Dark-Eyes Illusionist Faceless Mage",
+        "Tri-Brigade Nervall"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Evil Box"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Ash Blossom & Joyous Spring"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Nibiru, the Primal Being"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Animimicat"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Droll & Lock Bird"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Mulcharmy Fuwalos"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Mind Scan"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Typhoon"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Infinite Impermanence"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Tri-Brigade Nervall",
+        "Toon Terror"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    },
+    {
+      "profile": "link",
+      "opening": [
+        "Ghost Ogre & Snow Rabbit",
+        "Foolish Burial"
+      ],
+      "repeat": {
+        "hits": 10,
+        "total": 10,
+        "errors": 0
+      },
+      "draws": []
+    }
+  ],
+  "replayed": 804
+}

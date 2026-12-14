@@ -1,0 +1,11 @@
+*.cdb binary
+*.gz binary
+*.wasm binary
+*.cmd text eol=crlf
+*.sh text eol=lf
+/studio.html -text linguist-generated=true
+/studio.bundle.mjs -text linguist-generated=true
+/studio.payload -text linguist-generated=true
+/explorer05.html -text linguist-generated=true
+/data/** linguist-vendored=true
+/third-party/** linguist-vendored=true
