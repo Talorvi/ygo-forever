@@ -21,6 +21,10 @@ parentPort.on('message',async({idx,winner})=>{
    if(p.kind==='scan'){
      const {coverage,lines,cards}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,dual:p.dual,simulate:p.simulate})
      result={coverage,lines,cards}
+   }else if(p.kind==='insight'){
+     const {coverage,lines,study,cards}=await call({type:'insight',index:idx,budget:p.budget,
+       options:{traps:p.traps,routes:p.routes,search:p.search,defense:p.defense}})
+     result={coverage,lines,study,cards}
    }else{
      const test=idx>=p.train
      const candidate=test?winner:Math.floor(idx/p.n)

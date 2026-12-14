@@ -8,6 +8,7 @@ import {fieldKeys} from './studio-analysis.js'
 import {followup} from './followup.js'
 import {probe,defenses,rankRoutes} from './studio-probe.js'
 import {traps} from './interruptions.js'
+import {resilience} from './insight.js'
 
 const send=message=>self.postMessage(message)
 let session
@@ -93,6 +94,24 @@ self.onmessage=async({data})=>{
   }
   const {budget,scope,target}=data
   if(![2,6,12,24,48,96].includes(budget))throw Error('Nieznany budżet')
+  if(data.type==='insight'){
+    const opening=all[data.index]
+    if(!opening)throw Error('Brak otwarcia')
+    const found=analyze(deck,opening,budget,0,false,false,false)
+    const ids=new Set()
+    const study=found.lines.map(l=>{
+      try{
+        const report=resilience(deck,l,data.options)
+        l.next=report.routes[0].next
+        for(const r of report.routes)for(const f of r.line?.frames||[]){
+          for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
+        }
+        return report
+      }catch(e){return {key:l.key,issue:e.message}}
+    })
+    const extra=lookup([...ids].filter(id=>!deck.main.includes(id)&&!deck.extra.includes(id)))
+    return send({type:'insight',index:data.index,coverage:found.coverage,lines:found.lines,study,cards:{...found.cards,...extra}})
+  }
   if(data.type==='job'){
     const opening=all[data.index]
     if(!opening)throw Error('Brak otwarcia')

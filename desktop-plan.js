@@ -1,6 +1,7 @@
 import {parse,openings,name,format,card} from './cards.js'
 import {comparePair} from './studio-analysis.js'
 import {tallyHands,pairedHands} from './studio-lab-data.js'
+import {insightReport,insightReason} from './insight-data.js'
 import {availableParallelism,freemem,totalmem} from 'node:os'
 export const encoder=d=>['#main',...d.main,'#extra',...d.extra,'!side',...d.side,''].join('\n')
 export function machine(){
@@ -47,6 +48,15 @@ export function plan(input){
    if(!['all','solo','pairs'].includes(scope))throw Error('Nieprawidłowy zakres')
    const total=openings(deck.main).filter(o=>scope!=='solo'||o.length===1).length
    return {...p,scope,total,dual:!!input.dual,simulate:!!input.simulate}
+ }
+ if(kind==='insight'){
+   if(!['all','solo'].includes(scope))throw Error('Nieprawidłowy zakres')
+   const traps=input.traps??3,routes=input.routes??2,search=input.search??24
+   if(![3,8].includes(traps))throw Error('Nieznany zestaw handtrapów')
+   number(routes,0,4)
+   if(![12,24,48].includes(search))throw Error('Nieprawidłowy budżet dróg')
+   const total=openings(deck.main).filter(o=>scope==='all'||o.length===1).length
+   return {...p,scope,total,traps,routes,search,defense:input.defense!==false}
  }
  if(kind!=='opt')throw Error('Nieznany typ zadania')
  number(seed,0,4294967295)
@@ -98,4 +108,43 @@ export function reopen(id,p,records){
    }
  }
  return result
+}
+// Results of the mass trial become an ordinary library deck. Other routes to
+// the same field are added as lines, so the player and training can open them.
+export function reopenInsight(id,p,records){
+ const data=reopen(id,p,records)
+ const solos=new Map(data.references.map(r=>[r.opening[0],r]))
+ const {budget,scope,traps,routes,search,defense}=p
+ data.insight={version:1,config:{budget,scope,traps,routes,search,defense},entries:[]}
+ for(const r of records)for(const s of r.study){
+   const entry={key:s.key,opening:r.coverage.opening}
+   data.insight.entries.push(entry)
+   if(s.issue){entry.issue=s.issue;continue}
+   entry.runs=s.runs
+   entry.warnings=s.warnings
+   entry.routes=s.routes.map(({line,next,index,...rest})=>{
+     const key=index?s.key+'~'+index:s.key
+     if(index){
+       const alt={...line,key,tags:['alt'],next}
+       alt.comparison=comparePair(alt,solos)
+       data.lines.push(alt)
+     }
+     return {index,key,...rest}
+   })
+   // Names of the opponent's cards and of every card a window refers to.
+   const ids=entry.routes.flatMap(r=>[...r.traps.flatMap(t=>[t.trap,...t.tests.flatMap(x=>[x.step?.id,x.target?.id])]),
+     ...(Array.isArray(r.defense)?r.defense.flatMap(g=>[...g.order,...(g.best?.events.map(e=>e.reply)||[])]):[])])
+   for(const code of new Set(ids)){
+     const c=code&&!data.cards[code]&&card(code)
+     if(c)data.cards[code]={name:c.name,attack:c.attack,defense:c.defense,type:c.type,level:c.level,attribute:c.attribute,text:c.text}
+   }
+ }
+ return data
+}
+export function insightSummary(data){
+ const report=insightReport(data)
+ const pick=report.first
+ return {ranked:report.ranked,skipped:report.skipped.length,
+   first:pick?{opening:pick.row.opening.map(name),field:pick.row.field.map(name),total:pick.row.total,value:pick.value,
+     reason:insightReason(data,report,pick)}:null}
 }

@@ -52,12 +52,13 @@ try{
  }
 }catch{}
 function chooseDeck(d){
- stop();deck=d;filter='Wszystkie';$('query').value='';line=d.lines[0];frame=0;tab=d.scope==='hands'?'Test talii':'Odtwarzacz';labPage='Ręce';quiz=null;decks();draw()
+ stop();deck=d;filter='Wszystkie';endFilter=null;picked=null;$('query').value='';line=d.lines[0];frame=0;tab=d.scope==='hands'?'Test talii':'Odtwarzacz';labPage='Ręce';quiz=null;decks();draw()
 }
 $('decks').onchange=()=>chooseDeck(library.get($('decks').value))
 function openLine(l,at=0){
- stop();line=l;frame=at;quiz=null
- if(tab==='Drzewo'||tab==='Quiz Toon'&&!line?.probes)tab='Odtwarzacz'
+ stop();if(l!==line)picked=null
+ line=l;frame=at;quiz=null
+ if(tab==='Drzewo'||tab==='Endboardy'||tab==='Quiz Toon'&&!line?.probes)tab='Odtwarzacz'
  draw()
 }
 function favorite(){
@@ -73,7 +74,7 @@ function keywords(l){
 function showList(){
  const q=$('query').value.trim().toLowerCase()
  const source=tab==='Quiz Toon'?deck.lines.filter(l=>l.probes):deck.lines
- const rows=source.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='★'&&fav(l))&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
+ const rows=source.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
  if(sort===2)rows.sort((a,b)=>(b.next?.options??-1)-(a.next?.options??-1))
  if(sort===1)rows.sort((a,b)=>a.frames.length-b.frames.length)
  $('count').textContent='LINIE  ·  '+rows.length+' / '+source.length
@@ -81,6 +82,7 @@ function showList(){
  list.replaceChildren()
  for(const l of rows){
   const b=button(list,'',()=>openLine(l),l===line?'on':'')
+  thumbs(b,l.opening)
   el(b,'b',(fav(l)?'★  ':'')+names(l.opening))
   const t=goal(l)
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
@@ -93,27 +95,6 @@ function showList(){
 }
 $('query').oninput=showList
 $('sort').onclick=()=>{sort=(sort+1)%3;$('sort').textContent=['Sortuj ↓','Najkrótsze ↑','Tura 3 ↓'][sort];showList()}
-function cardInfo(id){
- const x=deck.cards[id]
- modal(nm(id))
- el(c,'div','ID '+id,'tag')
- if(x?.type&1)el(c,'p','ATK '+(x.attack<0?'?':x.attack)+'   ·   '+(x.type&0x4000000?'LINK '+x.level:'DEF '+(x.defense<0?'?':x.defense)))
- if(photos.has(id)){const img=el(c,'img');img.src=photos.get(id);img.style='width:45%;display:block;margin:auto'}
- el(c,'p',x?.text||'Brak opisu w bazie.')
-}
-function tile(parent,id,pos=0){
- const x=deck.cards[id]||{},type=x.type||0
- const [t,color]=type&2?['SPELL','#60d8b8']:type&4?['TRAP','#ef89bd']:type&0x4000000?['LINK '+x.level,'#79b6ff']:type&0x2000?['SYN','#ddeaff']:type&0x800000?['XYZ','#b5baff']:type&64?['FUS','#d0a4ff']:['LV '+(x.level||'?'),'#f6b971']
- const b=button(parent,'',()=>cardInfo(id),'tile'+(pos&10?' hiddenCard':''))
- b.style.setProperty('--tile',color)
- b.title=nm(id)+(pos&10?' · zakryta':'')
- b.setAttribute('aria-label',b.title)
- if(photos.has(id)){const img=el(b,'img');img.src=photos.get(id);img.alt=''}
- else el(b,'em',nm(id).split(/[\s-]/).filter(Boolean).slice(0,3).map(w=>w[0]).join(''))
- el(b,'i',pos&10?'SET':t)
- el(b,'strong',nm(id))
- return b
-}
 function pile(title,ids){
  modal(title+' · '+ids.length)
  if(!ids.length)el(c,'p','Strefa jest pusta.')
@@ -147,7 +128,10 @@ function field(parent,f,at=frame,total=line.frames.length-1){
 }
 function navigate(n){stop();frame=Math.max(0,Math.min(n,line.frames.length-1));content()}
 function player(){
- const split=el(v,'div',null,'split'),left=el(split,'div')
+ if(picked==null||!deck.cards[picked])picked=line.opening[0]
+ const stage=el(v,'div',null,'stage')
+ endStrip(stage)
+ const split=el(stage,'div',null,'work'),left=el(split,'div',null,'boardcol')
  field(left,line.frames[frame])
  const max=line.frames.length-1
  const range=el(left,'input');range.type='range';range.min=0;range.max=max;range.value=frame;range.setAttribute('aria-label','Etap combo')
@@ -165,7 +149,7 @@ function player(){
  },'primary')
  button(controls,'Dalej →',()=>navigate(frame+1)).disabled=frame===max
  button(controls,'↦',()=>navigate(max)).disabled=frame===max
- el(left,'p','Kliknij kartę, aby przeczytać efekt. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
+ el(left,'p','Kliknij kartę, aby zobaczyć ją w panelu karty z podziałem tekstu na warunek, koszt i efekt. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const right=el(split,'div',null,'box timeline')
  el(right,'div','PRZEBIEG COMBO','tag')
  line.frames.forEach((f,i)=>{
@@ -176,6 +160,10 @@ function player(){
  })
  const current=right.querySelector('.on')
  if(current)right.scrollTop=Math.max(0,current.offsetTop-70)
+ const pane=el(split,'aside',null,'box cardpane')
+ pane.id='cardpane'
+ pane.setAttribute('aria-label','Wybrana karta')
+ cardPanel(pane,picked)
 }
 function tree(){
  const related=deck.lines.filter(l=>l.opening.join()===line.opening.join())
@@ -400,6 +388,8 @@ function content(){
  v.replaceChildren()
  if(tab==='Kolejka'){desktopHome();return}
  if(tab==='Test talii'){laboratory();return}
+ if(tab==='Nauka'){learning();return}
+ if(tab==='Endboardy'){endboardsView();return}
  if(!line){el(v,'p','Nie znaleziono pasującej linii. Zobacz szczegóły w sekcji Zarządzaj.');return}
  if(tab==='Drzewo')tree()
  else if(tab==='Strategia')strategy()
@@ -421,8 +411,12 @@ function draw(){
  const old=tab==='Raport 0.5'
  $('layout').hidden=old;$('previous').hidden=!old
  $('tabs').replaceChildren()
- for(const label of ['Odtwarzacz',...(window.tcgToken?['Kolejka']:[]),'Test talii','Strategia','Próby','Analiza','Drzewo','Trening','Quiz Toon','Raport 0.5']){
-  const b=button($('tabs'),label,()=>{
+ // Dwie grupy: praca z wybraną linią i widoki całej talii.
+ for(const [group,labels] of [['LINIA',['Odtwarzacz','Drzewo','Trening','Strategia','Próby','Analiza','Quiz Toon']],['TALIA',['Endboardy','Nauka','Test talii',...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]){
+ const set=el($('tabs'),'div',null,'navgroup')
+ el(set,'span',group,'navlabel')
+ for(const label of labels){
+  const b=button(set,label,()=>{
    stop();tab=label;quiz=null
    if(tab==='Quiz Toon'){
     if(deck!==base){deck=base;decks();toast('Trening handtrapów korzysta z przykładowej talii Toon Tri-Brigade.')}
@@ -433,13 +427,15 @@ function draw(){
    draw()
   },tab===label?'on':'')
   if(label==='Quiz Toon')b.title='Ćwiczenia Toon Tri-Brigade'
- }
+ }}
+ artButton()
  if(old){archive();return}
  $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+deck.coverage.length+' otwarć'
  $('filters').replaceChildren()
  for(const type of ['Wszystkie','Solo','Pary',...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),'★']){
   button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo' })[type]||type
  }
+ if(endFilter)button($('filters'),'Pole • '+(endFilter.label.length>34?endFilter.label.slice(0,33)+'…':endFilter.label)+'  ✕',endClear,'on endchip').title='Linie do wybranego endboardu'+(endFilter.opening?' z tego otwarcia':'')+'. Kliknij, aby wyłączyć filtr.'
  showList()
  const head=$('summary');head.replaceChildren()
  if(tab==='Kolejka'){
@@ -448,6 +444,12 @@ function draw(){
  }else if(tab==='Test talii'){
    el(head,'div',deck.format+'   /   '+deck.title,'tag')
    el(head,'h1','Test talii')
+ }else if(tab==='Nauka'){
+   el(head,'div',deck.format+'   /   '+deck.title,'tag')
+   el(head,'h1','Nauka talii')
+ }else if(tab==='Endboardy'){
+   el(head,'div',deck.format+'   /   '+deck.title,'tag')
+   el(head,'h1','Endboardy talii')
  }else if(line){
    frame=Math.min(frame,line.frames.length-1)
    el(head,'div',deck.format+'   /   '+deck.title+'   /   '+(line.opening.length===1?'SOLO':'PARA'),'tag')
@@ -486,26 +488,20 @@ function manage(){
    const lines=deck.lines.filter(l=>l.opening.join()===r.opening.join()).length
    el(t,'p',names(r.opening)+' • '+(deck.scope==='pairs'&&r.fields?'porównanie solo':lines+' linii')+(r.issues?.length?' • '+r.issues.join(', '):''),r.issues?.length?'err':'')
  }
- el(c,'h3','Własne grafiki')
- el(c,'p','Wybierz pliki PNG, JPG lub WebP nazwane identyfikatorem karty, np. 87209160.png. Pozostaną dostępne do zamknięcia strony.')
- const images=el(c,'input');images.type='file';images.accept='image/png,image/jpeg,image/webp';images.multiple=true
- images.onchange=()=>{
-   let n=0
-   for(const file of images.files){
-     const m=file.name.match(/^(\d+)\.(png|jpe?g|webp)$/i)
-     if(!m)continue
-     const id=Number(m[1])
-     if(photos.has(id))URL.revokeObjectURL(photos.get(id))
-     photos.set(id,URL.createObjectURL(file));n++
-   }
-   close();draw();toast('Wczytane grafiki: '+n)
+ if(window.tcgToken){
+   el(c,'h3','Obrazki kart')
+   button(c,'Pobierz obrazki talii…',artDialog)
  }
+ artImport(c)
 }
 $('manage').onclick=manage
+$('art').onclick=artDialog
 $('about').onclick=()=>{
- modal('TCG Explorer • 1.1')
+ modal('TCG Explorer • 1.2')
+ el(c,'p','Obliczenia są lokalne. Jedyny wyjątek to pobieranie obrazków kart z YGOPRODeck w aplikacji z kolejką, uruchamiane wyłącznie przyciskiem „Pobierz obrazki talii” lub „Pobierz obrazek tej karty”. Pliki trafiają do folderu danych na tym komputerze. Aplikacja nie zawiera ilustracji kart.')
+ el(c,'p','Kolorowanie tekstu kart (PSCT) to nieoficjalna, heurystyczna pomoc w czytaniu, nie orzeczenie rulingowe.')
  el(c,'p','Lokalny analizator talii TCG. Dane Project Ignis 2026.10 oraz korekty kart z listy Nathana Oh. Gra jako pierwszy, ręka minimalna, stałe ziarno, przeciwnik pasuje. Nie wszystkie decyzje są obsługiwane. Brak wyniku przy limicie nie wyklucza combo.')
- el(c,'p','Pola pokazujemy w Main Phase 1. Wybór stref i pozycji jest ograniczony. Punkty za zasoby są heurystyką. Odtworzenie w silniku nie rozstrzyga wszystkich rulingów turniejowych.')
+ el(c,'p','Pola pokazujemy w Main Phase 1. Wybór stref i pozycji jest ograniczony. Punkty za zasoby i wynik linii w zakładce Nauka są heurystyką, nie miarą szans na wygraną. Odtworzenie w silniku nie rozstrzyga wszystkich rulingów turniejowych.')
  for(const url of ['https://github.com/n1xx1/ocgcore-wasm','https://github.com/edo9300/ygopro-core','https://github.com/ProjectIgnis/CardScripts','https://github.com/ProjectIgnis/BabelCDB','https://github.com/ProjectIgnis/LFLists']){
    const a=el(el(c,'p'),'a',url);a.href=url;a.target='_blank';a.rel='noopener'
  }
@@ -652,3 +648,4 @@ window.addEventListener('keydown',e=>{
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();navigate(frame+(e.key==='ArrowLeft'?-1:1))}
 })
 decks();draw()
+if(window.tcgToken)artRefresh().then(r=>{if(r)draw()})

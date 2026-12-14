@@ -25,7 +25,8 @@ async function desktopHome(){
      if(!top.isConnected)return
      hardware.textContent=machine.cpu+' CPU LOGICZNYCH · '+machine.gb+' GB RAM · LIMIT '+machine.max+' WĄTKÓW'
      if(!bar.children.length){
-       button(bar,'Przeszukaj otwarcia',()=>jobForm('scan',machine),'primary')
+       button(bar,'Ranking linii',()=>jobForm('insight',machine),'primary')
+       button(bar,'Przeszukaj otwarcia',()=>jobForm('scan',machine))
        button(bar,'Optymalizuj proporcje',()=>jobForm('opt',machine))
        button(bar,'Zakończ proces',async()=>{
          if(!confirm('Zatrzymać obliczenia i zamknąć proces? Po ponownym uruchomieniu zadania z kolejki będą kontynuowane.'))return
@@ -46,20 +47,25 @@ async function desktopHome(){
        const title=el(card,'div',null,'row')
        el(title,'strong',job.title)
        el(title,'span',({running:'W TOKU',paused:'PAUZA',failed:'BŁĄD',done:'GOTOWE',queued:'OCZEKUJE'})[job.state],job.state==='failed'?'err':'tag')
-       const opt=job.kind==='opt'
-       const label=opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]
+       const opt=job.kind==='opt',ins=job.kind==='insight'
+       const label=ins?'Ranking linii · '+({all:'solo i pary',solo:'solo'})[job.scope]+' · '+(job.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+job.routes+' dodatkowych dróg':opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]
        el(card,'p',label+' · budżet '+job.budget+' · '+new Date(job.created).toLocaleString('pl-PL'))
        const prog=el(card,'progress');prog.value=job.count;prog.max=job.total
        prog.setAttribute('aria-label','Zapisane próby')
        el(card,'p',job.count+' / '+job.total+' · '+percent(job.count/job.total)+(opt?(job.count>=job.train?' · etap kontrolny':' · wybór wariantu'):' · linie '+job.lines)+(job.active?' · wątki '+job.active:'')+' · ostrzeżenia '+job.warnings)
        if(job.error)el(card,'p',job.error,'err')
+       if(job.summary?.first){
+         const first=job.summary.first,note=el(card,'div',null,'delta')
+         el(note,'strong','Naucz się najpierw • '+first.opening.join(' + ')+' → '+first.field.join(' + '))
+         for(const s of first.reason.slice(1,3))el(note,'p',s)
+       }else if(job.summary)el(card,'p',job.summary.error||'Brak linii do uszeregowania.','err')
        const controls=el(card,'div',null,'flex')
        const act=async cmd=>{
          try{await desktopAPI(cmd,{id:job.id});await refresh()}catch(e){problem(e)}
        }
        if(['running','queued'].includes(job.state))button(controls,'Wstrzymaj',()=>act('pause'))
        else{
-         if(job.state==='done')button(controls,opt?'Pokaż ranking':'Otwórz linie',async()=>{
+         if(job.state==='done')button(controls,ins?'Otwórz ranking':opt?'Pokaż ranking':'Otwórz linie',async()=>{
            try{
              const item=await desktopAPI('result',{id:job.id})
              if(!top.isConnected)return
@@ -67,6 +73,7 @@ async function desktopHome(){
              else{
                const d=library.get(item.data.id)||item.data
                saveDeck(d);chooseDeck(d)
+               if(ins){tab='Nauka';learnPage='Rekomendacja';learnPick=null;draw()}
              }
            }catch(e){problem(e)}
          },'primary')
@@ -82,8 +89,8 @@ async function desktopHome(){
  await refresh()
 }
 function jobForm(kind,machine){
- const opt=kind==='opt'
- modal(opt?'Optymalizator proporcji':'Przeszukaj otwarcia')
+ const opt=kind==='opt',ins=kind==='insight'
+ modal(ins?'Ranking linii':opt?'Optymalizator proporcji':'Przeszukaj otwarcia')
  el(c,'p',deck.title+' · '+deck.deck.main.length+' Main · '+deck.deck.extra.length+' Extra')
  const grid=el(c,'div',null,'labgrid')
  function menu(label,values,initial){
@@ -116,6 +123,15 @@ function jobForm(kind,machine){
      const goal=+target.value?{type:'card',id:+target.value,set:!!+state.value}:{type:'extra'}
      return {goal,checkBudget:+checkBudget.value,seed:+seed.value,n:+n.value,hold:+hold.value,limit:+limit.value}
    }
+ }else if(ins){
+   const scope=menu('Zakres',[['solo','Tylko solo'],['all','Solo i pary']])
+   const traps=menu('Handtrapy',[[3,'Szybki • 3 karty'],[8,'Pełny • 8 kart']])
+   const routes=menu('Dodatkowe drogi',[[0,'Bez porównania'],[1,'Do 1'],[2,'Do 2'],[3,'Do 3'],[4,'Do 4']],2)
+   const search=menu('Budżet dróg',[[12,'12 przebiegów'],[24,'24 przebiegi'],[48,'48 przebiegów']],24)
+   const defense=menu('Obrona pola',[[1,'Tak'],[0,'Nie']])
+   config=()=>({scope:scope.value,traps:+traps.value,routes:+routes.value,search:+search.value,defense:!!+defense.value})
+   el(c,'p','Dla każdego otwarcia zadanie wyszukuje do trzech pól, szuka innych dróg do każdego z nich i sprawdza je handtrapami, próbą Raigeki i Harpie’s Feather Duster oraz symulacją tury 3. Wynikiem jest ranking linii, choke pointy talii, poradnik i rekomendacja pierwszej linii do nauki.')
+   el(c,'p','Jedno otwarcie zajmuje zwykle od kilku sekund do kilku minut. Zacznij od solo i szybkiego zestawu. Pary i pełny zestaw warto zostawić na dłuższą sesję.','muted')
  }else{
    const scope=menu('Zakres',[['all','Solo i pary'],['solo','Tylko solo'],['pairs','Pary z kontrolą solo']])
    const mode=menu('Metoda',[[0,'0.8'],[1,'0.8 + 0.7']])

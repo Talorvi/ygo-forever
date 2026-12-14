@@ -9,3 +9,5 @@ __pycache__/
 .env.*
 .DS_Store
 /TCG-Explorer-*.zip
+# zrzuty ekranu z testów interfejsu mogą zawierać pobrane ilustracje kart
+/.gg/browser/

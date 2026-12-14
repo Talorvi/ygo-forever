@@ -13,7 +13,7 @@ const skip=s=>['Pas','Przeciwnik pasuje'].includes(s.label)
 const visible=s=>!skip(s)&&! /^(Strefa |Pozycja )/.test(s.label)
 const pass={type:R.SELECT_CHAIN,index:null}
 export function tracker(trap,second){
-  const events={phase:0,chain:[],last:'Początek tury',activated:false,finished:false,draws:0}
+  const events={phase:0,chain:[],last:'Początek tury',source:null,activated:false,finished:false,draws:0}
   const settings={opponentDeck:second?opponent(trap,second):opponent(trap),onMessages(messages){
     for(const m of messages){
       if(m.type===M.NEW_PHASE)events.phase=m.phase
@@ -22,11 +22,17 @@ export function tracker(trap,second){
         if(m.controller===1&&m.code===trap)events.activated=true
       }
       if(m.type===M.CHAIN_END){
-        if(events.chain.length)events.last='Po łańcuchu · '+name(events.chain[0])
+        if(events.chain.length){
+          events.last='Po łańcuchu · '+name(events.chain[0])
+          events.source={kind:'after',id:events.chain[0]}
+        }
         events.chain=[]
         if(events.activated)events.finished=true
       }
-      if(m.type===M.SUMMONING||m.type===M.SPSUMMONING)events.last='Po przywołaniu · '+name(m.code)
+      if(m.type===M.SUMMONING||m.type===M.SPSUMMONING){
+        events.last='Po przywołaniu · '+name(m.code)
+        events.source={kind:'summon',id:m.code}
+      }
       if(m.type===M.DRAW&&m.player===1&&events.activated)events.draws+=m.drawn.length
     }
   }}
@@ -37,6 +43,12 @@ export function describe(e){
  if(e.phase===1)return 'Draw Phase'
  if(e.phase===2)return 'Standby Phase'
  return e.last
+}
+// The same moment as describe(), as a card ID that reports can group by.
+export function origin(e){
+ if(e.chain.length)return {kind:'chain',id:e.chain.at(-1)}
+ if(e.phase===1||e.phase===2||!e.source)return {kind:'phase',id:0}
+ return e.source
 }
 export function prepare(deck,row){
  const {opening,line,profile}=row
@@ -59,7 +71,7 @@ export function windows(context,trap,second){
      assert.equal(m.type,M.SELECT_CHAIN)
      assert.ok(!m.forced)
      const index=m.selects.findIndex(c=>c.code===trap)
-     if(index>=0)spots.push({at:path.length,pos,index,when:describe(events),number:spots.length+1,chain:events.chain.slice()})
+     if(index>=0)spots.push({at:path.length,pos,index,when:describe(events),step:origin(events),number:spots.length+1,chain:events.chain.slice()})
      path.push(pass)
      return pass
    }

@@ -26,7 +26,7 @@ export function reconstruct(deck,{opening,picks,frames}){
     throw Error('Pole kontrolne różni się od zapisu')
   return {steps,board}
 }
-export function findVariants(deck,selected){
+export function findVariants(deck,selected,{limit=3,budget=24}={}){
   const {opening}=selected
   const original=reconstruct(deck,selected)
   const field=fieldKeys(original.board)
@@ -34,12 +34,12 @@ export function findVariants(deck,selected){
   const routes=[{raw:original,line:selected}],warnings=new Set()
   const labels=l=>JSON.stringify(l.frames.map(f=>f.moves))
   const seen=new Set([labels(selected)])
-  const result=discover(deck,opening,{budget:24,width:4,variants:true})
+  const result=discover(deck,opening,{budget,width:4,variants:true})
   for(const issue of result.issues)warnings.add(issue)
   const same=result.lines.filter(l=>equal(fieldKeys(l.board),field))
   same.sort((a,b)=>a.actions-b.actions||a.steps.length-b.steps.length)
   for(const raw of same){
-    if(routes.length>=3)break
+    if(routes.length>=limit)break
     try{
       const line=lesson(deck,opening,raw)
       const id=labels(line)
@@ -66,8 +66,8 @@ function testRoutes(deck,selected,variants,trap,progress){
         progress?.({index,total:routes.length,number:spot.number,windows:spots.length})
         try{
           for(const t of testWindow(ctx,trap,path,spot,4)){
-            const {number,when,target,outcome,draws,moves}=t
-            row.tests.push({number,when,target,outcome,draws,moves})
+            const {number,when,step,target,outcome,draws,moves}=t
+            row.tests.push({number,when,step,target,outcome,draws,moves})
           }
         }catch(e){row.issues.push('#'+spot.number+' · '+e.message)}
       }
@@ -89,9 +89,9 @@ export function summarize(row){
   return {misses,draws,unknown,total:row.tests.length,
     status:misses?'blocked':unknown?'unknown':row.windows?'held':'closed'}
 }
-export function rankRoutes(deck,selected,count=3,progress){
+export function rankRoutes(deck,selected,count=3,progress,options){
   if(![3,8].includes(count))throw Error('Nieznany zakres testów')
-  const variants=findVariants(deck,selected)
+  const variants=findVariants(deck,selected,options)
   const rows=variants.routes.map(({line},index)=>({
     index,steps:line.frames.length-1,results:[],safe:0,unknown:0,draws:0,
     next:followup(deck,line)

@@ -1,0 +1,425 @@
+// Widok: obrazki kart, panel karty z PSCT, endboardy. Korzysta z el/button/select ze studio-app.js.
+// ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.
+const art={small:new Set(),full:new Set(),dir:'',source:null}
+const boardCache=new WeakMap()
+let picked=null,endFilter=null,endSort='count',endShown=24,psctOff=new Set(),psctOpen=false
+try{psctOff=new Set(JSON.parse(localStorage.getItem('tcg12.psct')||'[]'))}catch{}
+
+// ───── Obrazki ─────
+async function artRefresh(){
+ if(!window.tcgToken)return null
+ try{
+   const r=await desktopAPI('images')
+   art.small=new Set(r.have.small);art.full=new Set(r.have.full);art.dir=r.dir;art.source=r.source
+   return r
+ }catch{return null}
+}
+function cardImage(id,full){
+ if(photos.has(id))return photos.get(id)
+ if(full&&art.full.has(id))return '/img/full/'+id+'.jpg'
+ return art.small.has(id)?'/img/small/'+id+'.jpg':null
+}
+// Talia (Main, Extra, Side) oraz karty rywala używane w testach.
+function artIds(){return [...new Set([...deck.deck.main,...deck.deck.extra,...deck.deck.side,...base.traps,12580477,18144506])]}
+function artButton(){
+ const b=$('art')
+ if(!window.tcgToken){b.textContent='Obrazki kart';return}
+ const missing=artIds().filter(id=>!art.small.has(id)&&!photos.has(id)).length
+ b.textContent=missing?'Pobierz obrazki talii':'Obrazki kart ✓'
+}
+function artImport(parent){
+ el(parent,'h3','Własne grafiki z dysku')
+ el(parent,'p','Wybierz pliki PNG, JPG lub WebP nazwane identyfikatorem karty, np. 87209160.png. Pozostaną dostępne do zamknięcia strony i mają pierwszeństwo przed pobranymi.')
+ const images=el(parent,'input');images.type='file';images.accept='image/png,image/jpeg,image/webp';images.multiple=true
+ images.setAttribute('aria-label','Własne grafiki kart')
+ images.onchange=()=>{
+   let n=0
+   for(const file of images.files){
+     const m=file.name.match(/^(\d+)\.(png|jpe?g|webp)$/i)
+     if(!m)continue
+     const id=Number(m[1])
+     if(photos.has(id))URL.revokeObjectURL(photos.get(id))
+     photos.set(id,URL.createObjectURL(file));n++
+   }
+   close();draw();toast('Wczytane grafiki: '+n)
+ }
+}
+async function artWatch(update){
+ for(;;){
+   const r=await desktopAPI('images')
+   update(r.status)
+   if(r.status.state!=='running'){await artRefresh();return r.status}
+   await new Promise(f=>setTimeout(f,500))
+ }
+}
+function artSummary(s){
+ const head={done:'Gotowe',cancelled:'Przerwano',failed:'Zatrzymano',running:'Pobieranie',idle:''}[s.state]
+ return head+' • '+s.done+' / '+s.total+' · nowe '+s.saved+' · już na dysku '+s.cached+' · brak w źródle '+s.missing+(s.bytes?' · '+(s.bytes/1048576).toFixed(1).replace('.',',')+' MB':'')
+}
+async function artDialog(){
+ modal('Obrazki kart')
+ if(!window.tcgToken){
+   el(c,'p','Ta kopia działa bez procesu Node, więc niczego nie pobiera z sieci. Karty pokazujemy jako schematyczne kafelki albo z grafik, które wczytasz sam poniżej.')
+   el(c,'p','Automatyczne pobieranie działa tylko w aplikacji z kolejką (Start.cmd lub Start.sh). Przeglądarka nie może zapisać obrazków z YGOPRODeck we własnej pamięci, bo serwer obrazków nie wysyła nagłówków CORS, a wyświetlanie ich wprost z cudzego serwera (hotlinkowanie) jest tam zabronione.','muted')
+   artImport(c);return
+ }
+ const info=await artRefresh()
+ if(!$('modal').open)return
+ c.replaceChildren()
+ if(!info){el(c,'p','Nie można połączyć się z procesem aplikacji.','err');return}
+ const ids=artIds(),have=ids.filter(id=>art.small.has(id)).length,haveFull=ids.filter(id=>art.full.has(id)).length
+ el(c,'p','Aplikacja może pobrać obrazki kart tej talii z '+info.source.name+' ('+info.source.host+') i zapisać je na tym komputerze. To jedyna funkcja, która łączy się z internetem, i działa tylko po kliknięciu przycisku poniżej.')
+ const list=el(c,'ul',null,'learnwhy')
+ for(const s of ['Zakres • Main, Extra i Side Deck talii „'+deck.title+'” oraz karty rywala z testów (handtrapy, Raigeki, Harpie’s Feather Duster): '+ids.length+' kart.',
+   'Na dysku jest '+have+' małych i '+haveFull+' pełnych obrazków z tego zestawu. Każdy plik pobieramy raz, po kolei, najwyżej kilka zapytań na sekundę.',
+   'Do źródła trafia tylko numer karty w adresie pliku. Nie wysyłamy talii, linii ani wyników.',
+   'Pliki leżą w '+info.dir+' i nie są częścią aplikacji ani repozytorium. Ilustracje należą do ich właścicieli.'])el(list,'li',s)
+ const row=el(c,'label',null,'check')
+ const full=el(row,'input');full.type='checkbox'
+ row.append(' Pobierz też pełne obrazki do podglądu karty (ok. 150–200 KB każdy, małe mają ok. 30 KB)')
+ const bar=el(c,'progress');bar.hidden=true
+ const status=el(c,'p','','muted');status.setAttribute('role','status')
+ const actions=el(c,'div',null,'flex')
+ const start=button(actions,'Pobierz obrazki talii',async()=>{
+   try{await desktopAPI('images-start',{ids,full:full.checked,retry:again.checked});follow()}
+   catch(e){status.textContent=e.message;status.className='err'}
+ },'primary')
+ const stopper=button(actions,'Przerwij',()=>desktopAPI('images-cancel').catch(()=>{}))
+ stopper.hidden=true
+ const retry=el(c,'label',null,'check')
+ const again=el(retry,'input');again.type='checkbox'
+ retry.append(' Sprawdź ponownie karty, których wcześniej nie było w źródle')
+ el(c,'p','Zamknięcie tego okna nie przerywa pobierania. Zasady źródła: '+info.source.rules,'muted')
+ artImport(c)
+ async function follow(){
+   start.disabled=true;stopper.hidden=false;bar.hidden=false;status.className='muted'
+   try{
+     const s=await artWatch(s=>{bar.max=s.total||1;bar.value=s.done;status.textContent=artSummary(s)})
+     status.textContent=artSummary(s)+(s.error?' · '+s.error:'')
+     if(s.error)status.className='err'
+   }catch(e){status.textContent=e.message;status.className='err'}
+   start.disabled=false;stopper.hidden=true
+   if(!$('modal').open||status.isConnected)draw()
+ }
+ if(info.status.state==='running')follow()
+ else if(info.status.total)status.textContent='Ostatnie pobieranie • '+artSummary(info.status)+(info.status.error?' · '+info.status.error:'')
+}
+async function artOne(id,note){
+ try{
+   await desktopAPI('images-start',{ids:[id],full:true,retry:true})
+   const s=await artWatch(()=>{})
+   if(s.error)toast(s.error)
+   else if(!art.small.has(id))toast('Źródło nie ma obrazka tej karty.')
+   draw()
+   if($('modal').open&&note.isConnected)cardInfo(id)
+ }catch(e){toast(e.message)}
+}
+
+// ───── Kafelki i miniatury ─────
+function tileKind(x){
+ const type=x?.type||0
+ return type&2?['SPELL','#60d8b8']:type&4?['TRAP','#ef89bd']:type&0x4000000?['LINK '+x.level,'#79b6ff']:type&0x2000?['SYN','#ddeaff']:type&0x800000?['XYZ','#b5baff']:type&64?['FUS','#d0a4ff']:['LV '+(x?.level||'?'),'#f6b971']
+}
+const initials=id=>nm(id).split(/[\s-]/).filter(Boolean).slice(0,3).map(w=>w[0]).join('')
+function tileFace(node,id,full){
+ const src=cardImage(id,full)
+ if(src){
+   const img=el(node,'img');img.alt='';img.loading='lazy';img.decoding='async'
+   // brak pliku lub uszkodzony obraz: wracamy do schematycznego kafelka
+   img.onerror=()=>{img.remove();node.classList.remove('art');node.prepend(Object.assign(document.createElement('em'),{textContent:initials(id)}))}
+   img.src=src
+   node.classList.add('art')
+ }else el(node,'em',initials(id))
+}
+function tile(parent,id,pos=0){
+ const [t,color]=tileKind(deck.cards[id])
+ const b=button(parent,'',()=>cardInfo(id),'tile'+(pos&10?' hiddenCard':'')+(id===picked?' sel':''))
+ b.style.setProperty('--tile',color)
+ b.dataset.id=id
+ b.title=nm(id)+(pos&10?' · zakryta':'')
+ b.setAttribute('aria-label',b.title)
+ tileFace(b,id)
+ el(b,'i',pos&10?'SET':t)
+ el(b,'strong',nm(id))
+ return b
+}
+// Miniatura bez interakcji, do list i przycisków.
+function thumb(parent,id,down,cls){
+ const s=el(parent,'span',null,'thumb'+(down?' hiddenCard':'')+(cls?' '+cls:''))
+ s.style.setProperty('--tile',tileKind(deck.cards[id])[1])
+ s.title=nm(id)+(down?' · zakryta':'')
+ tileFace(s,id)
+ return s
+}
+function thumbs(parent,ids,cls){
+ const row=el(parent,'span',null,'thumbs'+(cls?' '+cls:''))
+ for(const id of ids)thumb(row,id)
+ return row
+}
+// Pole w miniaturze: rząd potworów i rząd S/T. progress: wynik boardProgress albo nic.
+function miniBoard(parent,frame,progress){
+ const box=el(parent,'span',null,'mini')
+ const left=progress?progress.slice():null
+ const names=[]
+ for(const [zone,slots,label] of [['m',frame.m,'M'],['s',frame.s,'S/T']]){
+   const cards=(slots||[]).filter(Boolean)
+   const row=el(box,'span',null,'minirow')
+   el(row,'small',label)
+   if(!cards.length)el(row,'span','—','muted')
+   for(const [id,pos] of cards){
+     const down=!!(pos&10)
+     let got=''
+     if(left){
+       const i=left.findIndex(([k])=>k===zone+id+(down?'-':'+'))
+       const hit=i<0?left.findIndex(([k])=>k.slice(0,-1)===zone+id):i
+       if(hit>=0){got=left[hit][1]?'got':'todo';left.splice(hit,1)}
+     }
+     thumb(row,id,down,got)
+     names.push(nm(id)+(down?' (zakryta)':''))
+   }
+ }
+ box.setAttribute('role','img')
+ box.setAttribute('aria-label','Pole • '+(names.join(', ')||'puste'))
+ return box
+}
+
+// ───── PSCT ─────
+function psctToggle(key){
+ if(psctOff.has(key))psctOff.delete(key);else psctOff.add(key)
+ try{localStorage.setItem('tcg12.psct',JSON.stringify([...psctOff]))}catch{}
+ for(const node of document.querySelectorAll('.psct'))psctFill(node,node.psctCard)
+ for(const node of document.querySelectorAll('.psct-legend'))psctLegendFill(node)
+}
+function psctFill(box,x){
+ box.psctCard=x
+ box.replaceChildren()
+ const info=psctInfo(),r=parsePsct(x?.text||'',x?.type||0)
+ const part=new Map(info.parts.map(p=>[p[0],p])),cat=new Map(info.cats.map(k=>[k[0],k]))
+ if(!x?.text){el(box,'p','Brak opisu w bazie.','muted');return}
+ if(r.speed&&!psctOff.has('quick')){
+   const note=el(box,'p',null,'psct-note')
+   el(note,'span','⚡ '+({trap:'Karta pułapka',counter:'Counter Trap',quickplay:'Quick-Play Spell'})[r.speed],'psct-chip c-quick')
+   note.append(r.speed==='counter'?' Spell Speed 3: odpowiedzieć może tylko inna Counter Trap.':' Spell Speed 2: można aktywować w odpowiedzi, także w turze rywala'+(r.speed==='trap'?' (po turze, w której została zakryta).':' (z ręki tylko we własnej turze).'))
+ }
+ if(r.legacy)el(box,'p','Tekst sprzed PSCT: bez dwukropków i średników nie da się pewnie rozdzielić warunku, kosztu i efektu, więc zdania aktywowane zostają bez koloru.','psct-note')
+ const groups=new Map()
+ let extra=0
+ for(const s of r.segments){
+   if(s.kind==='break')continue
+   const id=s.effect<0?'x'+extra:s.effect
+   if(!groups.has(id))groups.set(id,[])
+   groups.get(id).push(s)
+   if(s.effect<0&&s.text.trim())extra++
+ }
+ for(const [id,list] of groups){
+   if(!list.some(s=>s.text.trim()))continue
+   const b=r.blocks.find(b=>b.id===id)
+   const node=el(box,'div',null,'psct-block'+(b?' k-'+b.kind:''))
+   const cats=(b?.cats||[]).filter(k=>k!=='conj'&&!psctOff.has(k))
+   if(cats.length){
+     const tags=el(node,'span',null,'psct-tags')
+     for(const k of cats){
+       const chip=el(tags,'span',cat.get(k)[2]+' '+cat.get(k)[1],'psct-chip c-'+k)
+       chip.title=cat.get(k)[3]
+     }
+   }
+   const line=el(node,'p')
+   let last=null
+   for(const s of list){
+     const p=s.part&&!psctOff.has(s.part)?s.part:null
+     const marks=s.cats.filter(k=>!psctOff.has(k))
+     if(!p&&!marks.length){line.append(s.text);if(s.text.trim())last=null;continue}
+     let host=line
+     const title=[]
+     if(p){
+       host=el(line,'span',null,'pp p-'+p)
+       title.push(part.get(p)[1]+': '+part.get(p)[3])
+       if(p!==last)el(host,'b',part.get(p)[2],'psct-lab').title=part.get(p)[1]
+     }
+     last=p
+     marks.forEach((k,i)=>{
+       host=el(host,'span',null,'pc c-'+k+' u'+Math.min(i,2))
+       title.push(cat.get(k)[1]+': '+cat.get(k)[3])
+     })
+     host.append(s.text)
+     ;(p?line.lastElementChild:host).title=title.join('\n')
+   }
+ }
+}
+function psctText(parent,x){
+ const box=el(parent,'div',null,'psct')
+ psctFill(box,x)
+ return box
+}
+function psctLegendFill(box){
+ box.replaceChildren()
+ const info=psctInfo()
+ const d=el(box,'details');d.open=psctOpen
+ d.ontoggle=()=>{psctOpen=d.open}
+ el(d,'summary','Legenda PSCT · włącz lub wyłącz kategorie')
+ const row=el(d,'div',null,'flex')
+ for(const [key,label,mark,text] of [...info.parts,...info.cats]){
+   const on=!psctOff.has(key),isPart=info.parts.some(p=>p[0]===key)
+   const b=button(row,'',()=>psctToggle(key),'psct-key')
+   b.setAttribute('aria-pressed',String(on))
+   b.title=text
+   if(isPart)el(b,'b',mark,'psct-lab p-'+key)
+   else el(b,'span',mark,'psct-chip c-'+key)
+   el(b,'span',label,isPart?'pp p-'+key:'pc c-'+key+' u0')
+ }
+ el(d,'p','Nieoficjalna pomoc w czytaniu tekstu, nie orzeczenie rulingowe. Parser jest heurystyczny: zdanie, którego nie rozpoznaje, zostawia bez koloru. Tło oznacza część efektu, podkreślenie i etykieta kategorię.','muted')
+ const list=el(d,'dl',null,'psct-help')
+ for(const [,label,mark,text] of [...info.parts,...info.cats]){el(list,'dt',mark+' '+label);el(list,'dd',text)}
+}
+function psctLegend(parent){
+ const box=el(parent,'div',null,'psct-legend')
+ psctLegendFill(box)
+ return box
+}
+
+// ───── Panel karty ─────
+function typeLine(x){
+ const t=x.type||0,has=b=>t&b
+ if(has(2))return (has(0x10000)?'Quick-Play':has(0x20000)?'Continuous':has(0x40000)?'Equip':has(0x80000)?'Field':has(0x80)?'Ritual':'Normal')+' Spell'
+ if(has(4))return (has(0x20000)?'Continuous':has(0x100000)?'Counter':'Normal')+' Trap'
+ const kinds=[has(0x40)&&'Fusion',has(0x2000)&&'Synchro',has(0x800000)&&'Xyz',has(0x4000000)&&'Link',has(0x80)&&'Ritual',has(0x1000000)&&'Pendulum',has(0x400000)&&'Toon',has(0x1000)&&'Tuner',has(0x200000)&&'Flip',has(0x20)?'Effect':has(0x10)&&'Normal'].filter(Boolean)
+ return kinds.join(' / ')+' Monster · '+(has(0x4000000)?'LINK '+x.level:(has(0x800000)?'Rank ':'Level ')+x.level)+' · ATK '+(x.attack<0?'?':x.attack)+(has(0x4000000)?'':' / DEF '+(x.defense<0?'?':x.defense))
+}
+function cardPanel(parent,id,roomy){
+ parent.replaceChildren()
+ const x=deck.cards[id]||base.cards[id]
+ el(parent,'span','KARTA · ID '+id,'tag')
+ el(parent,'h2',nm(id))
+ if(x)el(parent,'p',typeLine(x),'muted')
+ const top=el(parent,'div',null,'cardtop'+(roomy?' roomy':''))
+ const src=cardImage(id,true)
+ const face=el(top,'div',null,'cardface tile')
+ face.style.setProperty('--tile',tileKind(x)[1])
+ tileFace(face,id,true)
+ if(!src){el(face,'i',tileKind(x)[0]);el(face,'strong',nm(id))}
+ const side=el(top,'div',null,'cardside')
+ if(window.tcgToken&&!photos.has(id)&&!art.full.has(id)){
+   const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
+   button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
+ }else if(!src)el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
+ psctText(parent,x)
+ psctLegend(parent)
+}
+function cardInfo(id){
+ const pane=document.getElementById('cardpane')
+ if(pane&&!$('modal').open){
+   picked=id
+   cardPanel(pane,id)
+   for(const t of document.querySelectorAll('#view .tile'))t.classList.toggle('sel',+t.dataset.id===id)
+   if(pane.getBoundingClientRect().top>innerHeight-80)pane.scrollIntoView({block:'nearest'})
+   return
+ }
+ modal(nm(id))
+ cardPanel(c,id,true)
+}
+
+// Otwarcie → pole końcowe jako miniatury, do ekranów Nauka i Przewodnik.
+function lineArt(parent,l){
+ const row=el(parent,'div',null,'learnart')
+ thumbs(row,l.opening)
+ el(row,'b','→')
+ miniBoard(row,end(l))
+ return row
+}
+
+// ───── Endboardy ─────
+function boardScores(){
+ if(!deck.insight)return null
+ const map=new Map()
+ for(const r of learnReport(deck).rows)for(const route of r.routes)
+   map.set(route.key,{total:route.total,safe:route.detail.safe,count:route.detail.count,place:route.key===r.key?r.place:null})
+ return map
+}
+function boards(){
+ let hit=boardCache.get(deck)
+ if(!hit||hit.size!==deck.lines.length){
+   const scores=boardScores()
+   hit={size:deck.lines.length,scores,all:endboards(deck.lines,scores),byOpening:new Map()}
+   boardCache.set(deck,hit)
+ }
+ return hit
+}
+function openingBoards(opening){
+ const hit=boards(),id=opening.join()
+ if(!hit.byOpening.has(id))hit.byOpening.set(id,endboards(deck.lines.filter(l=>l.opening.join()===id),hit.scores))
+ return hit.byOpening.get(id)
+}
+const endMatches=l=>!endFilter||boardKey(end(l))===endFilter.key&&(!endFilter.opening||l.opening.join()===endFilter.opening)
+function endScore(parent,g){
+ if(!g.score)return
+ const s=g.score
+ el(parent,'span','wynik '+learnNumber(s.total)+(s.count?' · handtrapy '+s.safe+'/'+s.count:'')+(s.place?' · miejsce '+s.place:''),'chip')
+}
+const endRoute=l=>lineCost(l)+' decyzji · '+(l.frames.length-1)+' et.'
+function endPick(g,opening){
+ endFilter={key:g.key,opening:opening?opening.join():null,label:names([...g.frame.monsters,...g.frame.spells])}
+ tab='Odtwarzacz';openLine(g.best)
+}
+function endClear(){endFilter=null;draw()}
+// Cel linii i wszystkie pola końcowe tego otwarcia, nad planszą.
+function endStrip(parent){
+ const groups=openingBoards(line.opening),mine=boardKey(end(line))
+ const box=el(parent,'section',null,'box goalbar')
+ const goal=el(box,'div',null,'goal')
+ el(goal,'span','CEL LINII · DOKĄD ZMIERZAMY','tag')
+ const progress=boardProgress(end(line),line.frames[frame])
+ miniBoard(goal,end(line),progress)
+ const done=progress.filter(x=>x[1]).length
+ el(goal,'p',progress.length?'Na polu '+done+' z '+progress.length+' kart celu':'Ta linia kończy się pustym polem','muted')
+ const rest=el(box,'div',null,'endlist')
+ const head=el(rest,'div',null,'row')
+ el(head,'span','ENDBOARDY TEGO OTWARCIA · '+groups.length,'tag')
+ if(endFilter)button(head,'Pokaż wszystkie linie',endClear,'plain')
+ else button(head,'Endboardy całej talii',()=>{tab='Endboardy';draw()},'plain')
+ const row=el(rest,'div',null,'endrow')
+ for(const g of groups){
+   const on=endFilter?.key===g.key&&endFilter.opening===line.opening.join()
+   const b=button(row,'',()=>on?endClear():endPick(g,line.opening),'endcard'+(g.key===mine?' on':''))
+   b.setAttribute('aria-pressed',String(on))
+   b.title=(on?'Wyłącz filtr':'Pokaż linie do tego pola i wczytaj najlepszą')+' • '+names([...g.frame.monsters,...g.frame.spells])
+   miniBoard(b,g.frame)
+   el(b,'b',g.count+(g.count===1?' linia':g.count<5?' linie':' linii')+(g.key===mine?' · ta linia':''))
+   el(b,'span','najkrótsza • '+endRoute(g.shortest),'muted')
+   endScore(b,g)
+ }
+}
+function endboardsView(){
+ const hit=boards(),all=hit.all
+ const box=el(v,'section',null,'box inspect')
+ const openings=new Set(deck.lines.map(l=>l.opening.join())).size
+ el(box,'span','CAŁA TALIA  /  '+deck.lines.length+' LINII  /  '+openings+' OTWARĆ','tag')
+ el(box,'h2','Do których pól talia dochodzi najczęściej?')
+ if(!all.length){el(box,'p','Brak zapisanych linii. Uruchom analizę otwarć albo zadanie w kolejce.');return}
+ el(box,'p','Identyczne pola końcowe z różnych otwarć są zgrupowane. O identyczności decydują ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii znalezionych w ograniczonym wyszukiwaniu, nie częstości w grze.')
+ const bar=el(box,'div',null,'flex')
+ const sorter=select(bar,[['count','Najwięcej linii'],['openings','Najwięcej otwarć'],['cards','Najwięcej kart na polu'],...(hit.scores?[['score','Najwyższy wynik rankingu']]:[])],'Kolejność endboardów')
+ sorter.value=endSort
+ sorter.onchange=()=>{endSort=sorter.value;endShown=24;content()}
+ if(endFilter)button(bar,'Wyłącz filtr pola',endClear)
+ el(bar,'span',all.length+' różnych pól'+(hit.scores?' · z wynikami rankingu 1.2':' · bez rankingu 1.2 (zadanie „Ranking linii”)'),'muted')
+ const by={count:g=>g.count,openings:g=>g.openings.length,cards:g=>g.cards,score:g=>g.score?.total??-1}[endSort]
+ const rows=all.slice().sort((a,b)=>!a.cards-!b.cards||by(b)-by(a))
+ const grid=el(v,'div',null,'endgrid')
+ const top=rows[0]?.count||1
+ for(const g of rows.slice(0,endShown)){
+   const card=el(grid,'article',null,'rankcard endboard'+(endFilter?.key===g.key&&!endFilter.opening?' on':''))
+   miniBoard(card,g.frame)
+   el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
+   if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
+   const meter=el(card,'progress');meter.max=top;meter.value=g.count
+   meter.setAttribute('aria-label','Liczba linii do tego pola')
+   el(card,'p',g.count+' linii ('+percent(g.count/deck.lines.length)+') · '+g.openings.length+' otwarć · najkrótsza • '+endRoute(g.shortest))
+   const from=el(card,'p',null,'muted')
+   from.textContent='Najczęściej z • '+g.openings.slice(0,3).map(o=>names(o.opening)+(o.count>1?' ×'+o.count:'')).join(' · ')+(g.openings.length>3?' · i '+(g.openings.length-3)+' innych':'')
+   endScore(card,g)
+   const actions=el(card,'div',null,'flex')
+   button(actions,hit.scores&&g.score?'Odtwórz najlepszą':'Odtwórz najkrótszą',()=>endPick(g),'primary')
+   button(actions,'Pokaż linie',()=>{endFilter={key:g.key,opening:null,label:names([...g.frame.monsters,...g.frame.spells])||'puste pole'};draw()})
+ }
+ if(rows.length>endShown)button(v,'Pokaż więcej · '+(rows.length-endShown),()=>{endShown+=48;content()})
+}

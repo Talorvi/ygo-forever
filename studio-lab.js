@@ -39,6 +39,10 @@ function showGuide(){
    return
  }
  el(pane,'h2','Plan nauki • '+deck.title)
+ if(deck.insight||deck===base){
+   el(pane,'p','Pełny poradnik 1.2 z kolejnością nauki, choke pointami i reakcjami na handtrapy jest w zakładce Nauka.')
+   button(pane,'Otwórz poradnik nauki',()=>{tab='Nauka';learnPage='Poradnik';draw()})
+ }
  el(pane,'p','Zacznij od krótkich sekwencji. Odtwórz linię, a potem spróbuj samodzielnie wskazać następne ruchy. Każde otwarcie pojawia się raz.')
  button(pane,'Pobierz przewodnik MD',()=>download('TCG-przewodnik.md',guideText(deck)))
  for(const section of sections){
@@ -47,6 +51,7 @@ function showGuide(){
      const card=el(pane,'article',null,'rankcard')
      el(card,'strong',names(l.opening))
      el(card,'p',names([...end(l).monsters,...end(l).spells]))
+     lineArt(card,l)
      const actions=el(card,'div',null,'flex')
      button(actions,'Odtwórz',()=>{tab='Odtwarzacz';openLine(l)},'primary')
      button(actions,'Ćwicz',()=>{tab='Trening';openLine(l)}).disabled=!l.frames.some(f=>f.quizzes.length)

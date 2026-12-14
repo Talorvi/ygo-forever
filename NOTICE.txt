@@ -3,6 +3,9 @@ Source code and build scripts accompany this offline application in the project 
 The integrated program uses the GNU Affero General Public License version 3.
 Names, game data and other third-party materials remain subject to the rights of their respective holders.
 This project is independent and unofficial.
+No card artwork is included in the repository, in studio.html or in the portable packages. The desktop mode can, only when the user
+asks for it, download card images from YGOPRODeck (https://ygoprodeck.com/api-guide/, images.ygoprodeck.com) to the user's own data folder.
+Those images are not part of this program and remain the property of their respective holders.
 
 ocgcore-wasm 0.1.7 · https://github.com/n1xx1/ocgcore-wasm
 70003ac4ffc55c32f4061d405a926a693ee2cc6a

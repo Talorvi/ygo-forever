@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import './publish-local.js'
 import {name} from './cards.js'
-const read=f=>readFileSync(f,'utf8')
+const read=f=>readFileSync(f,'utf8').replaceAll('\r\n','\n')
 const load=f=>JSON.parse(read(f+'.json'))
 const study=load('consistency'),data=load('handtraps'),full=load('ash-hands')
 data.full=full

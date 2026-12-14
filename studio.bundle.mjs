@@ -2117,270 +2117,270 @@ function card(id) {
   if (typeof c.race !== "bigint") c.race = BigInt(c.race);
   return c;
 }
-var list = `#[2026.10 TCG]\r
-!2026.10 TCG\r
-#Forbidden\r
-21044178 0 --Abyss Dweller\r
-28143384 0 --Aerial Eater\r
-62320425 0 --Agido the Ancient Sentry\r
-87746184 0 --Albion the Branded Dragon\r
-13332685 0 --Ame no Habakiri no Mitsurugi\r
-69072185 0 --Amorphage Goliath\r
-32687071 0 --Amorphage Sloth\r
-58921041 0 --Anti-Spell Fragrance\r
-4280258 0 --Apollousa, Bow of the Goddess\r
-4280259 0 --Apollousa, Bow of the Goddess\r
-43262273 0 --Appointer of the Red Lotus\r
-59509952 0 --Archlord Kristya\r
-6728559 0 --Archnemeses Protos\r
-80237445 0 --Artifact Mjollnir\r
-20292186 0 --Artifact Scythe\r
-46396218 0 --Azamina Ilia Silvia\r
-440556 0 --Bahamut Shark\r
-84815190 0 --Baronne de Fleur\r
-19740112 0 --Barrier Statue of the Drought\r
-47961808 0 --Barrier Statue of the Inferno\r
-73356503 0 --Barrier Statue of the Stormwinds\r
-10963799 0 --Barrier Statue of the Torrent\r
-27552504 0 --Beatrice, Lady of the Eternal\r
-34408491 0 --Beelze of the Diabolic Dragons\r
-9929398 0 --Blackwing - Gofu the Vague Shadow\r
-94689206 0 --Block Dragon\r
-27548199 0 --Borreload Savage Dragon\r
-1041278 0 --Branded Expulsion\r
-69243953 0 --Butterfly Dagger - Elma\r
-24224830 0 --Called by the Grave\r
-57953380 0 --Card of Safe Return\r
-3040496 0 --Chaos Ruler, the Chaotic Magical Dragon\r
-27519978 0 --Charmer Quartet in Bloom\r
-60682203 0 --Cold Wave\r
-17375316 0 --Confiscation\r
-50277355 0 --Cross-Sheep\r
-65681983 0 --Crossout Designator\r
-50954680 0 --Crystal Wing Synchro Dragon\r
-50588353 0 --Crystron Halqifibrax\r
-31603289 0 --Cupsy\u2605Yummy Way\r
-98095162 0 --Curious, the Lightsworn Dominion\r
-3685372 0 --CXyz Gimmick Puppet Fanatix Machinix\r
-69015963 0 --Cyber-Stein\r
-79559912 0 --D/D/D Wave High King Caesar\r
-15341821 0 --Dandylion\r
-44763025 0 --Delinquent Duo\r
-23557835 0 --Dimension Fusion\r
-91800273 0 --Dimension Shifter\r
-83326048 0 --Dimensional Barrier\r
-8903700 0 --Djinn Releaser of Rituals\r
-51858306 0 --Eclipse Wyvern\r
-59581480 0 --Elfnote Tinia\r
-38273745 0 --Evilswarm Ouroboros\r
-33158448 0 --F.A. Dawn Dragster\r
-78706415 0 --Fiber Jar\r
-93369354 0 --Fishborg Blaster\r
-42009836 0 --Fossil Dyna Pachycephalo\r
-42703248 0 --Giant Trunade\r
-55204071 0 --Gimmick Puppet Nightmare\r
-53334471 0 --Gozen Match\r
-79571449 0 --Graceful Charity\r
-75732622 0 --Grinder Golem\r
-59537380 0 --Guardragon Agarpain\r
-86148577 0 --Guardragon Elpy\r
-87639778 0 --Harpie's Feather Storm\r
-19613556 0 --Heavy Storm\r
-24094258 0 --Heavymetalfoes Electrumite\r
-79606837 0 --Herald of the Arc Light\r
-62242678 0 --Hot Red Dragon Archfiend King Calamity\r
-61740673 0 --Imperial Order\r
-59934749 0 --Isolde, Two Tales of the Noble Knights\r
-41855169 0 --Jowgen the Spiritualist\r
-35059553 0 --Kaiser Colosseum\r
-48626373 0 --Kashtira Arise-Heart\r
-25926710 0 --Kelbek the Ancient Vanguard\r
-17209452 0 --Kewl Tune Rotary\r
-11398059 0 --King of the Feral Imps\r
-39064822 0 --Knightmare Goblin\r
-65330383 0 --Knightmare Gryphon\r
-3679218 0 --Knightmare Mermaid\r
-47960073 0 --K9-04 Noroi\r
-28566710 0 --Last Turn\r
-85602018 0 --Last Will\r
-34086406 0 --Lavalval Chain\r
-57421866 0 --Level Eater\r
-30342076 0 --Link Decoder\r
-85243784 0 --Linkross\r
-34206604 0 --Magical Scientist\r
-97631303 0 --Magicians' Souls\r
-95454996 0 --Maliss <Q> White Binder\r
-34906152 0 --Mass Driver\r
-23434538 0 --Maxx "C"\r
-44097050 0 --Mecha Phantom Beast Auroradon\r
-71818935 0 --Moon of the Closed Heaven\r
-76375976 0 --Mystic Mine\r
-33198837 0 --Naturia Beast\r
-61049315 0 --Naturia Rosewhip\r
-54719828 0 --Number 16: Shock Master\r
-90590303 0 --Number 41: Bagooska the Terribly Tired Tapir\r
-10389142 0 --Number 42: Galaxy Tomahawk\r
-66011101 0 --Number 60: Dugares the Timeless\r
-35772782 0 --Number 67: Pair-a-Dice Smasher\r
-63504681 0 --Number 86: Heroic Champion - Rhongomyniad\r
-95474755 0 --Number 89: Diablosis the Mind Hacker\r
-58820923 0 --Number 95: Galaxy-Eyes Dark Matter Dragon\r
-52653092 0 --Number S0: Utopic ZEXAL\r
-89023486 0 --Original Sinful Spoils - Snake-Eye\r
-34945480 0 --Outer Entity Azathot\r
-74191942 0 --Painful Choice\r
-90884403 0 --Phantasmal Lord Ultimitl Bishbaalkin\r
-23099524 0 --Pharaonic Advent\r
-23558733 0 --Phoenixian Cluster Amaryllis\r
-55144522 0 --Pot of Greed\r
-25725326 0 --Prank-Kids Meow-Meow-Mu\r
-70369116 0 --Predaplant Verte Anaconda\r
-58036229 0 --Protectcode Talker\r
-74586817 0 --PSY-Framelord Omega\r
-23002292 0 --Red Reboot\r
-37818794 0 --Red-Eyes Dark Dragoon\r
-34989413 0 --Reprodocus\r
-27174286 0 --Return from the Different Dimension\r
-90846359 0 --Rivalry of Warlords\r
-1357146 0 --Ronintoadin\r
-93016201 0 --Royal Oppression\r
-91258852 0 --SPYRAL Master Plan\r
-74997493 0 --Saryuja Skull Dread\r
-68462976 0 --Secret Village of the Spellcasters\r
-57585212 0 --Self-Destruct Button\r
-72330894 0 --Simorgh, Bird of Sovereignty\r
-3280747 0 --Sixth Sense\r
-63789924 0 --Smoke Grenade of the Thief\r
-54447022 0 --Soul Charge\r
-84636823 0 --Spell Canceller\r
-59859086 0 --Splash Mage\r
-27381364 0 --Spright Elf\r
-23516703 0 --Summon Limit\r
-33918636 0 --Superheavy Samurai Scarecrow\r
-43387895 0 --Supreme King Dragon Starving Venom\r
-92731385 0 --Tearlaments Kitkallos\r
-63101919 0 --Tempest Magician\r
-24207889 0 --There Can Be Only One\r
-42829885 0 --The Forceful Sentry\r
-88071625 0 --The Tyrant Neptune\r
-22593417 0 --Topologic Gumblar Dragon\r
-64697231 0 --Trap Dustshot\r
-25311006 0 --Triple Tactics Talent\r
-52687916 0 --Trishula, Dragon of the Ice Barrier\r
-88581108 0 --True King of All Calamities\r
-80604091 0 --Ultimate Offering\r
-80604092 0 --Ultimate Offering\r
-83152482 0 --Union Carrier\r
-5851097 0 --Vanity's Emptiness\r
-70636044 0 --Varudras, the Final Bringer of the End Times\r
-44910027 0 --Victory Dragon\r
-16923472 0 --Wind-Up Hunter\r
-52352005 0 --XX-Saber Gottoms\r
-7594154 0 --Zenna's Deceiving Doll Maidens\r
-85115440 0 --Zoodiac Broadbull\r
-#Limited\r
-80181649 1 --"A Case for K9"\r
-76794549 1 --Astrograph Sorcerer\r
-85106525 1 --Bonfire\r
-44362883 1 --Branded Fusion\r
-36637374 1 --Branded Opening\r
-29948294 1 --Branded in High Spirits\r
-7394770 1 --Brilliant Fusion\r
-6637331 1 --Bystial Druiswurm\r
-33854624 1 --Bystial Magnamhut\r
-72892473 1 --Card Destruction\r
-59750328 1 --Card of Demise\r
-91623717 1 --Chain Strike\r
-99266988 1 --Chaos Space\r
-67616300 1 --Chicken Game\r
-31425736 1 --Cupsy\u2606Yummy\r
-581014 1 --Daigusto Emeral\r
-15854426 1 --Divine Wind of the Mist Valley\r
-7375867 1 --Dracotail Mululu\r
-94145021 1 --Droll & Lock Bird\r
-33396948 1 --Exodia the Forbidden One\r
-34022970 1 --Ext Ryzeal\r
-55623480 1 --Fairy Tail - Snow\r
-46640168 1 --Fiendsmith's Lacrima\r
-95308449 1 --Final Countdown\r
-81439173 1 --Foolish Burial\r
-27970830 1 --Gateway of the Six\r
-39512984 1 --Gem-Knight Master Diamond\r
-75500286 1 --Gold Sarcophagus\r
-97462632 1 --Griffoh\r
-18144506 1 --Harpie's Feather Duster\r
-66957584 1 --Infernity Launcher\r
-1845204 1 --Instant Fusion\r
-93946239 1 --Into the Void\r
-28642461 1 --K9-66a Jokul\r
-63542003 1 --Keldo the Sacred Protector\r
-6153210 1 --Ketu Dracotail\r
-7902349 1 --Left Arm of the Forbidden One\r
-44519536 1 --Left Leg of the Forbidden One\r
-41999284 1 --Linkuriboh\r
-32061192 1 --Maliss <P> Dormouse\r
-69272449 1 --Maliss <P> White Rabbit\r
-32723153 1 --Magical Explosion\r
-71650854 1 --Magical Mid-Breaker Field\r
-36521307 1 --Mathmech Circular\r
-38572779 1 --Miscellaneousaurus\r
-43040603 1 --Monster Gate\r
-83764718 1 --Monster Reborn\r
-83764719 1 --Monster Reborn\r
-99937011 1 --Mudora the Sword Oracle\r
-3734202 1 --Naturia Sacred Tree\r
-75433814 1 --Number 40: Gimmick Puppet of Strings\r
-69170557 1 --Number C40: Gimmick Puppet of Dark Strings\r
-72537897 1 --Obedience Schooled\r
-33782437 1 --One Day of Peace\r
-2295440 1 --One for One\r
-13203964 1 --Perfectron Hydradrive Dragon\r
-80453041 1 --Phantom of Yubel\r
-84211599 1 --Pot of Prosperity\r
-25661743 1 --Prohibited Power Patron Portal - Terminus\r
-38814750 1 --PSY-Framegear Gamma\r
-67115133 1 --Radiant Typhoon Chant\r
-32548318 1 --Rahu Dracotail\r
-58577036 1 --Reasoning\r
-32807846 1 --Reinforcement of the Army\r
-70903634 1 --Right Arm of the Forbidden one\r
-8124921 1 --Right Leg of the Forbidden one\r
-34909328 1 --Ryzeal Detonator\r
-66730191 1 --Sangen Kaimen\r
-30336082 1 --Sangen Summoning\r
-24940422 1 --Sekka's Light\r
-73468603 1 --Set Rotation\r
-82732705 1 --Skill Drain\r
-52340444 1 --Sky Striker Mecha - Hornet Drones\r
-71344451 1 --Slash Draw\r
-41420027 1 --Solemn Judgment\r
-73539069 1 --Striker Dragon\r
-20663556 1 --Substitoad\r
-61665245 1 --Summon Sorceress\r
-93896655 1 --Sunavalon Dryas\r
-65563871 1 --Sunvine Healer\r
-56910167 1 --Superdreadnought Rail Cannon Gustav Max\r
-99243014 1 --Synchro Overtake\r
-90953320 1 --T.G. Hyper Librarian\r
-37961969 1 --Tearlaments Havnis\r
-74078255 1 --Tearlaments Merrli\r
-572850 1 --Tearlaments Scheiren\r
-91810826 1 --Tenpai Dragon Chundra\r
-73628505 1 --Terraforming\r
-11110587 1 --That Grass Looks Greener\r
-91500017 1 --Toon Bookmark\r
-89997728 1 --Toon Table of Contents\r
-93156774 1 --Vanquish Soul Hollie Sue\r
-30581601 1 --Yummy\u2605Snatchy\r
-78872731 1 --Zoodiac Ratpier\r
-#Semi-limited\r
-33760966 2 --Dracotail Arthalion\r
-75003700 2 --Dracotail Lukias\r
-8633261 2 --Ice Ryzeal\r
-68337209 2 --Maliss in Underground\r
-21347668 2 --Purrely Sleepy Memory\r
-63166095 2 --Sky Striker Mobilize - Engage!\r
-35844557 2 --Sword Ryzeal\r
+var list = `#[2026.10 TCG]
+!2026.10 TCG
+#Forbidden
+21044178 0 --Abyss Dweller
+28143384 0 --Aerial Eater
+62320425 0 --Agido the Ancient Sentry
+87746184 0 --Albion the Branded Dragon
+13332685 0 --Ame no Habakiri no Mitsurugi
+69072185 0 --Amorphage Goliath
+32687071 0 --Amorphage Sloth
+58921041 0 --Anti-Spell Fragrance
+4280258 0 --Apollousa, Bow of the Goddess
+4280259 0 --Apollousa, Bow of the Goddess
+43262273 0 --Appointer of the Red Lotus
+59509952 0 --Archlord Kristya
+6728559 0 --Archnemeses Protos
+80237445 0 --Artifact Mjollnir
+20292186 0 --Artifact Scythe
+46396218 0 --Azamina Ilia Silvia
+440556 0 --Bahamut Shark
+84815190 0 --Baronne de Fleur
+19740112 0 --Barrier Statue of the Drought
+47961808 0 --Barrier Statue of the Inferno
+73356503 0 --Barrier Statue of the Stormwinds
+10963799 0 --Barrier Statue of the Torrent
+27552504 0 --Beatrice, Lady of the Eternal
+34408491 0 --Beelze of the Diabolic Dragons
+9929398 0 --Blackwing - Gofu the Vague Shadow
+94689206 0 --Block Dragon
+27548199 0 --Borreload Savage Dragon
+1041278 0 --Branded Expulsion
+69243953 0 --Butterfly Dagger - Elma
+24224830 0 --Called by the Grave
+57953380 0 --Card of Safe Return
+3040496 0 --Chaos Ruler, the Chaotic Magical Dragon
+27519978 0 --Charmer Quartet in Bloom
+60682203 0 --Cold Wave
+17375316 0 --Confiscation
+50277355 0 --Cross-Sheep
+65681983 0 --Crossout Designator
+50954680 0 --Crystal Wing Synchro Dragon
+50588353 0 --Crystron Halqifibrax
+31603289 0 --Cupsy\u2605Yummy Way
+98095162 0 --Curious, the Lightsworn Dominion
+3685372 0 --CXyz Gimmick Puppet Fanatix Machinix
+69015963 0 --Cyber-Stein
+79559912 0 --D/D/D Wave High King Caesar
+15341821 0 --Dandylion
+44763025 0 --Delinquent Duo
+23557835 0 --Dimension Fusion
+91800273 0 --Dimension Shifter
+83326048 0 --Dimensional Barrier
+8903700 0 --Djinn Releaser of Rituals
+51858306 0 --Eclipse Wyvern
+59581480 0 --Elfnote Tinia
+38273745 0 --Evilswarm Ouroboros
+33158448 0 --F.A. Dawn Dragster
+78706415 0 --Fiber Jar
+93369354 0 --Fishborg Blaster
+42009836 0 --Fossil Dyna Pachycephalo
+42703248 0 --Giant Trunade
+55204071 0 --Gimmick Puppet Nightmare
+53334471 0 --Gozen Match
+79571449 0 --Graceful Charity
+75732622 0 --Grinder Golem
+59537380 0 --Guardragon Agarpain
+86148577 0 --Guardragon Elpy
+87639778 0 --Harpie's Feather Storm
+19613556 0 --Heavy Storm
+24094258 0 --Heavymetalfoes Electrumite
+79606837 0 --Herald of the Arc Light
+62242678 0 --Hot Red Dragon Archfiend King Calamity
+61740673 0 --Imperial Order
+59934749 0 --Isolde, Two Tales of the Noble Knights
+41855169 0 --Jowgen the Spiritualist
+35059553 0 --Kaiser Colosseum
+48626373 0 --Kashtira Arise-Heart
+25926710 0 --Kelbek the Ancient Vanguard
+17209452 0 --Kewl Tune Rotary
+11398059 0 --King of the Feral Imps
+39064822 0 --Knightmare Goblin
+65330383 0 --Knightmare Gryphon
+3679218 0 --Knightmare Mermaid
+47960073 0 --K9-04 Noroi
+28566710 0 --Last Turn
+85602018 0 --Last Will
+34086406 0 --Lavalval Chain
+57421866 0 --Level Eater
+30342076 0 --Link Decoder
+85243784 0 --Linkross
+34206604 0 --Magical Scientist
+97631303 0 --Magicians' Souls
+95454996 0 --Maliss <Q> White Binder
+34906152 0 --Mass Driver
+23434538 0 --Maxx "C"
+44097050 0 --Mecha Phantom Beast Auroradon
+71818935 0 --Moon of the Closed Heaven
+76375976 0 --Mystic Mine
+33198837 0 --Naturia Beast
+61049315 0 --Naturia Rosewhip
+54719828 0 --Number 16: Shock Master
+90590303 0 --Number 41: Bagooska the Terribly Tired Tapir
+10389142 0 --Number 42: Galaxy Tomahawk
+66011101 0 --Number 60: Dugares the Timeless
+35772782 0 --Number 67: Pair-a-Dice Smasher
+63504681 0 --Number 86: Heroic Champion - Rhongomyniad
+95474755 0 --Number 89: Diablosis the Mind Hacker
+58820923 0 --Number 95: Galaxy-Eyes Dark Matter Dragon
+52653092 0 --Number S0: Utopic ZEXAL
+89023486 0 --Original Sinful Spoils - Snake-Eye
+34945480 0 --Outer Entity Azathot
+74191942 0 --Painful Choice
+90884403 0 --Phantasmal Lord Ultimitl Bishbaalkin
+23099524 0 --Pharaonic Advent
+23558733 0 --Phoenixian Cluster Amaryllis
+55144522 0 --Pot of Greed
+25725326 0 --Prank-Kids Meow-Meow-Mu
+70369116 0 --Predaplant Verte Anaconda
+58036229 0 --Protectcode Talker
+74586817 0 --PSY-Framelord Omega
+23002292 0 --Red Reboot
+37818794 0 --Red-Eyes Dark Dragoon
+34989413 0 --Reprodocus
+27174286 0 --Return from the Different Dimension
+90846359 0 --Rivalry of Warlords
+1357146 0 --Ronintoadin
+93016201 0 --Royal Oppression
+91258852 0 --SPYRAL Master Plan
+74997493 0 --Saryuja Skull Dread
+68462976 0 --Secret Village of the Spellcasters
+57585212 0 --Self-Destruct Button
+72330894 0 --Simorgh, Bird of Sovereignty
+3280747 0 --Sixth Sense
+63789924 0 --Smoke Grenade of the Thief
+54447022 0 --Soul Charge
+84636823 0 --Spell Canceller
+59859086 0 --Splash Mage
+27381364 0 --Spright Elf
+23516703 0 --Summon Limit
+33918636 0 --Superheavy Samurai Scarecrow
+43387895 0 --Supreme King Dragon Starving Venom
+92731385 0 --Tearlaments Kitkallos
+63101919 0 --Tempest Magician
+24207889 0 --There Can Be Only One
+42829885 0 --The Forceful Sentry
+88071625 0 --The Tyrant Neptune
+22593417 0 --Topologic Gumblar Dragon
+64697231 0 --Trap Dustshot
+25311006 0 --Triple Tactics Talent
+52687916 0 --Trishula, Dragon of the Ice Barrier
+88581108 0 --True King of All Calamities
+80604091 0 --Ultimate Offering
+80604092 0 --Ultimate Offering
+83152482 0 --Union Carrier
+5851097 0 --Vanity's Emptiness
+70636044 0 --Varudras, the Final Bringer of the End Times
+44910027 0 --Victory Dragon
+16923472 0 --Wind-Up Hunter
+52352005 0 --XX-Saber Gottoms
+7594154 0 --Zenna's Deceiving Doll Maidens
+85115440 0 --Zoodiac Broadbull
+#Limited
+80181649 1 --"A Case for K9"
+76794549 1 --Astrograph Sorcerer
+85106525 1 --Bonfire
+44362883 1 --Branded Fusion
+36637374 1 --Branded Opening
+29948294 1 --Branded in High Spirits
+7394770 1 --Brilliant Fusion
+6637331 1 --Bystial Druiswurm
+33854624 1 --Bystial Magnamhut
+72892473 1 --Card Destruction
+59750328 1 --Card of Demise
+91623717 1 --Chain Strike
+99266988 1 --Chaos Space
+67616300 1 --Chicken Game
+31425736 1 --Cupsy\u2606Yummy
+581014 1 --Daigusto Emeral
+15854426 1 --Divine Wind of the Mist Valley
+7375867 1 --Dracotail Mululu
+94145021 1 --Droll & Lock Bird
+33396948 1 --Exodia the Forbidden One
+34022970 1 --Ext Ryzeal
+55623480 1 --Fairy Tail - Snow
+46640168 1 --Fiendsmith's Lacrima
+95308449 1 --Final Countdown
+81439173 1 --Foolish Burial
+27970830 1 --Gateway of the Six
+39512984 1 --Gem-Knight Master Diamond
+75500286 1 --Gold Sarcophagus
+97462632 1 --Griffoh
+18144506 1 --Harpie's Feather Duster
+66957584 1 --Infernity Launcher
+1845204 1 --Instant Fusion
+93946239 1 --Into the Void
+28642461 1 --K9-66a Jokul
+63542003 1 --Keldo the Sacred Protector
+6153210 1 --Ketu Dracotail
+7902349 1 --Left Arm of the Forbidden One
+44519536 1 --Left Leg of the Forbidden One
+41999284 1 --Linkuriboh
+32061192 1 --Maliss <P> Dormouse
+69272449 1 --Maliss <P> White Rabbit
+32723153 1 --Magical Explosion
+71650854 1 --Magical Mid-Breaker Field
+36521307 1 --Mathmech Circular
+38572779 1 --Miscellaneousaurus
+43040603 1 --Monster Gate
+83764718 1 --Monster Reborn
+83764719 1 --Monster Reborn
+99937011 1 --Mudora the Sword Oracle
+3734202 1 --Naturia Sacred Tree
+75433814 1 --Number 40: Gimmick Puppet of Strings
+69170557 1 --Number C40: Gimmick Puppet of Dark Strings
+72537897 1 --Obedience Schooled
+33782437 1 --One Day of Peace
+2295440 1 --One for One
+13203964 1 --Perfectron Hydradrive Dragon
+80453041 1 --Phantom of Yubel
+84211599 1 --Pot of Prosperity
+25661743 1 --Prohibited Power Patron Portal - Terminus
+38814750 1 --PSY-Framegear Gamma
+67115133 1 --Radiant Typhoon Chant
+32548318 1 --Rahu Dracotail
+58577036 1 --Reasoning
+32807846 1 --Reinforcement of the Army
+70903634 1 --Right Arm of the Forbidden one
+8124921 1 --Right Leg of the Forbidden one
+34909328 1 --Ryzeal Detonator
+66730191 1 --Sangen Kaimen
+30336082 1 --Sangen Summoning
+24940422 1 --Sekka's Light
+73468603 1 --Set Rotation
+82732705 1 --Skill Drain
+52340444 1 --Sky Striker Mecha - Hornet Drones
+71344451 1 --Slash Draw
+41420027 1 --Solemn Judgment
+73539069 1 --Striker Dragon
+20663556 1 --Substitoad
+61665245 1 --Summon Sorceress
+93896655 1 --Sunavalon Dryas
+65563871 1 --Sunvine Healer
+56910167 1 --Superdreadnought Rail Cannon Gustav Max
+99243014 1 --Synchro Overtake
+90953320 1 --T.G. Hyper Librarian
+37961969 1 --Tearlaments Havnis
+74078255 1 --Tearlaments Merrli
+572850 1 --Tearlaments Scheiren
+91810826 1 --Tenpai Dragon Chundra
+73628505 1 --Terraforming
+11110587 1 --That Grass Looks Greener
+91500017 1 --Toon Bookmark
+89997728 1 --Toon Table of Contents
+93156774 1 --Vanquish Soul Hollie Sue
+30581601 1 --Yummy\u2605Snatchy
+78872731 1 --Zoodiac Ratpier
+#Semi-limited
+33760966 2 --Dracotail Arthalion
+75003700 2 --Dracotail Lukias
+8633261 2 --Ice Ryzeal
+68337209 2 --Maliss in Underground
+21347668 2 --Purrely Sleepy Memory
+63166095 2 --Sky Striker Mobilize - Engage!
+35844557 2 --Sword Ryzeal
 `;
 var name = (id) => card(id)?.name ?? String(id);
 var format = list.match(/^!(.+)/m)[1].trim();
@@ -2883,7 +2883,7 @@ var skip = (s) => ["Pas", "Przeciwnik pasuje"].includes(s.label);
 var visible = (s) => !skip(s) && !/^(Strefa |Pozycja )/.test(s.label);
 var pass = { type: Z.SELECT_CHAIN, index: null };
 function tracker(trap, second) {
-  const events = { phase: 0, chain: [], last: "Pocz\u0105tek tury", activated: false, finished: false, draws: 0 };
+  const events = { phase: 0, chain: [], last: "Pocz\u0105tek tury", source: null, activated: false, finished: false, draws: 0 };
   const settings = { opponentDeck: second ? opponent(trap, second) : opponent(trap), onMessages(messages) {
     for (const m2 of messages) {
       if (m2.type === z.NEW_PHASE) events.phase = m2.phase;
@@ -2892,11 +2892,17 @@ function tracker(trap, second) {
         if (m2.controller === 1 && m2.code === trap) events.activated = true;
       }
       if (m2.type === z.CHAIN_END) {
-        if (events.chain.length) events.last = "Po \u0142a\u0144cuchu \xB7 " + name(events.chain[0]);
+        if (events.chain.length) {
+          events.last = "Po \u0142a\u0144cuchu \xB7 " + name(events.chain[0]);
+          events.source = { kind: "after", id: events.chain[0] };
+        }
         events.chain = [];
         if (events.activated) events.finished = true;
       }
-      if (m2.type === z.SUMMONING || m2.type === z.SPSUMMONING) events.last = "Po przywo\u0142aniu \xB7 " + name(m2.code);
+      if (m2.type === z.SUMMONING || m2.type === z.SPSUMMONING) {
+        events.last = "Po przywo\u0142aniu \xB7 " + name(m2.code);
+        events.source = { kind: "summon", id: m2.code };
+      }
       if (m2.type === z.DRAW && m2.player === 1 && events.activated) events.draws += m2.drawn.length;
     }
   } };
@@ -2907,6 +2913,11 @@ function describe(e2) {
   if (e2.phase === 1) return "Draw Phase";
   if (e2.phase === 2) return "Standby Phase";
   return e2.last;
+}
+function origin(e2) {
+  if (e2.chain.length) return { kind: "chain", id: e2.chain.at(-1) };
+  if (e2.phase === 1 || e2.phase === 2 || !e2.source) return { kind: "phase", id: 0 };
+  return e2.source;
 }
 function prepare(deck, row) {
   const { opening, line, profile } = row;
@@ -2929,7 +2940,7 @@ function windows(context, trap, second) {
       checks_default.equal(m2.type, z.SELECT_CHAIN);
       checks_default.ok(!m2.forced);
       const index = m2.selects.findIndex((c) => c.code === trap);
-      if (index >= 0) spots.push({ at: path.length, pos, index, when: describe(events), number: spots.length + 1, chain: events.chain.slice() });
+      if (index >= 0) spots.push({ at: path.length, pos, index, when: describe(events), step: origin(events), number: spots.length + 1, chain: events.chain.slice() });
       path.push(pass);
       return pass;
     }
@@ -3275,7 +3286,7 @@ function reconstruct(deck, { opening, picks, frames }) {
     throw Error("Pole kontrolne r\xF3\u017Cni si\u0119 od zapisu");
   return { steps, board };
 }
-function findVariants(deck, selected) {
+function findVariants(deck, selected, { limit = 3, budget = 24 } = {}) {
   const { opening } = selected;
   const original = reconstruct(deck, selected);
   const field = fieldKeys(original.board);
@@ -3283,12 +3294,12 @@ function findVariants(deck, selected) {
   const routes = [{ raw: original, line: selected }], warnings = /* @__PURE__ */ new Set();
   const labels = (l3) => JSON.stringify(l3.frames.map((f) => f.moves));
   const seen = /* @__PURE__ */ new Set([labels(selected)]);
-  const result = discover(deck, opening, { budget: 24, width: 4, variants: true });
+  const result = discover(deck, opening, { budget, width: 4, variants: true });
   for (const issue of result.issues) warnings.add(issue);
   const same = result.lines.filter((l3) => equal(fieldKeys(l3.board), field));
   same.sort((a, b2) => a.actions - b2.actions || a.steps.length - b2.steps.length);
   for (const raw of same) {
-    if (routes.length >= 3) break;
+    if (routes.length >= limit) break;
     try {
       const line = lesson(deck, opening, raw);
       const id = labels(line);
@@ -3317,8 +3328,8 @@ function testRoutes(deck, selected, variants, trap, progress) {
         progress?.({ index, total: routes.length, number: spot.number, windows: spots.length });
         try {
           for (const t of testWindow(ctx, trap, path, spot, 4)) {
-            const { number, when, target, outcome, draws, moves } = t;
-            row.tests.push({ number, when, target, outcome, draws, moves });
+            const { number, when, step, target, outcome, draws, moves } = t;
+            row.tests.push({ number, when, step, target, outcome, draws, moves });
           }
         } catch (e2) {
           row.issues.push("#" + spot.number + " \xB7 " + e2.message);
@@ -3346,9 +3357,9 @@ function summarize(row) {
     status: misses ? "blocked" : unknown ? "unknown" : row.windows ? "held" : "closed"
   };
 }
-function rankRoutes(deck, selected, count = 3, progress) {
+function rankRoutes(deck, selected, count = 3, progress, options) {
   if (![3, 8].includes(count)) throw Error("Nieznany zakres test\xF3w");
-  const variants = findVariants(deck, selected);
+  const variants = findVariants(deck, selected, options);
   const rows = variants.routes.map(({ line }, index) => ({
     index,
     steps: line.frames.length - 1,
@@ -3824,6 +3835,50 @@ function handTest(list2, config, index) {
   return entry;
 }
 
+// insight.js
+function shield(deck, line) {
+  try {
+    return fieldTrial(deck, line).map((g) => ({
+      order: g.order,
+      issues: g.issues,
+      verified: g.verified,
+      control: g.control ? { kept: g.control.kept, goal: g.control.goal } : null,
+      preserved: g.preserved ? { kept: g.preserved.kept, goal: g.preserved.goal } : null,
+      best: g.best ? {
+        independent: g.best.independent,
+        kept: g.best.kept,
+        goal: g.best.goal,
+        events: g.best.events.map((e2) => ({
+          spell: e2.spell,
+          reply: e2.reply || 0,
+          negated: !!e2.negated,
+          disabled: !!e2.disabled,
+          saved: e2.saved || 0,
+          protected: !!e2.protected,
+          unavailable: !!e2.unavailable
+        }))
+      } : null
+    }));
+  } catch (e2) {
+    return { issue: e2.message };
+  }
+}
+function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, defense = true } = {}, progress) {
+  const ranking = rankRoutes(deck, line, traps2, progress, { limit: routes + 1, budget: search });
+  const first = ranking.reports[0];
+  const rows = ranking.rows.slice().sort((a, b2) => a.index - b2.index);
+  return { key: line.key, runs: first.runs, warnings: first.warnings, routes: rows.map((row) => {
+    const route = first.rows[row.index].line;
+    const item = { index: row.index, line: route, next: row.next, traps: ranking.reports.map((report) => {
+      const test = report.rows[row.index];
+      const tests = test.tests.map((t) => t.outcome === "adapted" ? t : { ...t, moves: [] });
+      return { trap: report.trap, windows: test.windows, issues: test.issues, tests, ...summarize(test) };
+    }) };
+    if (defense) item.defense = shield(deck, route || line);
+    return item;
+  }) };
+}
+
 // studio-worker.js
 var send = (message) => self.postMessage(message);
 var session;
@@ -3917,6 +3972,26 @@ self.onmessage = async ({ data }) => {
     }
     const { budget, scope, target } = data;
     if (![2, 6, 12, 24, 48, 96].includes(budget)) throw Error("Nieznany bud\u017Cet");
+    if (data.type === "insight") {
+      const opening = all[data.index];
+      if (!opening) throw Error("Brak otwarcia");
+      const found = analyze(deck, opening, budget, 0, false, false, false);
+      const ids = /* @__PURE__ */ new Set();
+      const study = found.lines.map((l3) => {
+        try {
+          const report = resilience(deck, l3, data.options);
+          l3.next = report.routes[0].next;
+          for (const r of report.routes) for (const f of r.line?.frames || []) {
+            for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]) ids.add(id);
+          }
+          return report;
+        } catch (e2) {
+          return { key: l3.key, issue: e2.message };
+        }
+      });
+      const extra = lookup([...ids].filter((id) => !deck.main.includes(id) && !deck.extra.includes(id)));
+      return send({ type: "insight", index: data.index, coverage: found.coverage, lines: found.lines, study, cards: { ...found.cards, ...extra } });
+    }
     if (data.type === "job") {
       const opening = all[data.index];
       if (!opening) throw Error("Brak otwarcia");

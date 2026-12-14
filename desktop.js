@@ -1,6 +1,6 @@
 import http from 'node:http'
 import {randomBytes} from 'node:crypto'
-import {existsSync,mkdirSync,readFileSync} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,createReadStream} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {dirname,join} from 'node:path'
 import {homedir} from 'node:os'
@@ -8,6 +8,8 @@ import {spawn} from 'node:child_process'
 process.chdir(dirname(fileURLToPath(import.meta.url)))
 const {Queue}=await import('./desktop-queue.js')
 const {machine}=await import('./desktop-plan.js')
+const {ImageStore,imageSource}=await import('./desktop-images.js')
+const {card}=await import('./cards.js')
 const token=randomBytes(32).toString('hex')
 const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')
 const port=Number(process.env.TCG_PORT||43651)
@@ -15,6 +17,8 @@ const host='127.0.0.1:'+port,origin='http://'+host
 const page=readFileSync('studio.html','utf8').replace('/*DESKTOP*/','window.tcgToken="'+token+'";')
 const noWindow=process.argv.includes('--no-window')
 let queue
+// Obrazki kart: tylko z dysku użytkownika. Pobieranie startuje wyłącznie z akcji images-start.
+const images=new ImageStore(join(data,'images'),{known:id=>!!card(id),alias:id=>card(id)?.alias||0})
 function openApp(){
  if(noWindow)return
  let cmd,args=['--app='+origin]
@@ -39,12 +43,19 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff')
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Cross-Origin-Resource-Policy','same-origin')
- res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' blob: data:; worker-src 'self' blob:")
+ res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src 'self' blob:")
  if(req.headers.host!==host)return send(403,{error:'Host'})
  if(req.method==='GET'&&req.url==='/status')return send(200,{app:'TCG-Explorer-1'})
  if(req.method==='GET'&&req.url==='/'&&queue){
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
    return res.end(page)
+ }
+ const art=req.method==='GET'&&queue&&/^\/img\/(small|full)\/(\d{1,9})\.jpg$/.exec(req.url.split('?')[0])
+ if(art){
+   const file=images.file(art[1],Number(art[2]))
+   if(!file)return send(404,{error:'Brak obrazka'})
+   res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'private, max-age=86400'})
+   return createReadStream(file).pipe(res)
  }
  if(!queue||req.method!=='POST'||req.url!=='/api'||req.headers.origin!==origin||
     req.headers['x-tcg']!==token||req.headers['content-type']!=='application/json')return send(403,{error:'Brak dostępu'})
@@ -63,6 +74,9 @@ const server=http.createServer(async(req,res)=>{
      case 'pause':case 'resume':case 'remove':
        queue.action(input.id,input.action)
        return send(200,{ok:true})
+     case 'images':return send(200,{status:images.status(),have:images.list(),dir:images.dir,source:imageSource})
+     case 'images-start':return send(200,{status:images.start(input.ids,{full:input.full===true,retry:input.retry===true})})
+     case 'images-cancel':images.cancel();return send(200,{status:images.status()})
      case 'quit':
        send(200,{ok:true});shutdown();return
      default:return send(400,{error:'Nieznana operacja'})
@@ -71,6 +85,7 @@ const server=http.createServer(async(req,res)=>{
 })
 function shutdown(){
  if(!queue)return
+ images.cancel()
  queue.close();queue=null
  server.close()
 }

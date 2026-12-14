@@ -1,6 +1,6 @@
 import {Worker} from 'node:worker_threads'
 import {DatabaseSync} from 'node:sqlite'
-import {plan,rank,reopen,optimizeReport,machine} from './desktop-plan.js'
+import {plan,rank,reopen,reopenInsight,insightSummary,optimizeReport,machine} from './desktop-plan.js'
 import {randomUUID} from 'node:crypto'
 
 export class Queue{
@@ -23,6 +23,7 @@ export class Queue{
    this.record=this.db.prepare('INSERT INTO steps VALUES(?,?,?)')
    this.advance=this.db.prepare('UPDATE jobs SET count=count+1,lines=lines+?,warnings=warnings+? WHERE id=?')
    this.live=null
+   this.summaries=new Map()
    this.pump()
  }
  add(input){
@@ -33,9 +34,10 @@ export class Queue{
  }
  list(){
    return this.db.prepare('SELECT * FROM jobs ORDER BY rowid DESC').all().map(row=>{
-     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold}=JSON.parse(row.config)
+     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold,traps,routes}=JSON.parse(row.config)
      delete row.config
-     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,
+     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,traps,routes,
+       summary:kind==='insight'&&row.state==='done'?this.summary(row.id):undefined,
        active:this.live?.id===row.id?this.live.pool.length:0}
    })
  }
@@ -58,7 +60,16 @@ export class Queue{
    else if(cmd==='remove'&&['done','paused','failed'].includes(row.state))
      this.db.prepare('DELETE FROM jobs WHERE id=?').run(id)
    else throw Error('Stan zadania uległ zmianie')
+   this.summaries.delete(id)
    this.pump()
+ }
+ // The recommendation shown on a finished job. Computed once per process.
+ summary(id){
+   if(!this.summaries.has(id)){
+     try{this.summaries.set(id,insightSummary(this.result(id).data))}
+     catch(e){this.summaries.set(id,{error:e.message})}
+   }
+   return this.summaries.get(id)
  }
  scores(id,p){
    const rows=this.db.prepare('SELECT idx,result FROM steps WHERE job=? AND idx<? ORDER BY idx').all(id,p.train)
@@ -70,6 +81,7 @@ export class Queue{
    const p=JSON.parse(row.config)
    const records=this.db.prepare('SELECT result FROM steps WHERE job=? AND idx>=? ORDER BY idx').all(id,p.train||0).map(r=>JSON.parse(r.result))
    if(p.kind==='scan')return {kind:p.kind,data:reopen(id,p,records)}
+   if(p.kind==='insight')return {kind:p.kind,data:reopenInsight(id,p,records)}
    return {kind:p.kind,data:optimizeReport(p,this.scores(id,p),records),deck:p.deck,title:p.title,cards:reopen(id,p,[]).cards}
  }
  pump(){
@@ -109,7 +121,7 @@ export class Queue{
        else{
          if(m.idx!==w.task||!m.result)throw Error('Niezgodny numer próby')
          const r=m.result
-         const warning=p.kind==='scan'?r.coverage.issues.length>0:Array.isArray(r)?r.some(x=>x.issues.length):r.warn
+         const warning=p.kind!=='opt'?r.coverage.issues.length>0||!!r.study?.some(s=>s.issue||s.warnings.length):Array.isArray(r)?r.some(x=>x.issues.length):r.warn
          this.db.exec('BEGIN IMMEDIATE')
          try{
            this.record.run(id,m.idx,JSON.stringify(r))

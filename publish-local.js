@@ -2,7 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {fingerprint} from './discovery.js'
 import {name} from './cards.js'
 import assert from 'node:assert/strict'
-const read=f=>readFileSync(f,'utf8')
+const read=f=>readFileSync(f,'utf8').replaceAll('\r\n','\n')
 const data=JSON.parse(read('analysis.json'))
 const fields=JSON.parse(read('fields.json'))
 const study=data.length>1?JSON.parse(read('consistency.json')):[]

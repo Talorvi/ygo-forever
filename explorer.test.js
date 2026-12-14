@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,openings} from './cards.js'
 import {search,replay} from './search.js'
-const raw=readFileSync('demo.ydk','utf8')
+const raw=readFileSync('demo.ydk','utf8').replaceAll('\r\n','\n')
 const deck=parse(raw),rabbit=85138716,dai=911883,target=84013237
 test('Otwarcia bez permutacji i duplikatów',()=>{
   assert.deepEqual(openings([1,1,2]),[[1],[2],[1,1],[1,2]])

@@ -1,20 +1,123 @@
-# TCG Explorer 1.1 • Desktop
+# TCG Explorer 1.2 • Desktop
 
-TCG Explorer wyszukuje i odtwarza linie combo dla jedno- i dwukartowych otwarć w Yu-Gi-Oh! TCG. Pozwala wczytać własną talię YDK, porównać warianty i przećwiczyć reakcje na handtrapy.
+TCG Explorer wyszukuje i odtwarza linie combo dla jedno- i dwukartowych otwarć w Yu-Gi-Oh! TCG. Pozwala wczytać własną talię YDK, porównać warianty i przećwiczyć reakcje na handtrapy. Od wersji 1.2 układa też ranking linii i wskazuje, której nauczyć się najpierw.
 
 ## Pobieranie z GitHuba
 
 1. [Pobierz projekt ZIP](https://github.com/Talorvi/ygo-forever/archive/refs/heads/main.zip) i rozpakuj cały folder.
-2. **Bez instalacji** otwórz `studio.html` w Chrome, Chromium lub Edge. Wybierz „Próby” → „Gotowe próby Toon”. W folderze [Toon](Toon/) znajdziesz talię, lekcję i raporty.
+2. **Bez instalacji** otwórz `studio.html` w Chrome, Chromium lub Edge. Wybierz „Nauka”, aby zobaczyć gotowy ranking linii Toon, albo „Próby” → „Gotowe próby Toon”. W folderze [Toon](Toon/) znajdziesz talię, lekcję, poradnik i raporty.
 3. **Z kolejką zadań** zainstaluj [Node.js 24](https://nodejs.org/) i uruchom `Start.cmd` na Windows lub `sh Start.sh` na Linuksie. Możesz też uruchomić `node desktop.js` w katalogu projektu. Gotowe pliki aplikacji są w repozytorium. Instalacja zależności npm jest potrzebna do ponownej kompilacji i testów.
 
 ## Uruchomienie pakietów przenośnych
 
-Rozpakuj cały pakiet dla swojego systemu. Na Windows x64 otwórz `Start.cmd`. Na Linuksie x64 z glibc uruchom `./Start.sh` w terminalu. Gdy archiwizator pominie uprawnienia, wykonaj `chmod +x Start.sh node`. W obu pakietach dołączono Node.js 24.22.3. Aplikacja używa okna zainstalowanego Edge, Chrome lub Chromium. Jeżeli nie otworzy się automatycznie, wejdź w przeglądarce na http://127.0.0.1:43651. Połączenie i obliczenia są lokalne. Samo otwarcie studio.html pomija proces obsługujący kolejkę.
+Rozpakuj cały pakiet dla swojego systemu. Na Windows x64 otwórz `Start.cmd`. Na Linuksie x64 z glibc uruchom `./Start.sh` w terminalu. Gdy archiwizator pominie uprawnienia, wykonaj `chmod +x Start.sh node`. W obu pakietach dołączono Node.js 24.22.3. Aplikacja używa okna zainstalowanego Edge, Chrome lub Chromium. Jeżeli nie otworzy się automatycznie, wejdź w przeglądarce na http://127.0.0.1:43651. Połączenie z aplikacją i obliczenia są lokalne. Jedyny ruch do internetu to opcjonalne pobieranie obrazków kart, uruchamiane przyciskiem (patrz „Obrazki kart”). Samo otwarcie studio.html pomija proces obsługujący kolejkę.
 
 Zamknięcie okna interfejsu nie zatrzymuje obliczeń. Pozostaw działającą konsolę. Ponowne uruchomienie skryptu otwiera okno aktywnej aplikacji. Jeśli port 43651 jest zajęty przez inny program, można przed uruchomieniem ustawić zmienną środowiskową TCG_PORT na inny wolny port. Nie uruchamiaj dwóch instancji na tej samej bazie. Zmiana portu oznacza także inną pamięć przeglądarki.
 
-Przy przejściu z wersji 1.0 wybierz w poprzedniej aplikacji „Kolejka” → „Zakończ proces”. Obie wersje korzystają z tego samego katalogu i schematu SQLite.
+Przy przejściu z wersji 1.0 lub 1.1 wybierz w poprzedniej aplikacji „Kolejka” → „Zakończ proces”. Wszystkie trzy wersje korzystają z tego samego katalogu i pliku `jobs-v1.sqlite`. Wersja 1.2 nie zmienia schematu bazy, a wcześniejsze zadania i wyniki pozostają dostępne. Starsza aplikacja nie zna zadania „Ranking linii”. Niedokończone zadanie tego typu oznaczy jako błąd, a gotowego nie otworzy.
+
+## Widok: plansza z obrazkami, tekst kart PSCT i endboardy
+
+Interfejs jest ułożony wokół trzech rzeczy: planszy z kartami, panelu wybranej karty i panelu linii z endboardami. Zakładki dzielą się na dwie grupy. „LINIA” to praca z wybraną linią: Odtwarzacz, Drzewo, Trening, Strategia, Próby, Analiza, Quiz Toon. „TALIA” to widoki całej talii: Endboardy, Nauka, Test talii, Kolejka i Raport 0.5. Żadna wcześniejsza funkcja nie zniknęła. Przy wąskim oknie panele układają się jeden pod drugim.
+
+### Obrazki kart
+
+Karty na planszy, w ręce, w listach GY, OUT i EXTRA, na liście linii, w endboardach, w „Nauka”, w przewodniku i w panelu karty pokazują obrazek, jeśli jest dostępny. Gdy go brak albo plik się nie wczyta, zostaje schematyczny kafelek.
+
+**Aplikacja i repozytorium nie zawierają ilustracji kart.** Obrazki nie trafiają do `studio.html` ani do paczek. Są dwa sposoby, żeby je zobaczyć.
+
+1. **Pobranie w aplikacji z kolejką (Start.cmd, Start.sh, `node desktop.js`).** Kliknij „Pobierz obrazki talii” pod wyborem talii albo „Pobierz obrazek tej karty” w panelu karty. Proces Node pobiera pliki z YGOPRODeck (`images.ygoprodeck.com`) i zapisuje je w podfolderze `images` katalogu danych: `%LOCALAPPDATA%\TCG-Explorer\images`, `~/.local/share/TCG-Explorer/images` albo `TCG_HOME/images`. Interfejs wczytuje je potem wyłącznie z tego komputera, spod `http://127.0.0.1:43651/img/…`.
+2. **Własne pliki.** W „Obrazki kart” albo „Zarządzaj” wybierz pliki PNG, JPG lub WebP nazwane numerem karty, np. 87209160.png. Działają do zamknięcia strony i mają pierwszeństwo przed pobranymi. Ten sposób działa także w samym `studio.html`.
+
+To jedyna funkcja aplikacji, która łączy się z internetem. Zasady:
+
+- Nic nie pobiera się samo. Pobieranie zaczyna wyłącznie kliknięcie jednego z dwóch przycisków. Otwarcie aplikacji, zmiana talii i przeglądanie kart nie wysyłają żadnych zapytań.
+- Zakres pobierania talii to Main, Extra i Side Deck oraz karty rywala używane w testach: osiem handtrapów, Raigeki i Harpie’s Feather Duster. Dla talii Toon to 50 plików i około 1,3 MB.
+- Do źródła trafia tylko numer karty w adresie pliku i nagłówek z nazwą aplikacji. Talia, linie i wyniki nie opuszczają komputera.
+- Trzymamy się [zasad API YGOPRODeck](https://ygoprodeck.com/api-guide/): obrazki trzeba pobrać i przechowywać u siebie, hotlinkowanie jest zabronione, a limit to 20 zapytań na sekundę. Każdy plik pobieramy raz, po kolei, z przerwą 0,4 s między zapytaniami. Karty, których źródło nie ma, zapamiętujemy na 30 dni. Odpowiedź inna niż 200 lub 404 zatrzymuje pobieranie. Okno pokazuje postęp i przycisk „Przerwij”.
+- Domyślnie pobieramy małe obrazki (około 30 KB). Pełne (150–200 KB) są opcją w oknie pobierania i służą tylko do podglądu w panelu karty. Wariantu przyciętego nie używamy, bo jest kilka razy cięższy od małego.
+- Alternatywna grafika bez własnego pliku w źródle dostaje obrazek karty podstawowej.
+- Aby usunąć pobrane pliki, zamknij aplikację i skasuj folder `images`.
+
+Samo `studio.html` otwarte bez Node niczego nie pobiera. Przeglądarka nie może zapisać tych obrazków we własnej pamięci, bo serwer obrazków nie wysyła nagłówków CORS, a wyświetlanie ich wprost z cudzego serwera byłoby hotlinkowaniem. Zostają więc kafelki i własne pliki. Ilustracje i nazwy kart należą do ich właścicieli. Projekt jest nieoficjalny.
+
+### Tekst kart z podziałem PSCT
+
+Panel karty (i okno karty w pozostałych widokach) pokazuje angielski opis z wyróżnioną strukturą Problem-Solving Card Text. Każdy efekt jest osobnym blokiem, punkty ● i ①②③ są wcięte. Tło oznacza część efektu, podkreślenie i etykieta nad blokiem oznaczają kategorię. Jeden fragment może mieć kilka oznaczeń naraz, np. koszt z celem. W „Legenda PSCT” każdą pozycję można wyłączyć, a po najechaniu na fragment widać polskie wyjaśnienie.
+
+| Oznaczenie | Wygląd | Co oznacza |
+|---|---|---|
+| Warunek | zielone tło, litera W | Część przed dwukropkiem: kiedy można aktywować efekt. |
+| Koszt | czerwone tło, litera K | Część przed średnikiem: co robisz przy aktywacji. |
+| Efekt | niebieskie tło, litera E | Reszta: co dzieje się przy rozpatrzeniu. |
+| Spójnik kolejności | pogrubiona kursywa w ramce | „and”, „and if you do”, „also”, „then”, „also, after that”. |
+| Hard once per turn ① | podwójne żółte podkreślenie | „You can only use this effect of … once per turn”, „You can only activate 1 … per turn”, także na Duel, Chain i Battle Phase. |
+| Soft once per turn ◔ | kropkowane pomarańczowe | Samo „Once per turn:” i limity bez nazwy karty. |
+| Ograniczenie / lock ⛔ | różowa linia nad i pod tekstem | „you cannot … for the rest of this turn”, „the turn you activate…”, „cannot … except …”. |
+| Warunek przywołania ▲ | grube fioletowe | „Cannot be Normal Summoned/Set”, „Must (first) be … Summoned”, linia materiałów potwora z Extra Decku. |
+| Efekt ciągły ∞ | cienkie przerywane szare | Zdanie bez dwukropka i średnika, które nie jest warunkiem przywołania ani ograniczeniem. |
+| Cel ◎ | błękitne, pogrubiony tekst | Słowo „target” i wskazywany cel, także „that target”. |
+| Quick Effect ⚡ | grube przerywane żółte | „(Quick Effect)”, „During either player's turn”. Pułapki i Quick-Play Spell dostają notkę o Spell Speed nad tekstem. |
+| Trigger Effect ↯ | grube kropkowane zielone | „If …:” i „When …:” opisujące zdarzenie. |
+| When… you can ⚠ | falowane pomarańczowe | Opcjonalny efekt „When …: You can”, czyli ryzyko missed timing. |
+
+To nieoficjalna pomoc w czytaniu tekstu, nie orzeczenie rulingowe. Parser (`psct.js`) jest heurystyczny i działa na samym tekście oraz typie karty. Zdanie, którego nie umie sklasyfikować, zostawia bez koloru. Znane ograniczenia:
+
+- Tekst sprzed PSCT (bez dwukropków i średników) nie dostaje podziału na warunek, koszt i efekt. Nad kartą pojawia się o tym informacja.
+- „Trigger Effect” rozpoznajemy po początku warunku. „If you control…” traktujemy jako stan, nie zdarzenie. Warunek zaczynający się od fazy, np. „During your opponent's turn, if this card is destroyed:”, nie dostanie etykiety. Na pułapkach i przy pierwszej aktywacji zaklęcia etykiety nie stawiamy wcale.
+- Zdanie zastępujące na zwykłym zaklęciu lub pułapce, np. „If … would be destroyed, you can banish this card instead”, zostaje bez koloru, tak samo „you can activate this card from your hand” i „Activate this card by…”.
+- Na potworze każde nierozpoznane zdanie bez dwukropka liczy się jako efekt ciągły. Obejmuje to też zdania, które są raczej zasadą utrzymania, np. „You must pay 500 LP to declare an attack”.
+- Ograniczenie musi mieć rozpoznawalny zwrot czasu lub „except”. Zdanie „neither player can target …, also they cannot be destroyed” oznaczamy w całości jako ograniczenie, choć druga część to ochrona.
+- Spójnik „and” oznaczamy tylko przed rozpoznanym czasownikiem i w „and if you do”.
+
+### Endboardy
+
+- **W odtwarzaczu** nad planszą widać „Cel linii”, czyli pole końcowe wybranej linii, od pierwszego etapu. Karty, które już stoją na polu, mają obwódkę, pozostałe są przygaszone, a obok jest licznik „Na polu 2 z 5 kart celu”.
+- **Endboardy tego otwarcia** to wszystkie różne pola końcowe znalezione dla wybranego startera lub pary, jako miniatury. Przy każdym jest liczba linii, najkrótsza droga (decyzje i etapy) oraz, jeśli talia ma ranking 1.2, wynik linii, odporność na handtrapy i miejsce. Kliknięcie endboardu zawęża listę linii do tych, które do niego prowadzą, i wczytuje najlepszą: najwyżej ocenioną w rankingu, a bez rankingu najkrótszą. Filtr wyłącza ponowne kliknięcie albo znacznik „Pole • … ✕” nad listą.
+- **Zakładka „Endboardy”** grupuje identyczne pola z wielu otwarć. Pokazuje, ile linii i ile otwarć do nich prowadzi, z których otwarć najczęściej, najkrótszą drogę i wynik rankingu. Kolejność można zmienić na liczbę otwarć, liczbę kart lub wynik. „Pokaż linie” filtruje listę po lewej, „Odtwórz najlepszą” otwiera linię.
+
+Identyczność pola liczymy jak w pozostałych analizach: ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii zapisanych w ograniczonym wyszukiwaniu (do trzech pól na otwarcie), nie częstości w prawdziwej grze. We wbudowanej talii Toon jest 268 różnych pól w 1129 liniach. Najczęstsze to Evil Box, zakryty Toon Terror i Perfect Toon World: 130 linii ze 116 otwarć. Wyniki rankingu widać po otwarciu talii „Toon Tri-Brigade • ranking 1.2” z zakładki „Nauka”.
+
+## Ranking linii i nauka talii w 1.2
+
+Wersja 1.2 sama wskazuje, której linii combo warto nauczyć się najpierw. Działa dla dowolnej zaimportowanej talii YDK.
+
+1. Uruchom aplikację z kolejką. Wybierz talię lub „Importuj YDK” → „Otwórz w kolejce zadań”. W „Kolejka” kliknij „Ranking linii”.
+2. Ustaw zakres (solo albo solo i pary), budżet wyszukiwania na otwarcie, zestaw handtrapów (szybki 3 karty albo pełny 8 kart, jak w 0.8), liczbę dodatkowych dróg do tego samego pola (0–4), budżet ich wyszukiwania (12, 24 lub 48 przebiegów) i próbę obrony pola. Na początek wybierz solo i szybki zestaw.
+3. Jednostką pracy jest jedno otwarcie. Zadanie wyszukuje dla niego do trzech pól, szuka innych dróg do każdego z nich, sprawdza każdą drogę każdym handtrapem (do 16 okien, do 4 przebiegów na cel), symuluje turę 3 i wykonuje próbę Raigeki oraz Harpie’s Feather Duster z 1.1. Wynik jednostki trafia do SQLite razem z licznikiem. „Wstrzymaj”, „Wznów”, zamknięcie procesu i odzyskiwanie po przerwaniu działają jak w pozostałych zadaniach.
+4. Po zakończeniu karta zadania pokazuje „Naucz się najpierw” z krótkim uzasadnieniem. „Otwórz ranking” zapisuje wynik w bibliotece przeglądarki i otwiera zakładkę „Nauka”. Inne drogi do tego samego pola trafiają do listy linii, więc można je odtwarzać i ćwiczyć.
+
+Zakładka „Nauka” ma cztery widoki. „Rekomendacja” pokazuje pierwszą linię do nauki i kolejność następnych otwarć. „Ranking” zawiera wynik każdej linii ze składnikami, porównanie dróg do tego samego pola i eksport CSV. „Choke pointy” wskazują karty, po których zakłóceniu solver najczęściej nie odzyskuje pola, z podziałem na handtrapy. „Poradnik” to plan nauki z krokami, choke pointami, reakcją na każdy handtrap, innymi drogami i follow-upem, z przyciskami „Odtwórz” i „Ćwicz” oraz eksportem do Markdown. Przewodnik 0.9 pozostaje w „Test talii” → „Przewodnik”.
+
+### Jak liczymy wynik linii
+
+Wynik to suma czterech składników, razem do 100 punktów. Wszystkie są widoczne osobno w aplikacji i w CSV.
+
+| Składnik | Maks. | Jak powstaje |
+|---|---:|---|
+| Handtrapy | 40 | Średnia po badanych kartach. 1 za brak okna lub pełne pole we wszystkich próbach. Połowa odsetka odzyskanych prób, gdy choć jedna się nie udała. 0 za niepełny test. |
+| Pole | 25 | W 50% próba Raigeki i Harpie’s Feather Duster w obu kolejnościach: połowa za źródła obrony (z 2), połowa za zachowane karty. W 30% liczba kart na polu (5 daje komplet). W 20% karty pola z rozpoznaną w tekście negacją, usuwaniem lub ograniczeniem (2 dają komplet). |
+| Zasoby | 20 | W 40% ręka po combo (2 karty dają komplet). W 60% opcje w turze 3 z symulacji 0.8 (6 opcji daje komplet). |
+| Długość | 15 | Komplet do 4 decyzji, 0 od 40 decyzji, liniowo pomiędzy. |
+
+- Niepełny test nie podnosi wyniku. Handtrap z pominiętymi oknami lub błędem, nieudana próba obrony pola i brak potwierdzonej tury 3 dają 0 punktów w swojej części i są liczone w kolumnie „Niepełne”.
+- Dla każdego pola wybieramy drogę z najwyższym wynikiem. Pozostałe drogi widać w szczegółach linii z własnymi składnikami i pierwszą różnicą w decyzjach.
+- Linia rozwinięta ma co najmniej dwie karty na polu oraz aktywację lub Special Summon. Tylko takie linie dostają miejsce w rankingu. Pozostałe pokazujemy na końcu bez miejsca, bo brak okna dla handtrapu przy jednej karcie na polu nie świadczy o odporności.
+- Remisy rozstrzygają kolejno: mniej niepełnych składników, więcej punktów za handtrapy, więcej punktów za pole, mniej decyzji, identyfikator otwarcia i linii. Kolejność jest więc zawsze taka sama dla tych samych wyników.
+- Kolejność nauki bierze najlepszą rozwiniętą linię każdego otwarcia. Wartość nauki = wynik × dostępność otwarcia / najwyższa dostępność w rankingu. Dostępność to szansa na otwarcie w pięciu kartach startowych, liczona z liczby kopii w Main Decku. Dzięki temu pierwsza rekomendacja nie pada na rzadkie otwarcie.
+- Choke point linii to karta, na której aktywację rywal odpowiedział albo po której łańcuchu lub przywołaniu zagrał handtrap, z liczbą prób zakończonych bez pełnego pola. W widoku talii karta liczy się raz w każdej linii rankingu, w której wystąpiła choć jedna taka próba.
+
+Wynik nie jest win rate ani oceną siły talii. Porównuje linie w tych samych, ograniczonych testach. Brak odzyskanego pola w limicie nie dowodzi, że linia jest przegrana, a brak okna nie dowodzi odporności. Wagi są umowne. Część „interakcje w tekście” jest wskazówką z angielskiego opisu karty. Rekomendacja może się zmienić przy większym budżecie. Odzyskaną drogę po handtrapie pokazujemy jako listę decyzji, bez osobnego odtwarzacza. Zgodność pola liczymy jak w 0.8, czyli bez sprawdzania, czy efekty kart są nadal dostępne.
+
+### Gotowy ranking Toon
+
+W `studio.html` otwartym bez Node wybierz „Nauka”. Zobaczysz wynik zadania policzonego dla toon.ydk: solo i pary, 12 przebiegów wyszukiwania na otwarcie, 8 handtrapów, do 2 dodatkowych dróg przy 24 przebiegach, z obroną pola. Zadanie objęło 337 otwarć i zapisało 959 linii. 951 z nich przeszło testy, 8 miało puste pole. Miejsce w rankingu dostało 735 linii rozwiniętych. Dla 690 linii znaleziono więcej niż jedną drogę do tego samego pola. 109 linii ma co najmniej jeden niepełny składnik. W 35263 próbach po handtrapie pełne pole odtworzono 25728 razy.
+
+Aplikacja rekomenduje jako pierwszą linię Perfect Toon World → Evil Box, zakryty Toon Terror i Perfect Toon World. Karta ma 3 kopie w 46-kartowym Main Decku, więc trafia do 29,8% rąk startowych. Wynik to 65,0 punktu: handtrapy 35,0, pole 12,2, zasoby 4,0, długość 13,8. Siedem z ośmiu handtrapów nie odebrało pola, a pełne pole odtworzono w 11 z 13 prób. Linię zatrzymuje Ash Blossom & Joyous Spring zagrana na Perfect Toon World albo na Evil Box. W próbie zaklęć pole miało jedno źródło obrony w każdej kolejności. Linia ma 7 decyzji w 3 etapach i zostawia 2 opcje w turze 3.
+
+W samym rankingu ta linia zajmuje 126. miejsce. Najwyżej oceniona jest para Tri-Brigade Nervall + Perfect Toon World z wynikiem 77,0, ale trafia do 2,7% rąk startowych, więc w kolejności nauki jest na 67. miejscu. Kolejne otwarcia do nauki to Funny Dark Rabbit (63,7), Rainbow Bridge Bifrost (57,9) i Tri-Brigade Fraktall (55,1). W kolejności nauki jest 276 otwarć, w tym 12 solo. Najczęstsze choke pointy talii to Evil Box (447 linii, 1172 z 4074 prób bez pola) i Perfect Toon World (372 linie, 1412 z 3941 prób).
+
+Pliki są w folderze [Toon](Toon/): Toon-1.2-ranking.csv, Toon-1.2-choke-pointy.csv i Toon-1.2-poradnik.md z pierwszymi 20 otwarciami. Surowy wynik zadania to insight-example.json.gz. Polecenie `node insight-example.js` powtarza całe zadanie i zapisuje wszystkie cztery pliki. Na 20 wątkach trwało to około 13 minut. Liczbę wątków można podać jako argument. `node insight-example.js --export` odtwarza CSV i poradnik z zapisanego wyniku. Potem `npm run build:desktop` umieszcza przykład w aplikacji.
 
 ## Próby odporności w 1.1
 
@@ -35,7 +138,7 @@ Pliki pressure-summary.csv i pressure-results.csv zawierają zestawienie i przeb
 ## Kolejka zadań
 
 1. Wybierz talię z biblioteki lub użyj „Importuj YDK” → „Otwórz w kolejce zadań”. Na start dostępne są przykładowe pliki toon.ydk i demo.ydk.
-2. W „Kolejka” wybierz „Przeszukaj otwarcia”. Zalecane ustawienia początkowe to solo i pary, 12 przebiegów, metoda 0.8 oraz symulacja trzeciej tury. Do długich analiz służą budżety 48 i 96. Metoda łączona przyznaje pełny budżet każdemu algorytmowi. W analizie par uwzględniamy także próby solo do porównania.
+2. W „Kolejka” wybierz „Ranking linii”, aby dostać rekomendację i poradnik opisane wyżej, albo „Przeszukaj otwarcia”, aby tylko zapisać linie. Dla przeszukiwania zalecane ustawienia początkowe to solo i pary, 12 przebiegów, metoda 0.8 oraz symulacja trzeciej tury. Do długich analiz służą budżety 48 i 96. Metoda łączona przyznaje pełny budżet każdemu algorytmowi. W analizie par uwzględniamy także próby solo do porównania.
 3. Kliknij „Dodaj do kolejki”. Zadania wykonują się kolejno, każde z własną pulą wątków. Domyślna liczba wątków pozostawia w miarę możliwości dwa logiczne CPU wolne i nie przekracza 12. Limit ręczny to 24, dostępna równoległość oraz ostrożne oszacowanie na podstawie wolnego i całkowitego RAM. Przy 48 GB RAM limit zazwyczaj wyznaczy procesor. Program nie rezerwuje całej pamięci. Podczas gry lub innych obciążeń zmniejsz liczbę wątków.
 4. „Wstrzymaj” zachowuje ukończone jednostki pracy, a „Wznów” zleca brakujące. Przy przerwaniu mogą zostać powtórzone jednostki w trakcie liczenia. „Otwórz linie” kopiuje gotowy wynik do lokalnej biblioteki przeglądarki, gdzie działają trening, analiza i przewodnik.
 5. „Zakończ proces” lub Ctrl+C w konsoli zapisuje stan kolejki. Po ponownym uruchomieniu programu zadania przerwane w trakcie pracy wracają do kolejki. Ręcznie wstrzymane zadania czekają na „Wznów”. Uśpienie komputera zatrzymuje wykonywanie obliczeń. Aplikacja nie instaluje usługi ani autostartu.
@@ -65,7 +168,7 @@ Te same 200 par kontrolnych powtórzono przy większym budżecie. Wyniki rozesz�
 
 ## Budowanie wersji desktopowej
 
-W archiwum źródłowym po `npm ci --ignore-scripts` uruchom `npm run build:desktop`, następnie `npm run desktop`. Wymagany jest Node.js 24 z modułem node:sqlite. Komenda `node desktop.js --no-window` uruchamia sam proces. Testy to `npm test`, `npm run test:worker`, `npm run test:desktop` i opcjonalnie `python3 desktop-browser.py` z pakietem Playwright i Chromium. Eksperyment odtworzysz przez `node desktop-example.js` i `node desktop-check.js`.
+W archiwum źródłowym po `npm ci --ignore-scripts` uruchom `npm run build:desktop`, następnie `npm run desktop`. Wymagany jest Node.js 24 z modułem node:sqlite. Komenda `node desktop.js --no-window` uruchamia sam proces. Testy to `npm test` (silnik, ranking, parser PSCT, endboardy), `npm run test:worker`, `npm run test:desktop` (kolejka i pamięć obrazków, bez sieci) i opcjonalnie `python3 desktop-browser.py` z pakietem Playwright i Chromium. Eksperyment odtworzysz przez `node desktop-example.js` i `node desktop-check.js`, a ranking Toon przez `node insight-example.js`. Kompilacja daje te same pliki także z kopii roboczej z końcami wierszy CRLF.
 
 Aby utworzyć obie paczki po kompilacji, w oddzielnym katalogu pobierz `npm pack node-win-x64@24.22.3 --ignore-scripts` oraz `npm pack node-linux-x64@24.22.3 --ignore-scripts`. Następnie w katalogu źródeł wykonaj `python3 desktop-pack.py KATALOG_Z_TGZ KATALOG_WYNIKOWY`. Skrypt weryfikuje skróty archiwów. Licencje Node.js i jego zależności zawarto w LICENSE-Node.txt. Kod źródłowy Node.js jest dostępny na https://github.com/nodejs/node/tree/v24.22.3.
 
@@ -99,11 +202,11 @@ Wariant A korzysta z 46-kartowego Main Decku. W B jedną kopię Typhoon zastępu
 
 ## Pierwsze kroki
 
-Po otwarciu widzisz pole z końca przykładowego combo. Wybierz „Powtórz” albo przechodź między etapami strzałkami. Kliknięcie karty pokazuje jej angielski opis. Strefy GY, OUT i EXTRA otwierają listy kart.
+Po otwarciu widzisz pole z końca przykładowego combo. Wybierz „Powtórz” albo przechodź między etapami strzałkami. Kliknięcie karty pokazuje ją w panelu karty z angielskim opisem podzielonym na warunek, koszt i efekt. Strefy GY, OUT i EXTRA otwierają listy kart.
 
 1. Kliknij „Importuj YDK” lub przeciągnij plik z dysku. Możesz też wybrać wbudowany test Utopii. Użyj prostego formatu YDK z identyfikatorami kart i sekcjami #main, #extra i !side.
 2. Ustaw zakres otwarć i budżet. Przy pierwszym kontakcie z dużą talią wybierz solo i 2 przebiegi. Opcjonalny filtr pozostawia pole zawierające wskazany identyfikator. Nie zmienia strategii przeszukiwania. Zamknięcie dialogu w czasie obliczeń przerywa bieżący proces.
-3. Po analizie otwórz wyniki. Wyszukiwanie obejmuje opisy ruchów i nazwy na polu. Gwiazdka oznacza ulubioną linię. „Zarządzaj” pokazuje zawartość talii, eksport YDK, listę wszystkich sprawdzonych otwarć z ostrzeżeniami i import własnych grafik. Nazwy plików powinny odpowiadać numerom kart, np. 87209160.png.
+3. Po analizie otwórz wyniki. Wyszukiwanie obejmuje opisy ruchów i nazwy na polu. Gwiazdka oznacza ulubioną linię. „Zarządzaj” pokazuje zawartość talii, eksport YDK, listę wszystkich sprawdzonych otwarć z ostrzeżeniami i import własnych grafik. Nazwy plików powinny odpowiadać numerom kart, np. 87209160.png. Ten sam import jest pod przyciskiem „Obrazki kart”.
 4. „Drzewo” grupuje sekwencje dla tego samego otwarcia według opisów czynności. To drzewo wybranych wyników. Jednakowy opis nie dowodzi identyczności wewnętrznych stanów silnika.
 5. „Trening” pyta o zapisaną sekwencję. Opcje pochodzą z listy obsługiwanych decyzji silnika. Inne zagrania mogą być prawidłowe strategicznie. Na planszy widzisz początek etapu, a decyzje pod pytaniem przedstawiają dalsze czynności w tym etapie.
 6. „Quiz Toon” przełącza na przykładową talię. Quiz wybiera sytuacje, w których jedna próba zakończyła się brakiem wyniku, a inne osiągnęły cel. Dokładne warunki znajdują się w „Raport 0.5” oraz V05.md. Raport jest osobnym widokiem ze stałymi danymi.
@@ -146,8 +249,8 @@ Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema
 - Biblioteka zawiera 1129 sekwencji. Zapisano układ stref oraz wybrane decyzje z ponownej symulacji w silniku. Gracz zaczyna, przeciwnik standardowo pasuje. Etapy odpowiadają powrotom do swobodnej decyzji w Main Phase 1. Nie pokazujemy efektów klatka po klatce, materiałów Xyz ani wszystkich stanów wewnętrznych.
 - Pracę rozdzielamy pomiędzy niezależne moduły Web Worker. Lista par uwzględnia podwójne kopie dostępne w Main. Analiza jest ograniczona liczbą przebiegów, szerokością 4 oraz głębokością 128 decyzji. Zapisuje do trzech różnych układów pola dla otwarcia. Ręka minimalna ma 1 lub 2 karty, kolejność i ziarno są ustalone. Brak wyniku przy tym budżecie nie wyklucza combo. Nie wszystkie decyzje silnika są obsługiwane. Wysoka ocena zasobów nie gwarantuje silnej pozycji.
 - Kontrole TCG wykorzystują przypiętą bazę Project Ignis, listę 2026.10 oraz korekty z tcg.js. Brak gwarancji zgodności ze wszystkimi rulingami i obecną listą turniejową.
-- Własne wyniki korzystają z IndexedDB, ulubione z localStorage. Dostępność i trwałość pamięci przy otwieraniu lokalnego HTML zależą od przeglądarki, trybu oraz ścieżki pliku. Zachowaj źródłowe YDK. Obrazy wczytane z dysku działają do zamknięcia strony. Wbudowane kafelki są schematyczne. Nie dołączono oficjalnych ilustracji.
-- Trening decyzji, drzewo i odtwarzacz obsługują nowe talie. Gotowy quiz handtrapów oraz raport 0.5 dotyczą Toon Tri-Brigade. Nowy test losowych rąk obsługuje importowane talie. Wcześniejsze etapy opisano w V02.md–V09.md.
+- Własne wyniki korzystają z IndexedDB, ulubione z localStorage. Dostępność i trwałość pamięci przy otwieraniu lokalnego HTML zależą od przeglądarki, trybu oraz ścieżki pliku. Zachowaj źródłowe YDK. Obrazy wczytane z dysku działają do zamknięcia strony. Wbudowane kafelki są schematyczne. Nie dołączono oficjalnych ilustracji. Aplikacja z kolejką może je pobrać na dysk użytkownika na jego żądanie.
+- Trening decyzji, drzewo i odtwarzacz obsługują nowe talie. Gotowy quiz handtrapów oraz raport 0.5 dotyczą Toon Tri-Brigade. Nowy test losowych rąk obsługuje importowane talie. Ranking linii, choke pointy i poradnik 1.2 obsługują importowane talie przez zadanie w kolejce. Bez kolejki dostępny jest gotowy wynik Toon. Wcześniejsze etapy opisano w V02.md–V11.md.
 
 ## Odtworzenie aplikacji ze źródeł
 

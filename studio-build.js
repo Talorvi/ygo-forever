@@ -3,7 +3,8 @@ import {readdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {gzipSync} from 'node:zlib'
 import {card} from './cards.js'
-const read=f=>readFileSync(f,'utf8')
+// Same output from a checkout with Windows line endings.
+const read=f=>readFileSync(f,'utf8').replaceAll('\r\n','\n')
 if(!process.argv.includes('--ui')){
  const db={},scripts={}
  const source=new DatabaseSync('data/db/cards.cdb',{readOnly:true})
@@ -46,8 +47,9 @@ if(!process.argv.includes('--ui')){
 }
 if(existsSync('studio-page.html')){
  const content=read('studio-page.html').replace('/*STYLE*/',()=>read('studio.css'))
- .replace('/*APP*/',()=>read('studio-analysis.js').replaceAll('export function','function')+'\n'+read('studio-lab-data.js').replaceAll('export function','function')+'\n'+read('studio-lab.js')+'\n'+read('desktop-ui.js')+'\n'+read('studio-pressure-data.js').replaceAll('export function','function')+'\n'+read('studio-pressure.js')+'\n'+read('studio-strategy.js')+'\n'+read('studio-app.js'))
+ .replace('/*APP*/',()=>read('studio-analysis.js').replaceAll('export function','function')+'\n'+read('studio-lab-data.js').replaceAll('export function','function')+'\n'+read('studio-lab.js')+'\n'+read('desktop-ui.js')+'\n'+read('studio-pressure-data.js').replaceAll('export function','function')+'\n'+read('studio-pressure.js')+'\n'+read('insight-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-insight.js')+'\n'+read('studio-strategy.js')+'\n'+read('psct.js').replaceAll('export function','function')+'\n'+read('studio-endboard-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-view.js')+'\n'+read('studio-app.js'))
  .replace('/*TRIALS*/',()=>gzipSync(read('pressure-samples.json')).toString('base64'))
+ .replace('/*INSIGHT*/',()=>existsSync('insight-example.json.gz')?readFileSync('insight-example.json.gz').toString('base64'):'')
  .replace('/*HANDS*/',()=>read('sample09.json').replaceAll('<','\\u003c'))
  .replace('/*SEED*/',()=>read('studio-seed.json').replaceAll('<','\\u003c'))
  .replace('/*WORKER*/',()=>Buffer.from(read('studio.bundle.mjs')).toString('base64'))
