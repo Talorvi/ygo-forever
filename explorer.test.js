@@ -363,3 +363,50 @@ test('Almiraj i Toon Terror chronią pole w dwóch kolejnych łańcuchach',()=>{
  assert.equal(both[0].best.events[0].saved,1)
  assert.ok(both.every(g=>g.best.events.every(e=>e.confirmed&&e.protected)))
 })
+
+import {OcgMessageType as M} from 'ocgcore-wasm'
+import {name} from './cards.js'
+import {probe as fraktallProbe,drive as fraktallDrive,pattern as fraktallPattern,GUIDED} from './fraktall-path.js'
+test('Oszczędny wybór liczby zachowuje Fraktalla w GY aż do przywołania Mousera',()=>{
+ const deck=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),opening=[87209160]
+ const {lines,issues}=discover(deck,opening,{budget:12,width:4,depth:128})
+ assert.deepEqual(issues,[])
+ const {matched,guided}=fraktallProbe(deck,opening,lines)
+ assert.equal(guided,GUIDED)
+ // Decisions 32–37: the only legal trigger order (CL1 Kitt, CL2 Mouser) and Mouser's two cards.
+ assert.ok(matched>=37,`zgodność ${matched}`)
+ assert.ok(lines.some(l=>l.board.monsters.includes(33781156)&&l.board.grave.includes(87209160)&&
+  l.board.banished.includes(14816857)&&replay(deck,opening,l)))
+})
+
+test('Triggery po Link Summonie Mousera: silnik TCG dopuszcza tylko CL1 Kitt, CL2 Mouser, a wzorzec Fraktalla przechodzi w całości',()=>{
+ const deck=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),opening=[87209160]
+ const KITT=56196385,MOUSER=33781156,SHURAIG=99726621,BUCEPHALUS=10019086,SPRINGANS=19304410
+ const join=id=>'Dołącz do łańcucha · '+name(id)
+ // Kitt reached the GY before the summon succeeded, so it is asked first and Mouser may only follow it.
+ const yes=fraktallDrive(deck,opening,['· Tak']).next
+ assert.equal(yes.type,M.SELECT_CHAIN)
+ assert.deepEqual(yes.labels,[join(MOUSER),'Pas'])
+ const no=fraktallDrive(deck,opening,['· Nie']).next
+ assert.deepEqual([no.type,no.code],[M.SELECT_EFFECTYN,MOUSER])
+ // Declining Kitt forfeits it: with Mouser as CL1 the player is offered nothing else.
+ const alone=fraktallDrive(deck,opening,['· Nie','· Tak','0'])
+ assert.deepEqual(alone.chain,[[1,MOUSER]])
+ assert.deepEqual(alone.next.labels,['Pas'])
+ const without=fraktallDrive(deck,opening,['· Nie','· Tak','0','0','Shuraig','Bucephalus II']).next.board
+ assert.ok(!without.grave.includes(SPRINGANS)&&without.grave.includes(SHURAIG)&&without.grave.includes(BUCEPHALUS))
+ // Both effects: Mouser resolves first, so its two cards must be ordered before Springans Kitt in the next chain.
+ const both=fraktallDrive(deck,opening,fraktallPattern.slice(0,7)).next
+ assert.ok([SPRINGANS,SHURAIG,BUCEPHALUS].every(id=>both.board.grave.includes(id)))
+ assert.deepEqual(both.labels,[join(BUCEPHALUS),join(SHURAIG),'Pas'])
+ assert.deepEqual(fraktallDrive(deck,opening,fraktallPattern.slice(0,9)).next.labels,[join(SPRINGANS),'Pas'])
+ const {steps,chain,next}=fraktallDrive(deck,opening)
+ assert.deepEqual(chain.slice(0,5),[[1,KITT],[2,MOUSER],[1,SHURAIG],[2,BUCEPHALUS],[3,SPRINGANS]])
+ assert.equal(next.type,M.SELECT_IDLECMD)
+ assert.equal(steps.length,GUIDED+fraktallPattern.length)
+ assert.deepEqual(next.board.monsters.toSorted(),[45536531,45536531,65711558,8915275,26847978].toSorted())
+ assert.deepEqual(next.board.spells.toSorted(),[34298391,53094821,7293697].toSorted())
+ assert.deepEqual(next.board.facedown,[53094821])
+ // Every step is an ordinary solver decision: the application's own replay accepts the whole line.
+ assert.ok(replay(deck,opening,{steps,board:next.board}))
+})

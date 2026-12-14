@@ -121,7 +121,9 @@ export function discover(deck,opening,{budget=10,width=4,depth=128,settings,vari
               if(used.has(c.label)){cut++;continue}
               used.add(c.label)
               const valueAtFork=0.25*score(current)+value-ranked[0].value+0.25*value-0.01*steps.length
-              candidates.push({prefix:[...steps,c],value:valueAtFork,fork:node})
+              // Explore a lower cost before high-resource boards crowd out numeric forks.
+              const cheap=m.type===M.ANNOUNCE_NUMBER&&m.options.every(n=>n>=m.options[c.response.value]&&n>0n)
+              candidates.push({prefix:[...steps,c],value:valueAtFork+(cheap?1.5:0),fork:node})
             }
           }
           if(m.type===M.SELECT_IDLECMD)active++
