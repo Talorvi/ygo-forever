@@ -2524,8 +2524,8 @@ function choices(m2, deck) {
       return [make("Strefa " + places.map((x2) => x2.sequence + 1).join(", "), { places })];
     }
     case z.SELECT_POSITION: {
-      const position = [1, 4, 8, 2].find((x2) => x2 & m2.positions);
-      return [make("Pozycja " + { 1: "ATK", 4: "DEF", 8: "zakryta DEF", 2: "zakryta ATK" }[position], { position })];
+      const position2 = [1, 4, 8, 2].find((x2) => x2 & m2.positions);
+      return [make("Pozycja " + { 1: "ATK", 4: "DEF", 8: "zakryta DEF", 2: "zakryta ATK" }[position2], { position: position2 })];
     }
     case z.SELECT_CHAIN:
       return [...pick(m2.selects, "Do\u0142\u0105cz do \u0142a\u0144cucha"), ...m2.forced ? [] : [make("Pas", { index: null })]];
@@ -2755,9 +2755,9 @@ function pieces(text, ranges, tags) {
     cuts.add(a);
     cuts.add(b2);
   }
-  const at = [...cuts].filter((x2) => x2 >= 0 && x2 <= text.length).sort((a, b2) => a - b2), out = [];
-  for (let i = 0; i < at.length - 1; i++) {
-    const a = at[i], b2 = at[i + 1];
+  const at2 = [...cuts].filter((x2) => x2 >= 0 && x2 <= text.length).sort((a, b2) => a - b2), out = [];
+  for (let i = 0; i < at2.length - 1; i++) {
+    const a = at2[i], b2 = at2[i + 1];
     const part = ranges.find((r) => a >= r[0] && b2 <= r[1])?.[2] || null;
     const cats = [...new Set(tags.filter((t) => a >= t[0] && b2 <= t[1]).map((t) => t[2]))];
     const raw = text.slice(a, b2), body = raw.trimStart(), pad = raw.length - body.length;
@@ -2892,9 +2892,9 @@ function parsePsct(text, type = 0) {
     const { q: q2, p: p2 } = scan(line);
     const dot = trimmed.match(/^(?:●|•|[①-⑳])\s*/);
     if (dot) {
-      const at2 = line.indexOf(dot[0]) + dot[0].length, body = line.slice(at2);
+      const at3 = line.indexOf(dot[0]) + dot[0].length, body = line.slice(at3);
       const id2 = block("bullet", open?.id);
-      push(id2, [{ text: line.slice(0, at2), part: null, cats: [], kind: "mark" }]);
+      push(id2, [{ text: line.slice(0, at3), part: null, cats: [], kind: "mark" }]);
       const { q: bq, p: bp } = scan(body);
       const role = open?.lists === "condition" ? "condition" : open?.activated && (open.lists || open.ended) ? "effect" : open?.continuous && open.lists ? "continuous" : null;
       const colon = [...bp].findIndex((ch, i) => ch === ":" && (i + 1 === bp.length || bp[i + 1] === " "));
@@ -2922,16 +2922,16 @@ function parsePsct(text, type = 0) {
       continue;
     }
     if (!/^\(/.test(trimmed)) first = false;
-    let at = 0, id = null, lineStart = true;
+    let at2 = 0, id = null, lineStart = true;
     for (const [a, b2] of sentences(q2, p2)) {
-      if (a > at) push(id ?? -1, [{ text: line.slice(at, a), part: null, cats: [] }]);
+      if (a > at2) push(id ?? -1, [{ text: line.slice(at2, a), part: null, cats: [] }]);
       const r = sentence2(line.slice(a, b2), q2.slice(a, b2), p2.slice(a, b2), id, lineStart);
       if (blocks[r.id].kind !== "aside") open = r;
       id = r.id;
-      at = b2;
+      at2 = b2;
       lineStart = false;
     }
-    if (at < line.length) push(id ?? -1, [{ text: line.slice(at), part: null, cats: [] }]);
+    if (at2 < line.length) push(id ?? -1, [{ text: line.slice(at2), part: null, cats: [] }]);
   }
   return { segments, blocks: blocks.filter((b2) => b2.kind !== "merged"), legacy, speed };
 }
@@ -3105,6 +3105,63 @@ function value(b2) {
   }
   total += 0.15 * b2.hand.length;
   return Math.round(total * 100) / 100;
+}
+
+// deep-options.js
+var at = (x2) => x2.code + "@" + x2.location;
+function optionKey(m2, c) {
+  const r = c.response;
+  switch (m2.type) {
+    case z.SELECT_IDLECMD: {
+      const x2 = { 5: m2.activates, 0: m2.summons, 1: m2.special_summons, 4: m2.spell_sets }[r.action][r.index];
+      return "i" + r.action + ":" + at(x2) + (r.action === 5 ? ":" + x2.description : "");
+    }
+    case z.SELECT_CHAIN:
+      return r.index === null ? "pass" : "c" + at(m2.selects[r.index]) + ":" + m2.selects[r.index].description;
+    case z.SELECT_CARD:
+    case z.SELECT_TRIBUTE:
+      return "s" + r.indicies.map((i) => at(m2.selects[i])).sort().join("+");
+    case z.SELECT_UNSELECT_CARD:
+      return r.index === null ? "done" : "u" + at(m2.select_cards[r.index]);
+    case z.SELECT_YESNO:
+    case z.SELECT_EFFECTYN:
+      return r.yes ? "yes" : "no";
+    case z.ANNOUNCE_NUMBER:
+      return "n" + m2.options[r.value];
+    case z.SELECT_OPTION:
+      return "o" + m2.options[r.index];
+    default:
+      return c.label;
+  }
+}
+function repeatsOrder(m2, c) {
+  if (m2.type !== z.SELECT_UNSELECT_CARD || c.response.index === null || !m2.unselect_cards?.length) return false;
+  const x2 = m2.select_cards[c.response.index];
+  return m2.unselect_cards.some((u2) => u2.code > x2.code || u2.code === x2.code && u2.location > x2.location);
+}
+function distinct(m2, options) {
+  const seen = /* @__PURE__ */ new Set();
+  return options.filter((c) => {
+    const key2 = optionKey(m2, c);
+    return !seen.has(key2) && seen.add(key2);
+  });
+}
+function position(board, layout, actions, used) {
+  const set = (list2) => list2.filter(Boolean).map(String).sort();
+  return JSON.stringify([
+    set(board.monsters),
+    set(board.spells),
+    set(board.hand),
+    set(board.grave),
+    set(board.banished),
+    set(board.facedown),
+    set(layout.m.map((c) => c && c.join(":"))),
+    set(layout.s.map((c) => c && c.join(":"))),
+    set(layout.x),
+    layout.d,
+    actions.toSorted(),
+    used.toSorted()
+  ]);
 }
 
 // discovery.js
@@ -3298,20 +3355,21 @@ function deepPriority(m2, c, b2, hint) {
 function deepen(deck, opening, { budget = 10, depth, settings, variants = false } = {}) {
   depth ??= DEEP_DEPTH;
   const limit = budget * DEEP_RUNS, alternatives = 2 + Math.floor(Math.log2(Math.max(2, limit)));
-  const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set(), positions = /* @__PURE__ */ new Set(), groups2 = /* @__PURE__ */ new Map();
-  const root = { children: /* @__PURE__ */ new Map(), tried: 0 };
-  const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0 };
-  const pool = [], learned = /* @__PURE__ */ new Map();
-  let prefix = [], origin2, runs = 0, cut = 0, visits = 0;
-  while (prefix && runs < limit) {
+  const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set(), groups2 = /* @__PURE__ */ new Map();
+  const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0, merged: 0 };
+  const pool = [], learned = /* @__PURE__ */ new Map(), failed = /* @__PURE__ */ new Map();
+  const states = /* @__PURE__ */ new Map(), decisions = /* @__PURE__ */ new Map();
+  let runs = 0, cut = 0, visits = 0;
+  function play(prefix2) {
     runs++;
-    const steps = [], forks = [];
-    let current, active = 0, node = root, hint, chain = 0, best = -Infinity, bestAt = 0, bestKey = "";
+    const steps = [], forks = [], trail = [], used = [];
+    let current, active = 0, place = "", since = [], hint, chain = 0, best = -Infinity, bestAt = 0, bestKey = "", joined;
     const sign = (m2, c) => m2.type + "|" + c.label + "|" + (m2.type === z.SELECT_IDLECMD ? "" : chain);
     try {
       run(deck, opening, (m2, snapshot, extra, layout) => {
         const idle = m2.type === z.SELECT_IDLECMD;
         if (idle || !current) current = snapshot();
+        const available = steps.length < depth ? choices(m2, deck) : [];
         if (idle && active) {
           visits++;
           const key2 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current);
@@ -3321,46 +3379,52 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
             bestAt = steps.length;
             bestKey = key2;
           }
-          if (steps.length >= prefix.length) {
-            const line2 = { board: current, steps: steps.slice(), actions: active, score: score(current), value: value(current) };
+          if (steps.length >= prefix2.length) {
+            const line = { board: current, steps: steps.slice(), actions: active, score: score(current), value: value(current) };
             const old = boards.get(key2);
-            if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key2, line2);
+            if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key2, line);
           }
+        }
+        if (idle) {
+          place = position(current, layout(), available.map((c) => c.label), used);
+          since = [];
+          const old = states.get(place);
+          if (old && prefix2.length && steps.length >= prefix2.length) {
+            stats.revisits++;
+            joined = old;
+            return;
+          }
+          trail.push({ place, q: active ? outcome(current) : -Infinity, key: JSON.stringify(current) });
         }
         if (steps.length >= depth) {
           cut++;
           return;
         }
-        const available = choices(m2, deck);
         if (!available.length) {
           if (!idle) issues.add("Brak obs\u0142ugi: " + (z[m2.type] ?? m2.type));
           return;
         }
-        let next = prefix[steps.length];
+        let next = prefix2[steps.length];
         if (next) {
           if (!available.some((c) => equal(c, next))) throw Error("Rozbie\u017Cno\u015B\u0107 prefiksu");
         } else {
-          if (idle) {
-            const key2 = JSON.stringify([current, layout(), available]);
-            if (positions.has(key2)) stats.revisits++;
-            else positions.add(key2);
-          }
           const ranked = available.map((c) => ({ c, value: deepPriority(m2, c, current, hint) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
-          next = ranked[0].c;
-          const used = /* @__PURE__ */ new Set([next.label]);
-          for (const { c, value: value2 } of ranked.slice(1)) {
-            if (used.has(c.label) || used.size > alternatives) {
+          const options = distinct(m2, ranked.map((x2) => x2.c)).map((c) => ranked.find((x2) => x2.c === c));
+          stats.merged += ranked.length - options.length;
+          cut += ranked.length - options.length;
+          next = options[0].c;
+          const where = place + "|" + since.join(">");
+          options.forEach((x2, i) => {
+            if (i === 0) return;
+            if (i > alternatives || repeatsOrder(m2, x2.c)) {
               cut++;
-              continue;
+              return;
             }
-            used.add(c.label);
-            forks.push({ at: steps.length, c, gap: value2 - ranked[0].value, node, idle, sign: sign(m2, c) });
-          }
+            forks.push({ at: steps.length, c: x2.c, gap: x2.value - options[0].value, where, idle, sign: sign(m2, x2.c) });
+          });
         }
+        if (available.length > 1) since.push(optionKey(m2, next));
         if (idle) active++;
-        const token = JSON.stringify(next.response, (key2, value2) => typeof value2 === "bigint" ? value2.toString() : value2);
-        if (!node.children.has(token)) node.children.set(token, { children: /* @__PURE__ */ new Map(), tried: 0 });
-        node = node.children.get(token);
         steps.push(next);
         hint = void 0;
         return next.response;
@@ -3368,26 +3432,56 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
         settings?.onMessages?.(ms);
         for (const m2 of ms) {
           if (m2.type === z.HINT && m2.hint_type === 3 && m2.player === 0) hint = m2.hint;
-          else if (m2.type === z.CHAINING) chain = m2.code;
+          else if (m2.type === z.CHAINING) {
+            chain = m2.code;
+            if (m2.triggering_controller === 0) used.push(m2.code + ":" + m2.description);
+          } else if (m2.type === z.SUMMONING && m2.controller === 0) used.push("summon");
         }
       } });
     } catch (e2) {
       issues.add(e2.message);
     }
     stats.deepest = Math.max(stats.deepest, steps.length);
+    let tail = joined?.tail ?? -Infinity, tailKey = joined?.key ?? "";
+    for (let i = trail.length - 1; i >= 0; i--) {
+      const t = trail[i];
+      if (t.q >= tail) {
+        tail = t.q;
+        tailKey = t.key;
+      }
+      if (!states.has(t.place)) states.set(t.place, { tail, key: tailKey });
+    }
+    if (joined && joined.tail > best) {
+      best = joined.tail;
+      bestAt = steps.length;
+      bestKey = joined.key;
+    }
     if (best > stats.outcome) stats.outcome = best;
-    const gain = origin2 ? best - origin2.line.best : 0;
-    if (gain > 0.05) learned.set(origin2.sign, Math.min(6, (learned.get(origin2.sign) || 0) + Math.min(3, gain)));
-    if (!groups2.has(bestKey)) groups2.set(bestKey, { spawned: 0 });
-    const line = { steps, best, bestAt, group: groups2.get(bestKey) };
-    for (const f2 of forks) {
+    return { steps, forks, best, bestAt, bestKey, joined: !!joined };
+  }
+  let prefix = [], origin2;
+  while (prefix && runs < limit) {
+    const r = play(prefix);
+    if (origin2) {
+      const gain = r.best - origin2.line.best;
+      if (gain > 0.05) learned.set(origin2.sign, Math.min(6, (learned.get(origin2.sign) || 0) + Math.min(3, gain)));
+      const x2 = failed.get(origin2.sign) ?? { n: 0, lost: 0 };
+      x2.n++;
+      x2.lost += gain > 0.05 ? 0 : Math.max(1, -gain);
+      failed.set(origin2.sign, x2);
+    }
+    if (!groups2.has(r.bestKey)) groups2.set(r.bestKey, { spawned: 0 });
+    const line = { steps: r.steps, best: r.best, bestAt: r.bestAt, group: groups2.get(r.bestKey) };
+    if (!r.joined) for (const f2 of r.forks) {
       f2.line = line;
+      if (!decisions.has(f2.where)) decisions.set(f2.where, { tried: 0 });
+      f2.node = decisions.get(f2.where);
       pool.push(f2);
     }
     let pick = -1, top = -Infinity;
     for (let i = 0; i < pool.length; i++) {
-      const f2 = pool[i], l3 = f2.line;
-      const v2 = l3.best - 2 * Math.sqrt(l3.group.spawned) + 0.3 * f2.gap - 0.75 * f2.node.tried + (f2.idle && f2.at === l3.bestAt ? 0.3 : 0) - 2e-3 * f2.at;
+      const f2 = pool[i], l3 = f2.line, x2 = failed.get(f2.sign);
+      const v2 = l3.best - 2 * Math.sqrt(l3.group.spawned) + 0.3 * f2.gap - 0.75 * f2.node.tried - (x2 ? x2.lost / (x2.n + 1) : 0) + (f2.idle && f2.at === l3.bestAt ? 0.3 : 0) - 2e-3 * f2.at;
       if (v2 > top) {
         top = v2;
         pick = i;
@@ -3405,7 +3499,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
   }
   cut += pool.length;
   const lines = [...boards.values()].sort((a, b2) => b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
-  stats.positions = positions.size;
+  stats.positions = states.size;
   return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen] };
 }
 
@@ -4599,9 +4693,9 @@ function alignDecks(a, b2) {
   if (first.main.length === second.main.length) {
     const spare = second.main.slice();
     const slots = first.main.map((id) => {
-      const at = spare.indexOf(id);
-      if (at < 0) return null;
-      spare.splice(at, 1);
+      const at2 = spare.indexOf(id);
+      if (at2 < 0) return null;
+      spare.splice(at2, 1);
       return id;
     });
     second.main = slots.map((id) => id ?? spare.shift());

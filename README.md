@@ -241,21 +241,26 @@ Trzecia pozycja listy „Metoda” przy imporcie YDK i w zadaniu „Przeszukaj o
 - Każdy przebieg jest pełną rozgrywką do wyczerpania akcji, z limitem 512 decyzji zamiast 128. Na jednostkę budżetu przypada 8 rozgrywek, więc budżet 12 oznacza do 96 rozgrywek na otwarcie, a obliczenia trwają kilka razy dłużej. Pasek postępu i szacunek czasu liczą się jak dotąd, z czasu ukończonych otwarć.
 - Wynikiem rozgrywki jest najlepsze pole, przez które przeszła: najpierw interakcje i wieże rozpoznane z tekstu kart (ten sam licznik co w widoku endboardów, `board-effects.js`), potem zasoby. Kolejne rozgałęzienia wychodzą z rozgrywek o najlepszym wyniku. Każde wykorzystane rozgałęzienie obniża pozycję swojej decyzji i wszystkich rozgrywek z tym samym najlepszym polem, dlatego większy budżet sięga po niżej oceniane opcje zamiast powtarzać te same.
 - Wybór, który jako jedyna zmiana poprawił wynik rozgrywki, dostaje pierwszeństwo przy tym samym pytaniu w dalszych rozgrywkach tego otwarcia. Karty wybierane do wysłania na cmentarz oceniamy według efektu cmentarnego. Aktywacja karty czysto reaktywnej w pustej turze schodzi na koniec kolejki.
+- Opcje, które są jednym wyborem, liczymy raz: inna kopia tej samej karty, inna kolumna albo ten sam zestaw kart klikany w innej kolejności. Inny efekt tej samej karty i ta sama karta w innym miejscu pozostają osobnymi wyborami (`deep-options.js`).
+- Rozgrywka, która dochodzi do pozycji już rozegranej (te same strefy bez względu na kolejność i kolumnę, te same dostępne akcje i te same użyte efekty), kończy się w tym miejscu i przejmuje jej wynik, a jej rozgałęzienia nie trafiają drugi raz do puli. Wybór, który w jednym miejscu nie poprawił wyniku, schodzi niżej wszędzie, gdzie wraca to samo pytanie.
 - Solver nie zawiera sekwencji, list kart ani reguł dla konkretnej talii. Licznik interakcji ma natomiast kilka ręcznie opisanych kart z przykładu Toon, więc ich wartość jest dokładniejsza niż kart rozpoznawanych wyłącznie z tekstu.
 - Wyniki sortujemy według wartości pola, nie według samych zasobów.
 
-Pomiar na otwarciu Tri-Brigade Fraktall z `fraktall-5JLmaw.ydk` (`node fraktall-bench.js 2 12 48`, jeden wątek):
+Pomiar na otwarciu Tri-Brigade Fraktall z `fraktall-5JLmaw.ydk` (`node fraktall-bench.js 2 12 24 48`, jeden wątek):
 
 | Metoda | Budżet | Rozgrywki | Czas | Najlepsze pole | Interakcje |
 |---|---|---|---|---|---|
 | 0.8 | 12 | 12 | 0,3 s | Nervall, Double Dragon Lords, Arms Mouser | 1 |
 | 0.8 | 96 | 96 | 2,1 s | Fraktall, Rugal, Ferrijit, Double Dragon Lords | 1 |
 | 1.3 | 2 | 16 | 0,4 s | Evil Box, Arms Mouser, zakryty Toon Terror, Perfect Toon World | 2 |
-| 1.3 | 12 | 96 | 2,5 s | to samo pole | 2 |
-| 1.3 | 48 | 384 | 10,7 s | Fraktall, Evil Box, Double Dragon Lords, Arms Mouser, zakryty Toon Terror, Perfect Toon World | 3 |
-| 1.3 | 96 | 768 | 24 s | to samo pole | 3 |
+| 1.3 | 12 | 96 | 2,9 s | Funny Dark Rabbit, Evil Box, Arms Mouser, zakryty Toon Terror, Perfect Toon World | 2 |
+| 1.3 | 24 | 192 | 7,3 s | Funny Dark Rabbit, Evil Box, Arms Mouser, zakryty Toon Terror, Mind Scan, Perfect Toon World | 3 |
+| 1.3 | 48 | 384 | 16 s | to samo pole | 3 |
+| 1.3 | 96 | 768 | 34 s | to samo pole | 3 |
 
-Wzorzec gracza dla tego otwarcia ma 174 decyzje i kończy się polem z czterema interakcjami (dwa Funny Dark Rabbit, Double Dragon Lords, Evil Box, Ferrijit, Mind Scan, zakryty Toon Terror, Perfect Toon World). Metoda 1.3 tego pola nie znajduje: jej linie zgadzają się ze wzorcem do decyzji 38, a 0.8 do decyzji 37. Wzorzec odbiega od domyślnej kolejności wyborów w 26 miejscach, z których kilka pogarsza pole na kilkanaście decyzji przed zyskiem. Na talii demo obie metody dają te same najlepsze pola.
+Przed sklejaniem opcji i pozycji trzy interakcje pojawiały się dopiero przy budżecie 48, z innym polem (Fraktall, Evil Box, Double Dragon Lords, Arms Mouser, zakryty Toon Terror, Perfect Toon World). Rozgrywki są teraz dłuższe (do 155 decyzji), stąd dłuższy czas przy tym samym budżecie.
+
+Wzorzec gracza dla tego otwarcia ma 174 decyzje, z których 69 to rzeczywiste rozwidlenia po sklejeniu opcji, i kończy się polem z pięcioma interakcjami według obecnego licznika (dwa Funny Dark Rabbit, Double Dragon Lords, Evil Box, Ferrijit, Mind Scan, zakryty Toon Terror, Perfect Toon World). Metoda 1.3 tego pola nie znajduje: jej najlepsze pole ma 5 z 8 kart pola wzorca, linie zgadzają się ze wzorcem do decyzji 38, a 0.8 do decyzji 37. Wzorzec odbiega od domyślnej kolejności wyborów w 26 miejscach, z których kilka pogarsza pole na kilkanaście decyzji przed zyskiem. Sprawdzone i odrzucone jako niepoprawiające wyniku: nagroda za rozwinięcie linii (liczba efektów i kart wyciągniętych z talii) oraz losowane rozgrywki z uczoną polityką (NRPA, poziom 1 i 2). Na talii demo obie metody dają te same najlepsze pola.
 
 ## Analiza otwarć i obrony pola
 

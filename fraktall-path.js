@@ -3,6 +3,7 @@ import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
 import {choices,equal} from './decisions.js'
 import {name} from './cards.js'
+import {distinct,repeatsOrder} from './deep-options.js'
 
 // Test oracle only: the player's pattern lives here, never in the solver.
 const targets={4:14816857,8:56196385,11:56196385,17:56196385,19:14816857,22:30581601,26:33781156,27:56196385,28:30581601}
@@ -63,4 +64,17 @@ export function probe(deck,opening,lines){
   if(i>matched){matched=i;continuation=line.steps.slice(i,i+2).map(x=>x.label);expected=full[i]?.label}
  }
  return {matched,continuation,expected,guided:GUIDED,pattern:full.length,at32:name(56196385),yes:yes.next.labels,no:no.next.labels}
+}
+// How many decisions of the pattern are real forks once options that are one choice are merged.
+export function forks(deck,opening){
+ const total={decisions:0,offered:0,forks:0,options:0,merged:0}
+ drive(deck,opening,pattern,(n,m,options)=>{
+  if(n>GUIDED+pattern.length)return
+  const real=distinct(m,options).filter(c=>!repeatsOrder(m,c))
+  total.decisions++
+  if(options.length>1)total.offered++
+  if(real.length>1){total.forks++;total.options+=real.length}
+  total.merged+=options.length-real.length
+ })
+ return total
 }

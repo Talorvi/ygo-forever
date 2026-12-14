@@ -3,6 +3,7 @@ import {choices,equal} from './decisions.js'
 import {run} from './engine.js'
 import {card} from './cards.js'
 import {value as boardValue} from './evaluate.js'
+import {optionKey,repeatsOrder,distinct,position} from './deep-options.js'
 import {createHash} from 'node:crypto'
 
 export const fingerprint=line=>createHash('sha256').update(JSON.stringify([line.steps,line.board])).digest('hex')
@@ -178,7 +179,10 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
 // branch from the playouts with the best outcomes. Each branch taken lowers the
 // standing of its decision and of every playout that peaked on the same board,
 // so a larger budget reaches lower-ranked options instead of repeating the
-// favourites. Nothing here names a card, a deck or a sequence.
+// favourites. Options that are one choice are offered once, a playout that
+// reaches a position already played on from stops there, and a choice that
+// failed in one place stands lower wherever the same prompt returns.
+// Nothing here names a card, a deck or a sequence.
 export const DEEP_RUNS=8,DEEP_DEPTH=512
 const HINT_TOGRAVE=504n
 const outcome=b=>boardValue(b)+0.1*score(b)
@@ -197,22 +201,26 @@ function deepPriority(m,c,b,hint){
 export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}){
   depth??=DEEP_DEPTH
   const limit=budget*DEEP_RUNS,alternatives=2+Math.floor(Math.log2(Math.max(2,limit)))
-  const boards=new Map(),seen=new Set(),issues=new Set(),positions=new Set(),groups=new Map()
-  const root={children:new Map(),tried:0}
-  const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0}
-  // Learned within this search only: a choice that raised the outcome as the
-  // single change to a playout is preferred when the same prompt returns.
-  const pool=[],learned=new Map()
-  let prefix=[],origin,runs=0,cut=0,visits=0
-  while(prefix&&runs<limit){
+  const boards=new Map(),seen=new Set(),issues=new Set(),groups=new Map()
+  const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0,merged:0}
+  // Learned within this search only, per prompt and option, wherever the prompt
+  // returns: a choice that raised the outcome as the single change to a playout
+  // is preferred by later playouts; one that did not is branched to later.
+  const pool=[],learned=new Map(),failed=new Map()
+  // Positions already played on from, and how often each decision was reopened.
+  const states=new Map(),decisions=new Map()
+  let runs=0,cut=0,visits=0
+  // One playout: follow `prefix`, then the top-ranked option to the end.
+  function play(prefix){
     runs++
-    const steps=[],forks=[]
-    let current,active=0,node=root,hint,chain=0,best=-Infinity,bestAt=0,bestKey=''
+    const steps=[],forks=[],trail=[],used=[]
+    let current,active=0,place='',since=[],hint,chain=0,best=-Infinity,bestAt=0,bestKey='',joined
     const sign=(m,c)=>m.type+'|'+c.label+'|'+(m.type===M.SELECT_IDLECMD?'':chain)
     try{
       run(deck,opening,(m,snapshot,extra,layout)=>{
         const idle=m.type===M.SELECT_IDLECMD
         if(idle||!current)current=snapshot()
+        const available=steps.length<depth?choices(m,deck):[]
         if(idle&&active){
           visits++
           const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current)
@@ -225,8 +233,19 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
             seen.add(fingerprint(line))
           }
         }
+        if(idle){
+          place=position(current,layout(),available.map(c=>c.label),used)
+          since=[]
+          const old=states.get(place)
+          if(old&&prefix.length&&steps.length>=prefix.length){
+            // Already played on from here: the rest of this playout would repeat it.
+            stats.revisits++
+            joined=old
+            return
+          }
+          trail.push({place,q:active?outcome(current):-Infinity,key:JSON.stringify(current)})
+        }
         if(steps.length>=depth){cut++;return}
-        const available=choices(m,deck)
         if(!available.length){
           if(!idle)issues.add('Brak obsługi: '+(M[m.type]??m.type))
           return
@@ -235,24 +254,20 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
         if(next){
           if(!available.some(c=>equal(c,next)))throw Error('Rozbieżność prefiksu')
         }else{
-          if(idle){
-            const key=JSON.stringify([current,layout(),available])
-            if(positions.has(key))stats.revisits++
-            else positions.add(key)
-          }
           const ranked=available.map(c=>({c,value:deepPriority(m,c,current,hint)+(learned.get(sign(m,c))||0)})).sort((a,b)=>b.value-a.value)
-          next=ranked[0].c
-          const used=new Set([next.label])
-          for(const {c,value} of ranked.slice(1)){
-            if(used.has(c.label)||used.size>alternatives){cut++;continue}
-            used.add(c.label)
-            forks.push({at:steps.length,c,gap:value-ranked[0].value,node,idle,sign:sign(m,c)})
-          }
+          const options=distinct(m,ranked.map(x=>x.c)).map(c=>ranked.find(x=>x.c===c))
+          stats.merged+=ranked.length-options.length
+          cut+=ranked.length-options.length
+          next=options[0].c
+          const where=place+'|'+since.join('>')
+          options.forEach((x,i)=>{
+            if(i===0)return
+            if(i>alternatives||repeatsOrder(m,x.c)){cut++;return}
+            forks.push({at:steps.length,c:x.c,gap:x.value-options[0].value,where,idle,sign:sign(m,x.c)})
+          })
         }
+        if(available.length>1)since.push(optionKey(m,next))
         if(idle)active++
-        const token=JSON.stringify(next.response,(key,value)=>typeof value==='bigint'?value.toString():value)
-        if(!node.children.has(token))node.children.set(token,{children:new Map(),tried:0})
-        node=node.children.get(token)
         steps.push(next)
         hint=undefined
         return next.response
@@ -260,21 +275,49 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
         settings?.onMessages?.(ms)
         for(const m of ms){
           if(m.type===M.HINT&&m.hint_type===3&&m.player===0)hint=m.hint
-          else if(m.type===M.CHAINING)chain=m.code
+          else if(m.type===M.CHAINING){
+            chain=m.code
+            if(m.triggering_controller===0)used.push(m.code+':'+m.description)
+          }else if(m.type===M.SUMMONING&&m.controller===0)used.push('summon')
         }
       }})
     }catch(e){issues.add(e.message)}
     stats.deepest=Math.max(stats.deepest,steps.length)
+    // What each position of this playout led to, for playouts that join it later.
+    let tail=joined?.tail??-Infinity,tailKey=joined?.key??''
+    for(let i=trail.length-1;i>=0;i--){
+      const t=trail[i]
+      if(t.q>=tail){tail=t.q;tailKey=t.key}
+      if(!states.has(t.place))states.set(t.place,{tail,key:tailKey})
+    }
+    if(joined&&joined.tail>best){best=joined.tail;bestAt=steps.length;bestKey=joined.key}
     if(best>stats.outcome)stats.outcome=best
-    const gain=origin?best-origin.line.best:0
-    if(gain>0.05)learned.set(origin.sign,Math.min(6,(learned.get(origin.sign)||0)+Math.min(3,gain)))
-    if(!groups.has(bestKey))groups.set(bestKey,{spawned:0})
-    const line={steps,best,bestAt,group:groups.get(bestKey)}
-    for(const f of forks){f.line=line;pool.push(f)}
+    return {steps,forks,best,bestAt,bestKey,joined:!!joined}
+  }
+  let prefix=[],origin
+  while(prefix&&runs<limit){
+    const r=play(prefix)
+    if(origin){
+      const gain=r.best-origin.line.best
+      if(gain>0.05)learned.set(origin.sign,Math.min(6,(learned.get(origin.sign)||0)+Math.min(3,gain)))
+      const x=failed.get(origin.sign)??{n:0,lost:0}
+      x.n++
+      x.lost+=gain>0.05?0:Math.max(1,-gain)
+      failed.set(origin.sign,x)
+    }
+    if(!groups.has(r.bestKey))groups.set(r.bestKey,{spawned:0})
+    const line={steps:r.steps,best:r.best,bestAt:r.bestAt,group:groups.get(r.bestKey)}
+    // A playout that rejoined a known position only repeats the branches of the one it joined.
+    if(!r.joined)for(const f of r.forks){
+      f.line=line
+      if(!decisions.has(f.where))decisions.set(f.where,{tried:0})
+      f.node=decisions.get(f.where)
+      pool.push(f)
+    }
     let pick=-1,top=-Infinity
     for(let i=0;i<pool.length;i++){
-      const f=pool[i],l=f.line
-      const v=l.best-2*Math.sqrt(l.group.spawned)+0.3*f.gap-0.75*f.node.tried+(f.idle&&f.at===l.bestAt?0.3:0)-0.002*f.at
+      const f=pool[i],l=f.line,x=failed.get(f.sign)
+      const v=l.best-2*Math.sqrt(l.group.spawned)+0.3*f.gap-0.75*f.node.tried-(x?x.lost/(x.n+1):0)+(f.idle&&f.at===l.bestAt?0.3:0)-0.002*f.at
       if(v>top){top=v;pick=i}
     }
     if(pick<0)break
@@ -288,6 +331,6 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
   }
   cut+=pool.length
   const lines=[...boards.values()].sort((a,b)=>b.value-a.value||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
-  stats.positions=positions.size
+  stats.positions=states.size
   return {opening,runs,cut,visits,stats,issues:[...issues],lines,hashes:[...seen]}
 }

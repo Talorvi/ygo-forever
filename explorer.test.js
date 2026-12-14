@@ -436,3 +436,58 @@ test('Metoda 1.3 nie gubi pól metody 0.8 na talii demo',()=>{
  assert.ok(deep.lines.some(l=>l.score>=top))
  assert.ok(deep.lines.every(l=>replay(demo,opening,l)))
 })
+
+import {optionKey,repeatsOrder,distinct,position} from './deep-options.js'
+import {forks as fraktallForks} from './fraktall-path.js'
+test('Metoda 1.3 skleja opcje, które są jednym wyborem, i rozróżnia inny efekt oraz inne miejsce karty',()=>{
+ const one=index=>({label:'x',response:{indicies:[index]}}),two=(a,b)=>({label:'x',response:{indicies:[a,b]}})
+ const pick={type:M.SELECT_CARD,selects:[{code:1,location:16,sequence:0},{code:2,location:16,sequence:1},{code:1,location:16,sequence:2},{code:1,location:1,sequence:0}]}
+ assert.equal(optionKey(pick,one(0)),optionKey(pick,one(2)))
+ assert.notEqual(optionKey(pick,one(0)),optionKey(pick,one(3)))
+ assert.notEqual(optionKey(pick,one(0)),optionKey(pick,one(1)))
+ // Ten sam zestaw kart z innych kopii to jeden wybór.
+ assert.equal(optionKey(pick,two(0,1)),optionKey(pick,two(1,2)))
+ assert.deepEqual(distinct(pick,[0,1,2,3].map(one)).map(c=>c.response.indicies[0]),[0,1,3])
+ const idle={type:M.SELECT_IDLECMD,summons:[],special_summons:[{code:7,location:64,sequence:0},{code:7,location:64,sequence:3}],spell_sets:[],
+  activates:[{code:5,location:4,sequence:0,description:80n},{code:5,location:4,sequence:0,description:81n},{code:5,location:4,sequence:2,description:80n},{code:5,location:2,sequence:0,description:80n}]}
+ const act=(action,index)=>({label:'x',response:{action,index}})
+ assert.deepEqual(distinct(idle,[act(5,0),act(5,1),act(5,2),act(5,3),act(1,0),act(1,1)]).map(c=>c.response.action+':'+c.response.index),['5:0','5:1','5:3','1:0'])
+ const chain={type:M.SELECT_CHAIN,selects:[{code:5,location:16,description:1n},{code:6,location:16,description:1n}]}
+ assert.notEqual(optionKey(chain,{label:'x',response:{index:0}}),optionKey(chain,{label:'x',response:{index:1}}))
+ assert.equal(optionKey(chain,{label:'Pas',response:{index:null}}),'pass')
+ const yes={type:M.SELECT_EFFECTYN,code:5}
+ assert.notEqual(optionKey(yes,{label:'x',response:{yes:true}}),optionKey(yes,{label:'x',response:{yes:false}}))
+ const number={type:M.ANNOUNCE_NUMBER,options:[4n,3n,2n]}
+ assert.deepEqual([0,1,2].map(value=>optionKey(number,{label:'x',response:{value}})),['n4','n3','n2'])
+})
+test('Metoda 1.3: wybór po jednej karcie liczy każdy zestaw raz, a pozycja nie zależy od kolejności ani kolumny',()=>{
+ const click=index=>({label:'x',response:{index}})
+ const first={type:M.SELECT_UNSELECT_CARD,can_finish:false,select_cards:[{code:20,location:4},{code:10,location:4}],unselect_cards:[]}
+ assert.deepEqual([0,1].map(i=>repeatsOrder(first,click(i))),[false,false])
+ // Po wybraniu 20 karta 10 powtarzałaby zestaw {10, 20} w odwrotnej kolejności; po 10 karta 20 jest nowym wyborem.
+ const after=picked=>({...first,select_cards:first.select_cards.filter(c=>c.code!==picked),unselect_cards:[{code:picked,location:4}]})
+ assert.equal(repeatsOrder(after(20),click(0)),true)
+ assert.equal(repeatsOrder(after(10),click(0)),false)
+ assert.equal(repeatsOrder({...after(20),can_finish:true},click(null)),false)
+ const board={monsters:[1,2],spells:[3],hand:[4,5],grave:[6,7],banished:[],facedown:[]}
+ const layout={m:[[1,1],null,[2,4]],s:[[3,1]],x:[9,8],d:30}
+ const same=position({...board,monsters:[2,1],hand:[5,4],grave:[7,6]},{m:[[2,4],[1,1],null],s:[null,[3,1]],x:[8,9],d:30},['b','a'],['2:0','1:0'])
+ assert.equal(position(board,layout,['a','b'],['1:0','2:0']),same)
+ assert.notEqual(position(board,layout,['a','b'],['1:0']),same)
+ assert.notEqual(position(board,{...layout,m:[[1,1],null,[2,1]]},['a','b'],['1:0','2:0']),same)
+ assert.notEqual(position({...board,grave:[6]},layout,['a','b'],['1:0','2:0']),same)
+ assert.notEqual(position(board,{...layout,d:29},['a','b'],['1:0','2:0']),same)
+})
+test('Metoda 1.3 na Fraktallu: budżet 24 daje trzy interakcje, a wzorzec ma 69 rzeczywistych rozwidleń',()=>{
+ const deck=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),opening=[87209160]
+ assert.deepEqual(fraktallForks(deck,opening),{decisions:174,offered:73,forks:69,options:219,merged:24})
+ const deep=discover(deck,opening,{budget:24,method:'deep'})
+ assert.deepEqual(deep.issues,[])
+ assert.equal(deep.runs,192)
+ const best=deep.lines[0]
+ assert.ok(boardEffects(best.board,cardData).interactions.length>=3)
+ assert.ok(best.value>=10.5,`wartość ${best.value}`)
+ assert.ok(deep.stats.revisits>0&&deep.stats.merged>0)
+ assert.ok(deep.lines.slice(0,8).every(l=>replay(deck,opening,l)))
+ assert.ok(fraktallProbe(deck,opening,deep.lines).matched>=38)
+})
