@@ -168,3 +168,22 @@ aside .row #deckinfo{flex:1;min-width:0}
 .psct-block.used{border-left:3px solid var(--hi);box-shadow:inset 0 0 0 1px var(--hi)}
 .psct-used{display:inline-block;font:700 10px/1.6 ui-monospace,monospace;letter-spacing:.8px;padding:0 5px;margin-bottom:2px;border-radius:4px;background:var(--hi);color:var(--ink)}
 .endbar select{flex:1 1 190px;min-width:min(100%,190px)}
+/* Własne combo */
+.manualwork{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,1fr);grid-template-areas:"board ask" "trail card";gap:14px;align-items:start}
+.manualwork>.boardcol{grid-area:board}.manualask{grid-area:ask}.manualtrail{grid-area:trail;max-height:440px;overflow:auto;scrollbar-width:thin}
+.manualwork>.cardpane{grid-area:card;position:static;max-height:none}.manualask h2{margin:6px 0}
+@media(max-width:1000px){.manualwork{grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "ask" "trail" "card"}}
+.manualopts{display:grid;gap:6px;margin:10px 0;max-height:52vh;overflow:auto;scrollbar-width:thin;padding:3px}
+.manualopt{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;font-size:13px;overflow-wrap:anywhere}
+.manualopt .thumbs{margin:0;flex:0 0 auto}.manualopt>span:last-child{min-width:0}
+.tile.pick{box-shadow:0 0 0 2px var(--c-hopt)}.tile.pick.focus{box-shadow:0 0 0 3px var(--c-hopt),0 0 0 6px var(--hi)}
+.manualstage{display:block;margin:10px 0 2px;font:bold 11px/1.5 ui-monospace,monospace;letter-spacing:1.2px;color:var(--hi)}
+.manualstep{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:6px;align-items:start}
+.manualstep>small{font:bold 11px/1.5 ui-monospace,monospace;color:var(--dim);padding-top:8px;text-align:right}
+.manualstep.auto .step{border-left-style:dashed;color:var(--dim)}.manualstep>.chip,.manualstep>button{margin-top:5px;white-space:nowrap}
+.handpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:6px;margin:8px 0 12px}
+.handpick button{display:flex;align-items:center;gap:8px;text-align:left;padding:6px 8px;font-size:13px;overflow-wrap:anywhere}
+.handpick button span:nth-child(2){flex:1;min-width:0}.handpick .thumb{width:30px}
+.manualimport textarea{display:block;width:100%;min-height:110px;margin:8px 0;padding:8px;font:12px/1.5 ui-monospace,monospace;background:var(--well);color:var(--fg);border:1px solid var(--line);border-radius:8px;resize:vertical}
+.manualimport textarea:focus-visible{outline:2px solid var(--c-hopt);outline-offset:2px}.manualimport input[type=file]{flex:1;min-width:min(100%,220px)}
+.rankcard.fresh{border-color:var(--hi)}.ownbadge{display:block}.lineorigin{margin-top:6px;gap:4px 10px}

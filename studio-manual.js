@@ -1,0 +1,337 @@
+// Tryb „Własne combo”: gracz prowadzi linię w silniku krok po kroku. Korzysta z el/button/field ze studio-app.js,
+// kafelków i opisów kroków ze studio-view.js oraz danych z manual-data.js. Silnik liczy w osobnym workerze (manual.js).
+// ui-design: keep middot-join, arrow-link — „·”, „•” i strzałki to dotychczasowy ton aplikacji.
+const OWN_TAB='Własne combo'
+const OWN_ZONE={1:'talia',2:'ręka',4:'strefa potworów',8:'strefa S/T',16:'cmentarz',32:'wygnane',64:'Extra Deck'}
+let ownHand=[],ownState=null,ownBusy=false,ownFocus=null,ownEngine=null,ownIssue='',ownFresh=null,ownImporting=false
+function ownStop(){
+ ownBusy=false
+ if(!ownEngine)return
+ ownEngine.w.terminate();URL.revokeObjectURL(ownEngine.url)
+ ownEngine=null
+}
+function ownReset(){ownStop();ownHand=[];ownState=null;ownFocus=null;ownIssue='';ownFresh=null}
+// Jedno pytanie do silnika naraz. Worker żyje, dopóki otwarta jest ta zakładka i ta sama talia.
+function ownCall(message){
+ return new Promise((resolve,reject)=>{
+   const owner=deck
+   if(ownEngine&&ownEngine.deck!==owner)ownStop()
+   if(ownEngine){
+     if(ownEngine.pending)return reject(Error('Silnik jeszcze liczy poprzedni krok.'))
+     ownEngine.pending={resolve,reject}
+     return ownEngine.w.postMessage(message)
+   }
+   try{
+     const url=URL.createObjectURL(new Blob([Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0))],{type:'text/javascript'}))
+     const e=ownEngine={deck:owner,url,w:new Worker(url,{type:'module'}),ready:false,pending:{resolve,reject}}
+     const settle=(fn,value)=>{
+       const p=e.pending
+       e.pending=null
+       if(!e.ready&&ownEngine===e)ownStop()
+       p?.[fn](value)
+     }
+     e.w.onerror=ev=>settle('reject',Error('Błąd silnika. '+(ev.message||'')))
+     e.w.onmessage=({data:m})=>{
+       if(ownEngine!==e)return
+       if(m.type==='loaded')return e.w.postMessage({type:'init',payload:$('payload').textContent})
+       if(m.type==='ready')return e.w.postMessage({type:'parse',ydk:ydk(owner.deck)})
+       if(m.type==='parsed'){
+         e.ready=true
+         // Starsze zapisy talii nie mają opisów efektów (strN), a opcje ich potrzebują.
+         for(const [id,x] of Object.entries(m.cards))if(owner.cards[id]&&!owner.cards[id].strings&&x.strings)owner.cards[id].strings=x.strings
+         ownPaint()
+         return e.w.postMessage(message)
+       }
+       if(m.type==='progress')return
+       if(m.type==='error')return settle('reject',Error(m.message))
+       settle('resolve',m)
+     }
+   }catch(err){ownEngine=null;reject(err)}
+ })
+}
+// W trakcie liczenia plansza zostaje na miejscu, a przyciski są wyłączone; po odpowiedzi rysujemy widok od nowa.
+function ownPaint(){
+ if(tab!==OWN_TAB)return
+ if(!ownBusy)return content()
+ for(const b of v.querySelectorAll('.ownlock button'))b.disabled=true
+ const s=v.querySelector('.ownstatus')
+ if(s)s.textContent=ownEngine?.ready?'Silnik odtwarza linię od początku…':'Wczytywanie silnika i bazy kart…'
+}
+async function ownStep(picks,hand=ownHand){
+ if(ownBusy)return
+ const owner=deck
+ ownBusy=true;ownIssue='';ownImporting=false;ownFocus=null;ownPaint()
+ try{
+   const m=await ownCall({type:'manual',hand,picks})
+   if(deck!==owner)return
+   for(const [id,x] of Object.entries(m.state.cards))if(!deck.cards[id])deck.cards[id]=x
+   ownState=m.state;ownHand=m.state.opening.slice()
+   if(!picks.length){picked=ownHand[0];pickedBlock=null}
+ }catch(e){if(deck===owner)ownIssue=e.message}
+ if(deck===owner){ownBusy=false;ownPaint()}
+}
+// Zapis do biblioteki. Przykładowa talia jest tylko do odczytu, więc linie trafiają do jej kopii
+// razem z liniami solvera z tego samego otwarcia (do porównania w drzewie i endboardach).
+function ownStore(l,cards){
+ let d=deck
+ if(d===base){
+   const id='own-'+base.id
+   d=library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:{...base.cards},format:base.format,coverage:[],lines:[],scope:'solo',budget:base.budget}
+   const o=l.opening.join()
+   if(!d.lines.some(x=>x.opening.join()===o)){
+     d.lines.push(...base.lines.filter(x=>x.opening.join()===o))
+     d.coverage.push(...base.coverage.filter(r=>r.opening.join()===o))
+   }
+ }
+ for(const [id,x] of Object.entries(cards||{}))if(!d.cards[id])d.cards[id]=x
+ let known=d.lines.find(x=>x.key===l.key)
+ if(!known){d.lines.push(l);known=l}
+ saveDeck(d)
+ if(d!==deck){
+   if(ownEngine)ownEngine.deck=d
+   deck=d;filter='Wszystkie';endFilter=null;decks()
+   toast('Przykładowa talia jest tylko do odczytu. Linię zapisano w kopii „'+d.title+'”.')
+ }
+ return known
+}
+async function ownSave(message){
+ if(ownBusy)return
+ const owner=deck
+ ownBusy=true;ownIssue='';ownImporting=message.text!=null;ownPaint()
+ try{
+   const m=await ownCall({type:'manualSave',...message})
+   if(deck!==owner)return
+   const before=deck.lines.length,l=ownStore(m.line,m.cards)
+   ownState=null;ownHand=[];ownFocus=null;ownFresh=l.key
+   line=l;frame=0;picked=null
+   if(deck===owner)toast(deck.lines.length>before?'Linia odtworzona kontrolnie i zapisana w bibliotece talii.':'Ta linia już jest w bibliotece talii.')
+ }catch(e){if(deck===owner)ownIssue=e.message}
+ ownBusy=false
+ if(tab===OWN_TAB)draw()
+}
+function ownExport(l){download('linia-'+String(l.key).replace(/[^\w.-]+/g,'_')+'.json',JSON.stringify(lineFile(deck.deck,l)))}
+function ownRemove(l){
+ if(!confirm('Usunąć tę linię z biblioteki talii?'))return
+ deck.lines.splice(deck.lines.indexOf(l),1)
+ if(line===l)line=deck.lines[0]
+ saveDeck(deck);draw()
+}
+function ownOpen(l,mode){tab=mode;openLine(l)}
+function ownView(){
+ if(typeof Worker!=='function'){
+   const box=el(v,'section',null,'box inspect')
+   el(box,'h2','Własne combo wymaga silnika w przeglądarce')
+   el(box,'p','Ta przeglądarka nie uruchamia Web Workerów, więc nie da się prowadzić linii w silniku.')
+   return
+ }
+ if(ownState)ownEditor()
+ else ownHome()
+}
+function ownHome(){
+ const box=el(v,'section',null,'box inspect ownlock')
+ el(box,'span','WŁASNE COMBO  /  LINIA PROWADZONA RĘCZNIE','tag')
+ el(box,'h2','Wprowadź combo, które znasz')
+ el(box,'p','Wybierz rękę startową i zagraj turę krok po kroku. Silnik pokazuje tylko legalne opcje, a zakończoną linię odtwarza kontrolnie od początku i zapisuje w bibliotece tej talii obok linii solvera.')
+ const left=handLeft(deck.deck.main,ownHand)
+ el(box,'label','RĘKA STARTOWA  ·  '+ownHand.length+' / 5')
+ const hand=el(box,'div',null,'rowcards')
+ if(!ownHand.length)el(hand,'span','Kliknij karty Main Decku poniżej.','muted')
+ ownHand.forEach((id,i)=>{
+   const t=tile(hand,id)
+   t.title='Usuń z ręki • '+nm(id);t.setAttribute('aria-label',t.title)
+   t.onclick=()=>{ownHand.splice(i,1);content()}
+ })
+ el(box,'label','MAIN DECK  ·  '+deck.deck.main.length+' KART')
+ const grid=el(box,'div',null,'handpick')
+ for(const id of new Set(deck.deck.main)){
+   const n=left.get(id)
+   const b=button(grid,'',()=>{ownHand.push(id);content();v.querySelector('.handpick [data-id="'+id+'"]')?.focus()})
+   b.dataset.id=id
+   thumb(b,id);el(b,'span',nm(id));el(b,'small','×'+n,'muted')
+   b.disabled=n<1||ownHand.length>=5
+   b.setAttribute('aria-label','Dodaj do ręki • '+nm(id)+' · wolne kopie '+n)
+ }
+ el(box,'p','Ręka składa się tylko z wybranych kart (1–5), bez dobierania do pięciu. Tak samo działają otwarcia solvera: ta sama kolejność talii, to samo ziarno, rywal pasuje. Dzięki temu linię można porównać z liniami znalezionymi automatycznie.','muted')
+ const bar=el(box,'div',null,'flex')
+ button(bar,'Zacznij prowadzić linię',()=>ownStep([]),'primary').disabled=!ownHand.length||ownBusy
+ button(bar,'Wyczyść rękę',()=>{ownHand=[];content()}).disabled=!ownHand.length||ownBusy
+ el(box,'p',ownBusy?'Wczytywanie silnika i bazy kart…':'','muted ownstatus').setAttribute('role','status')
+ if(ownIssue&&!ownImporting)el(box,'p',ownIssue,'err')
+ ownSaved()
+ ownImportBox()
+}
+function ownSaved(){
+ const mine=deck.lines.filter(l=>l.source&&l.picks)
+ const box=el(v,'section',null,'box inspect ownlock')
+ el(box,'span','BIBLIOTEKA TALII','tag')
+ el(box,'h2','Linie ręczne i ich warianty · '+mine.length)
+ if(!mine.length){el(box,'p','Jeszcze nic tu nie ma. Zakończona linia pojawi się tutaj, na liście linii po lewej (filtr „Własne”) i we wszystkich widokach talii.');return}
+ for(const l of mine){
+   const card=el(box,'article',null,'rankcard'+(l.key===ownFresh?' fresh':''))
+   lineArt(card,l)
+   el(card,'strong',names(l.opening))
+   const fx=boardEffects(end(l),id=>deck.cards[id])
+   el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions.length+(fx.towers.length?' · wieże '+fx.towers.length:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
+   const from=l.source.kind==='variant'&&deck.lines.find(x=>x.key===l.source.from)
+   if(from)button(card,'Linia źródłowa • '+lineCost(from)+' decyzji',()=>ownOpen(from,'Odtwarzacz'),'plain')
+   const bar=el(card,'div',null,'flex')
+   button(bar,'Odtwarzacz',()=>ownOpen(l,'Odtwarzacz'),'primary')
+   button(bar,'Trening',()=>ownOpen(l,'Trening'))
+   button(bar,'Szukaj wariantów',()=>runVariants(l))
+   if(isManual(l))button(bar,'Prowadź dalej',()=>ownStep(l.picks,l.opening)).title='Wczytaj tę linię do edycji: cofnij decyzje albo dograj kolejne'
+   button(bar,'Eksport JSON',()=>ownExport(l))
+   button(bar,'Usuń',()=>ownRemove(l),'plain')
+ }
+}
+function ownImportBox(){
+ const box=el(v,'section',null,'box inspect manualimport ownlock')
+ el(box,'span','IMPORT','tag')
+ el(box,'h2','Wczytaj plik linii')
+ el(box,'p','Wklej zawartość pliku JSON zapisanego przyciskiem „Eksport JSON” albo wybierz plik. Silnik odtworzy decyzje na tej talii i odrzuci zapis, który do niej nie pasuje. Opisów combo zwykłym tekstem aplikacja nie czyta.')
+ const text=el(box,'textarea')
+ text.setAttribute('aria-label','Zawartość pliku linii JSON');text.placeholder='{"app":"TCG Explorer","kind":"line", …}';text.spellcheck=false
+ const bar=el(box,'div',null,'flex')
+ const file=el(bar,'input');file.type='file';file.accept='.json,application/json';file.setAttribute('aria-label','Plik linii JSON')
+ file.onchange=async()=>{
+   const f=file.files[0]
+   if(!f)return
+   if(f.size>2000000){toast('Plik linii ma najwyżej 2 MB.');return}
+   text.value=await f.text()
+ }
+ button(bar,'Sprawdź i zaimportuj',()=>{
+   if(!text.value.trim()){toast('Wklej zawartość pliku linii albo wybierz plik.');return}
+   ownSave({text:text.value})
+ },'primary')
+ if(ownIssue&&ownImporting)el(box,'p','Nie zaimportowano • '+ownIssue,'err').setAttribute('role','alert')
+}
+function ownEditor(){
+ const s=ownState,stage=el(v,'div',null,'stage')
+ const work=el(stage,'div',null,'manualwork ownlock')
+ const left=el(work,'div',null,'boardcol')
+ const spot=c=>c[1]+':'+c[2]
+ const byCard=new Map()
+ for(const o of s.prompt.options)for(const c of o.cards){
+   if(!byCard.has(spot(c)))byCard.set(spot(c),[])
+   byCard.get(spot(c)).push(o)
+ }
+ let fill
+ field(left,s.frame,s.stages,s.stages,(node,loc,seq)=>{
+   const key=loc+':'+seq,list=byCard.get(key)
+   if(!list)return
+   node.classList.add('pick')
+   node.dataset.spot=key
+   node.title+=' · kliknij, aby zobaczyć opcje tej karty ('+list.length+')'
+   node.setAttribute('aria-label',node.title)
+   const show=node.onclick
+   node.onclick=e=>{show(e);ownFocus=ownFocus===key?null:key;fill(true)}
+ })
+ el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
+ const ask=el(work,'section',null,'box manualask')
+ el(ask,'span','DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
+ el(ask,'h2',s.prompt.idle?'Co zagrywasz?':'Wybierz jedną z opcji')
+ const why=s.prompt.options.map(o=>stepInfo(o.label,o.note).why).find(Boolean)
+ if(why)el(ask,'p','W ramach • '+why)
+ el(ask,'p','Pole teraz • ocena '+learnNumber(s.value)+' · interakcje '+s.interactions+' · decyzje '+s.picks.length,'muted ownstatus').setAttribute('role','status')
+ const opts=el(ask,'div',null,'manualopts')
+ const texts=s.prompt.options.map(o=>o.label==='Pas'?'Pas • nie dołączaj kolejnego efektu':stepInfo(o.label,o.note,150).text)
+ fill=focus=>{
+   opts.replaceChildren()
+   const all=s.prompt.options,list=ownFocus?all.filter(o=>o.cards.some(c=>spot(c)===ownFocus)):all
+   for(const t of left.querySelectorAll('.tile.pick'))t.classList.toggle('focus',t.dataset.spot===ownFocus)
+   if(ownFocus){
+     const row=el(opts,'div',null,'row')
+     el(row,'span','Opcje wskazanej karty · '+list.length+' z '+all.length,'muted')
+     button(row,'Pokaż wszystkie',()=>{ownFocus=null;fill()},'plain')
+   }
+   for(const o of list){
+     const i=all.indexOf(o),x=stepInfo(o.label,o.note,150)
+     const b=button(opts,'',()=>ownStep([...s.picks,o.index]),'manualopt')
+     const ids=o.cards.length?o.cards.map(c=>c[0]):o.note?.ids||(o.note?.c?[o.note.c]:[])
+     if(ids.length)thumbs(b,ids.slice(0,4))
+     // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
+     const twin=texts.filter(t=>t===texts[i]).length>1&&o.cards.length===1
+     el(b,'span',texts[i]+(twin?' · '+(OWN_ZONE[o.cards[0][1]]||'strefa')+' nr '+(o.cards[0][2]+1):''))
+     if(x.detail.length)b.title=x.detail.join('\n')
+   }
+   if(focus)opts.querySelector('.manualopt')?.focus()
+ }
+ fill()
+ if(s.issue)el(ask,'p',s.issue,'err')
+ else if(!s.prompt.options.length)el(ask,'p','Silnik nie oferuje już żadnej akcji w Main Phase 1. Zakończ linię albo cofnij decyzję.')
+ if(ownIssue)el(ask,'p',ownIssue,'err')
+ const bar=el(ask,'div',null,'flex')
+ button(bar,'Zakończ linię tutaj',()=>ownSave({hand:s.opening,picks:s.picks}),'primary').disabled=!s.canEnd
+ button(bar,'← Cofnij decyzję',()=>ownStep(undoPicks(s))).disabled=!s.picks.length
+ button(bar,'Od początku',()=>ownStep([])).disabled=!s.picks.length
+ button(bar,'Zmień rękę',()=>{
+   if(s.picks.length&&!confirm('Porzucić tę linię i wybrać rękę od nowa?'))return
+   ownState=null;ownIssue='';content()
+ },'plain')
+ el(ask,'p',s.canEnd?'Linię można zakończyć w każdej swobodnej decyzji Main Phase 1. Silnik odtworzy ją wtedy kontrolnie od początku i zapisze w bibliotece talii.':'Zakończenie jest możliwe w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji. Rywal pasuje, jak w liniach solvera.','muted')
+ const trail=el(work,'section',null,'box manualtrail')
+ trail.setAttribute('aria-label','Przebieg linii')
+ el(trail,'div','PRZEBIEG  ·  '+s.trail.length+' DECYZJI  ·  '+s.trail.filter(t=>!t.forced).length+' TWOICH','tag')
+ if(!s.trail.length)el(trail,'p','Tu pojawią się kolejne decyzje. Wybory wymuszone (jedna możliwość) silnik wykonuje sam i oznacza jako „auto”.')
+ s.trail.forEach((t,i)=>{
+   if(t.idle)el(trail,'small','ETAP '+(t.stage+1),'manualstage')
+   const row=el(trail,'div',null,'manualstep'+(t.forced?' auto':''))
+   el(row,'small',String(i+1))
+   stepRow(row,t.label,t.note)
+   if(t.forced)el(row,'span','auto','chip').title='Jedyna możliwość: silnik wykonał ją sam'
+   else button(row,'↩ Wróć tutaj',()=>ownStep(s.picks.slice(0,i)),'plain').title='Wróć do stanu sprzed tej decyzji; późniejsze decyzje znikną'
+ })
+ trail.scrollTop=trail.scrollHeight
+ if(picked==null||!cardOf(picked))picked=s.opening[0]
+ const pane=el(work,'aside',null,'box cardpane')
+ pane.id='cardpane'
+ pane.setAttribute('aria-label','Wybrana karta')
+ cardPanel(pane,picked,false,pickedBlock)
+}
+// „Szukaj wariantów wokół tej linii”: metoda 1.3 z linią jako pierwszą rozgrywką. Wyniki trafiają do biblioteki.
+function runVariants(source){
+ modal('Warianty wokół linii')
+ const owner=deck
+ el(c,'p',names(source.opening)+' · '+lineCost(source)+' decyzji · '+(lineOrigin(source)||'linia solvera'))
+ el(c,'p','Metoda 1.3 zaczyna od decyzji tej linii jako najlepszej znanej rozgrywki. Od jej punktów rozwidlenia, zaczynając od końca, szuka lepszych zakończeń oraz krótszych dróg do tego samego pola. Lepsze pole to wyższa ocena pola (interakcje i wieże). Znalezione linie zapisujemy w bibliotece jako osobne linie z odnośnikiem do tej.')
+ el(c,'label','Budżet')
+ const budget=select(c,[[2,'Szybki • 16 rozgrywek'],[6,'Standard • 48 rozgrywek'],[12,'Dokładny • 96 rozgrywek'],[24,'Rozszerzony • 192 rozgrywki'],[48,'Długi • 384 rozgrywki']],'Budżet szukania wariantów')
+ budget.value='6'
+ el(c,'p','Jedna rozgrywka długiej linii trwa zwykle kilkadziesiąt milisekund. Zamknięcie okna przerywa szukanie.','muted')
+ button(c,'Szukaj wariantów',()=>{
+   const n=+budget.value
+   c.replaceChildren()
+   const status=el(c,'p','Wczytywanie silnika i bazy kart…')
+   status.setAttribute('role','status')
+   const track=progressTrack(c,'Postęp szukania wariantów')
+   button(c,'Przerwij',close)
+   session(ydk(owner.deck),w=>w.postMessage({type:'variants',line:source,budget:n}),(w,m,group)=>{
+     if(m.type==='progress'){
+       track.report(m)
+       status.textContent='Rozgrywka '+m.done+' / '+m.total
+       return
+     }
+     if(m.type!=='variants')return
+     group.terminate()
+     showVariants(source,m.report)
+   })
+ },'primary')
+}
+function showVariants(source,r){
+ c.replaceChildren()
+ const saved=r.found.map(f=>({...f,line:ownStore(f.line,f.cards)}))
+ el(c,'h3',saved.length?'Zapisane warianty • '+saved.length:'Bez lepszego wyniku w tym budżecie')
+ el(c,'p','Linia źródłowa • ocena pola '+learnNumber(r.base.value)+' · interakcje '+r.base.interactions+' · '+r.base.decisions+' decyzji. Rozgrywki • '+r.runs+' · najdłuższa '+r.stats.deepest+' decyzji.')
+ for(const msg of r.issues)el(c,'p',msg,'err')
+ if(!saved.length)el(c,'p','Solver nie znalazł pola ocenionego wyżej ani krótszej drogi do tego samego pola. Większy budżet sprawdza więcej punktów rozwidlenia.')
+ for(const f of saved){
+   const card=el(c,'article',null,'rankcard')
+   el(card,'strong',f.why==='shorter'?'Krótsza droga do tego samego pola':'Lepsze pole')
+   miniBoard(card,end(f.line))
+   el(card,'p',f.why==='shorter'?f.decisions+' decyzji zamiast '+r.base.decisions+' · ocena pola '+learnNumber(f.value)+' · interakcje '+f.interactions
+     :'Ocena pola '+learnNumber(f.value)+' zamiast '+learnNumber(r.base.value)+' · interakcje '+f.interactions+' zamiast '+r.base.interactions+(f.towers?' · wieże '+f.towers:'')+' · '+f.decisions+' decyzji')
+   button(card,'Otwórz w odtwarzaczu',()=>{close();tab='Odtwarzacz';openLine(f.line)},'primary')
+ }
+ el(c,'p','Ocena pola to szacunek z tekstu kart, nie dowód siły pozycji. Każdy wariant został odtworzony kontrolnie w silniku.','muted')
+ button(c,'Zamknij',close)
+ draw()
+}

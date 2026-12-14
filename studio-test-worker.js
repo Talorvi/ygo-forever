@@ -79,3 +79,32 @@ assert.deepEqual(told.rows[0].alts,seed.lines[1].frames.map(f=>f.quizzes.map(q=>
 assert.ok(told.rows[1].issue)
 assert.ok(told.strings[87209160].length>=2)
 console.log('Opisy decyzji OK')
+// Własne combo w tym samym bundlu co strona: stan po wyborze, zapis, import pliku, warianty i linia ręczna w rankingu.
+await send({type:'parse',ydk:read('toon.ydk')})
+await send({type:'manual',hand:[45536531],picks:[]})
+let own=results.at(-1).state
+assert.equal(own.prompt.idle,true)
+while(own.stages<2||!own.prompt.idle){
+ await send({type:'manual',hand:[45536531],picks:[...own.picks,own.prompt.options[0].index]})
+ own=results.at(-1).state
+}
+assert.ok(own.canEnd&&own.trail.some(t=>t.forced))
+await send({type:'manualSave',hand:[45536531],picks:own.picks})
+const kept=results.at(-1)
+assert.equal(kept.type,'manualSaved')
+assert.deepEqual([kept.line.tags,kept.line.picks],[['manual'],own.picks])
+await send({type:'manualSave',text:JSON.stringify({opening:kept.line.opening,picks:kept.line.picks,frames:kept.line.frames.map(f=>({moves:f.moves}))})})
+assert.equal(results.at(-1).line.source.kind,'import')
+results.length=0
+await send({type:'variants',line:kept.line,budget:2})
+const around=results.at(-1)
+assert.equal(around.type,'variants')
+assert.ok(around.report.found.some(f=>f.why==='better'&&f.line.source.from===kept.line.key))
+const ticks=results.filter(m=>m.type==='progress'&&m.stage==='variants')
+assert.deepEqual([ticks[0].done,ticks.at(-1).done,ticks.at(-1).total],[0,16,16])
+await send({type:'insightLine',line:{key:kept.line.key,opening:kept.line.opening,picks:kept.line.picks,source:{kind:'manual'}},options:{traps:3,routes:0,search:12,defense:false}})
+const ranked=results.at(-1)
+assert.equal(ranked.type,'insight')
+assert.deepEqual([ranked.coverage.manual,ranked.lines[0].key,ranked.study[0].key],[true,kept.line.key,kept.line.key])
+assert.equal(ranked.study[0].routes[0].traps.length,3)
+console.log('Własne combo OK',around.report.found.map(f=>f.why+' '+f.value))

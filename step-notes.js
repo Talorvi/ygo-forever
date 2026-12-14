@@ -131,7 +131,17 @@ export function stepTracker(){
    if(last.e&&!'ajnpt'.includes(note.k)&&!(note.k==='y'&&note.c))note.e=last.e
    return note
  }
- return {feed,decide,option}
+ // Notatka do opcji przed wyborem (tryb „Własne combo”): jak decide(), ale bez zmiany stanu.
+ // Ogniwo łańcucha znamy z góry tylko wtedy, gdy łańcuch już trwa albo silnik każe ułożyć kilka efektów.
+ function preview(m,step){
+   if(m.player!==0||/^(Pas$|Strefa |Pozycja )/.test(step.label))return null
+   const h=stepHintValue(hint),e=context(),note=stepBase(m,step)
+   if('aj'.includes(note.k)&&(chain.length||m.type===M.SELECT_CHAIN&&m.selects.length>1))Object.assign(note,{cl:chain.length+1,w:1})
+   if(h!=null&&'sfuro'.includes(note.k))note.h=h
+   if(e&&!'ajnpt'.includes(note.k)&&!(note.k==='y'&&note.c))note.e=e
+   return note
+ }
+ return {feed,decide,option,preview}
 }
 
 function stepWords(s){

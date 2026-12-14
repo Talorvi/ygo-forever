@@ -2572,6 +2572,20 @@ function choices(m2, deck) {
   }
 }
 var equal = (a, b2) => JSON.stringify(a) === JSON.stringify(b2);
+function replay(deck, opening, line, frames, settings) {
+  let i = 0, ok2 = false;
+  run(deck, opening, (m2, snapshot) => {
+    if (frames && m2.type === z.SELECT_IDLECMD) frames.push({ offset: i, board: snapshot() });
+    if (i === line.steps.length) {
+      ok2 = m2.type === z.SELECT_IDLECMD && equal(snapshot(), line.board);
+      return;
+    }
+    const step = line.steps[i++];
+    if (!choices(m2, deck).some((c) => equal(c, step))) throw Error("Rozbie\u017Cno\u015B\u0107 decyzji");
+    return step.response;
+  }, settings);
+  return ok2;
+}
 
 // checks.js
 var ok = (v2, message) => {
@@ -3352,15 +3366,16 @@ function deepPriority(m2, c, b2, hint) {
   }
   return priority(m2, c, b2);
 }
-function deepen(deck, opening, { budget = 10, depth, settings, variants = false } = {}) {
+function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun } = {}) {
   depth ??= DEEP_DEPTH;
   const limit = budget * DEEP_RUNS, alternatives = 2 + Math.floor(Math.log2(Math.max(2, limit)));
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set(), groups2 = /* @__PURE__ */ new Map();
   const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0, merged: 0 };
   const pool = [], learned = /* @__PURE__ */ new Map(), failed = /* @__PURE__ */ new Map();
   const states = /* @__PURE__ */ new Map(), decisions = /* @__PURE__ */ new Map();
+  const seedPlaces = /* @__PURE__ */ new Map(), shortcuts = [];
   let runs = 0, cut = 0, visits = 0;
-  function play(prefix2) {
+  function play(prefix2, open = false) {
     runs++;
     const steps = [], forks = [], trail = [], used = [];
     let current, active = 0, place = "", since = [], hint, chain = 0, best = -Infinity, bestAt = 0, bestKey = "", joined;
@@ -3392,9 +3407,12 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
           if (old && prefix2.length && steps.length >= prefix2.length) {
             stats.revisits++;
             joined = old;
+            const at2 = seedPlaces.get(place);
+            if (at2 > steps.length) shortcuts.push({ steps: steps.slice(), at: at2 });
             return;
           }
           trail.push({ place, q: active ? outcome(current) : -Infinity, key: JSON.stringify(current) });
+          if (open && steps.length <= prefix2.length) seedPlaces.set(place, steps.length);
         }
         if (steps.length >= depth) {
           cut++;
@@ -3405,13 +3423,16 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
           return;
         }
         let next = prefix2[steps.length];
-        if (next) {
-          if (!available.some((c) => equal(c, next))) throw Error("Rozbie\u017Cno\u015B\u0107 prefiksu");
-        } else {
+        if (next && !available.some((c) => equal(c, next))) throw Error("Rozbie\u017Cno\u015B\u0107 prefiksu");
+        if (!next || open) {
           const ranked = available.map((c) => ({ c, value: deepPriority(m2, c, current, hint) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
-          const options = distinct(m2, ranked.map((x2) => x2.c)).map((c) => ranked.find((x2) => x2.c === c));
+          let options = distinct(m2, ranked.map((x2) => x2.c)).map((c) => ranked.find((x2) => x2.c === c));
           stats.merged += ranked.length - options.length;
           cut += ranked.length - options.length;
+          if (next) {
+            const key2 = optionKey(m2, next), own = ranked.find((x2) => equal(x2.c, next));
+            options = [own, ...options.filter((x2) => optionKey(m2, x2.c) !== key2)];
+          }
           next = options[0].c;
           const where = place + "|" + since.join(">");
           options.forEach((x2, i) => {
@@ -3420,7 +3441,8 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
               cut++;
               return;
             }
-            forks.push({ at: steps.length, c: x2.c, gap: x2.value - options[0].value, where, idle, sign: sign(m2, x2.c) });
+            const seeded = open && steps.length < prefix2.length, gap = x2.value - options[0].value;
+            forks.push({ at: steps.length, far: seed ? Math.abs(seed.length - steps.length) : steps.length, c: x2.c, gap: seeded ? Math.min(0, gap) : gap, where, idle, sign: sign(m2, x2.c) });
           });
         }
         if (available.length > 1) since.push(optionKey(m2, next));
@@ -3459,9 +3481,10 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
     if (best > stats.outcome) stats.outcome = best;
     return { steps, forks, best, bestAt, bestKey, joined: !!joined };
   }
-  let prefix = [], origin2;
+  let prefix = seed ?? [], origin2;
   while (prefix && runs < limit) {
-    const r = play(prefix);
+    const r = play(prefix, !!seed && runs === 0);
+    onRun?.(runs, limit);
     if (origin2) {
       const gain = r.best - origin2.line.best;
       if (gain > 0.05) learned.set(origin2.sign, Math.min(6, (learned.get(origin2.sign) || 0) + Math.min(3, gain)));
@@ -3481,7 +3504,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
     let pick = -1, top = -Infinity;
     for (let i = 0; i < pool.length; i++) {
       const f2 = pool[i], l3 = f2.line, x2 = failed.get(f2.sign);
-      const v2 = l3.best - 2 * Math.sqrt(l3.group.spawned) + 0.3 * f2.gap - 0.75 * f2.node.tried - (x2 ? x2.lost / (x2.n + 1) : 0) + (f2.idle && f2.at === l3.bestAt ? 0.3 : 0) - 2e-3 * f2.at;
+      const v2 = l3.best - 2 * Math.sqrt(l3.group.spawned) + 0.3 * f2.gap - 0.75 * f2.node.tried - (x2 ? x2.lost / (x2.n + 1) : 0) + (f2.idle && f2.at === l3.bestAt ? 0.3 : 0) - 2e-3 * f2.far;
       if (v2 > top) {
         top = v2;
         pick = i;
@@ -3500,7 +3523,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false 
   cut += pool.length;
   const lines = [...boards.values()].sort((a, b2) => b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
   stats.positions = states.size;
-  return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen] };
+  return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen], shortcuts };
 }
 
 // profiles.js
@@ -3704,7 +3727,15 @@ function stepTracker() {
     if (last.e && !"ajnpt".includes(note.k) && !(note.k === "y" && note.c)) note.e = last.e;
     return note;
   }
-  return { feed, decide, option };
+  function preview(m2, step) {
+    if (m2.player !== 0 || /^(Pas$|Strefa |Pozycja )/.test(step.label)) return null;
+    const h = stepHintValue(hint), e2 = context(), note = stepBase(m2, step);
+    if ("aj".includes(note.k) && (chain.length || m2.type === z.SELECT_CHAIN && m2.selects.length > 1)) Object.assign(note, { cl: chain.length + 1, w: 1 });
+    if (h != null && "sfuro".includes(note.k)) note.h = h;
+    if (e2 && !"ajnpt".includes(note.k) && !(note.k === "y" && note.c)) note.e = e2;
+    return note;
+  }
+  return { feed, decide, option, preview };
 }
 
 // interruptions.js
@@ -4805,6 +4836,232 @@ function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, de
   }) };
 }
 
+// manual.js
+var MANUAL_HAND = 5;
+var MANUAL_STEPS = 512;
+var TITLES = {
+  [z.SELECT_IDLECMD]: "Main Phase 1 \u2022 swobodna decyzja",
+  [z.SELECT_CHAIN]: "\u0141a\u0144cuch \u2022 do\u0142\u0105cz efekt albo spasuj",
+  [z.SELECT_EFFECTYN]: "Pytanie o efekt",
+  [z.SELECT_YESNO]: "Pytanie silnika",
+  [z.SELECT_CARD]: "Wyb\xF3r kart",
+  [z.SELECT_UNSELECT_CARD]: "Wyb\xF3r kart po jednej",
+  [z.SELECT_TRIBUTE]: "Po\u015Bwi\u0119cenie",
+  [z.ANNOUNCE_NUMBER]: "Deklaracja liczby",
+  [z.SELECT_OPTION]: "Wyb\xF3r opcji efektu",
+  [z.ANNOUNCE_CARD]: "Deklaracja nazwy"
+};
+function manualHand(deck, ids) {
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > MANUAL_HAND) throw Error("R\u0119ka startowa ma od 1 do " + MANUAL_HAND + " kart.");
+  const order = [...new Set(deck.main)], left = deck.main.slice();
+  for (const id of ids) {
+    const i = left.indexOf(id);
+    if (i < 0) throw Error("Main Deck nie ma tylu kopii karty " + (card(id)?.name ?? id) + ".");
+    left.splice(i, 1);
+  }
+  return ids.slice().sort((a, b2) => order.indexOf(a) - order.indexOf(b2));
+}
+function checkPicks(picks) {
+  if (!Array.isArray(picks) || picks.length > MANUAL_STEPS || picks.some((p2) => !Number.isInteger(p2) || p2 < 0 || p2 > 255)) throw Error("Nieprawid\u0142owy zapis decyzji.");
+}
+function optionCards(m2, r) {
+  const at2 = (c) => c && c.controller === 0 ? [c.code, c.location, c.sequence] : null;
+  let list2 = [];
+  if (m2.type === z.SELECT_IDLECMD) list2 = [{ 5: m2.activates, 0: m2.summons, 1: m2.special_summons, 4: m2.spell_sets }[r.action]?.[r.index]];
+  else if (m2.type === z.SELECT_CHAIN) list2 = [m2.selects[r.index]];
+  else if (m2.type === z.SELECT_EFFECTYN) list2 = [m2];
+  else if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_TRIBUTE) list2 = r.indicies.map((i) => m2.selects[i]);
+  else if (m2.type === z.SELECT_UNSELECT_CARD) list2 = [m2.select_cards[r.index]];
+  return list2.map(at2).filter(Boolean);
+}
+function manualState(deck, hand, picks = []) {
+  const opening = manualHand(deck, hand);
+  checkPicks(picks);
+  const track = stepTracker(), done = [], trail = [], ids = /* @__PURE__ */ new Set();
+  let frame = null, prompt = null, issue = null, stages = 0;
+  run(deck, opening, (m2, snapshot, extra, layout) => {
+    const options = choices(m2, deck), idle = m2.type === z.SELECT_IDLECMD;
+    const n2 = done.length;
+    let index = picks[n2];
+    if (index === void 0 && !idle && options.length === 1 && n2 < MANUAL_STEPS) index = 0;
+    if (index !== void 0) {
+      const step = options[index];
+      if (!step) throw Error("Decyzja " + (n2 + 1) + " nie ma opcji nr " + (index + 1) + ".");
+      trail.push({ label: step.label, note: track.decide(m2, step), forced: !idle && options.length === 1, idle, stage: stages, ...m2.player ? { rival: true } : {} });
+      if (idle) stages++;
+      done.push(index);
+      return step.response;
+    }
+    frame = { ...layout(), ...snapshot() };
+    if (!options.length && !idle) issue = "Silnik pyta o decyzj\u0119, kt\xF3rej aplikacja nie obs\u0142uguje (" + (z[m2.type] ?? m2.type) + "). Cofnij ostatni wyb\xF3r.";
+    else if (n2 >= MANUAL_STEPS) issue = "Limit " + MANUAL_STEPS + " decyzji w jednej linii.";
+    prompt = {
+      type: m2.type,
+      idle,
+      title: TITLES[m2.type] || "Decyzja silnika",
+      min: m2.min ?? null,
+      max: m2.max ?? null,
+      options: issue ? [] : options.map((c, index2) => ({ index: index2, label: c.label, note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
+    };
+  }, { onMessages: (ms) => track.feed(ms) });
+  if (!frame) throw Error("Silnik zako\u0144czy\u0142 rozgrywk\u0119 przed kolejn\u0105 decyzj\u0105.");
+  for (const key2 of ["monsters", "spells", "hand", "grave", "banished", "x"]) for (const id of frame[key2]) ids.add(id);
+  for (const t of trail) for (const id of [t.note?.c, ...t.note?.ids || [], t.note?.e?.[0], t.note?.q?.[0]]) if (id) ids.add(id);
+  for (const o3 of prompt.options) for (const id of [o3.note?.c, ...o3.note?.ids || [], o3.note?.e?.[0], o3.note?.q?.[0]]) if (id) ids.add(id);
+  const known = /* @__PURE__ */ new Set([...deck.main, ...deck.extra]);
+  return {
+    opening,
+    picks: done,
+    trail,
+    frame,
+    prompt,
+    issue,
+    stages,
+    // Zakończyć można tylko w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji.
+    canEnd: prompt.idle && stages > 0,
+    value: value(frame),
+    interactions: boardEffects(frame, card).interactions.length,
+    cards: lookup([...ids].filter((id) => !known.has(id)))
+  };
+}
+function manualSteps(deck, opening, picks) {
+  checkPicks(picks);
+  const steps = [];
+  let board;
+  run(deck, opening, (m2, snapshot) => {
+    if (steps.length === picks.length) {
+      if (m2.type !== z.SELECT_IDLECMD) throw Error("Linia nie ko\u0144czy si\u0119 w swobodnej decyzji Main Phase 1.");
+      board = snapshot();
+      return;
+    }
+    const step = choices(m2, deck)[picks[steps.length]];
+    if (!step) throw Error("Decyzja " + (steps.length + 1) + " nie jest legalna w silniku.");
+    steps.push(step);
+    return step.response;
+  });
+  if (!board) throw Error("Silnik zako\u0144czy\u0142 rozgrywk\u0119 przed ko\u0144cem linii.");
+  return { steps, board };
+}
+var hash = (picks) => {
+  let h = 2166136261;
+  for (const p2 of picks) h = Math.imul(h ^ p2 + 1, 16777619) >>> 0;
+  return h.toString(36);
+};
+function record(deck, opening, raw, tag, source) {
+  if (!replay(deck, opening, raw)) throw Error("Kontrolne odtworzenie da\u0142o inne pole.");
+  const route = lesson(deck, opening, { ...raw, score: score(raw.board) });
+  const ids = new Set(route.frames.flatMap((f) => [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]));
+  const known = /* @__PURE__ */ new Set([...deck.main, ...deck.extra]);
+  return {
+    line: { ...route, key: opening.join("-") + "_" + tag + route.picks.length + "-" + hash(route.picks), tags: [source.kind === "variant" ? "variant" : "manual"], source },
+    cards: lookup([...ids].filter((id) => !known.has(id)))
+  };
+}
+function manualLine(deck, hand, picks, source = { kind: "manual" }) {
+  const opening = manualHand(deck, hand);
+  if (!picks.length) throw Error("Linia nie ma \u017Cadnej decyzji.");
+  return record(deck, opening, manualSteps(deck, opening, picks), "m", source);
+}
+function manualImport(deck, text) {
+  let data;
+  try {
+    data = typeof text === "string" ? JSON.parse(text) : text;
+  } catch {
+    throw Error("To nie jest plik JSON linii z TCG Explorera.");
+  }
+  if (Array.isArray(data?.lines)) data = data.lines[0];
+  if (!data || !Array.isArray(data.opening) || !Array.isArray(data.picks)) throw Error("Plik nie zawiera r\u0119ki startowej (opening) i decyzji (picks).");
+  if (!data.opening.every(Number.isInteger)) throw Error("Nieprawid\u0142owa r\u0119ka startowa.");
+  const opening = manualHand(deck, data.opening);
+  const raw = manualSteps(deck, opening, data.picks);
+  if (Array.isArray(data.labels)) {
+    const i = raw.steps.findIndex((s, i2) => s.label !== data.labels[i2]);
+    if (i >= 0 || data.labels.length !== raw.steps.length) throw Error("Decyzja " + ((i < 0 ? raw.steps.length : i) + 1) + " znaczy w tej talii co\u015B innego ni\u017C w pliku (" + (raw.steps[i]?.label ?? "koniec") + " zamiast " + (data.labels[i] ?? "koniec") + ").");
+  }
+  const out = record(deck, opening, raw, "m", { kind: "import", ...typeof data.key === "string" ? { from: data.key.slice(0, 120) } : {} });
+  if (Array.isArray(data.frames) && !data.labels) {
+    const same = data.frames.length === out.line.frames.length && out.line.frames.every((f, i) => equal(f.moves, data.frames[i].moves));
+    if (!same) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia w silniku dla tej talii.");
+  }
+  return out;
+}
+function follow(deck, opening, steps) {
+  const out = [];
+  let board;
+  run(deck, opening, (m2, snapshot) => {
+    if (out.length === steps.length) {
+      if (m2.type === z.SELECT_IDLECMD) board = snapshot();
+      return;
+    }
+    const want = steps[out.length], options = choices(m2, deck);
+    const step = options.find((c) => equal(c, want)) ?? options.find((c) => c.label === want.label);
+    if (!step) return;
+    out.push(step);
+    return step.response;
+  });
+  return board && out.length === steps.length ? { steps: out, board } : null;
+}
+function variantsAround(deck, line, { budget = 6, better: better2 = 3, shorter = 2 } = {}, progress2) {
+  const { opening } = line;
+  const seed = manualSteps(deck, opening, line.picks);
+  if (!Object.keys(seed.board).every((k) => equal(seed.board[k], line.frames.at(-1)[k]))) throw Error("Pole kontrolne r\xF3\u017Cni si\u0119 od zapisu linii.");
+  const field = fieldKeys(seed.board), base = value(seed.board);
+  const count = (b2) => {
+    const r = boardEffects(b2, card);
+    return { interactions: r.interactions.length, towers: r.towers.length };
+  };
+  progress2?.({ stage: "variants", done: 0, total: budget * 8 });
+  const found = deepen(deck, opening, { budget, seed: seed.steps, onRun: (done, total) => progress2?.({ stage: "variants", done, total }) });
+  const issues = new Set(found.issues), out = [], seen = /* @__PURE__ */ new Set([JSON.stringify(line.picks)]);
+  function add(raw, why) {
+    try {
+      const { line: l3, cards } = record(deck, opening, raw, "v", { kind: "variant", from: line.key, why });
+      const id = JSON.stringify(l3.picks);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      out.push({ why, line: l3, cards, value: value(raw.board), ...count(raw.board), decisions: raw.steps.length });
+      return true;
+    } catch (e2) {
+      issues.add(e2.message);
+      return false;
+    }
+  }
+  const fields = /* @__PURE__ */ new Set([field.join()]);
+  let n2 = 0;
+  for (const l3 of found.lines) {
+    if (n2 >= better2 || l3.value <= base) break;
+    const k = fieldKeys(l3.board).join();
+    if (fields.has(k)) continue;
+    fields.add(k);
+    if (add(l3, "better")) n2++;
+  }
+  const short = [];
+  for (const l3 of found.lines) if (l3.steps.length < seed.steps.length && equal(fieldKeys(l3.board), field)) short.push(l3);
+  for (const s of found.shortcuts) {
+    const raw = follow(deck, opening, [...s.steps, ...seed.steps.slice(s.at)]);
+    if (raw && raw.steps.length < seed.steps.length && equal(fieldKeys(raw.board), field)) short.push(raw);
+  }
+  short.sort((a, b2) => a.steps.length - b2.steps.length);
+  const lengths = /* @__PURE__ */ new Set();
+  n2 = 0;
+  for (const raw of short) {
+    if (n2 >= shorter) break;
+    if (value(raw.board) < base || lengths.has(raw.steps.length)) continue;
+    if (add(raw, "shorter")) {
+      n2++;
+      lengths.add(raw.steps.length);
+    }
+  }
+  return {
+    source: line.key,
+    runs: found.runs,
+    stats: found.stats,
+    issues: [...issues],
+    base: { value: base, ...count(seed.board), decisions: seed.steps.length },
+    found: out
+  };
+}
+
 // studio-worker.js
 var send = (message) => self.postMessage(message);
 var progress = (m2) => send({ type: "progress", ...m2 });
@@ -4898,6 +5155,29 @@ self.onmessage = async ({ data }) => {
       const strings = {};
       for (const [id, c] of Object.entries(lookup([...Object.values(deck).flat(), ...data.ids || []]))) if (c.strings) strings[id] = c.strings;
       return send({ type: "described", rows, strings });
+    }
+    if (data.type === "manual") return send({ type: "manual", state: manualState(deck, data.hand, data.picks) });
+    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text) : manualLine(deck, data.hand, data.picks) });
+    if (data.type === "variants") {
+      if (![2, 6, 12, 24, 48].includes(data.budget)) throw Error("Nieznany bud\u017Cet");
+      return send({ type: "variants", report: variantsAround(deck, data.line, { budget: data.budget }, progress) });
+    }
+    if (data.type === "insightLine") {
+      const { key: key2, opening, picks, source } = data.line;
+      const raw = manualSteps(deck, opening, picks);
+      const l3 = { ...lesson(deck, opening, { ...raw, score: score(raw.board) }), key: key2, tags: ["manual"], source };
+      const ids = new Set(l3.frames.flatMap((f) => [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]));
+      const coverage = { opening, runs: 0, issues: [], manual: true };
+      let study;
+      try {
+        const report = resilience(deck, l3, data.options);
+        l3.next = report.routes[0].next;
+        for (const r of report.routes) for (const f of r.line?.frames || []) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]) ids.add(id);
+        study = [report];
+      } catch (e2) {
+        study = [{ key: key2, issue: e2.message }];
+      }
+      return send({ type: "insight", coverage, lines: [l3], study, cards: lookup([...ids].filter((id) => !deck.main.includes(id) && !deck.extra.includes(id))) });
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, data.line, progress) });
     if (data.type === "rank") {

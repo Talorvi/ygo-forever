@@ -78,6 +78,25 @@ To nieoficjalna pomoc w czytaniu tekstu, nie orzeczenie rulingowe. Parser (`psct
 
 Identyczność pola liczymy jak w pozostałych analizach: ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii zapisanych w ograniczonym wyszukiwaniu (do trzech pól na otwarcie), nie częstości w prawdziwej grze. We wbudowanej talii Toon jest 268 różnych pól w 1129 liniach. Najczęstsze to Evil Box, zakryty Toon Terror i Perfect Toon World: 130 linii ze 116 otwarć. Wyniki rankingu widać po otwarciu talii „Toon Tri-Brigade • ranking 1.2” z zakładki „Nauka”.
 
+## Własne combo: linia wprowadzona ręcznie
+
+Solver nie zawsze sam znajdzie długie combo, które znasz, bo kilka wczesnych wyborów wygląda pojedynczo na stratę. Zakładka „Własne combo” (grupa TALIA) pozwala wprowadzić taką linię samodzielnie. Działa także w samym `studio.html`, bez Node.
+
+1. Wybierz talię z biblioteki i otwórz „Własne combo”. Kliknij od 1 do 5 kart Main Decku jako rękę startową. Ręka składa się tylko z tych kart, bez dobierania do pięciu, na tej samej kolejności talii i tym samym ziarnie co otwarcia solvera, więc linię da się porównać z liniami znalezionymi automatycznie.
+2. „Zacznij prowadzić linię”. Przy każdej decyzji silnika widzisz planszę i listę legalnych opcji z opisem efektu, strefy i ogniwa łańcucha (te same opisy co w przebiegu combo). Karty z żółtą ramką mają legalną opcję: kliknięcie karty pokazuje jej tekst i zawęża listę do opcji tej karty. Wybory z jedną możliwością (pasy, strefa, jedyny cel) silnik wykonuje sam i oznacza w przebiegu jako „auto”. Rywal pasuje.
+3. „← Cofnij decyzję” zdejmuje ostatni twój wybór, „↩ Wróć tutaj” przy kroku w przebiegu wraca do stanu sprzed tej decyzji, „Od początku” zaczyna linię od nowa. Każdy powrót odtwarza w silniku cały wcześniejszy zapis od początku.
+4. „Zakończ linię tutaj” jest dostępne w każdej swobodnej decyzji Main Phase 1 po co najmniej jednej akcji. Silnik odtwarza wtedy linię kontrolnie od początku i zapisuje ją w bibliotece talii w tym samym formacie co linie solvera, z pochodzeniem „wprowadzona ręcznie” (filtr „Własne” na liście linii). Linia działa w odtwarzaczu, treningu, drzewie, endboardach, analizie i teście handtrapów, strategii, próbach odporności i eksportach.
+5. „Szukaj wariantów wokół tej linii” (w nagłówku linii i na liście linii ręcznych) uruchamia metodę 1.3 z twoją linią jako pierwszą rozgrywką. Solver otwiera jej decyzje od końca i szuka lepszych zakończeń oraz krótszych dróg do tego samego pola. Linie z wyższą oceną pola (interakcje i wieże) albo krótsze przy tym samym polu trafiają do biblioteki jako osobne linie z odnośnikiem do linii źródłowej. Budżet od 16 do 384 rozgrywek, z paskiem postępu.
+6. „Eksport JSON” zapisuje rękę, wybory i etykiety etapów. „Wczytaj plik linii” przyjmuje taki plik (wklejony lub z dysku), odtwarza go w silniku na bieżącej talii i odrzuca zapis, który do niej nie pasuje.
+
+Ograniczenia:
+
+- Opisów combo zwykłym tekstem aplikacja nie czyta. Import przyjmuje tylko plik JSON z eksportu.
+- Dostępne są te same decyzje co w liniach solvera: tylko Main Phase 1 pierwszej tury, bez zakrywania potworów, z uproszczonym wyborem strefy i pozycji, do 48 kombinacji przy wyborze kilku kart, do 512 decyzji w linii.
+- Przykładowa talia Toon Tri-Brigade jest tylko do odczytu, więc linie ręczne trafiają do jej kopii „… • własne combo” razem z liniami solvera z tego samego otwarcia.
+- Ranking w zakładce „Nauka” powstaje w kolejce. Zadanie „Ranking linii” dołącza automatycznie do 12 linii ręcznych wybranej talii; do istniejącego rankingu linia nie jest dopisywana. Dla rąk 3–5 kart ranking liczy szansę na całą rękę, a filtry „Solo” i „Pary” ich nie obejmują. Porównanie z polami solo dotyczy tylko par.
+- „Szukaj wariantów” działa w przeglądarce (także w aplikacji z kolejką), nie jako zadanie kolejki. Ocena pola to szacunek z tekstu kart, a mały budżet sprawdza tylko decyzje najbliżej końca linii.
+
 ## Ranking linii i nauka talii w 1.2
 
 Wersja 1.2 sama wskazuje, której linii combo warto nauczyć się najpierw. Działa dla dowolnej zaimportowanej talii YDK.

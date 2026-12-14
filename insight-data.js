@@ -19,6 +19,17 @@ export function openingOdds(main,opening){
  const all=pick(n,hand),none=k=>pick(n-k,hand)/all
  const copies=id=>main.filter(x=>x===id).length
  const [a,b]=opening
+ if(opening.length>2){
+   // Ręka ręcznej linii (3–5 kart): każda karta w co najmniej tylu kopiach, ile jest w otwarciu.
+   const need=[...new Set(opening)].map(id=>[copies(id),opening.filter(x=>x===id).length])
+   const ways=(i,left,pool)=>{
+     if(i===need.length)return pick(pool,left)
+     let sum=0
+     for(let k=need[i][1];k<=Math.min(need[i][0],left);k++)sum+=pick(need[i][0],k)*ways(i+1,left-k,pool)
+     return sum
+   }
+   return ways(0,hand,n-need.reduce((s,x)=>s+x[0],0))/all
+ }
  if(opening.length===1)return 1-none(copies(a))
  if(a===b){
    const k=copies(a)

@@ -59,13 +59,13 @@ try{
  }
 }catch{}
 function chooseDeck(d){
- stop();deck=d;filter='Wszystkie';endFilter=null;picked=null;$('query').value='';line=d.lines[0];frame=0;tab=d.scope==='hands'?'Test talii':'Odtwarzacz';labPage='Ręce';quiz=null;decks();draw()
+ stop();ownReset();deck=d;filter='Wszystkie';endFilter=null;picked=null;$('query').value='';line=d.lines[0];frame=0;tab=d.scope==='hands'?'Test talii':'Odtwarzacz';labPage='Ręce';quiz=null;decks();draw()
 }
 $('decks').onchange=()=>chooseDeck(library.get($('decks').value))
 function openLine(l,at=0){
  stop();if(l!==line)picked=null
  line=l;frame=at;quiz=null
- if(tab==='Drzewo'||tab==='Endboardy'||tab==='Quiz Toon'&&!line?.probes)tab='Odtwarzacz'
+ if(tab==='Drzewo'||tab==='Endboardy'||tab===OWN_TAB||tab==='Quiz Toon'&&!line?.probes)tab='Odtwarzacz'
  draw()
 }
 function favorite(){
@@ -81,7 +81,7 @@ function keywords(l){
 function showList(){
  const q=$('query').value.trim().toLowerCase()
  const source=tab==='Quiz Toon'?deck.lines.filter(l=>l.probes):deck.lines
- const rows=source.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
+ const rows=source.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&l.source||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
  if(sort===2)rows.sort((a,b)=>(b.next?.options??-1)-(a.next?.options??-1))
  if(sort===1)rows.sort((a,b)=>a.frames.length-b.frames.length)
  $('count').textContent='LINIE  ·  '+rows.length+' / '+source.length
@@ -93,6 +93,7 @@ function showList(){
   el(b,'b',(fav(l)?'★  ':'')+names(l.opening))
   const t=goal(l)
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
+  if(l.source)el(b,'small',l.source.kind==='variant'?'Wariant linii ręcznej':'Linia ręczna','ok ownbadge')
   el(b,'span',(l.frames.length-1)+' et.  ·  '+(t.length>39?t.slice(0,38)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
   b.title=t
@@ -108,29 +109,31 @@ function pile(title,ids){
  const cards=el(c,'div',null,'rowcards')
  ids.forEach(id=>tile(cards,id))
 }
-function field(parent,f,at=frame,total=line.frames.length-1){
+// mark(node,strefa,numer): wywoływane dla każdej karty na polu i w ręce (tryb „Własne combo”).
+function field(parent,f,at=frame,total=line.frames.length-1,mark){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
  el(top,'span','MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
  const grid=el(area,'div',null,'boardgrid')
- const slot=(col,row,data,label)=>{
+ const slot=(col,row,data,label,loc,seq)=>{
    const n=data?tile(grid,...data):el(grid,'div',label,'slot')
    n.style.gridColumn=col;n.style.gridRow=row
+   if(data&&mark)mark(n,loc,seq)
  }
  function stack(col,row,short,title,ids,n=ids.length){
    const b=button(grid,short+'\n'+n,()=>pile(title,ids),'slot pile')
    b.style.gridColumn=col;b.style.gridRow=row
    if(short==='DECK')b.disabled=true
  }
- slot(3,1,f.m[5],'EX 1');slot(5,1,f.m[6],'EX 2')
- for(let j=0;j<5;j++){slot(j+2,2,f.m[j],'M'+(j+1));slot(j+2,3,f.s[j],'S/T '+(j+1))}
- slot(1,2,f.s[5],'FIELD')
+ slot(3,1,f.m[5],'EX 1',4,5);slot(5,1,f.m[6],'EX 2',4,6)
+ for(let j=0;j<5;j++){slot(j+2,2,f.m[j],'M'+(j+1),4,j);slot(j+2,3,f.s[j],'S/T '+(j+1),8,j)}
+ slot(1,2,f.s[5],'FIELD',8,5)
  stack(7,1,'OUT','Wykluczone',f.banished);stack(7,2,'GY','Cmentarz',f.grave)
  stack(7,3,'DECK','Talia',[],f.d);stack(1,3,'EXTRA','Extra Deck',f.x)
  el(area,'label','RĘKA  ·  '+f.hand.length)
  const hand=el(area,'div',null,'rowcards')
  if(!f.hand.length)el(hand,'span','Brak kart w ręce','muted')
- f.hand.forEach(id=>tile(hand,id))
+ f.hand.forEach((id,i)=>{const t=tile(hand,id);mark?.(t,2,i)})
  return area
 }
 function navigate(n){stop();frame=Math.max(0,Math.min(n,line.frames.length-1));content()}
@@ -424,6 +427,9 @@ function showReport(parent,report){
 function content(){
  clearTimeout(jobPoll)
  v.replaceChildren()
+ // Silnik trybu ręcznego działa tylko przy otwartej zakładce; ręka i wybory zostają do powrotu.
+ if(tab!==OWN_TAB)ownStop()
+ if(tab===OWN_TAB){ownView();return}
  if(tab==='Kolejka'){desktopHome();return}
  if(tab==='Test talii'){laboratory();return}
  if(tab==='Nauka'){learning();return}
@@ -450,7 +456,7 @@ function draw(){
  $('layout').hidden=old;$('previous').hidden=!old
  $('tabs').replaceChildren()
  // Dwie grupy: praca z wybraną linią i widoki całej talii.
- for(const [group,labels] of [['LINIA',['Odtwarzacz','Drzewo','Trening','Strategia','Próby','Analiza','Quiz Toon']],['TALIA',['Endboardy','Nauka','Test talii',...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]){
+ for(const [group,labels] of [['LINIA',['Odtwarzacz','Drzewo','Trening','Strategia','Próby','Analiza','Quiz Toon']],['TALIA',['Endboardy','Nauka',OWN_TAB,'Test talii',...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]){
  const set=el($('tabs'),'div',null,'navgroup')
  el(set,'span',group,'navlabel')
  for(const label of labels){
@@ -470,8 +476,8 @@ function draw(){
  if(old){archive();return}
  $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+deck.coverage.length+' otwarć'
  $('filters').replaceChildren()
- for(const type of ['Wszystkie','Solo','Pary',...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),'★']){
-  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo' })[type]||type
+ for(const type of ['Wszystkie','Solo','Pary',...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(l=>l.source)?['Własne']:[]),'★']){
+  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Linie wprowadzone ręcznie i warianty znalezione wokół nich',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo' })[type]||type
  }
  if(endFilter)button($('filters'),'Pole • '+(endFilter.label.length>34?endFilter.label.slice(0,33)+'…':endFilter.label)+'  ✕',endClear,'on endchip').title='Linie do wybranego endboardu'+(endFilter.opening?' z tego otwarcia':'')+'. Kliknij, aby wyłączyć filtr.'
  showList()
@@ -488,13 +494,27 @@ function draw(){
  }else if(tab==='Endboardy'){
    el(head,'div',deck.format+'   /   '+deck.title,'tag')
    el(head,'h1','Endboardy talii')
+ }else if(tab===OWN_TAB){
+   el(head,'div',deck.format+'   /   '+deck.title,'tag')
+   el(head,'h1','Własne combo')
  }else if(line){
    frame=Math.min(frame,line.frames.length-1)
-   el(head,'div',deck.format+'   /   '+deck.title+'   /   '+(line.opening.length===1?'SOLO':'PARA'),'tag')
+   el(head,'div',deck.format+'   /   '+deck.title+'   /   '+(line.opening.length===1?'SOLO':line.opening.length===2?'PARA':'RĘKA '+line.opening.length+' KART'),'tag')
    const row=el(head,'div',null,'row')
    el(row,'h1',names(line.opening))
    button(row,fav(line)?'★':'☆',favorite).title='Dodaj lub usuń z ulubionych'
    el(head,'p','Cel • '+goal(line)+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
+   // Pochodzenie linii ręcznej lub wariantu oraz akcje, które zaczynają od zapisanych decyzji.
+   if(line.source||line.picks){
+     const origin=el(head,'div',null,'flex lineorigin')
+     if(line.source)el(origin,'span','Pochodzenie • '+lineOrigin(line),'chip')
+     const from=line.source?.kind==='variant'&&deck.lines.find(l=>l.key===line.source.from)
+     if(from)button(origin,'Linia źródłowa',()=>openLine(from),'plain')
+     if(line.picks&&typeof Worker==='function'){
+       button(origin,'Szukaj wariantów wokół tej linii',()=>runVariants(line),'plain').title='Metoda 1.3 zaczyna od decyzji tej linii i szuka lepszych zakończeń oraz krótszych dróg do tego samego pola'
+       button(origin,'Eksport linii JSON',()=>ownExport(line),'plain')
+     }
+   }
  }
  content()
 }

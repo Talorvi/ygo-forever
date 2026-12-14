@@ -10,6 +10,9 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {plan} from './desktop-plan.js'
 import {Queue} from './desktop-queue.js'
 import {insightReport,insightGuide} from './insight-data.js'
+import {parse} from './cards.js'
+import {manualState,manualLine} from './manual.js'
+import {manualBrief} from './manual-data.js'
 
 const job={title:'Ranking',ydk:readFileSync('demo.ydk','utf8'),kind:'insight',scope:'solo',threads:2,budget:2,traps:3,routes:1,search:12}
 const file=name=>join(mkdtempSync(join(tmpdir(),'tcg-insight-')),name)
@@ -157,5 +160,31 @@ test('Baza jobs-v1.sqlite z wersji 1.1 otwiera się bez utraty danych i dostaje 
    q.action('nowe','remove')
    assert.deepEqual(q.result('stare').data.coverage,[step.coverage])
    assert.equal(q.list().find(j=>j.id==='pauza').state,'paused')
+ }finally{q.close()}
+})
+test('Ranking linii w kolejce włącza linię wprowadzoną ręcznie i zachowuje jej pochodzenie',async()=>{
+ const deck=parse(job.ydk),hand=[85138716]
+ let s=manualState(deck,hand,[])
+ while((s.stages<2||!s.prompt.idle)&&s.prompt.options.length)s=manualState(deck,hand,[...s.picks,s.prompt.options[0].index])
+ const {line}=manualLine(deck,hand,s.picks)
+ const q=new Queue(file('manual.sqlite'))
+ try{
+   const id=q.add({...job,manual:manualBrief([line])})
+   const done=await until(q,id,j=>j.state==='done')
+   assert.equal(done.total,15)
+   assert.equal(done.count,15)
+   const {data}=q.result(id)
+   // Linia ręczna jest linią biblioteki i wierszem rankingu, ale nie przeszukanym otwarciem.
+   assert.equal(data.coverage.length,14)
+   assert.equal(data.references.length,14)
+   const own=data.lines.find(l=>l.key===line.key)
+   assert.deepEqual(own.frames,line.frames)
+   assert.deepEqual([own.tags,own.source],[['manual'],{kind:'manual'}])
+   const entry=data.insight.entries.find(e=>e.key===line.key)
+   assert.deepEqual(entry.opening,hand)
+   assert.ok(entry.routes.length>=1&&entry.routes[0].traps.length===3)
+   const report=insightReport(data)
+   assert.ok(report.rows.some(r=>r.entry===line.key))
+   assert.equal(report.skipped.length,0)
  }finally{q.close()}
 })

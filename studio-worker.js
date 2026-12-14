@@ -9,6 +9,8 @@ import {followup} from './followup.js'
 import {probe,defenses,rankRoutes} from './studio-probe.js'
 import {traps} from './interruptions.js'
 import {resilience} from './insight.js'
+import {manualState,manualLine,manualImport,manualSteps,variantsAround} from './manual.js'
+import {score} from './discovery.js'
 
 const send=message=>self.postMessage(message)
 // Wspólny komunikat postępu: {stage,done,total,early,detail}.
@@ -91,6 +93,29 @@ self.onmessage=async({data})=>{
     const strings={}
     for(const [id,c] of Object.entries(lookup([...Object.values(deck).flat(),...(data.ids||[])])))if(c.strings)strings[id]=c.strings
     return send({type:'described',rows,strings})
+  }
+  // Tryb „Własne combo”: stan po wyborach, zapis po kontrolnym odtworzeniu, import pliku, warianty wokół linii.
+  if(data.type==='manual')return send({type:'manual',state:manualState(deck,data.hand,data.picks)})
+  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks))})
+  if(data.type==='variants'){
+    if(![2,6,12,24,48].includes(data.budget))throw Error('Nieznany budżet')
+    return send({type:'variants',report:variantsAround(deck,data.line,{budget:data.budget},progress)})
+  }
+  if(data.type==='insightLine'){
+    // Linia ręczna w zadaniu „Ranking linii”: odtworzona z zapisu wyborów i sprawdzona jak linie solvera.
+    const {key,opening,picks,source}=data.line
+    const raw=manualSteps(deck,opening,picks)
+    const l={...lesson(deck,opening,{...raw,score:score(raw.board)}),key,tags:['manual'],source}
+    const ids=new Set(l.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]))
+    const coverage={opening,runs:0,issues:[],manual:true}
+    let study
+    try{
+      const report=resilience(deck,l,data.options)
+      l.next=report.routes[0].next
+      for(const r of report.routes)for(const f of r.line?.frames||[])for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
+      study=[report]
+    }catch(e){study=[{key,issue:e.message}]}
+    return send({type:'insight',coverage,lines:[l],study,cards:lookup([...ids].filter(id=>!deck.main.includes(id)&&!deck.extra.includes(id)))})
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,data.line,progress)})
   if(data.type==='rank'){

@@ -65,8 +65,17 @@ export function plan(input){
    if(![3,8].includes(traps))throw Error('Nieznany zestaw handtrapów')
    number(routes,0,4)
    if(![12,24,48].includes(search))throw Error('Nieprawidłowy budżet dróg')
-   const total=openings(deck.main).filter(o=>scope==='all'||o.length===1).length
-   return {...p,scope,total,traps,routes,search,defense:input.defense!==false}
+   const found=openings(deck.main).filter(o=>scope==='all'||o.length===1).length
+   // Linie wprowadzone ręcznie: zapis ręki i wyborów; silnik odtwarza je i sprawdza w wątku jak pozostałe.
+   const manual=(input.manual||[]).map(l=>{
+     if(typeof l?.key!=='string'||!l.key||l.key.length>120||!Array.isArray(l.opening)||!Array.isArray(l.picks))throw Error('Nieprawidłowa linia ręczna')
+     if(l.opening.length<1||l.opening.length>5||l.opening.some(id=>!deck.main.includes(id)))throw Error('Linia ręczna spoza tej talii')
+     if(!l.picks.length||l.picks.length>512||l.picks.some(x=>!Number.isInteger(x)||x<0||x>255))throw Error('Nieprawidłowy zapis decyzji linii ręcznej')
+     const kind=['manual','import'].includes(l.source?.kind)?l.source.kind:'manual'
+     return {key:l.key,opening:l.opening,picks:l.picks,source:{kind}}
+   })
+   if(manual.length>12||new Set(manual.map(l=>l.key)).size!==manual.length)throw Error('Najwyżej 12 różnych linii ręcznych w jednym zadaniu')
+   return {...p,scope,total:found+manual.length,traps,routes,search,defense:input.defense!==false,...(manual.length?{manual}:{})}
  }
  if(kind!=='opt')throw Error('Nieznany typ zadania')
  number(seed,0,4294967295)
@@ -104,13 +113,14 @@ export function reopen(id,p,records){
    const {name,attack,defense,type,level,attribute,text}=card(code)
    cards[code]={name,attack,defense,type,level,attribute,text}
  }
- const references=records.filter(r=>r.coverage.opening.length===1).map(r=>r.coverage)
+ const references=records.filter(r=>r.coverage.opening.length===1&&!r.coverage.manual).map(r=>r.coverage)
  const solos=new Map(references.map(r=>[r.opening[0],r]))
  const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,
    budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,threads:p.threads,simulate:p.simulate}
  for(const r of records){
    if(p.scope==='pairs'&&r.coverage.opening.length===1)continue
-   result.coverage.push(r.coverage)
+   // Linia ręczna nie jest przeszukanym otwarciem: dochodzi do linii, nie do listy otwarć.
+   if(!r.coverage.manual)result.coverage.push(r.coverage)
    Object.assign(cards,r.cards)
    for(const l of r.lines){
      l.comparison=comparePair(l,solos)

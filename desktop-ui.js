@@ -147,7 +147,9 @@ function jobForm(kind,machine){
    const routes=menu('Dodatkowe drogi',[[0,'Bez porównania'],[1,'Do 1'],[2,'Do 2'],[3,'Do 3'],[4,'Do 4']],2)
    const search=menu('Budżet dróg',[[12,'12 przebiegów'],[24,'24 przebiegi'],[48,'48 przebiegów']],24)
    const defense=menu('Obrona pola',[[1,'Tak'],[0,'Nie']])
-   config=()=>({scope:scope.value,traps:+traps.value,routes:+routes.value,search:+search.value,defense:!!+defense.value})
+   const own=manualBrief(deck.lines)
+   config=()=>({scope:scope.value,traps:+traps.value,routes:+routes.value,search:+search.value,defense:!!+defense.value,manual:own})
+   if(own.length)el(c,'p','Do rankingu dołączymy linie wprowadzone ręcznie w tej talii • '+own.length+'. Silnik odtworzy każdą z zapisanych decyzji i sprawdzi ją tak samo jak linie znalezione przez solver.','ok')
    el(c,'p','Dla każdego otwarcia zadanie wyszukuje do trzech pól, szuka innych dróg do każdego z nich i sprawdza je handtrapami, próbą Raigeki i Harpie’s Feather Duster oraz symulacją tury 3. Wynikiem jest ranking linii, choke pointy talii, poradnik i rekomendacja pierwszej linii do nauki.')
    el(c,'p','Jedno otwarcie zajmuje zwykle od kilku sekund do kilku minut. Zacznij od solo i szybkiego zestawu. Pary i pełny zestaw warto zostawić na dłuższą sesję.','muted')
  }else{

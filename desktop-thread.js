@@ -22,8 +22,10 @@ parentPort.on('message',async({idx,winner})=>{
      const {coverage,lines,cards}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,simulate:p.simulate})
      result={coverage,lines,cards}
    }else if(p.kind==='insight'){
-     const {coverage,lines,study,cards}=await call({type:'insight',index:idx,budget:p.budget,
-       options:{traps:p.traps,routes:p.routes,search:p.search,defense:p.defense}})
+     const options={traps:p.traps,routes:p.routes,search:p.search,defense:p.defense}
+     // Ostatnie jednostki zadania to linie ręczne dołączone do rankingu.
+     const own=p.manual?.[idx-(p.total-p.manual.length)]
+     const {coverage,lines,study,cards}=await call(own?{type:'insightLine',line:own,options}:{type:'insight',index:idx,budget:p.budget,options})
      result={coverage,lines,study,cards}
    }else{
      const test=idx>=p.train

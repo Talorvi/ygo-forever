@@ -1,0 +1,211 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {parse,name,card} from './cards.js'
+import {replay,equal} from './decisions.js'
+import {lesson} from './studio-engine.js'
+import {deepen} from './discovery.js'
+import {boardEffects} from './board-effects.js'
+import {value} from './evaluate.js'
+import {followup} from './followup.js'
+import {reconstruct} from './studio-probe.js'
+import {fieldKeys} from './studio-analysis.js'
+import {openingOdds} from './insight-data.js'
+import {plan} from './desktop-plan.js'
+import {explainStep} from './step-notes.js'
+import {drive} from './fraktall-path.js'
+import {manualHand,manualState,manualUndo,manualLine,manualSteps,manualImport,variantsAround,MANUAL_HAND} from './manual.js'
+import {lineFile,lineOrigin,isManual,manualBrief,handLeft} from './manual-data.js'
+
+const toon=parse(readFileSync('toon.ydk','utf8')),MAGE=34314989,RABBIT=45536531
+// Prowadzi linię tak jak interfejs: stan → wybór jednej z pokazanych opcji → nowy stan.
+function lead(deck,hand,choose,limit=400){
+ let s=manualState(deck,hand,[]),clicks=0
+ for(;clicks<limit;clicks++){
+   const index=choose(s)
+   if(index==null)break
+   assert.ok(s.prompt.options.some(o=>o.index===index),'opcja spoza listy')
+   s=manualState(deck,hand,[...s.picks,index])
+ }
+ return {state:s,clicks}
+}
+const first=stages=>s=>s.stages<stages&&s.prompt.options.length?s.prompt.options[0].index:null
+test('Własne combo: ręka 1–5 kart w kolejności talii, z limitem kopii',()=>{
+ const [a,b,c]=[...new Set(toon.main)]
+ assert.deepEqual(manualHand(toon,[c,a,b]),[a,b,c])
+ assert.throws(()=>manualHand(toon,[]),/od 1 do 5/)
+ assert.throws(()=>manualHand(toon,Array(MANUAL_HAND+1).fill(a)),/od 1 do 5/)
+ const copies=toon.main.filter(x=>x===a).length
+ assert.throws(()=>manualHand(toon,Array(copies+1).fill(a)),/kopii/)
+ assert.equal(handLeft(toon.main,[a]).get(a),copies-1)
+})
+test('Własne combo: opcje z opisem i kartą, wybory wymuszone przechodzą same i zostają w przebiegu',()=>{
+ const start=manualState(toon,[MAGE])
+ assert.equal(start.prompt.idle,true)
+ assert.equal(start.canEnd,false)
+ assert.deepEqual(start.picks,[])
+ assert.deepEqual(start.frame.hand,[MAGE])
+ const act=start.prompt.options.find(o=>o.label.startsWith('Aktywuj'))
+ assert.deepEqual(act.cards,[[MAGE,2,0]])
+ assert.match(explainStep(act.label,act.note,card).text,/^Aktywuj z ręki · Dark-Eyes Illusionist Faceless Mage/)
+ const next=manualState(toon,[MAGE],[act.index])
+ // Jedno kliknięcie, a silnik sam przeszedł przez pasy, strefę i jedyny możliwy cel.
+ assert.ok(next.picks.length>1)
+ assert.deepEqual(next.trail.map(t=>t.forced),[false,...Array(next.picks.length-1).fill(true)])
+ assert.ok(next.trail.some(t=>t.rival&&t.label==='Przeciwnik pasuje'))
+ assert.ok(next.trail.some(t=>t.note?.k==='s'&&t.note.mv))
+ assert.equal(next.prompt.idle,true)
+ assert.equal(next.canEnd,true)
+ assert.equal(next.stages,1)
+ // Ten sam stan z pełnego zapisu: odtworzenie prefiksu od początku jest powtarzalne.
+ assert.deepEqual(manualState(toon,[MAGE],next.picks),next)
+ assert.throws(()=>manualState(toon,[MAGE],[99]),/nie ma opcji/)
+})
+test('Własne combo: cofnięcie o decyzję, powrót do wcześniejszego kroku i zapis po kontrolnym odtworzeniu',()=>{
+ const {state}=lead(toon,[RABBIT],first(3))
+ assert.ok(state.stages>=2,'linia ma co najmniej dwie swobodne decyzje')
+ // Cofnięcie zdejmuje ostatni wybór gracza razem z wymuszonymi po nim.
+ const back=manualState(toon,[RABBIT],manualUndo(state))
+ const mine=state.trail.map((t,i)=>t.forced?-1:i).filter(i=>i>=0)
+ assert.equal(back.picks.length,mine.at(-1))
+ assert.deepEqual(back.trail,state.trail.slice(0,back.picks.length))
+ assert.deepEqual(manualUndo(manualState(toon,[RABBIT])),[])
+ // Powrót do dowolnego kroku to ten sam prefiks odtworzony od początku.
+ const early=manualState(toon,[RABBIT],state.picks.slice(0,mine[1]))
+ assert.deepEqual(early.trail,state.trail.slice(0,mine[1]))
+ assert.throws(()=>manualLine(toon,[RABBIT],[]),/żadnej decyzji/)
+ assert.throws(()=>manualLine(toon,[RABBIT],state.picks.slice(0,2)),/swobodnej decyzji/)
+ const {line}=manualLine(toon,[RABBIT],state.picks)
+ assert.deepEqual(line.picks,state.picks)
+ assert.deepEqual(line.tags,['manual'])
+ assert.equal(lineOrigin(line),'wprowadzona ręcznie')
+ assert.ok(isManual(line))
+ assert.match(line.key,/^45536531_m\d+-/)
+ assert.equal(line.frames.length,state.stages+1)
+ assert.ok(line.frames.every(f=>f.notes.length===f.moves.length))
+ // Ten sam format co linie solvera: odtwarzacz, obrona pola i tura 3 czytają go bez zmian.
+ const raw=manualSteps(toon,[RABBIT],line.picks)
+ assert.ok(replay(toon,[RABBIT],raw))
+ assert.deepEqual(reconstruct(toon,line).board,raw.board)
+ assert.deepEqual(lesson(toon,[RABBIT],raw).frames,line.frames)
+ assert.ok(Number.isInteger(followup(toon,line).options))
+ assert.equal(manualLine(toon,[RABBIT],state.picks).line.key,line.key)
+})
+test('Własne combo: ręka trzech kart daje linię w tym samym formacie',()=>{
+ const hand=[...new Set(toon.main)].slice(0,3)
+ const {state}=lead(toon,hand,first(2))
+ const {line}=manualLine(toon,hand,state.picks)
+ assert.deepEqual(line.opening,manualHand(toon,hand))
+ assert.equal(line.frames[0].hand.length,3)
+ assert.ok(replay(toon,line.opening,manualSteps(toon,line.opening,line.picks)))
+ // Szansa na rękę w pięciu kartach: dla trzech kopii jednej nazwy zgodna z wyliczeniem wprost.
+ const a=toon.main.find(id=>toon.main.filter(x=>x===id).length===3)
+ const n=toon.main.length,c=(x,y)=>{if(y<0||y>x)return 0;let r=1;for(let i=0;i<y;i++)r=r*(x-i)/(i+1);return r}
+ assert.ok(Math.abs(openingOdds(toon.main,[a,a,a])-c(n-3,2)/c(n,5))<1e-12)
+ const odds=openingOdds(toon.main,line.opening)
+ assert.ok(odds>0&&odds<openingOdds(toon.main,line.opening.slice(0,2)))
+})
+test('Własne combo: plik linii wraca przez import z kontrolą w silniku, a zmieniony zapis jest odrzucany',()=>{
+ const {state}=lead(toon,[MAGE],first(2))
+ const {line}=manualLine(toon,[MAGE],state.picks)
+ const file=lineFile(toon,line)
+ assert.deepEqual([file.kind,file.version,file.origin],['line',1,'wprowadzona ręcznie'])
+ const back=manualImport(toon,JSON.stringify(file)).line
+ assert.deepEqual(back.frames,line.frames)
+ assert.deepEqual(back.source,{kind:'import',from:line.key})
+ assert.equal(lineOrigin(back),'zaimportowana z pliku')
+ // Pełny zapis linii (jak w bibliotece) też jest przyjmowany.
+ assert.deepEqual(manualImport(toon,line).line.picks,line.picks)
+ assert.throws(()=>manualImport(toon,'Normal Summon Mage, potem Toon World'),/JSON/)
+ assert.throws(()=>manualImport(toon,{opening:[MAGE]}),/picks/)
+ assert.throws(()=>manualImport(toon,{...file,picks:file.picks.slice(0,-1)}),/swobodnej decyzji|różni się/)
+ assert.throws(()=>manualImport(toon,{...file,frames:file.frames.map((f,i)=>i?f:{moves:['Normal Summon · Coś innego']})}),/różni się/)
+ const other=parse(readFileSync('demo.ydk','utf8'))
+ assert.throws(()=>manualImport(other,file),/kopii/)
+})
+test('Ziarno metody 1.3: linia gracza jest pierwszą rozgrywką, a jej decyzje są punktami rozwidlenia',()=>{
+ // Linia urwana po pierwszej akcji: solver ma ją przedłużyć do lepszego pola.
+ const {state}=lead(toon,[RABBIT],first(1))
+ const {line}=manualLine(toon,[RABBIT],state.picks)
+ const seed=manualSteps(toon,[RABBIT],line.picks)
+ let calls=0
+ const found=deepen(toon,[RABBIT],{budget:2,seed:seed.steps,onRun:(done,total)=>{calls++;assert.ok(done<=total)}})
+ assert.deepEqual(found.issues,[])
+ assert.equal(calls,found.runs)
+ // Pole ziarna jest wśród wyników z dokładnie tymi krokami.
+ const own=found.lines.find(l=>equal(l.board,seed.board))
+ assert.deepEqual(own.steps,seed.steps)
+ assert.ok(found.lines.every(l=>replay(toon,[RABBIT],l)))
+ assert.ok(found.runs>1&&found.lines.length>1,'po ziarnie idą kolejne rozgrywki')
+ // Bez ziarna metoda działa jak dotąd.
+ assert.deepEqual(deepen(toon,[RABBIT],{budget:2}).shortcuts,[])
+ const report=variantsAround(toon,line,{budget:2})
+ assert.deepEqual(report.issues,[])
+ assert.equal(report.source,line.key)
+ assert.equal(report.base.decisions,line.picks.length)
+ assert.ok(report.found.length>0,'znaleziono wariant')
+ for(const f of report.found){
+   assert.deepEqual(f.line.tags,['variant'])
+   assert.equal(f.line.source.from,line.key)
+   assert.match(lineOrigin(f.line),/wariant|krótsza/)
+   const raw=manualSteps(toon,[RABBIT],f.line.picks)
+   assert.ok(replay(toon,[RABBIT],raw))
+   if(f.why==='better')assert.ok(value(raw.board)>report.base.value)
+   else{
+     assert.ok(f.decisions<report.base.decisions&&value(raw.board)>=report.base.value)
+     assert.deepEqual(fieldKeys(raw.board),fieldKeys(seed.board))
+   }
+ }
+ assert.throws(()=>variantsAround(toon,{...line,frames:[...line.frames.slice(0,-1),{...line.frames.at(-1),hand:[1]}]}),/różni się/)
+})
+test('Ranking linii w kolejce przyjmuje linie ręczne jako dodatkowe jednostki zadania',()=>{
+ const {state}=lead(toon,[MAGE],first(1))
+ const {line}=manualLine(toon,[MAGE],state.picks)
+ const job={kind:'insight',scope:'solo',threads:1,budget:2,ydk:readFileSync('toon.ydk','utf8')}
+ const base=plan(job)
+ const brief=manualBrief([line,{...line,tags:[]},{...line,key:'x',tags:['manual'],picks:undefined}])
+ assert.deepEqual(brief,[{key:line.key,opening:line.opening,picks:line.picks,source:{kind:'manual'}}])
+ const p=plan({...job,manual:brief})
+ assert.equal(p.total,base.total+1)
+ assert.deepEqual(p.manual,brief)
+ assert.equal(base.manual,undefined)
+ assert.throws(()=>plan({...job,manual:[{...brief[0],opening:[1]}]}),/spoza tej talii/)
+ assert.throws(()=>plan({...job,manual:[{...brief[0],picks:['x']}]}),/zapis decyzji/)
+ assert.throws(()=>plan({...job,manual:[brief[0],brief[0]]}),/12 różnych/)
+})
+test('Wzorzec Fraktalla prowadzony przez tryb ręczny: 174 decyzje, pięć interakcji, a warianty dokładają szóstą',()=>{
+ const deck=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),hand=[87209160]
+ const oracle=drive(deck,hand)
+ const want=lesson(deck,hand,{steps:oracle.steps,board:oracle.next.board}).picks
+ assert.equal(want.length,174)
+ const {state,clicks}=lead(deck,hand,s=>{
+   // Wybory wymuszone silnik zrobił sam i muszą być tymi ze wzorca.
+   assert.deepEqual(s.picks,want.slice(0,s.picks.length))
+   return want[s.picks.length]
+ })
+ assert.deepEqual(state.picks,want)
+ assert.ok(clicks<100,'gracz klika tylko rzeczywiste decyzje: '+clicks)
+ assert.equal(state.canEnd,true)
+ const {line}=manualLine(deck,hand,state.picks)
+ assert.ok(replay(deck,hand,manualSteps(deck,hand,line.picks)))
+ const end=line.frames.at(-1),fx=boardEffects(end,card)
+ assert.deepEqual(fx.interactions.map(x=>name(x.id)).sort(),['Ancient Warriors Oath - Double Dragon Lords','Animimicat','Evil Box','Mind Scan','Toon Terror'])
+ assert.equal(state.interactions,5)
+ assert.equal(value(end),16.35)
+ // Druga akcja po końcu wzorca jest dostępna od razu…
+ assert.ok(state.prompt.options.some(o=>o.label==='Special Summon · Tri-Brigade Shuraig the Ominous Omen'))
+ // …a „Szukaj wariantów” z małym budżetem znajduje z niej lepsze pole i krótszą drogę do pola wzorca.
+ const report=variantsAround(deck,line,{budget:6})
+ assert.deepEqual(report.issues,[])
+ console.log('Fraktall ręcznie',{klikniecia:clicks,decyzje:line.picks.length,etapy:line.frames.length-1,wartosc:value(end),interakcje:fx.interactions.map(x=>name(x.id)+' ('+x.kind+')'),
+   pole:[...end.monsters,...end.spells].map(name)})
+ for(const f of report.found){
+   const b=f.line.frames.at(-1)
+   console.log('wariant',f.why,{wartosc:f.value,interakcje:f.interactions,decyzje:f.decisions,pole:[...b.monsters,...b.spells].map(name),
+     dalej:f.why==='better'?manualSteps(deck,hand,f.line.picks).steps.slice(174).map(s=>s.label).filter(l=>!/^(Pas$|Przeciwnik|Strefa|Pozycja)/.test(l)):undefined})
+ }
+ const best=report.found.find(f=>f.why==='better')
+ assert.ok(best&&best.interactions>=6&&best.value>16.35)
+ assert.ok(best.line.frames.at(-1).monsters.includes(99726621),'drugi Shuraig na polu')
+ assert.ok(report.found.some(f=>f.why==='shorter'&&f.decisions<174))
+})

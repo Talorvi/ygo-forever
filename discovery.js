@@ -198,7 +198,11 @@ function deepPriority(m,c,b,hint){
   }
   return priority(m,c,b)
 }
-export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}){
+// `seed`: a known line (its steps) played first as the best known playout. Its
+// decisions are opened as branch points like those of any other playout, and a
+// later playout that rejoins one of its positions sooner is reported in
+// `shortcuts` ({steps, at}: the seed can be resumed from its step `at`).
+export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun}={}){
   depth??=DEEP_DEPTH
   const limit=budget*DEEP_RUNS,alternatives=2+Math.floor(Math.log2(Math.max(2,limit)))
   const boards=new Map(),seen=new Set(),issues=new Set(),groups=new Map()
@@ -209,9 +213,11 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
   const pool=[],learned=new Map(),failed=new Map()
   // Positions already played on from, and how often each decision was reopened.
   const states=new Map(),decisions=new Map()
+  const seedPlaces=new Map(),shortcuts=[]
   let runs=0,cut=0,visits=0
   // One playout: follow `prefix`, then the top-ranked option to the end.
-  function play(prefix){
+  // `open`: the prefix is the seed, so its own decisions are branch points too.
+  function play(prefix,open=false){
     runs++
     const steps=[],forks=[],trail=[],used=[]
     let current,active=0,place='',since=[],hint,chain=0,best=-Infinity,bestAt=0,bestKey='',joined
@@ -241,9 +247,12 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
             // Already played on from here: the rest of this playout would repeat it.
             stats.revisits++
             joined=old
+            const at=seedPlaces.get(place)
+            if(at>steps.length)shortcuts.push({steps:steps.slice(),at})
             return
           }
           trail.push({place,q:active?outcome(current):-Infinity,key:JSON.stringify(current)})
+          if(open&&steps.length<=prefix.length)seedPlaces.set(place,steps.length)
         }
         if(steps.length>=depth){cut++;return}
         if(!available.length){
@@ -251,19 +260,26 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
           return
         }
         let next=prefix[steps.length]
-        if(next){
-          if(!available.some(c=>equal(c,next)))throw Error('Rozbieżność prefiksu')
-        }else{
+        if(next&&!available.some(c=>equal(c,next)))throw Error('Rozbieżność prefiksu')
+        if(!next||open){
           const ranked=available.map(c=>({c,value:deepPriority(m,c,current,hint)+(learned.get(sign(m,c))||0)})).sort((a,b)=>b.value-a.value)
-          const options=distinct(m,ranked.map(x=>x.c)).map(c=>ranked.find(x=>x.c===c))
+          let options=distinct(m,ranked.map(x=>x.c)).map(c=>ranked.find(x=>x.c===c))
           stats.merged+=ranked.length-options.length
           cut+=ranked.length-options.length
+          if(next){
+            // The seed's own choice leads; every other choice is a branch from it.
+            const key=optionKey(m,next),own=ranked.find(x=>equal(x.c,next))
+            options=[own,...options.filter(x=>optionKey(m,x.c)!==key)]
+          }
           next=options[0].c
           const where=place+'|'+since.join('>')
           options.forEach((x,i)=>{
             if(i===0)return
             if(i>alternatives||repeatsOrder(m,x.c)){cut++;return}
-            forks.push({at:steps.length,c:x.c,gap:x.value-options[0].value,where,idle,sign:sign(m,x.c)})
+            // Branches of the seed are tried from its end backwards (endings first), and the
+            // ranking that would have chosen otherwise than the seed earns them nothing.
+            const seeded=open&&steps.length<prefix.length,gap=x.value-options[0].value
+            forks.push({at:steps.length,far:seed?Math.abs(seed.length-steps.length):steps.length,c:x.c,gap:seeded?Math.min(0,gap):gap,where,idle,sign:sign(m,x.c)})
           })
         }
         if(available.length>1)since.push(optionKey(m,next))
@@ -294,9 +310,10 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
     if(best>stats.outcome)stats.outcome=best
     return {steps,forks,best,bestAt,bestKey,joined:!!joined}
   }
-  let prefix=[],origin
+  let prefix=seed??[],origin
   while(prefix&&runs<limit){
-    const r=play(prefix)
+    const r=play(prefix,!!seed&&runs===0)
+    onRun?.(runs,limit)
     if(origin){
       const gain=r.best-origin.line.best
       if(gain>0.05)learned.set(origin.sign,Math.min(6,(learned.get(origin.sign)||0)+Math.min(3,gain)))
@@ -317,7 +334,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
     let pick=-1,top=-Infinity
     for(let i=0;i<pool.length;i++){
       const f=pool[i],l=f.line,x=failed.get(f.sign)
-      const v=l.best-2*Math.sqrt(l.group.spawned)+0.3*f.gap-0.75*f.node.tried-(x?x.lost/(x.n+1):0)+(f.idle&&f.at===l.bestAt?0.3:0)-0.002*f.at
+      const v=l.best-2*Math.sqrt(l.group.spawned)+0.3*f.gap-0.75*f.node.tried-(x?x.lost/(x.n+1):0)+(f.idle&&f.at===l.bestAt?0.3:0)-0.002*f.far
       if(v>top){top=v;pick=i}
     }
     if(pick<0)break
@@ -332,5 +349,5 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false}={}
   cut+=pool.length
   const lines=[...boards.values()].sort((a,b)=>b.value-a.value||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
   stats.positions=states.size
-  return {opening,runs,cut,visits,stats,issues:[...issues],lines,hashes:[...seen]}
+  return {opening,runs,cut,visits,stats,issues:[...issues],lines,hashes:[...seen],shortcuts}
 }
