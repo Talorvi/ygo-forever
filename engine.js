@@ -12,9 +12,20 @@ function read(file){
   return scripts.get(file)
 }
 const team={startingDrawCount:0,drawCountPerTurn:1,startingLP:8000}
-export function run(deck,opening,visit,{seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck}={}){
+export function run(deck,opening,visit,settings){
+  const duel=duelSteps(deck,opening,settings)
+  try{
+    for(let next=duel.next();!next.done;){
+      const {msg,snapshot,extra,layout}=next.value
+      const response=visit(msg,snapshot,extra,layout)
+      if(!response)return
+      next=duel.next(response)
+    }
+  }finally{duel.return()}
+}
+export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck}={}){
   const errors=[]
-  const h=lib.createDuel({team1:team,team2:{...team,startingDrawCount:5},
+  const h=lib.createDuel({team1:{...team,startingDrawCount},team2:{...team,startingDrawCount:5},
     flags:D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER,
     seed,cardReader:card,scriptReader:read,
     errorHandler:(type,msg)=>errors.push(msg)})
@@ -34,6 +45,7 @@ export function run(deck,opening,visit,{seed=[1n,2n,3n,4n],onDraw,onMessages,opp
     deck.extra.forEach(id=>add(id,64))
     opening.forEach(id=>add(id,2))
     ;(opponentDeck??deck.main).forEach(id=>add(id,1,1))
+    opponentExtra.forEach(id=>add(id,64,1))
     if(opponentSpell)add(opponentSpell,1,1)
     lib.startDuel(h)
     const zone=(location,flags=1)=>lib.duelQueryLocation(h,{controller:0,location,flags}).filter(Boolean)
@@ -48,6 +60,8 @@ export function run(deck,opening,visit,{seed=[1n,2n,3n,4n],onDraw,onMessages,opp
         .map(c=>c?[c.code,c.position]:null)
       return {m:slots(4),s:slots(8),x:zone(64).map(c=>c.code),d:zone(1).length}
     }
+    const query=(controller,location)=>lib.duelQueryLocation(h,{controller,location,flags:3})
+    const hand=controller=>query(controller,2).filter(Boolean).map(c=>c.code)
     for(let i=0;i<5000;i++){
       const state=lib.duelProcess(h)
       const messages=lib.duelGetMessage(h)
@@ -55,11 +69,13 @@ export function run(deck,opening,visit,{seed=[1n,2n,3n,4n],onDraw,onMessages,opp
       if(onDraw)for(const m of messages)if(m.type===M.DRAW&&m.player===0)onDraw(m.drawn)
       if(errors.length) throw Error(errors[0])
       if(messages.some(m=>m.type===M.RETRY)) throw Error('RETRY')
+      // Tura przeszła na wskazanego gracza: ostatni odczyt pola przed zamknięciem pojedynku.
+      if(stopOnTurn!=null&&messages.some(m=>m.type===M.NEW_TURN&&m.player===stopOnTurn)){yield {over:true,snapshot,hand,query};return}
       if(state===P.END) return
       if(state===P.CONTINUE) continue
       const msg=messages.at(-1)
       if(!msg) throw Error('Brak decyzji')
-      const response=visit(msg,snapshot,()=>zone(64).map(c=>c.code),layout)
+      const response=yield {msg,snapshot,extra:()=>zone(64).map(c=>c.code),layout,hand,query}
       if(!response) return
       lib.duelSetResponse(h,response)
     }

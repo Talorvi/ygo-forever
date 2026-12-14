@@ -4,7 +4,7 @@ import {OcgMessageType as M} from 'ocgcore-wasm'
 import assert from './checks.js'
 
 // Match a replay to another initial hand. Engine indices are only local to a prompt.
-function key(m,step){
+export function key(m,step){
   const r=step.response
   const source=m.type===M.SELECT_IDLECMD?({0:m.summons,1:m.special_summons,4:m.spell_sets,5:m.activates})[r.action]:
     m.type===M.SELECT_CHAIN?m.selects:m.type===M.SELECT_UNSELECT_CARD?m.select_cards:undefined
