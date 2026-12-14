@@ -2,6 +2,7 @@ import {parse,openings,name,format,card} from './cards.js'
 import {comparePair} from './studio-analysis.js'
 import {tallyHands,pairedHands} from './studio-lab-data.js'
 import {insightReport,insightReason} from './insight-data.js'
+import {etaOpenings} from './studio-eta.js'
 import {availableParallelism,freemem,totalmem} from 'node:os'
 export const encoder=d=>['#main',...d.main,'#extra',...d.extra,'!side',...d.side,''].join('\n')
 export function machine(){
@@ -36,6 +37,15 @@ export function changed(deck,change){
  const main=deck.main.slice()
  if(change.from)main[main.indexOf(change.from)]=change.to
  return {...deck,main}
+}
+// Rodzaje jednostek pracy według zakresów indeksów. Waga to wstępny stosunek
+// czasu do pierwszego rodzaju, używany, zanim dany rodzaj ma własne pomiary.
+export function unitGroups(p){
+ if(p.kind==='opt')return [{kind:'hand',from:0,to:p.train,weight:1},
+   {kind:'check',from:p.train,to:p.total,weight:2*p.checkBudget/p.budget}]
+ const solo=Math.min(p.total,new Set(p.deck.main).size)
+ const [a,b]=etaOpenings(solo,p.total,p.kind==='insight'?2.2:1.3)
+ return [{...a,from:0,to:solo},{...b,from:solo,to:p.total}]
 }
 export function plan(input){
  const {kind,budget,seed,threads,scope,goal}=input

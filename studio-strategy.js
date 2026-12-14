@@ -15,13 +15,14 @@ function runStrategy(count){
  const source=line
  modal(count?'Ranking odporności':'Następna tura')
  const status=el(c,'p',count?'Szukanie dróg do tego samego pola…':'Odtwarzanie kolejnych tur w silniku…')
- const meter=el(c,'progress')
+ const track=progressTrack(c,count?'Postęp rankingu odporności':'Postęp symulacji tury 3')
  button(c,'Przerwij',close)
  session(ydk(deck.deck),w=>w.postMessage({type:count?'rank':'followup',line:source,count}),(w,m,group)=>{
-   if(m.type==='ranking'){
-     meter.max=count;meter.value=m.done
-     status.textContent=(m.done+1)+' / '+count+' · '+base.cards[m.trap].name+
-       (m.number?' · wariant '+(m.index+1)+' / '+m.total+' · okno '+m.number+' / '+Math.min(16,m.windows):'')
+   if(m.type==='progress'){
+     track.report(m)
+     const d=m.detail
+     if(d)status.textContent='Karta '+(d.turn+1)+' / '+d.count+' · '+base.cards[d.trap].name+
+       ' · wariant '+(d.index+1)+' / '+d.routes+' · okno '+d.number+' / '+Math.min(16,d.windows)
      return
    }
    if(m.type!=='ranked'&&m.type!=='next')return

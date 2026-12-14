@@ -3127,10 +3127,13 @@ function simulate2(deck, line) {
   if (!result) throw Error("Nie osi\u0105gni\u0119to trzeciej tury");
   return result;
 }
-function followup(deck, line) {
+function followup(deck, line, progress2) {
   try {
+    progress2?.({ stage: "next", done: 0, total: 2 });
     const first = simulate2(deck, line);
+    progress2?.({ stage: "next", done: 1, total: 2 });
     if (!equal(first, simulate2(deck, line))) throw Error("Nie uda\u0142o si\u0119 potwierdzi\u0107 zasob\xF3w");
+    progress2?.({ stage: "next", done: 2, total: 2 });
     return first;
   } catch (e2) {
     return { issue: e2.message };
@@ -3312,20 +3315,35 @@ function findVariants(deck, selected, { limit = 3, budget = 24 } = {}) {
   }
   return { routes, warnings: [...warnings], runs: result.runs, field };
 }
-function testRoutes(deck, selected, variants, trap, progress) {
-  const { routes, warnings, runs, field } = variants;
+function scout(deck, selected, variants, trap) {
   const { opening } = selected;
+  return variants.routes.map((route) => {
+    try {
+      const ctx = route.prepared ??= prepare(deck, { opening, line: route.raw, profile: { field: variants.field } });
+      const { spots, path } = windows(ctx, trap);
+      return { ctx, spots, path };
+    } catch (e2) {
+      return { issue: e2.message };
+    }
+  });
+}
+var planned = (plan) => plan.reduce((n2, r) => n2 + Math.min(16, r.spots?.length || 0), 0);
+function testRoutes(deck, selected, variants, trap, progress2, plan = scout(deck, selected, variants, trap)) {
+  const { routes, warnings, runs } = variants;
   const rows = [];
-  for (const [index, { raw, line }] of routes.entries()) {
+  for (const [index, { line }] of routes.entries()) {
     const row = { line: index ? line : null, tests: [], issues: [], windows: 0 };
     rows.push(row);
+    const { ctx, spots, path, issue } = plan[index];
+    if (issue) {
+      row.issues.push(issue);
+      continue;
+    }
     try {
-      const ctx = routes[index].prepared ??= prepare(deck, { opening, line: raw, profile: { field } });
-      const { spots, path } = windows(ctx, trap);
       row.windows = spots.length;
       if (spots.length > 16) row.issues.push("Limit pierwszych 16 okien");
       for (const spot of spots.slice(0, 16)) {
-        progress?.({ index, total: routes.length, number: spot.number, windows: spots.length });
+        progress2?.({ index, routes: routes.length, number: spot.number, windows: spots.length });
         try {
           for (const t of testWindow(ctx, trap, path, spot, 4)) {
             const { number, when, step, target, outcome, draws, moves } = t;
@@ -3341,9 +3359,15 @@ function testRoutes(deck, selected, variants, trap, progress) {
   }
   return { rows, warnings, trap, runs };
 }
-function probe2(deck, selected, trap, progress) {
+function probe2(deck, selected, trap, progress2) {
   if (!traps.includes(trap)) throw Error("Nieznana karta");
-  return testRoutes(deck, selected, findVariants(deck, selected), trap, progress);
+  progress2?.({ stage: "search" });
+  const variants = findVariants(deck, selected);
+  const plan = scout(deck, selected, variants, trap), total = planned(plan);
+  let done = 0;
+  const report = testRoutes(deck, selected, variants, trap, progress2 && ((detail) => progress2({ stage: "test", done: done++, total, detail })), plan);
+  progress2?.({ stage: "test", done: total, total });
+  return report;
 }
 function summarize(row) {
   const misses = row.tests.filter((t) => t.outcome === "miss").length;
@@ -3357,8 +3381,9 @@ function summarize(row) {
     status: misses ? "blocked" : unknown ? "unknown" : row.windows ? "held" : "closed"
   };
 }
-function rankRoutes(deck, selected, count = 3, progress, options) {
+function rankRoutes(deck, selected, count = 3, progress2, options) {
   if (![3, 8].includes(count)) throw Error("Nieznany zakres test\xF3w");
+  progress2?.({ stage: "search" });
   const variants = findVariants(deck, selected, options);
   const rows = variants.routes.map(({ line }, index) => ({
     index,
@@ -3369,11 +3394,13 @@ function rankRoutes(deck, selected, count = 3, progress, options) {
     draws: 0,
     next: followup(deck, line)
   }));
-  const reports = [];
-  for (const [i, trap] of traps.slice(0, count).entries()) {
-    const notify = (spot) => progress?.({ trap, done: i, count, ...spot });
-    notify({});
-    const report = testRoutes(deck, selected, variants, trap, notify);
+  const reports = [], list2 = traps.slice(0, count);
+  const plans = progress2 && list2.map((trap) => scout(deck, selected, variants, trap));
+  const total = plans?.reduce((n2, plan) => n2 + planned(plan), 0);
+  let done = 0;
+  for (const [i, trap] of list2.entries()) {
+    const notify = progress2 && ((spot) => progress2({ stage: "test", done: done++, total, detail: { trap, turn: i, count, ...spot } }));
+    const report = testRoutes(deck, selected, variants, trap, notify, plans?.[i]);
     reports.push(report);
     for (const [j2, test] of report.rows.entries()) {
       const row = rows[j2], detail = summarize(test);
@@ -3383,30 +3410,42 @@ function rankRoutes(deck, selected, count = 3, progress, options) {
       row.draws = Math.max(row.draws, detail.draws);
     }
   }
+  progress2?.({ stage: "test", done: total, total });
   rows.sort((a, b2) => b2.safe - a.safe || a.unknown - b2.unknown || a.draws - b2.draws || (b2.next.options ?? -1) - (a.next.options ?? -1) || a.steps - b2.steps || a.index - b2.index);
   return { rows, reports, count };
 }
-function defenses(deck, selected) {
+function defenses(deck, selected, progress2) {
+  progress2?.({ stage: "control" });
   const raw = reconstruct(deck, selected);
   const { opening } = selected;
-  return [RAIGEKI, DUSTER].map((spell) => {
+  const controls = [RAIGEKI, DUSTER].map((spell) => {
     try {
-      const baseline = probe(deck, opening, raw, spell, false);
-      if (baseline.status === "unavailable") return { spell, unavailable: true };
-      const responses = baseline.offered.slice(0, 12).map((code, index) => {
-        try {
-          const play = () => probe(deck, opening, raw, spell, { code, index });
-          const attempt = play();
-          if (attempt.status !== "resolved" || attempt.reply !== code || !equal(attempt, play())) throw Error("Niepotwierdzona odpowied\u017A");
-          return { code, negated: attempt.negated, disabled: !!attempt.disabled, after: attempt.after };
-        } catch (e2) {
-          return { code, issue: e2.message };
-        }
-      });
-      return { spell, control: baseline.after, responses, truncated: baseline.offered.length > 12 };
+      return { spell, baseline: probe(deck, opening, raw, spell, false) };
     } catch (e2) {
       return { spell, issue: e2.message };
     }
+  });
+  const replies = (c) => c.baseline && c.baseline.status !== "unavailable" ? c.baseline.offered.slice(0, 12) : [];
+  const total = controls.reduce((n2, c) => n2 + replies(c).length, 0);
+  let done = 0;
+  progress2?.({ stage: "replies", done, total });
+  return controls.map((c) => {
+    const { spell, baseline } = c;
+    if (c.issue) return { spell, issue: c.issue };
+    if (baseline.status === "unavailable") return { spell, unavailable: true };
+    const responses = replies(c).map((code, index) => {
+      try {
+        const play = () => probe(deck, opening, raw, spell, { code, index });
+        const attempt = play();
+        if (attempt.status !== "resolved" || attempt.reply !== code || !equal(attempt, play())) throw Error("Niepotwierdzona odpowied\u017A");
+        return { code, negated: attempt.negated, disabled: !!attempt.disabled, after: attempt.after };
+      } catch (e2) {
+        return { code, issue: e2.message };
+      } finally {
+        progress2?.({ stage: "replies", done: ++done, total });
+      }
+    });
+    return { spell, control: baseline.after, responses, truncated: baseline.offered.length > 12 };
   });
 }
 
@@ -3543,7 +3582,7 @@ function execute(ctx, order, spot, path, policy, prefix, queue, limit = 220) {
   }, settings);
   return best;
 }
-function explore(ctx, order, spot, path, policy) {
+function explore(ctx, order, spot, path, policy, tick) {
   const queue = [[]], best = [], issues = /* @__PURE__ */ new Set();
   let runs = 0;
   while (queue.length && runs < policy.budget) {
@@ -3556,6 +3595,7 @@ function explore(ctx, order, spot, path, policy) {
     } catch (e2) {
       issues.add(e2.message);
     }
+    tick?.(runs);
   }
   const outcomes = [];
   for (const n2 of [2, 1]) {
@@ -3580,22 +3620,36 @@ function pressure(deck, line, ids, { budget = 6, second = 1, last = false, sameC
   const field = fieldKeys(original.board);
   if (!field.length) throw Error("Wybierz niepuste pole");
   const ctx = prepare(deck, { opening: line.opening, line: original, profile: { field } });
-  const groups2 = [];
-  for (const order of [ids, ids.slice().reverse()]) {
+  const plans = [ids, ids.slice().reverse()].map((order) => {
     const group = { order, rows: [] };
-    groups2.push(group);
     try {
       const { spots, path } = windows(ctx, ...order);
       group.windows = spots.length;
-      for (const spot of spots.slice(0, cap)) {
-        notify?.({ order, number: spot.number, total: Math.min(cap, spots.length) });
-        group.rows.push(explore(ctx, order, spot, path, { budget, second, last, sameChain }));
+      return { group, path, spots: spots.slice(0, cap) };
+    } catch (e2) {
+      group.issue = e2.message;
+      return { group, spots: [] };
+    }
+  });
+  const total = plans.reduce((n2, g) => n2 + g.spots.length * budget, 0);
+  let base = 0;
+  const report = (done, order, spot, count) => notify?.({ stage: "trial", done, total, early: true, detail: { order, number: spot.number, total: count } });
+  for (const { group, path, spots } of plans) {
+    const { order } = group;
+    try {
+      for (const spot of spots) {
+        report(base, order, spot, spots.length);
+        group.rows.push(explore(ctx, order, spot, path, { budget, second, last, sameChain }, (runs) => {
+          if (runs < budget) report(base + runs, order, spot, spots.length);
+        }));
+        base += budget;
       }
     } catch (e2) {
       group.issue = e2.message;
     }
   }
-  return { groups: groups2, policy: { budget, second, last, sameChain, cap } };
+  notify?.({ stage: "trial", done: total, total, early: true });
+  return { groups: plans.map((g) => g.group), policy: { budget, second, last, sameChain, cap } };
 }
 
 // pressure-field.js
@@ -3704,13 +3758,17 @@ function grade(attempt, pass2) {
 function compare(x2, y) {
   return y.independent - x2.independent || y.stopped - x2.stopped || y.kept - x2.kept || y.final.hand.length - x2.final.hand.length || x2.spent - y.spent;
 }
-function orderTest(deck, opening, raw, order) {
+function orderTest(deck, opening, raw, order, tick) {
   const issues = /* @__PURE__ */ new Set(), paths = [];
   const goal = fieldKeys(raw.board);
   let count = 0;
   const test = (plan) => {
     count++;
-    return verify(deck, opening, raw, order, plan);
+    try {
+      return verify(deck, opening, raw, order, plan);
+    } finally {
+      tick?.();
+    }
   };
   try {
     const base = test([]);
@@ -3752,10 +3810,13 @@ function orderTest(deck, opening, raw, order) {
   const preserved = paths.slice().sort((x2, y) => y.kept - x2.kept || compare(x2, y))[0];
   return { order, issues: [...issues], count, control, best, preserved, verified: paths.length };
 }
-function fieldTrial(deck, line) {
+function fieldTrial(deck, line, progress2) {
+  progress2?.({ stage: "field", done: 0, total: null });
   const raw = reconstruct(deck, line);
   if (!fieldKeys(raw.board).length) throw Error("Wybierz niepuste pole");
-  return [[RAIGEKI, DUSTER], [DUSTER, RAIGEKI]].map((order) => orderTest(deck, line.opening, raw, order));
+  let done = 0;
+  const tick = progress2 && (() => progress2({ stage: "field", done: ++done, total: null }));
+  return [[RAIGEKI, DUSTER], [DUSTER, RAIGEKI]].map((order) => orderTest(deck, line.opening, raw, order, tick));
 }
 
 // hands09.js
@@ -3863,8 +3924,8 @@ function shield(deck, line) {
     return { issue: e2.message };
   }
 }
-function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, defense = true } = {}, progress) {
-  const ranking = rankRoutes(deck, line, traps2, progress, { limit: routes + 1, budget: search });
+function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, defense = true } = {}, progress2) {
+  const ranking = rankRoutes(deck, line, traps2, progress2, { limit: routes + 1, budget: search });
   const first = ranking.reports[0];
   const rows = ranking.rows.slice().sort((a, b2) => a.index - b2.index);
   return { key: line.key, runs: first.runs, warnings: first.warnings, routes: rows.map((row) => {
@@ -3881,6 +3942,7 @@ function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, de
 
 // studio-worker.js
 var send = (message) => self.postMessage(message);
+var progress = (m2) => send({ type: "progress", ...m2 });
 var session;
 async function init(data) {
   const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
@@ -3941,8 +4003,8 @@ self.onmessage = async ({ data }) => {
     if (!session) throw Error("Wczytaj tali\u0119 ponownie.");
     const { deck, all } = session;
     if (data.type === "pressure") {
-      const defense = fieldTrial(deck, data.line);
-      const report = pressure(deck, data.line, data.ids, data.policy, (m2) => send({ type: "checking", ...m2 }));
+      const defense = fieldTrial(deck, data.line, progress);
+      const report = pressure(deck, data.line, data.ids, data.policy, progress);
       const ids = /* @__PURE__ */ new Set();
       for (const g of report.groups) for (const r of g.rows) for (const f of r.result?.frames || []) {
         for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]) ids.add(id);
@@ -3960,14 +4022,14 @@ self.onmessage = async ({ data }) => {
       const results = session.lists.map((list2) => handTest(list2, session.config, data.index));
       return send({ type: "handResult", index: data.index, results });
     }
-    if (data.type === "followup") return send({ type: "next", next: followup(deck, data.line) });
+    if (data.type === "followup") return send({ type: "next", next: followup(deck, data.line, progress) });
     if (data.type === "rank") {
-      const ranking = rankRoutes(deck, data.line, data.count, (m2) => send({ type: "ranking", ...m2 }));
+      const ranking = rankRoutes(deck, data.line, data.count, progress);
       return send({ type: "ranked", ranking });
     }
-    if (data.type === "defense") return send({ type: "defense", rows: defenses(deck, data.line) });
+    if (data.type === "defense") return send({ type: "defense", rows: defenses(deck, data.line, progress) });
     if (data.type === "probe") {
-      const report = probe2(deck, data.line, data.trap, (m2) => send({ type: "testing", ...m2 }));
+      const report = probe2(deck, data.line, data.trap, progress);
       return send({ type: "report", report });
     }
     const { budget, scope, target } = data;

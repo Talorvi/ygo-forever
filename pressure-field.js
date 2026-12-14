@@ -105,11 +105,14 @@ function compare(x,y){
  return y.independent-x.independent||y.stopped-x.stopped||y.kept-x.kept||
    y.final.hand.length-x.final.hand.length||x.spent-y.spent
 }
-function orderTest(deck,opening,raw,order){
+function orderTest(deck,opening,raw,order,tick){
  const issues=new Set(),paths=[]
  const goal=fieldKeys(raw.board)
  let count=0
- const test=plan=>{count++;return verify(deck,opening,raw,order,plan)}
+ const test=plan=>{
+   count++
+   try{return verify(deck,opening,raw,order,plan)}finally{tick?.()}
+ }
  try{
    const base=test([])
    const options=event=>{
@@ -137,8 +140,13 @@ function orderTest(deck,opening,raw,order){
  const preserved=paths.slice().sort((x,y)=>y.kept-x.kept||compare(x,y))[0]
  return {order,issues:[...issues],count,control,best,preserved,verified:paths.length}
 }
-export function fieldTrial(deck,line){
+// Liczba prób zależy od reakcji, które zaoferuje silnik, więc `progress`
+// dostaje tylko licznik ukończonych prób bez sumy.
+export function fieldTrial(deck,line,progress){
+ progress?.({stage:'field',done:0,total:null})
  const raw=reconstruct(deck,line)
  if(!fieldKeys(raw.board).length)throw Error('Wybierz niepuste pole')
- return [[RAIGEKI,DUSTER],[DUSTER,RAIGEKI]].map(order=>orderTest(deck,line.opening,raw,order))
+ let done=0
+ const tick=progress&&(()=>progress({stage:'field',done:++done,total:null}))
+ return [[RAIGEKI,DUSTER],[DUSTER,RAIGEKI]].map(order=>orderTest(deck,line.opening,raw,order,tick))
 }

@@ -50,20 +50,33 @@ export function findVariants(deck,selected,{limit=3,budget=24}={}){
   }
   return {routes,warnings:[...warnings],runs:result.runs,field}
 }
-function testRoutes(deck,selected,variants,trap,progress){
-  const {routes,warnings,runs,field}=variants
+// Okna każdej drogi dla jednej karty. Policzone przed testami, żeby pasek
+// postępu od początku znał liczbę okien do sprawdzenia.
+function scout(deck,selected,variants,trap){
   const {opening}=selected
+  return variants.routes.map(route=>{
+    try{
+      const ctx=route.prepared??=prepare(deck,{opening,line:route.raw,profile:{field:variants.field}})
+      const {spots,path}=windows(ctx,trap)
+      return {ctx,spots,path}
+    }catch(e){return {issue:e.message}}
+  })
+}
+const planned=plan=>plan.reduce((n,r)=>n+Math.min(16,r.spots?.length||0),0)
+// `progress` dostaje opis okna tuż przed jego sprawdzeniem.
+function testRoutes(deck,selected,variants,trap,progress,plan=scout(deck,selected,variants,trap)){
+  const {routes,warnings,runs}=variants
   const rows=[]
-  for(const [index,{raw,line}] of routes.entries()){
+  for(const [index,{line}] of routes.entries()){
     const row={line:index?line:null,tests:[],issues:[],windows:0}
     rows.push(row)
+    const {ctx,spots,path,issue}=plan[index]
+    if(issue){row.issues.push(issue);continue}
     try{
-      const ctx=routes[index].prepared??=prepare(deck,{opening,line:raw,profile:{field}})
-      const {spots,path}=windows(ctx,trap)
       row.windows=spots.length
       if(spots.length>16)row.issues.push('Limit pierwszych 16 okien')
       for(const spot of spots.slice(0,16)){
-        progress?.({index,total:routes.length,number:spot.number,windows:spots.length})
+        progress?.({index,routes:routes.length,number:spot.number,windows:spots.length})
         try{
           for(const t of testWindow(ctx,trap,path,spot,4)){
             const {number,when,step,target,outcome,draws,moves}=t
@@ -77,7 +90,13 @@ function testRoutes(deck,selected,variants,trap,progress){
 }
 export function probe(deck,selected,trap,progress){
   if(!traps.includes(trap))throw Error('Nieznana karta')
-  return testRoutes(deck,selected,findVariants(deck,selected),trap,progress)
+  progress?.({stage:'search'})
+  const variants=findVariants(deck,selected)
+  const plan=scout(deck,selected,variants,trap),total=planned(plan)
+  let done=0
+  const report=testRoutes(deck,selected,variants,trap,progress&&(detail=>progress({stage:'test',done:done++,total,detail})),plan)
+  progress?.({stage:'test',done:total,total})
+  return report
 }
 
 // Treat each hand trap as one opponent choice, regardless of how many targets
@@ -91,16 +110,21 @@ export function summarize(row){
 }
 export function rankRoutes(deck,selected,count=3,progress,options){
   if(![3,8].includes(count))throw Error('Nieznany zakres testów')
+  progress?.({stage:'search'})
   const variants=findVariants(deck,selected,options)
   const rows=variants.routes.map(({line},index)=>({
     index,steps:line.frames.length-1,results:[],safe:0,unknown:0,draws:0,
     next:followup(deck,line)
   }))
-  const reports=[]
-  for(const [i,trap] of traps.slice(0,count).entries()){
-    const notify=spot=>progress?.({trap,done:i,count,...spot})
-    notify({})
-    const report=testRoutes(deck,selected,variants,trap,notify)
+  const reports=[],list=traps.slice(0,count)
+  // Okna wszystkich kart z góry są potrzebne tylko paskowi postępu. Bez
+  // niego zostaje dotychczasowa kolejność obliczeń.
+  const plans=progress&&list.map(trap=>scout(deck,selected,variants,trap))
+  const total=plans?.reduce((n,plan)=>n+planned(plan),0)
+  let done=0
+  for(const [i,trap] of list.entries()){
+    const notify=progress&&(spot=>progress({stage:'test',done:done++,total,detail:{trap,turn:i,count,...spot}}))
+    const report=testRoutes(deck,selected,variants,trap,notify,plans?.[i])
     reports.push(report)
     for(const [j,test] of report.rows.entries()){
       const row=rows[j],detail=summarize(test)
@@ -110,28 +134,40 @@ export function rankRoutes(deck,selected,count=3,progress,options){
       row.draws=Math.max(row.draws,detail.draws)
     }
   }
+  progress?.({stage:'test',done:total,total})
   rows.sort((a,b)=>b.safe-a.safe||a.unknown-b.unknown||a.draws-b.draws||
     (b.next.options??-1)-(a.next.options??-1)||a.steps-b.steps||a.index-b.index)
   return {rows,reports,count}
 }
 
 // A real opponent-turn control and one independent replay per initial response.
-export function defenses(deck,selected){
+// Najpierw obie próby kontrolne: po nich znana jest liczba odpowiedzi do
+// sprawdzenia, czyli pełna długość paska postępu.
+export function defenses(deck,selected,progress){
+  progress?.({stage:'control'})
   const raw=reconstruct(deck,selected)
   const {opening}=selected
-  return [RAIGEKI,DUSTER].map(spell=>{
-    try{
-      const baseline=challenge(deck,opening,raw,spell,false)
-      if(baseline.status==='unavailable')return {spell,unavailable:true}
-      const responses=baseline.offered.slice(0,12).map((code,index)=>{
-        try{
-          const play=()=>challenge(deck,opening,raw,spell,{code,index})
-          const attempt=play()
-          if(attempt.status!=='resolved'||attempt.reply!==code||!equal(attempt,play()))throw Error('Niepotwierdzona odpowiedź')
-          return {code,negated:attempt.negated,disabled:!!attempt.disabled,after:attempt.after}
-        }catch(e){return {code,issue:e.message}}
-      })
-      return {spell,control:baseline.after,responses,truncated:baseline.offered.length>12}
-    }catch(e){return {spell,issue:e.message}}
+  const controls=[RAIGEKI,DUSTER].map(spell=>{
+    try{return {spell,baseline:challenge(deck,opening,raw,spell,false)}}
+    catch(e){return {spell,issue:e.message}}
+  })
+  const replies=c=>c.baseline&&c.baseline.status!=='unavailable'?c.baseline.offered.slice(0,12):[]
+  const total=controls.reduce((n,c)=>n+replies(c).length,0)
+  let done=0
+  progress?.({stage:'replies',done,total})
+  return controls.map(c=>{
+    const {spell,baseline}=c
+    if(c.issue)return {spell,issue:c.issue}
+    if(baseline.status==='unavailable')return {spell,unavailable:true}
+    const responses=replies(c).map((code,index)=>{
+      try{
+        const play=()=>challenge(deck,opening,raw,spell,{code,index})
+        const attempt=play()
+        if(attempt.status!=='resolved'||attempt.reply!==code||!equal(attempt,play()))throw Error('Niepotwierdzona odpowiedź')
+        return {code,negated:attempt.negated,disabled:!!attempt.disabled,after:attempt.after}
+      }catch(e){return {code,issue:e.message}}
+      finally{progress?.({stage:'replies',done:++done,total})}
+    })
+    return {spell,control:baseline.after,responses,truncated:baseline.offered.length>12}
   })
 }

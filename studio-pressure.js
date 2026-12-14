@@ -6,10 +6,14 @@ function trialRun(ids,policy){
  const source=line
  modal('Próba odporności')
  const status=el(c,'p','Sprawdzam obronę pola w turze przeciwnika…')
- el(c,'progress')
+ const track=progressTrack(c,'Postęp próby odporności')
  button(c,'Przerwij',close)
  session(ydk(deck.deck),w=>w.postMessage({type:'pressure',line:source,ids,policy}),(w,m,group)=>{
-   if(m.type==='checking')status.textContent=trialOrder(m.order)+' · okno '+m.number+' / '+m.total
+   if(m.type==='progress'){
+     track.report(m)
+     const d=m.detail
+     if(d)status.textContent=trialOrder(d.order)+' · okno '+d.number+' / '+d.total
+   }
    if(m.type!=='pressure')return
    group.terminate()
    Object.assign(deck.cards,m.cards)

@@ -5,6 +5,11 @@ async function desktopAPI(action,args={}){
  if(data.error)throw Error(data.error)
  return data
 }
+// Druga linia karty: to, czego nie pokazuje sam pasek postępu.
+function jobStats(job){
+ const opt=job.kind==='opt'
+ return (opt?(job.count>=job.train?'Etap kontrolny':'Wybór wariantu'):'Linie '+job.lines)+(job.active?' · wątki '+job.active:'')+' · ostrzeżenia '+job.warnings
+}
 async function desktopHome(){
  clearTimeout(jobPoll)
  const top=el(v,'section',null,'box inspect')
@@ -14,7 +19,8 @@ async function desktopHome(){
  const bar=el(top,'div',null,'flex')
  const root=el(v,'section',null,'box inspect')
  const foot=el(v,'p','','muted')
- let lock=false
+ let lock=false,shape=null
+ const cards=new Map()
  const problem=e=>{if(top.isConnected)toast('Kolejka • '+e.message)}
  async function refresh(){
    if(!top.isConnected||lock)return
@@ -39,6 +45,18 @@ async function desktopHome(){
        },'plain')
      }
      foot.textContent='Folder danych • '+data
+     // Dopóki lista i stany zadań się nie zmieniają, odświeżamy tylko paski.
+     // Przyciski zostają na miejscu i nie gubią kliknięcia ani fokusu.
+     const next=jobs.map(j=>[j.id,j.state,j.error,!!j.summary].join()).join(';')
+     if(next===shape){
+       for(const job of jobs){
+         const card=cards.get(job.id)
+         card.bar.show(job.progress)
+         card.stats.textContent=jobStats(job)
+       }
+       return
+     }
+     shape=next;cards.clear()
      root.replaceChildren()
      el(root,'h2','Zadania i zapisane wyniki')
      if(!jobs.length)el(root,'p','Wybierz talię po lewej lub zaimportuj plik YDK. Dodaj zadanie przyciskiem powyżej.')
@@ -50,9 +68,9 @@ async function desktopHome(){
        const opt=job.kind==='opt',ins=job.kind==='insight'
        const label=ins?'Ranking linii · '+({all:'solo i pary',solo:'solo'})[job.scope]+' · '+(job.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+job.routes+' dodatkowych dróg':opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]
        el(card,'p',label+' · budżet '+job.budget+' · '+new Date(job.created).toLocaleString('pl-PL'))
-       const prog=el(card,'progress');prog.value=job.count;prog.max=job.total
-       prog.setAttribute('aria-label','Zapisane próby')
-       el(card,'p',job.count+' / '+job.total+' · '+percent(job.count/job.total)+(opt?(job.count>=job.train?' · etap kontrolny':' · wybór wariantu'):' · linie '+job.lines)+(job.active?' · wątki '+job.active:'')+' · ostrzeżenia '+job.warnings)
+       const bar=progressBar(card,'Postęp zadania '+job.title)
+       bar.show(job.progress)
+       cards.set(job.id,{bar,stats:el(card,'p',jobStats(job),'muted')})
        if(job.error)el(card,'p',job.error,'err')
        if(job.summary?.first){
          const first=job.summary.first,note=el(card,'div',null,'delta')
@@ -84,7 +102,7 @@ async function desktopHome(){
        }
      }
    }catch(e){problem(e)}
-   finally{lock=false;if(top.isConnected)jobPoll=setTimeout(refresh,2400)}
+   finally{lock=false;if(top.isConnected)jobPoll=setTimeout(refresh,shape?.includes(',running,')?1000:2400)}
  }
  await refresh()
 }

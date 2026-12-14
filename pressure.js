@@ -127,7 +127,7 @@ function execute(ctx,order,spot,path,policy,prefix,queue,limit=220){
  },settings)
  return best
 }
-function explore(ctx,order,spot,path,policy){
+function explore(ctx,order,spot,path,policy,tick){
  const queue=[[]],best=[],issues=new Set()
  let runs=0
  while(queue.length&&runs<policy.budget){
@@ -138,6 +138,7 @@ function explore(ctx,order,spot,path,policy){
      for(const n of [1,2])if(options[n]&&better(options[n],best[n]))best[n]=options[n]
      if(best[2]?.hit)break
    }catch(e){issues.add(e.message)}
+   tick?.(runs)
  }
  const outcomes=[]
  for(const n of [2,1]){
@@ -162,18 +163,34 @@ export function pressure(deck,line,ids,{budget=6,second=1,last=false,sameChain=f
  const field=fieldKeys(original.board)
  if(!field.length)throw Error('Wybierz niepuste pole')
  const ctx=prepare(deck,{opening:line.opening,line:original,profile:{field}})
- const groups=[]
- for(const order of [ids,ids.slice().reverse()]){
+ // Najpierw okna obu kolejności: pasek zna wtedy górny limit przebiegów.
+ // Okno kończy się wcześniej, gdy pole wróci przed wyczerpaniem budżetu.
+ const plans=[ids,ids.slice().reverse()].map(order=>{
    const group={order,rows:[]}
-   groups.push(group)
    try{
      const {spots,path}=windows(ctx,...order)
      group.windows=spots.length
-     for(const spot of spots.slice(0,cap)){
-       notify?.({order,number:spot.number,total:Math.min(cap,spots.length)})
-       group.rows.push(explore(ctx,order,spot,path,{budget,second,last,sameChain}))
+     return {group,path,spots:spots.slice(0,cap)}
+   }catch(e){
+     group.issue=e.message
+     return {group,spots:[]}
+   }
+ })
+ const total=plans.reduce((n,g)=>n+g.spots.length*budget,0)
+ let base=0
+ const report=(done,order,spot,count)=>notify?.({stage:'trial',done,total,early:true,detail:{order,number:spot.number,total:count}})
+ for(const {group,path,spots} of plans){
+   const {order}=group
+   try{
+     for(const spot of spots){
+       report(base,order,spot,spots.length)
+       group.rows.push(explore(ctx,order,spot,path,{budget,second,last,sameChain},runs=>{
+         if(runs<budget)report(base+runs,order,spot,spots.length)
+       }))
+       base+=budget
      }
    }catch(e){group.issue=e.message}
  }
- return {groups,policy:{budget,second,last,sameChain,cap}}
+ notify?.({stage:'trial',done:total,total,early:true})
+ return {groups:plans.map(g=>g.group),policy:{budget,second,last,sameChain,cap}}
 }

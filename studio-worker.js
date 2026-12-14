@@ -11,6 +11,8 @@ import {traps} from './interruptions.js'
 import {resilience} from './insight.js'
 
 const send=message=>self.postMessage(message)
+// Wspólny komunikat postępu: {stage,done,total,early,detail}.
+const progress=m=>send({type:'progress',...m})
 let session
 async function init(data){
  const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
@@ -63,8 +65,8 @@ self.onmessage=async({data})=>{
   if(!session)throw Error('Wczytaj talię ponownie.')
   const {deck,all}=session
   if(data.type==='pressure'){
-    const defense=fieldTrial(deck,data.line)
-    const report=pressure(deck,data.line,data.ids,data.policy,m=>send({type:'checking',...m}))
+    const defense=fieldTrial(deck,data.line,progress)
+    const report=pressure(deck,data.line,data.ids,data.policy,progress)
     const ids=new Set()
     for(const g of report.groups)for(const r of g.rows)for(const f of r.result?.frames||[]){
       for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
@@ -82,14 +84,14 @@ self.onmessage=async({data})=>{
     const results=session.lists.map(list=>handTest(list,session.config,data.index))
     return send({type:'handResult',index:data.index,results})
   }
-  if(data.type==='followup')return send({type:'next',next:followup(deck,data.line)})
+  if(data.type==='followup')return send({type:'next',next:followup(deck,data.line,progress)})
   if(data.type==='rank'){
-    const ranking=rankRoutes(deck,data.line,data.count,m=>send({type:'ranking',...m}))
+    const ranking=rankRoutes(deck,data.line,data.count,progress)
     return send({type:'ranked',ranking})
   }
-  if(data.type==='defense')return send({type:'defense',rows:defenses(deck,data.line)})
+  if(data.type==='defense')return send({type:'defense',rows:defenses(deck,data.line,progress)})
   if(data.type==='probe'){
-    const report=probe(deck,data.line,data.trap,m=>send({type:'testing',...m}))
+    const report=probe(deck,data.line,data.trap,progress)
     return send({type:'report',report})
   }
   const {budget,scope,target}=data

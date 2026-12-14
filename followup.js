@@ -57,10 +57,13 @@ function simulate(deck,line){
  if(!result)throw Error('Nie osiągnięto trzeciej tury')
  return result
 }
-export function followup(deck,line){
+export function followup(deck,line,progress){
  try{
+   progress?.({stage:'next',done:0,total:2})
    const first=simulate(deck,line)
+   progress?.({stage:'next',done:1,total:2})
    if(!equal(first,simulate(deck,line)))throw Error('Nie udało się potwierdzić zasobów')
+   progress?.({stage:'next',done:2,total:2})
    return first
  }catch(e){return {issue:e.message}}
 }

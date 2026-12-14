@@ -132,12 +132,16 @@ function setupStudy(){
 function runStudy(config,other,title,threads){
  modal('Test pięciokartowych rąk')
  const source=deck
- const bar=el(c,'progress');bar.max=config.count;bar.value=0
- const status=el(c,'p','Ładowanie silnika i sprawdzanie talii…')
- button(c,'Przerwij',close)
+ const track=progressTrack(c,'Postęp testu rąk',{total:config.count,threads})
  const rows=other?[[],[]]:[[]]
+ el(c,'p','Rozdania: '+config.count+' · liczba talii '+rows.length+' · wątki '+threads,'muted')
+ button(c,'Przerwij',close)
  let next=0,done=0,started=false,study
- const assign=w=>{if(next<config.count)w.postMessage({type:'handJob',index:next++})}
+ const assign=w=>{
+   if(next>=config.count)return
+   track.assign(next)
+   w.postMessage({type:'handJob',index:next++})
+ }
  session(ydk(source.deck),(w,m,spawn)=>{
    w.postMessage({type:'handSetup',other,config})
    if(!started){
@@ -152,9 +156,8 @@ function runStudy(config,other,title,threads){
    if(m.type!=='handResult')return
    if(m.index>=config.count||rows[0][m.index]||m.results.length!==rows.length)throw Error('Niespójne wyniki próby.')
    m.results.forEach((r,i)=>rows[i][m.index]=r)
-   bar.value=++done
-   status.textContent=done+' / '+config.count+' · liczba talii '+rows.length+' · wątki '+threads
-   if(done<config.count)return assign(w)
+   track.done(m.index)
+   if(++done<config.count)return assign(w)
    group.terminate()
    studies.set(source,study);close();content()
  })

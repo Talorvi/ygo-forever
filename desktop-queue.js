@@ -1,10 +1,13 @@
 import {Worker} from 'node:worker_threads'
 import {DatabaseSync} from 'node:sqlite'
-import {plan,rank,reopen,reopenInsight,insightSummary,optimizeReport,machine} from './desktop-plan.js'
+import {plan,rank,reopen,reopenInsight,insightSummary,optimizeReport,machine,unitGroups} from './desktop-plan.js'
+import {etaCreate,etaStep,etaView,etaSave} from './studio-eta.js'
 import {randomUUID} from 'node:crypto'
 
 export class Queue{
- constructor(file){
+ // `clock` to zegar monotoniczny w ms. Testy podają własny.
+ constructor(file,{clock=()=>performance.now(),beat=1000}={}){
+   this.clock=clock
    this.db=new DatabaseSync(file)
    this.db.exec(`
      PRAGMA journal_mode=WAL;
@@ -20,11 +23,41 @@ export class Queue{
      ) WITHOUT ROWID;
      UPDATE jobs SET state='queued' WHERE state='running';
    `)
+   // Bazy sprzed paska postępu dostają dwie kolumny. Dane zostają bez zmian.
+   const columns=new Set(this.db.prepare('PRAGMA table_info(jobs)').all().map(c=>c.name))
+   if(!columns.has('worked'))this.db.exec('ALTER TABLE jobs ADD COLUMN worked INTEGER DEFAULT 0')
+   if(!columns.has('eta'))this.db.exec('ALTER TABLE jobs ADD COLUMN eta TEXT')
    this.record=this.db.prepare('INSERT INTO steps VALUES(?,?,?)')
-   this.advance=this.db.prepare('UPDATE jobs SET count=count+1,lines=lines+?,warnings=warnings+? WHERE id=?')
+   this.advance=this.db.prepare('UPDATE jobs SET count=count+1,lines=lines+?,warnings=warnings+?,worked=?,eta=? WHERE id=?')
+   this.keep=this.db.prepare('UPDATE jobs SET worked=?,eta=? WHERE id=?')
+   this.inRange=this.db.prepare('SELECT COUNT(*) AS n FROM steps WHERE job=? AND idx>=? AND idx<?')
    this.live=null
    this.summaries=new Map()
+   let beats=0
+   this.timer=setInterval(()=>{
+     if(!this.live)return
+     this.live.eta=etaStep(this.live.eta,{type:'tick',now:this.clock()})
+     // Po awarii procesu czas pracy cofa się najwyżej o kilkanaście sekund.
+     if(++beats%15===0)this.persist(this.live.eta,this.live.id)
+   },beat)
+   this.timer.unref()
    this.pump()
+ }
+ persist(eta,id){
+   const {active,stats}=etaSave(eta)
+   this.keep.run(active,JSON.stringify(stats),id)
+ }
+ // Postęp zadania, które teraz nie liczy, odtworzony z bazy.
+ idle(row,p,threads){
+   let stats=null
+   try{stats=JSON.parse(row.eta)}catch{}
+   const units=row.state==='done'?[]:unitGroups(p).map(g=>({kind:g.kind,weight:g.weight,
+     count:g.to-g.from-this.inRange.get(row.id,g.from,g.to).n}))
+   return etaView(etaCreate({total:p.total,done:row.count,active:row.worked,threads:Math.min(p.threads,threads),units,stats}))
+ }
+ // Zadanie liczone w tej chwili, dla paska w konsoli.
+ current(){
+   return this.live?this.list().find(j=>j.id===this.live.id):null
  }
  add(input){
    const config=plan(input),id=randomUUID()
@@ -33,9 +66,22 @@ export class Queue{
    return id
  }
  list(){
-   return this.db.prepare('SELECT * FROM jobs ORDER BY rowid DESC').all().map(row=>{
-     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold,traps,routes}=JSON.parse(row.config)
-     delete row.config
+   const rows=this.db.prepare('SELECT * FROM jobs ORDER BY rowid').all(),max=machine().max
+   // Czekające zadania startują po kolei: czas startu to suma szacunków przed nimi.
+   let wait=this.live?null:0
+   for(const row of rows){
+     row.plan=JSON.parse(row.config)
+     const live=this.live?.id===row.id
+     row.progress={...(live?etaView(this.live.eta):this.idle(row,row.plan,max)),state:row.state}
+     if(live)wait=row.progress.eta
+   }
+   for(const row of rows){
+     if(row.state!=='queued')continue
+     row.progress.startsIn=wait
+     wait=wait===null||row.progress.eta===null?null:wait+row.progress.eta
+   }
+   return rows.reverse().map(({config,eta,worked,plan,...row})=>{
+     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold,traps,routes}=plan
      return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,traps,routes,
        summary:kind==='insight'&&row.state==='done'?this.summary(row.id):undefined,
        active:this.live?.id===row.id?this.live.pool.length:0}
@@ -46,8 +92,9 @@ export class Queue{
  }
  stop(){
    if(!this.live)return
-   const {pool}=this.live
+   const {pool,eta,id}=this.live
    this.live=null
+   if(eta)this.persist(etaStep(eta,{type:'stop',now:this.clock()}),id)
    for(const w of pool)w.terminate()
  }
  action(id,cmd){
@@ -86,12 +133,13 @@ export class Queue{
  }
  pump(){
    if(this.closed||this.live)return
-   const row=this.db.prepare("SELECT id,config FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1").get()
+   const row=this.db.prepare("SELECT id,config,worked,eta FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1").get()
    if(!row)return
    const {id}=row,p=JSON.parse(row.config)
    this.state(id,'running')
    const saved=new Set(this.db.prepare('SELECT idx FROM steps WHERE job=?').all(id).map(r=>r.idx))
    const work=this.live={id,pool:[]}
+   const groups=unitGroups(p),kind=idx=>groups.find(g=>idx<g.to).kind
    let cursor=0,busy=0,limit=p.train||p.total,winner
    const end=(status,err)=>{
      if(this.live!==work)return
@@ -111,6 +159,7 @@ export class Queue{
        return
      }
      w.task=cursor++;busy++
+     work.eta=etaStep(work.eta,{type:'assign',now:this.clock(),key:w.task,kind:kind(w.task)})
      w.postMessage({idx:w.task,winner})
    }
    const handle=(w,m)=>{
@@ -122,12 +171,15 @@ export class Queue{
          if(m.idx!==w.task||!m.result)throw Error('Niezgodny numer próby')
          const r=m.result
          const warning=p.kind!=='opt'?r.coverage.issues.length>0||!!r.study?.some(s=>s.issue||s.warnings.length):Array.isArray(r)?r.some(x=>x.issues.length):r.warn
+         const eta=etaStep(work.eta,{type:'done',now:this.clock(),key:m.idx})
+         const {active,stats}=etaSave(eta)
          this.db.exec('BEGIN IMMEDIATE')
          try{
            this.record.run(id,m.idx,JSON.stringify(r))
-           this.advance.run(r.lines?.length||0,Number(warning),id)
+           this.advance.run(r.lines?.length||0,Number(warning),active,JSON.stringify(stats),id)
            this.db.exec('COMMIT')
          }catch(e){this.db.exec('ROLLBACK');throw e}
+         work.eta=eta
          busy--;w.task=null
        }
        next(w)
@@ -136,6 +188,14 @@ export class Queue{
    try{
      if(saved.size===p.total)return end('done')
      const slots=Math.min(p.threads,machine().max,p.total-saved.size)
+     let stats=null
+     try{stats=JSON.parse(row.eta)}catch{}
+     const units=groups.map(g=>{
+       let count=g.to-g.from
+       for(const idx of saved)if(idx>=g.from&&idx<g.to)count--
+       return {kind:g.kind,weight:g.weight,count}
+     })
+     work.eta=etaStep(etaCreate({total:p.total,done:saved.size,active:row.worked,threads:slots,units,stats}),{type:'start',now:this.clock()})
      for(let i=0;i<slots;i++){
        const w=new Worker(new URL('./desktop-thread.js',import.meta.url),{workerData:p})
        work.pool.push(w)
@@ -147,6 +207,7 @@ export class Queue{
  }
  close(){
    this.closed=true
+   clearInterval(this.timer)
    if(this.live)this.state(this.live.id,'queued')
    this.stop()
    this.db.close()

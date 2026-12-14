@@ -315,9 +315,14 @@ function analysis(){
 function runDefense(){
  const source=line
  modal('Obrona pola')
- el(c,'p','Symulacja dwóch niezależnych tur przeciwnika…')
+ const status=el(c,'p','Symulacja dwóch niezależnych tur przeciwnika…')
+ const track=progressTrack(c,'Postęp obrony pola')
  button(c,'Przerwij',close)
  session(ydk(deck.deck),w=>w.postMessage({type:'defense',line:source}),(w,m,group)=>{
+   if(m.type==='progress'){
+     track.report(m)
+     status.textContent=m.stage==='control'?'Próby kontrolne bez odpowiedzi…':'Sprawdzanie odpowiedzi na Raigeki i Harpie’s Feather Duster…'
+   }
    if(m.type!=='defense')return
    group.terminate()
    defenseReports.set(source,m.rows)
@@ -346,9 +351,14 @@ function runTrap(trap){
  const source=line
  modal('Test • '+base.cards[trap].name)
  const status=el(c,'p','Sprawdzanie linii i wyszukiwanie wariantów…')
+ const track=progressTrack(c,'Postęp testu handtrapu')
  button(c,'Przerwij',close)
  session(ydk(deck.deck),w=>w.postMessage({type:'probe',line:source,trap}),(w,m,group)=>{
-   if(m.type==='testing')status.textContent='Wariant '+(m.index+1)+' / '+m.total+' · okno '+m.number+' / '+Math.min(16,m.windows)
+   if(m.type==='progress'){
+     track.report(m)
+     const d=m.detail
+     if(d)status.textContent='Wariant '+(d.index+1)+' / '+d.routes+' · okno '+d.number+' / '+Math.min(16,d.windows)
+   }
    if(m.type!=='report')return
    group.terminate()
    if(!reports.has(source))reports.set(source,new Map())
@@ -565,10 +575,12 @@ function session(text,onparsed,ondata){
 function begin(text,title){
  modal('Analiza talii')
  el(c,'p','Wczytywanie silnika i bazy kart…')
- let result,next=0,total=0,done=0,started
+ let result,next=0,total=0,done=0,started,track,solo
  const batch=[]
  function assign(w){
-   if(next<total)w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,simulate:result.simulate})
+   if(next>=total)return
+   track.assign(next,next<solo?'solo':'pair')
+   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,simulate:result.simulate})
  }
  session(text,(w,m,spawn)=>{
    if(result)return assign(w)
@@ -607,11 +619,12 @@ function begin(text,title){
    button(c,'Analizuj talię',()=>{
      result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',simulate:future.value==='now'}
      total=result.scope==='solo'?m.solo:m.total
+     solo=m.solo
      started=performance.now()
      c.replaceChildren()
      el(c,'h3',result.title)
-     const bar=el(c,'progress');bar.id='progress';bar.max=total;bar.value=0
-     el(c,'p','Przygotowanie otwarć…').id='status'
+     track=progressTrack(c,'Postęp analizy otwarć',{total,threads:result.threads,units:etaOpenings(solo,total)})
+     el(c,'p','Otwarcia: '+total+' · wątki '+result.threads+' · budżet '+result.budget,'muted')
      button(c,'Przerwij',close)
      assign(w)
      for(let i=1;i<result.threads&&worker;i++)spawn()
@@ -620,9 +633,8 @@ function begin(text,title){
    if(m.type!=='result')return
    if(batch[m.index]||m.index>=total)throw Error('Nieprawidłowy indeks otwarcia')
    batch[m.index]=m
-   $('progress').value=++done
-   $('status').textContent=done+' / '+total+' otwarć · wątki '+result.threads+' · '+Math.round((performance.now()-started)/1000)+' s'
-   if(done!==total)return assign(w)
+   track.done(m.index)
+   if(++done!==total)return assign(w)
    group.terminate()
    const solos=new Map()
    for(const {coverage,lines,cards} of batch){

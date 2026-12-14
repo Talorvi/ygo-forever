@@ -63,7 +63,15 @@ footer{padding:12px 2.4%;border-top:1px solid var(--line)}iframe{width:100%;heig
 .handslist{max-height:345px;overflow:auto;margin-bottom:10px}.handslist details{border-bottom:1px solid var(--line);padding:4px 0}
 .labgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}.labresult .flex{margin-top:8px}.labresult .rankcard .flex{margin-top:6px}
 @media(min-width:901px) and (max-width:1450px){header nav{width:100%;order:3}header nav button{padding:7px 9px}}
-.rankcard>strong,.rankcard .row strong{overflow-wrap:anywhere}.rankcard progress{margin:8px 0 0}.box .flex+.rankcard{margin-top:10px}
+.rankcard>strong,.rankcard .row strong{overflow-wrap:anywhere}.rankcard progress{margin:8px 0 0}
+.prog{margin:10px 0 4px}.progtrack{height:10px;border:1px solid var(--line);border-radius:6px;background:var(--focus);overflow:hidden}
+.progtrack span{display:block;width:0;height:100%;border-radius:5px;background:var(--hi);transition:width .4s}
+.prog.idle .progtrack span{background:var(--dim)}
+.progtrack.wait span{width:30%;animation:progwait 1.5s ease-in-out infinite alternate}
+@keyframes progwait{from{transform:translateX(0)}to{transform:translateX(234%)}}
+.progtext{display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:6px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.progtext strong{color:var(--fg);min-width:4ch}
+@media(prefers-reduced-motion:reduce){.progtrack span{transition:none}.progtrack.wait span{animation:none;width:100%;opacity:.4}}.box .flex+.rankcard{margin-top:10px}
 .trialgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:10px;margin:12px 0 16px}
 .trialgrid label{display:block;letter-spacing:.5px}
 .trialgrid select{display:block;width:100%;min-width:0;margin-top:5px;font:14px system-ui}

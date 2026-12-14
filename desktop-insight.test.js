@@ -107,7 +107,7 @@ test('Nagłe zatrzymanie zadania rankingu i wznowienie bez powtarzania zapisanyc
    assert.deepEqual(steps(again),steps(row.id))
  }finally{q.close()}
 })
-test('Baza jobs-v1.sqlite z wersji 1.1 otwiera się bez zmiany schematu i bez utraty danych',async()=>{
+test('Baza jobs-v1.sqlite z wersji 1.1 otwiera się bez utraty danych i dostaje tylko dwie kolumny postępu',async()=>{
  const path=file('jobs-v1.sqlite')
  const old=new DatabaseSync(path)
  // Schema and rows exactly as TCG Explorer 1.0 and 1.1 wrote them.
@@ -128,17 +128,33 @@ test('Baza jobs-v1.sqlite z wersji 1.1 otwiera się bez zmiany schematu i bez ut
  old.prepare("INSERT INTO jobs(id,created,state,config) VALUES('pauza',2,'paused',?)").run(JSON.stringify(config))
  old.prepare("INSERT INTO steps VALUES('stare',0,?)").run(JSON.stringify(step))
  const schema=db=>db.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' ORDER BY name").all()
- const before=schema(old)
+ const columns=(db,table)=>db.prepare('PRAGMA table_info('+table+')').all()
+ const before=schema(old),jobs=columns(old,'jobs')
  old.close()
  const q=new Queue(path)
+ // Pasek postępu dopisuje do jobs czas pracy i tempo. Stare kolumny, tabela
+ // steps i lista tabel zostają takie, jak zapisały je wersje 1.0 i 1.1.
+ const same=()=>{
+   const now=schema(q.db)
+   assert.deepEqual(now.map(t=>t.name),before.map(t=>t.name))
+   assert.deepEqual(now.find(t=>t.name==='steps'),before.find(t=>t.name==='steps'))
+   const list=columns(q.db,'jobs')
+   assert.deepEqual(list.slice(0,jobs.length),jobs)
+   assert.deepEqual(list.slice(jobs.length).map(c=>[c.name,c.type,c.notnull,c.pk]),[['worked','INTEGER',0,0],['eta','TEXT',0,0]])
+ }
  try{
-   assert.deepEqual(schema(q.db),before)
+   same()
    assert.deepEqual(q.list().map(j=>[j.id,j.state,j.kind,j.count]),[['pauza','paused','scan',0],['stare','done','scan',1]])
    assert.deepEqual(q.result('stare').data.coverage,[step.coverage])
    const id=q.add(job)
    await until(q,id,j=>j.state==='done')
    assert.equal(q.list().length,3)
-   assert.deepEqual(schema(q.db),before)
+   same()
+   // Zapytania wersji 1.1 nadal działają na tej bazie.
+   q.db.prepare("INSERT INTO jobs(id,created,state,config) VALUES('nowe',3,'paused',?)").run(JSON.stringify(config))
+   q.db.prepare('UPDATE jobs SET count=count+1,lines=lines+?,warnings=warnings+? WHERE id=?').run(0,0,'nowe')
+   assert.equal(q.list().find(j=>j.id==='nowe').count,1)
+   q.action('nowe','remove')
    assert.deepEqual(q.result('stare').data.coverage,[step.coverage])
    assert.equal(q.list().find(j=>j.id==='pauza').state,'paused')
  }finally{q.close()}

@@ -9,6 +9,7 @@ process.chdir(dirname(fileURLToPath(import.meta.url)))
 const {Queue}=await import('./desktop-queue.js')
 const {machine}=await import('./desktop-plan.js')
 const {ImageStore,imageSource}=await import('./desktop-images.js')
+const {reporter}=await import('./desktop-progress.js')
 const {card}=await import('./cards.js')
 const token=randomBytes(32).toString('hex')
 const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')
@@ -16,7 +17,7 @@ const port=Number(process.env.TCG_PORT||43651)
 const host='127.0.0.1:'+port,origin='http://'+host
 const page=readFileSync('studio.html','utf8').replace('/*DESKTOP*/','window.tcgToken="'+token+'";')
 const noWindow=process.argv.includes('--no-window')
-let queue
+let queue,report
 // Obrazki kart: tylko z dysku użytkownika. Pobieranie startuje wyłącznie z akcji images-start.
 const images=new ImageStore(join(data,'images'),{known:id=>!!card(id),alias:id=>card(id)?.alias||0})
 function openApp(){
@@ -86,6 +87,7 @@ const server=http.createServer(async(req,res)=>{
 function shutdown(){
  if(!queue)return
  images.cancel()
+ report?.stop()
  queue.close();queue=null
  server.close()
 }
@@ -102,6 +104,8 @@ server.listen(port,'127.0.0.1',()=>{
  mkdirSync(data,{recursive:true,mode:0o700})
  queue=new Queue(join(data,'jobs-v1.sqlite'))
  console.log('TCG Explorer • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
+ // Gdy log idzie do pliku, linia postępu pojawia się co TCG_PROGRESS_SECONDS (domyślnie 30).
+ report=reporter(queue,process.stdout,{every:Math.max(1,Number(process.env.TCG_PROGRESS_SECONDS)||30)*1000})
  openApp()
 })
 process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown)
