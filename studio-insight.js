@@ -186,13 +186,13 @@ function learnDetail(box,report,r){
      else if(test.outcome==='direct')el(item,'p',spot+' · graj dalej tę samą linię')
      else{
        el(item,'p',spot+' · odzyskana droga','ok')
-       for(const m of test.moves)el(item,'div',m,'action')
+       test.moves.forEach((m,j)=>stepRow(item,m,test.notes?.[j]))
      }
    }
  }
  el(box,'h3','Drogi do tego samego pola')
  if(r.routes.length<2)el(box,'p','W '+(r.runs??0)+' przebiegach nie znaleziono innej drogi.')
- const moves=line.frames.flatMap(f=>f.moves)
+ const moves=line.frames.flatMap(f=>f.moves),notes=flatNotes(line)
  for(const alt of r.routes){
    const other=learnLine(alt.key),card=el(box,'article',null,'rankcard')
    const top=el(card,'div',null,'row')
@@ -201,9 +201,9 @@ function learnDetail(box,report,r){
    el(card,'p','Handtrapy '+learnNumber(alt.parts.traps)+' · pole '+learnNumber(alt.parts.field)+' · zasoby '+learnNumber(alt.parts.resources)+' · długość '+learnNumber(alt.parts.length)+
      ' · '+alt.detail.decisions+' decyzji'+(alt.incomplete?' · niepełne • '+alt.incomplete:''))
    if(alt.key!==r.key){
-     const b=other.frames.flatMap(f=>f.moves)
+     const b=other.frames.flatMap(f=>f.moves),theirs=flatNotes(other)
      const at=Array.from({length:Math.max(moves.length,b.length)},(_,i)=>i).find(i=>moves[i]!==b[i])
-     if(at!==undefined)el(card,'p','Pierwsza różnica w decyzji '+(at+1)+' • '+(moves[at]||'koniec')+' → '+(b[at]||'koniec'),'action')
+     if(at!==undefined)el(card,'p','Pierwsza różnica w decyzji '+(at+1)+' • '+(moves[at]?stepText(moves[at],notes[at],90):'koniec')+' → '+(b[at]?stepText(b[at],theirs[at],90):'koniec'),'action')
      button(card,'Odtwórz tę drogę',()=>learnOpen(alt.key,'Odtwarzacz'))
    }
  }
@@ -273,7 +273,8 @@ function learnGuide(report){
  const size=select(bar,[[10,'10 otwarć'],[20,'20 otwarć'],[50,'50 otwarć'],[100000,'Wszystkie']],'Liczba otwarć w poradniku')
  size.value=String(learnLimit)
  size.onchange=()=>{learnLimit=+size.value;content()}
- button(bar,'Pobierz poradnik MD',()=>download('TCG-poradnik-nauki.md',insightGuide(deck,report,learnLimit)),'primary')
+ button(bar,'Pobierz poradnik MD',()=>withNotes(report.order.slice(0,learnLimit).flatMap(x=>[x.row.key,...x.row.routes.map(a=>a.key)]).map(learnLine),
+   ()=>download('TCG-poradnik-nauki.md',insightGuide(deck,report,learnLimit))),'primary')
  for(const x of report.order.slice(0,learnLimit)){
    const r=x.row,line=learnLine(r.key)
    const card=el(box,'article',null,'rankcard learncard')
@@ -287,7 +288,7 @@ function learnGuide(report){
    button(actions,'Ćwicz',()=>learnOpen(r.key,'Trening')).disabled=!line.frames.some(f=>f.quizzes.length)
    const steps=el(card,'details')
    el(steps,'summary',(line.frames.length-1)+' etapów · '+r.detail.decisions+' decyzji')
-   for(const [i,f] of line.frames.slice(0,-1).entries())el(steps,'div',(i+1)+'. '+f.moves.join(' → '),'action')
+   stepList(steps,line)
    const more=el(card,'details')
    const stop=r.chokes.find(c=>c.misses)
    el(more,'summary','Choke pointy, handtrapy, inne drogi i follow-up'+(stop?' · '+insightStep(deck,stop):''))

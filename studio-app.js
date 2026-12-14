@@ -135,7 +135,8 @@ function field(parent,f,at=frame,total=line.frames.length-1){
 }
 function navigate(n){stop();frame=Math.max(0,Math.min(n,line.frames.length-1));content()}
 function player(){
- if(picked==null||!deck.cards[picked])picked=line.opening[0]
+ if(picked==null||!deck.cards[picked]){picked=line.opening[0];pickedBlock=null}
+ fillNotes([line])
  const stage=el(v,'div',null,'stage')
  endStrip(stage)
  const split=el(stage,'div',null,'work'),left=el(split,'div',null,'boardcol')
@@ -159,13 +160,20 @@ function player(){
  el(left,'p','Kliknij kartę, aby zobaczyć ją w panelu karty z podziałem tekstu na warunek, koszt i efekt. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const right=el(split,'div',null,'box timeline')
  el(right,'div','PRZEBIEG COMBO','tag')
+ noteStatus(right,line)
  line.frames.forEach((f,i)=>{
-   const b=button(right,'',()=>navigate(i),i===frame?'on':'')
-   el(b,'small',i===max?'WYNIK W MAIN PHASE':'ETAP '+i+' → '+(i+1))
-   el(b,'b',f.moves[0]||goal(line))
-   if(i===frame)for(const m of f.moves.slice(1))el(b,'div',m,'action')
+   // Etap to przycisk nawigacji; kroki bieżącego etapu leżą pod nim, bo mają własne przyciski kart.
+   const group=el(right,'div',null,'stepgroup'+(i===frame?' on':''))
+   const b=button(group,'',()=>navigate(i),i===frame?'on':'')
+   if(i===frame)b.setAttribute('aria-current','step')
+   el(b,'small',i===max?'WYNIK W MAIN PHASE':'ETAP '+i+' → '+(i+1)+(f.moves.length>1?' · decyzje: '+f.moves.length:''))
+   el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):goal(line))
+   if(i===frame&&f.moves.length){
+     const list=el(group,'div',null,'steps')
+     f.moves.forEach((m,j)=>stepRow(list,m,f.notes?.[j]))
+   }
  })
- const current=right.querySelector('.on')
+ const current=right.querySelector('.stepgroup.on')
  if(current)right.scrollTop=Math.max(0,current.offsetTop-70)
  const pane=el(split,'aside',null,'box cardpane')
  pane.id='cardpane'
@@ -179,11 +187,12 @@ function tree(){
    let node=root
    for(const f of l.frames.slice(0,-1)){
      const id=f.moves.join(' • ')
-     if(!node.kids.has(id))node.kids.set(id,{kids:new Map(),ends:[],count:0})
+     if(!node.kids.has(id))node.kids.set(id,{kids:new Map(),ends:[],count:0,frame:f})
      node=node.kids.get(id);node.count++
    }
    node.ends.push(l)
  }
+ fillNotes(related)
  const pane=el(v,'div',null,'box tree')
  el(pane,'h2','Wspólne decyzje · '+related.length+' linii')
  el(pane,'p','Gałęzie łączą etapy o tych samych opisach. Wybierz wynik, żeby odtworzyć sekwencję.')
@@ -191,7 +200,8 @@ function tree(){
    for(const l of node.ends)button(parent,'▶ '+goal(l)+' · '+(l.frames.length-1)+' et.',()=>openLine(l),'branch')
    for(const [label,kid] of node.kids){
      const d=el(parent,'details');d.open=true
-     el(d,'summary',label+'  ('+kid.count+')');show(d,kid)
+     el(d,'summary',stepTexts(kid.frame.moves,kid.frame.notes,cardOf,70).join(' • ')+'  ('+kid.count+')').title=label
+     show(d,kid)
    }
  }
  show(pane,root)
@@ -210,16 +220,26 @@ function practice(){
   return
  }
  frame=q.i
+ fillNotes([line])
  const f=line.frames[frame],split=el(v,'div',null,'split')
  field(el(split,'div'),f)
  const pane=el(split,'div',null,'box')
  el(pane,'span','DECYZJA '+(quiz.index+1)+' / '+quiz.questions.length,'tag')
  el(pane,'h2','Co dalej w tej linii?')
  el(pane,'p','Plansza pokazuje początek etapu. Uwzględnij wykonane w nim decyzje.')
- f.moves.slice(0,q.at).forEach(s=>el(pane,'div',s,'action'))
+ noteStatus(pane,line)
+ f.moves.slice(0,q.at).forEach((s,j)=>stepRow(pane,s,f.notes?.[j]))
  const actions=el(pane,'div'),msg=el(pane,'p')
+ // Opis nagranego wyboru bez danych znanych dopiero po decyzji (ruch kart, ogniwo), żeby nie wyróżniał się wśród opcji.
+ const bare=n=>{
+   if(!n)return n
+   const {mv,cl,w,f:after,...rest}=n
+   if(rest.k==='y'&&rest.g)delete rest.d
+   return rest
+ }
  for(const option of shuffle(q.options)){
-   const b=button(actions,option,()=>{
+   const at=q.options.indexOf(option),info=stepInfo(option,at?q.notes?.[at-1]:bare(f.notes?.[q.at]),110)
+   const b=button(actions,info.text,()=>{
     if(option===q.options[0]){
      if(!q.tried)quiz.correct++
      msg.textContent='Tak, to zapisany wybór.';msg.className='ok'
@@ -230,6 +250,7 @@ function practice(){
      msg.textContent='Silnik oferował ten wybór, ale nagrana linia prowadzi inną drogą. Spróbuj ponownie.'
     }
    },'answer')
+   if(info.detail.length)b.title=info.detail.join('\n')
  }
 }
 function interception(){
@@ -258,7 +279,7 @@ function interception(){
     const correct=options.find(bad)
     el(pane,'h3',bad(t)?'Trafnie!':'Po tej odpowiedzi solver osiągnął cel.',bad(t)?'ok':'err')
     el(pane,'p','Próba bez wyniku • #'+correct.number+' '+correct.when+(correct.target?' → '+nm(correct.target.id):''))
-    if(!bad(t))for(const m of t.moves)el(pane,'div',m,'action')
+    if(!bad(t))t.moves.forEach((m,j)=>stepRow(pane,m,t.notes?.[j]))
     button(pane,'Dalej →',()=>{quiz.index++;content()},'primary')
    },'answer')
  }
@@ -395,7 +416,7 @@ function showReport(parent,report){
      const desc='#'+t.number+' · '+t.when+(t.target?' → '+nm(t.target.id)+' ['+t.target.slot+']':'')
      el(d,'summary',desc+' · '+outcome+(t.draws?' · dobrania rywala '+t.draws:''),t.outcome==='miss'?'err':'')
      el(d,'p',t.moves.length?'Decyzje gracza po odpowiedzi':'Brak dalszych zapisanych ruchów.')
-     for(const m of t.moves)el(d,'div',m,'action')
+     t.moves.forEach((m,j)=>stepRow(d,m,t.notes?.[j]))
    }
  }
  el(parent,'p','Każda próba dotyczy jednej aktywacji. Brak wyniku oznacza, że w limicie nie odnaleziono celu. Liczba prób zależy od liczby okien i możliwych celów. Nie jest to prawdopodobieństwo wygranej.','muted')

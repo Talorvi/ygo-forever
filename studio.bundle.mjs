@@ -3479,6 +3479,140 @@ function prioritize(profile, m2, options, snapshot) {
   return options.filter((c) => rank(c) >= 0).sort((a, b2) => rank(b2) - rank(a));
 }
 
+// step-notes.js
+function stepDesc(desc, code) {
+  const v2 = BigInt(desc ?? 0);
+  if (v2 === 0n) return null;
+  if (v2 < 10000n) return { g: Number(v2) };
+  const c = Number(v2 >> 20n), i = Number(v2 & 0xfffffn);
+  return c === code ? { d: i } : { q: [c, i] };
+}
+function stepHintValue(h) {
+  if (h == null) return null;
+  const v2 = BigInt(h);
+  if (v2 === 0n) return null;
+  return v2 < 10000n ? Number(v2) : [Number(v2 >> 20n), Number(v2 & 0xfffffn)];
+}
+function stepBase(m2, step) {
+  const r = step.response, note = {};
+  const put = (k, card2) => Object.assign(note, { k }, card2 ? { c: card2.code, l: card2.location } : null);
+  switch (m2.type) {
+    case z.SELECT_IDLECMD: {
+      const pick = { 5: [m2.activates, "a"], 0: [m2.summons, "n"], 1: [m2.special_summons, "p"], 4: [m2.spell_sets, "t"] }[r.action];
+      const card2 = pick?.[0][r.index];
+      if (!card2) return put("x");
+      put(pick[1], card2);
+      if (pick[1] === "a") Object.assign(note, stepDesc(card2.description, card2.code));
+      return note;
+    }
+    case z.SELECT_CHAIN: {
+      const card2 = m2.selects[r.index];
+      if (!card2) return put("x");
+      return Object.assign(put("j", card2), stepDesc(card2.description, card2.code));
+    }
+    case z.SELECT_EFFECTYN:
+      return Object.assign(put("y", m2), stepDesc(m2.description, m2.code), { a: r.yes ? 1 : 0 });
+    case z.SELECT_YESNO:
+      return Object.assign(put("y"), stepDesc(m2.description, 0), { a: r.yes ? 1 : 0 });
+    case z.SELECT_CARD:
+    case z.SELECT_UNSELECT_CARD:
+    case z.SELECT_TRIBUTE: {
+      const pool = m2.selects ?? m2.select_cards, idx = r.indicies ?? (r.index == null ? null : [r.index]);
+      if (!idx) return put("f");
+      const cards = idx.map((i) => pool[i]).filter(Boolean);
+      put(m2.type === z.SELECT_TRIBUTE ? "r" : "s");
+      note.ids = cards.map((c) => c.code);
+      if (cards.length && cards.every((c) => c.location === cards[0].location)) note.z = cards[0].location;
+      return note;
+    }
+    case z.ANNOUNCE_NUMBER:
+      return Object.assign(put("u"), { n: Number(m2.options[r.value]) });
+    case z.SELECT_OPTION:
+      return Object.assign(put("o"), { i: r.index }, stepDesc(m2.options[r.index], 0));
+    case z.ANNOUNCE_CARD:
+      return Object.assign(put("d"), { c: r.card });
+    default:
+      return put("x");
+  }
+}
+function stepTracker() {
+  let chain = [], links = [], solving = 0, activating = null, proc = null, hint = null, open = null, pending = null, number = null, last = null;
+  const context = () => {
+    const x2 = activating || solving && chain[solving - 1] || null;
+    if (x2) return [x2.c, x2.l, x2.d ?? -1, x2.cl, activating ? 0 : 1, ...x2.p ? [1] : []];
+    return proc ? [proc.c, proc.l, -1, 0, 2] : null;
+  };
+  function feed(messages) {
+    for (const m2 of messages) {
+      if (m2.type === z.HINT) {
+        if (m2.hint_type === 3 && m2.player === 0) hint = m2.hint;
+      } else if (m2.type === z.CHAINING) {
+        const link = { c: m2.code, l: m2.triggering_location, cl: m2.chain_size, p: m2.triggering_controller, ...stepDesc(m2.description, m2.code) };
+        if (pending && !link.p && pending.c === m2.code) {
+          pending.cl = m2.chain_size;
+          if (pending.d == null && link.d != null && !pending.q) pending.d = link.d;
+          link.l = pending.l;
+          links.push(pending);
+          pending = null;
+        }
+        chain.length = m2.chain_size - 1;
+        chain.push(link);
+        activating = link;
+      } else if (m2.type === z.CHAINED) activating = null;
+      else if (m2.type === z.CHAIN_SOLVING) solving = m2.chain_size;
+      else if (m2.type === z.CHAIN_SOLVED) solving = 0;
+      else if (m2.type === z.CHAIN_END) {
+        if (chain.length > 1) for (const n2 of links) n2.w = 1;
+        chain = [];
+        links = [];
+        solving = 0;
+        activating = null;
+      } else if (m2.type === z.SUMMONING || m2.type === z.SPSUMMONING) {
+        if (proc?.c === m2.code) proc = null;
+      } else if (m2.type === z.MOVE && open) {
+        const same = (x2) => x2.code === m2.card && x2.location === m2.from.location && x2.controller === m2.from.controller;
+        let i = open.wait.findIndex((x2) => same(x2) && x2.sequence === m2.from.sequence);
+        if (i < 0) i = open.wait.findIndex(same);
+        if (i >= 0) {
+          open.wait.splice(i, 1);
+          (open.note.mv ??= []).push([m2.card, m2.from.location, m2.to.location, (m2.reason & 128 ? 1 : 0) | (m2.reason & 8 ? 2 : 0)]);
+        }
+      }
+    }
+  }
+  function decide(m2, step) {
+    if (m2.player !== 0) return last = null;
+    const h = stepHintValue(hint);
+    hint = null;
+    if (/^(Pas$|Strefa |Pozycja )/.test(step.label)) return last = null;
+    const num = number, e2 = context();
+    pending = null;
+    open = null;
+    number = null;
+    const note = stepBase(m2, step);
+    if (m2.type === z.SELECT_IDLECMD) proc = note.k === "n" || note.k === "p" ? note : null;
+    if ("aj".includes(note.k) || note.k === "y" && note.c && note.a) pending = note;
+    if (note.k === "u") number = note;
+    if (note.ids) {
+      const pool = m2.selects ?? m2.select_cards, idx = step.response.indicies ?? [step.response.index];
+      open = { note, wait: idx.map((i) => ({ ...pool[i] })) };
+      if (num && note.ids.length === num.n && typeof h === "number") num.f = h;
+    }
+    if (h != null && "sfuro".includes(note.k)) note.h = h;
+    if (e2 && !"ajnpt".includes(note.k) && !(note.k === "y" && note.c)) note.e = e2;
+    last = { h, e: e2 };
+    return note;
+  }
+  function option(m2, step) {
+    if (!last || /^(Pas$|Strefa |Pozycja )/.test(step.label)) return null;
+    const note = stepBase(m2, step);
+    if (last.h != null && "sfuro".includes(note.k)) note.h = last.h;
+    if (last.e && !"ajnpt".includes(note.k) && !(note.k === "y" && note.c)) note.e = last.e;
+    return note;
+  }
+  return { feed, decide, option };
+}
+
 // interruptions.js
 var traps = [14558127, 10045474, 97268402, 94145021, 27204311, 73642296, 24508238, 42141493];
 var vanilla = [4148264, 14575467, 18108166, 24639891, 43096270, 47226949, 47894537, 69247929, 74852097, 81823360, 84754430, 91152256, 5053103];
@@ -3582,8 +3716,13 @@ function simulate(context, trap, path, spot, targetIndex, forced, branches, chec
   const { deck, opening, profile, route } = context;
   const { events, settings } = tracker(trap);
   if (context.seed) settings.seed = context.seed;
+  const steps = stepTracker(), watch = settings.onMessages;
+  settings.onMessages = (ms) => {
+    watch(ms);
+    steps.feed(ms);
+  };
   let pos = spot.pos, dev = false, played = false;
-  const t = { targetIndex, targets: [], trace: [], moves: [], hit: false, draws: 0 };
+  const t = { targetIndex, targets: [], trace: [], moves: [], notes: [], hit: false, draws: 0 };
   run(deck, opening, (m2, snapshot) => {
     const i = t.trace.length;
     if (i >= 200) throw Error("Limit 200 decyzji");
@@ -3633,7 +3772,11 @@ function simulate(context, trap, path, spot, targetIndex, forced, branches, chec
     }
     if (pick === expected) pos++;
     else if (pick !== neutral) dev = true;
-    if (visible(pick)) t.moves.push(pick.label);
+    const note = steps.decide(m2, pick);
+    if (visible(pick)) {
+      t.moves.push(pick.label);
+      t.notes.push(note);
+    }
     return send2(pick.response);
   }, settings);
   checks_default.ok(played && events.activated && events.finished, "Brak rozpatrzenia \u0142a\u0144cucha");
@@ -3654,7 +3797,7 @@ function testWindow(ctx, trap, path, spot, budget = 5) {
       if (result.hit) break;
     }
     count = best.targets.length || 1;
-    const { trace, targets, hit, direct, board, draws, first, before, moves } = best;
+    const { trace, targets, hit, direct, board, draws, first, before, moves, notes } = best;
     const again = simulate(ctx, trap, path, spot, targetIndex, trace, null, trace);
     checks_default.deepEqual(again, best);
     tests.push({
@@ -3666,6 +3809,7 @@ function testWindow(ctx, trap, path, spot, budget = 5) {
       first,
       before,
       moves,
+      notes,
       outcome: hit ? direct ? "direct" : "adapted" : "miss"
     });
   }
@@ -3833,8 +3977,8 @@ function lookup(ids) {
   for (const id of new Set(ids)) {
     const c = card(id);
     if (c) {
-      const { name: name2, attack, defense, type, level, attribute, text } = c;
-      cards[id] = { name: name2, attack, defense, type, level, attribute, text };
+      const { name: name2, attack, defense, type, level, attribute, text, strings } = c;
+      cards[id] = { name: name2, attack, defense, type, level, attribute, text, ...strings?.length ? { strings } : {} };
     }
   }
   return cards;
@@ -3843,11 +3987,12 @@ var shown = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
 function lesson(deck, opening, line, settings = {}, onChoice) {
   const frames = [], draws = [], picks = [];
   let pos = 0, ok2 = false;
+  const track = stepTracker();
   run(deck, opening, (m2, snapshot, extra, layout) => {
     const step = line.steps[pos];
     const opts = choices(m2, deck);
     if (m2.type === z.SELECT_IDLECMD) {
-      const frame = { ...layout(), ...snapshot(), moves: [], quizzes: [] };
+      const frame = { ...layout(), ...snapshot(), moves: [], notes: [], quizzes: [] };
       frames.push(frame);
     }
     if (!step) {
@@ -3858,20 +4003,42 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
     picks.push(pick);
     if (pick < 0) throw Error("Rozbie\u017Cno\u015B\u0107 decyzji " + pos);
     onChoice?.(m2, step);
+    const note = track.decide(m2, step);
     const f = frames.at(-1);
     if (f && shown(step)) {
       const unique = [...new Set(opts.filter(shown).map((c) => c.label))];
       if (unique.length > 1) {
         const alternatives = unique.filter((v2) => v2 !== step.label).slice(0, 3);
-        f.quizzes.push({ at: f.moves.length, options: [step.label, ...alternatives] });
+        f.quizzes.push({ at: f.moves.length, options: [step.label, ...alternatives], notes: alternatives.map((v2) => track.option(m2, opts.find((c) => c.label === v2))) });
       }
       f.moves.push(step.label);
+      f.notes.push(note);
     }
     pos++;
     return step.response;
-  }, { ...settings, onDraw: (cards) => draws.push(...cards.map((c) => c.code)) });
+  }, { ...settings, onMessages(ms) {
+    track.feed(ms);
+    settings.onMessages?.(ms);
+  }, onDraw: (cards) => draws.push(...cards.map((c) => c.code)) });
   if (!ok2 || frames.length < 2) throw Error("Nie uda\u0142o si\u0119 potwierdzi\u0107 pola");
   return { opening, frames, draws, picks, score: line.score };
+}
+function annotate(deck, line) {
+  const steps = [];
+  let board;
+  run(deck, line.opening, (m2, snapshot) => {
+    if (steps.length === line.picks.length) {
+      board = snapshot();
+      return;
+    }
+    const step = choices(m2, deck)[line.picks[steps.length]];
+    if (!step) throw Error("Brak zapisanej decyzji");
+    steps.push(step);
+    return step.response;
+  });
+  const fresh = lesson(deck, line.opening, { steps, board });
+  if (fresh.frames.length !== line.frames.length || fresh.frames.some((f, i) => !equal(f.moves, line.frames[i].moves))) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia");
+  return { notes: fresh.frames.map((f) => f.notes), alts: fresh.frames.map((f) => f.quizzes.map((q2) => q2.notes)) };
 }
 
 // studio-probe.js
@@ -3950,8 +4117,8 @@ function testRoutes(deck, selected, variants, trap, progress2, plan = scout(deck
         progress2?.({ index, routes: routes.length, number: spot.number, windows: spots.length });
         try {
           for (const t of testWindow(ctx, trap, path, spot, 4)) {
-            const { number, when, step, target, outcome: outcome2, draws, moves } = t;
-            row.tests.push({ number, when, step, target, outcome: outcome2, draws, moves });
+            const { number, when, step, target, outcome: outcome2, draws, moves, notes } = t;
+            row.tests.push({ number, when, step, target, outcome: outcome2, draws, moves, notes });
           }
         } catch (e2) {
           row.issues.push("#" + spot.number + " \xB7 " + e2.message);
@@ -4536,7 +4703,7 @@ function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, de
     const route = first.rows[row.index].line;
     const item = { index: row.index, line: route, next: row.next, traps: ranking.reports.map((report) => {
       const test = report.rows[row.index];
-      const tests = test.tests.map((t) => t.outcome === "adapted" ? t : { ...t, moves: [] });
+      const tests = test.tests.map((t) => t.outcome === "adapted" ? t : { ...t, moves: [], notes: [] });
       return { trap: report.trap, windows: test.windows, issues: test.issues, tests, ...summarize(test) };
     }) };
     if (defense) item.defense = shield(deck, route || line);
@@ -4625,6 +4792,18 @@ self.onmessage = async ({ data }) => {
     if (data.type === "handJob") {
       const results = session.lists.map((list2) => handTest(list2, session.config, data.index));
       return send({ type: "handResult", index: data.index, results });
+    }
+    if (data.type === "describe") {
+      const rows = data.lines.map((l3) => {
+        try {
+          return annotate(deck, l3);
+        } catch (e2) {
+          return { issue: e2.message };
+        }
+      });
+      const strings = {};
+      for (const [id, c] of Object.entries(lookup([...Object.values(deck).flat(), ...data.ids || []]))) if (c.strings) strings[id] = c.strings;
+      return send({ type: "described", rows, strings });
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, data.line, progress) });
     if (data.type === "rank") {

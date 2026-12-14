@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {endboards,boardKey,boardProgress,lineCost} from './studio-endboard-data.js'
+import {endboards,endboardOrder,endboardFilter,boardKey,boardProgress,lineCost} from './studio-endboard-data.js'
 
 const frame=(monsters,spells=[],facedown=[])=>({monsters,spells,facedown,moves:[]})
 const line=(key,opening,last,picks,steps=2)=>({key,opening,picks,frames:[...Array.from({length:steps},()=>({...frame([]),moves:['x']})),last]})
@@ -92,4 +92,70 @@ test('Pełna niewrażliwość a warunkowa, aktywowane efekty, cel i zniszczenie'
  assert.deepEqual(effects(b).towers.map(x=>x.id),[54082269,11738489])
  assert.deepEqual(effects(b).protection.map(x=>x.id),[83827392,60465049,37818794,37818794])
  assert.equal(effects(frame([54082269],[],[54082269])).towers.length,0)
+})
+
+// Licznik jak w widoku: liczby z board-effects.js dla stanu po linii.
+const tally=l=>{const r=effects(l.frames.at(-1));return {interactions:r.interactions.length,towers:r.towers.length,protection:r.protection.length}}
+test('Endboardy: sortowanie po interakcjach i wieżach, remisy i filtr wież',()=>{
+ const group=(key,count,interactions,towers,protection=[0,0],cards=2)=>({key,count,cards,openings:[],score:null,effects:{interactions,towers,protection}})
+ const groups=[group('a',9,[1,1],[0,0]),group('b',5,[0,3],[0,0]),group('c',4,[3,3],[1,1]),group('d',7,[3,3],[0,0],[2,2]),group('e',2,[3,3],[0,0],[2,2]),
+   group('f',8,[2,2],[2,2]),group('g',6,[1,1],[0,1],[0,3]),group('pusty',50,[9,9],[9,9],[9,9],0)]
+ const order=mode=>endboardOrder(groups,mode).map(g=>g.key).join('')
+ // najlepsza linia pola (górna granica), potem pełne wieże, ochrona częściowa, liczba linii, kolejność wejściowa; puste pole na końcu
+ assert.equal(order('interactions'),'cdebfgapusty')
+ // pełne wieże, przy remisie ochrona częściowa, dopiero potem interakcje i liczba linii
+ assert.equal(order('towers'),'fgcdebapusty')
+ assert.equal(order('count'),'afdgbcepusty')
+ assert.deepEqual(groups.map(g=>g.key),['a','b','c','d','e','f','g','pusty'],'wejście bez zmian')
+ assert.equal(order('interactions'),order('interactions'))
+ assert.throws(()=>endboardOrder(groups,'inne'),/kolejność/)
+ assert.deepEqual(endboardFilter(groups,'tower').map(g=>g.key),['c','f','g','pusty'])
+ assert.deepEqual(endboardFilter(groups,'guard').map(g=>g.key),['c','d','e','f','g','pusty'])
+ assert.equal(endboardFilter(groups,'all'),groups)
+ // grupy bez licznika (np. pola jednego otwarcia) lądują za policzonymi, nie psują kolejności
+ assert.deepEqual(endboardOrder([{key:'x',count:1,cards:1,openings:[]},groups[0]],'interactions').map(g=>g.key),['a','x'])
+})
+test('Endboardy: to samo pole z innym cmentarzem daje zakres i sortuje się po najlepszej linii',()=>{
+ const field=frame([99726621,65711558,box],[world])
+ const rich={...field,grave:[chimera,cat],hand:[],banished:[]},poor={...field,grave:[chimera],hand:[],banished:[cat]}
+ const tower={...frame([54082269]),grave:[],hand:[],banished:[]}
+ const lines=[line('poor',[1],poor,[1]),line('rich',[2],rich,[1,2,3]),line('tower',[3],tower,[1]),line('tower2',[3],tower,[1,2])]
+ const groups=endboards(lines,null,tally)
+ const g=groups.find(x=>x.count===2&&x.cards===4),t=groups.find(x=>x.cards===1)
+ assert.deepEqual(g.effects.interactions,[2,4])
+ assert.ok(g.effects.varies)
+ assert.equal(g.effects.top.key,'rich','rozpiska dla linii z najwyższą liczbą, nie dla najkrótszej')
+ assert.equal(g.best.key,'poor')
+ assert.deepEqual(t.effects.towers,[1,1])
+ assert.ok(!t.effects.varies)
+ assert.equal(t.effects.top.key,'tower')
+ assert.deepEqual(endboardOrder(groups,'interactions').map(x=>x.key),[g.key,t.key])
+ assert.deepEqual(endboardOrder(groups,'towers').map(x=>x.key),[t.key,g.key])
+ assert.deepEqual(endboardFilter(groups,'tower'),[t])
+ assert.equal(endboards(lines)[0].effects,undefined)
+})
+test('Endboardy: wbudowana talia Toon • nowe sortowania są deterministyczne i nie ruszają częstości',()=>{
+ const seed=JSON.parse(readFileSync('studio-seed.json','utf8'))
+ const cards=id=>seed.cards[id]
+ const count=l=>{const r=boardEffects(l.frames.at(-1),cards);return {interactions:r.interactions.length,towers:r.towers.length,protection:r.protection.length}}
+ const groups=endboards(seed.lines,null,count)
+ const most=groups[0].count
+ const byI=endboardOrder(groups,'interactions'),byT=endboardOrder(groups,'towers')
+ assert.equal(Math.max(...byI.map(g=>g.count)),most,'słupek częstości liczony z tych samych grup')
+ assert.deepEqual(byI.map(g=>g.key),endboardOrder(groups.slice().reverse(),'interactions').length&&endboardOrder(groups,'interactions').map(g=>g.key))
+ const filled=byI.filter(g=>g.cards)
+ for(let i=1;i<filled.length;i++){
+   const a=filled[i-1].effects,b=filled[i].effects
+   assert.ok(a.interactions[1]>b.interactions[1]||a.interactions[1]===b.interactions[1]&&(a.towers[1]>b.towers[1]||a.towers[1]===b.towers[1]&&(a.protection[1]>b.protection[1]||
+     a.protection[1]===b.protection[1]&&filled[i-1].count>=filled[i].count)))
+ }
+ const towers=byT.filter(g=>g.cards)
+ for(let i=1;i<towers.length;i++)assert.ok(towers[i-1].effects.towers[1]>=towers[i].effects.towers[1])
+ assert.ok(byI[0].effects.interactions[1]>=2)
+ assert.ok(groups.some(g=>g.effects.varies),'są pola, których liczba interakcji zależy od linii')
+ for(const g of groups){
+   assert.ok(g.lines.includes(g.effects.top))
+   assert.equal(count(g.effects.top).interactions,g.effects.interactions[1])
+ }
+ assert.ok(endboardFilter(groups,'guard').length>=endboardFilter(groups,'tower').length)
 })

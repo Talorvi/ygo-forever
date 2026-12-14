@@ -3,7 +3,7 @@ import {fieldTrial} from './pressure-field.js'
 import {alignDecks,handTest} from './hands09.js'
 import {discover} from './discovery.js'
 import {parse,openings,format} from './cards.js'
-import {lesson,lookup} from './studio-engine.js'
+import {lesson,lookup,annotate} from './studio-engine.js'
 import {fieldKeys} from './studio-analysis.js'
 import {followup} from './followup.js'
 import {probe,defenses,rankRoutes} from './studio-probe.js'
@@ -84,6 +84,13 @@ self.onmessage=async({data})=>{
   if(data.type==='handJob'){
     const results=session.lists.map(list=>handTest(list,session.config,data.index))
     return send({type:'handResult',index:data.index,results})
+  }
+  if(data.type==='describe'){
+    // Starsze zapisy: notatki z ponownego odtworzenia decyzji oraz opisy efektów (strN) kart talii.
+    const rows=data.lines.map(l=>{try{return annotate(deck,l)}catch(e){return {issue:e.message}}})
+    const strings={}
+    for(const [id,c] of Object.entries(lookup([...Object.values(deck).flat(),...(data.ids||[])])))if(c.strings)strings[id]=c.strings
+    return send({type:'described',rows,strings})
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,data.line,progress)})
   if(data.type==='rank'){

@@ -1,3 +1,4 @@
+import {stepMarkdown} from './step-notes.js'
 export function tallyHands(rows){
  const n=rows.length
  if(!n)throw Error('Brak prób')
@@ -101,7 +102,7 @@ export function guideText(data){
      text.push('### '+names(l.opening),'','Pole po sekwencji • '+names([...f.monsters,...f.spells]))
      if(f.facedown.length)text.push('Zakryte • '+names(f.facedown))
      text.push('')
-     l.frames.slice(0,-1).forEach((frame,i)=>text.push((i+1)+'. '+frame.moves.join(' → ')))
+     text.push(...stepMarkdown(l.frames.slice(0,-1),id=>data.cards[id]))
      text.push('','Ręka po combo • '+names(f.hand))
      if(l.next?.actions)text.push('Tura 3 • liczba opcji '+l.next.options+' · aktywacje • '+names(l.next.actions.effects))
      text.push('')

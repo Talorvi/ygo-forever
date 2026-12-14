@@ -1,4 +1,5 @@
 import {hints} from './studio-analysis.js'
+import {stepTexts,stepMarkdown} from './step-notes.js'
 
 // TCG Explorer 1.2 • one documented score per line. Every part is kept apart,
 // an unfinished test is worth nothing, and ties end on the line key.
@@ -241,7 +242,8 @@ export function insightGuide(data,report,limit=20){
      ' · dostępność '+insShare(r.odds)+' · wartość nauki '+insNumber(x.value),'')
    if(!r.eligible)text.push('Linia bez rozwinięcia. W tej talii nie znaleziono lepiej rozwiniętych linii.','')
    text.push('#### Kroki','')
-   line.frames.slice(0,-1).forEach((frame,i)=>text.push((i+1)+'. '+frame.moves.join(' → ')))
+   const look=id=>data.cards[id]
+   text.push(...stepMarkdown(line.frames.slice(0,-1),look))
    text.push('','#### Choke pointy','')
    const stops=r.chokes.filter(c=>c.misses)
    if(!stops.length)text.push(d.tests?'Brak. Po każdej zbadanej reakcji odtworzono pełne pole.':'Brak okien dla badanych handtrapów.')
@@ -256,7 +258,7 @@ export function insightGuide(data,report,limit=20){
        if(test.outcome==='miss')text.push('  - '+spot+' • w limicie nie odzyskano pola.')
        else if(test.outcome==='direct')text.push('  - '+spot+' • graj dalej tę samą linię.')
        else{
-         const path=test.moves.join(' → ')
+         const path=stepTexts(test.moves,test.notes,look,110).join(' → ')
          text.push('  - '+spot+' • odzyskana droga'+(shown.has(path)?' jak wyżej.':' • '+(path||'bez dalszych decyzji')))
          shown.add(path)
        }
@@ -268,8 +270,9 @@ export function insightGuide(data,report,limit=20){
      if(alt.key===r.key)continue
      const other=lines.get(alt.key),a=line.frames.flatMap(fr=>fr.moves),b=other.frames.flatMap(fr=>fr.moves)
      const at=Array.from({length:Math.max(a.length,b.length)},(_,i)=>i).find(i=>a[i]!==b[i])
+     const told=(l,i)=>l.frames.flatMap(fr=>stepTexts(fr.moves,fr.notes,look,110))[i]||'koniec'
      text.push('- Wynik '+insNumber(alt.total)+' (handtrapy '+insNumber(alt.parts.traps)+', pole '+insNumber(alt.parts.field)+', zasoby '+insNumber(alt.parts.resources)+', długość '+insNumber(alt.parts.length)+') • '+
-       alt.detail.decisions+' decyzji'+(at===undefined?'':' • pierwsza różnica w decyzji '+(at+1)+' • '+(a[at]||'koniec')+' → '+(b[at]||'koniec')))
+       alt.detail.decisions+' decyzji'+(at===undefined?'':' • pierwsza różnica w decyzji '+(at+1)+' • '+told(line,at)+' → '+told(other,at)))
    }
    text.push('','#### Follow-up','','Ręka po combo • '+insNames(data,f.hand))
    const next=line.next

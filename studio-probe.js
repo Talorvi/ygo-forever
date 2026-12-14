@@ -79,8 +79,8 @@ function testRoutes(deck,selected,variants,trap,progress,plan=scout(deck,selecte
         progress?.({index,routes:routes.length,number:spot.number,windows:spots.length})
         try{
           for(const t of testWindow(ctx,trap,path,spot,4)){
-            const {number,when,step,target,outcome,draws,moves}=t
-            row.tests.push({number,when,step,target,outcome,draws,moves})
+            const {number,when,step,target,outcome,draws,moves,notes}=t
+            row.tests.push({number,when,step,target,outcome,draws,moves,notes})
           }
         }catch(e){row.issues.push('#'+spot.number+' · '+e.message)}
       }

@@ -44,7 +44,7 @@ function showGuide(){
    button(pane,'Otwórz poradnik nauki',()=>{tab='Nauka';learnPage='Poradnik';draw()})
  }
  el(pane,'p','Zacznij od krótkich sekwencji. Odtwórz linię, a potem spróbuj samodzielnie wskazać następne ruchy. Każde otwarcie pojawia się raz.')
- button(pane,'Pobierz przewodnik MD',()=>download('TCG-przewodnik.md',guideText(deck)))
+ button(pane,'Pobierz przewodnik MD',()=>withNotes(guideRows(deck).flatMap(s=>s.lines),()=>download('TCG-przewodnik.md',guideText(deck))))
  for(const section of sections){
    el(pane,'h3',section.title)
    for(const l of section.lines){
@@ -57,7 +57,7 @@ function showGuide(){
      button(actions,'Ćwicz',()=>{tab='Trening';openLine(l)}).disabled=!l.frames.some(f=>f.quizzes.length)
      const d=el(card,'details')
      el(d,'summary',(l.frames.length-1)+' etapów'+(l.next?.options!=null?' · opcje w turze 3 • '+l.next.options:''))
-     for(const [i,f] of l.frames.slice(0,-1).entries())el(d,'div',(i+1)+'. '+f.moves.join(' → '),'action')
+     stepList(d,l)
    }
  }
 }

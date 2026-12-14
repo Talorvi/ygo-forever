@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 
 const db = new DatabaseSync('data/db/cards.cdb',{readOnly:true})
-const query = db.prepare('select datas.*, texts.name, texts.desc from datas join texts using(id) where id=?')
+const query = db.prepare('select datas.*, texts.* from datas join texts using(id) where id=?')
 query.setReadBigInts(true)
 const cache = new Map()
 export function card(code){
@@ -19,7 +19,10 @@ export function card(code){
     if(value) setcodes.push(value)
   }
   const link = type & 0x4000000
-  const data = {text:row.desc??"",name:tcgNames.get(code)??name,code,alias,ot:tcgNames.has(code)?ot|2:ot,type,attack:atk,defense:link?0:def,
+  // strN: krótkie opisy efektów, na które wskazuje silnik (indeks efektu w komunikacie wyboru).
+  const strings = Array.from({length:16},(_,i)=>row['str'+(i+1)]??'')
+  while(strings.length&&!strings.at(-1)) strings.pop()
+  const data = {strings,text:row.desc??"",name:tcgNames.get(code)??name,code,alias,ot:tcgNames.has(code)?ot|2:ot,type,attack:atk,defense:link?0:def,
     link_marker:link?def:0,level:level&255,lscale:level>>>24,rscale:(level>>>16)&255,
     attribute,race,setcodes}
   cache.set(code,data)

@@ -5,6 +5,7 @@ import {identify,matches} from './match.js'
 import {meets,prioritize} from './profiles.js'
 import {name} from './cards.js'
 import assert from './checks.js'
+import {stepTracker} from './step-notes.js'
 
 export const traps=[14558127,10045474,97268402,94145021,27204311,73642296,24508238,42141493]
 const vanilla=[4148264,14575467,18108166,24639891,43096270,47226949,47894537,69247929,74852097,81823360,84754430,91152256,5053103]
@@ -102,8 +103,10 @@ function simulate(context,trap,path,spot,targetIndex,forced,branches,check){
  const {deck,opening,profile,route}=context
  const {events,settings}=tracker(trap)
  if(context.seed)settings.seed=context.seed
+ const steps=stepTracker(),watch=settings.onMessages
+ settings.onMessages=ms=>{watch(ms);steps.feed(ms)}
  let pos=spot.pos,dev=false,played=false
- const t={targetIndex,targets:[],trace:[],moves:[],hit:false,draws:0}
+ const t={targetIndex,targets:[],trace:[],moves:[],notes:[],hit:false,draws:0}
  run(deck,opening,(m,snapshot)=>{
    const i=t.trace.length
    if(i>=200)throw Error('Limit 200 decyzji')
@@ -153,7 +156,8 @@ function simulate(context,trap,path,spot,targetIndex,forced,branches,check){
    }
    if(pick===expected)pos++
    else if(pick!==neutral)dev=true
-   if(visible(pick))t.moves.push(pick.label)
+   const note=steps.decide(m,pick)
+   if(visible(pick)){t.moves.push(pick.label);t.notes.push(note)}
    return send(pick.response)
  },settings)
  assert.ok(played&&events.activated&&events.finished,'Brak rozpatrzenia łańcucha')
@@ -174,10 +178,10 @@ export function testWindow(ctx,trap,path,spot,budget=5){
      if(result.hit)break
    }
    count=best.targets.length||1
-   const {trace,targets,hit,direct,board,draws,first,before,moves}=best
+   const {trace,targets,hit,direct,board,draws,first,before,moves,notes}=best
    const again=simulate(ctx,trap,path,spot,targetIndex,trace,null,trace)
    assert.deepEqual(again,best)
-   tests.push({...spot,target:targets[targetIndex],runs,board,draws,first,before,moves,
+   tests.push({...spot,target:targets[targetIndex],runs,board,draws,first,before,moves,notes,
      outcome:hit?(direct?'direct':'adapted'):'miss'})
  }
  return tests

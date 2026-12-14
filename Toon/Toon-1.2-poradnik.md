@@ -333,9 +333,13 @@ Wynik 65,0 • handtrapy 35,0 · pole 12,2 · zasoby 4,0 · długość 13,8 · d
 
 #### Kroki
 
-1. Aktywuj · Perfect Toon World
-2. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-3. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 2
+1. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+2. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+3. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -368,8 +372,8 @@ Wynik 65,0 • handtrapy 35,0 · pole 12,2 · zasoby 4,0 · długość 13,8 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 64,5 (handtrapy 35,0, pole 12,2, zasoby 4,0, długość 13,3) • 8 decyzji • pierwsza różnica w decyzji 7 • Opcja 2 → Opcja 1
-- Wynik 62,4 (handtrapy 31,3, pole 12,2, zasoby 6,0, długość 12,9) • 9 decyzji • pierwsza różnica w decyzji 3 • Wybierz · Evil Box → Wybierz · Toon Bookmark
+- Wynik 64,5 (handtrapy 35,0, pole 12,2, zasoby 4,0, długość 13,3) • 8 decyzji • pierwsza różnica w decyzji 7 • Evil Box • opcja 2: „Set it to your field” → Evil Box • opcja 1
+- Wynik 62,4 (handtrapy 31,3, pole 12,2, zasoby 6,0, długość 12,9) • 9 decyzji • pierwsza różnica w decyzji 3 • Dodaj z talii do ręki · Evil Box → Dodaj z talii do ręki · Toon Bookmark
 
 #### Follow-up
 
@@ -385,10 +389,17 @@ Wynik 63,7 • handtrapy 29,6 · pole 14,0 · zasoby 8,0 · długość 12,1 · d
 
 #### Kroki
 
-1. Normal Summon · Funny Dark Rabbit
-2. Aktywuj · Funny Dark Rabbit → Wybierz · Perfect Toon World → Opcja 2
-3. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-4. Aktywuj · Evil Box → Perfect Toon World · Nie → Tak → Wybierz · Toon Terror → Opcja 2
+1. Normal Summon z ręki · Funny Dark Rabbit
+2. Aktywuj z pola · Funny Dark Rabbit: Once per turn: add to your hand or place face-up on your field, 1 "Toon" Field or Continuous Spell from your Deck
+   - Wybierz z talii · Perfect Toon World
+   - Funny Dark Rabbit • opcja 2: „Place it face-up on your field”
+3. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+4. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?” · Nie
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -438,8 +449,8 @@ Wynik 63,7 • handtrapy 29,6 · pole 14,0 · zasoby 8,0 · długość 12,1 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 59,8 (handtrapy 26,1, pole 14,0, zasoby 8,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 4 • Opcja 2 → Opcja 1
-- Wynik 56,0 (handtrapy 22,3, pole 14,0, zasoby 8,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 11 • Opcja 2 → Opcja 1
+- Wynik 59,8 (handtrapy 26,1, pole 14,0, zasoby 8,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 4 • Funny Dark Rabbit • opcja 2: „Place it face-up on your field” → Funny Dark Rabbit • opcja 1
+- Wynik 56,0 (handtrapy 22,3, pole 14,0, zasoby 8,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 11 • Evil Box • opcja 2: „Set it to your field” → Evil Box • opcja 1
 
 #### Follow-up
 
@@ -455,10 +466,21 @@ Wynik 57,9 • handtrapy 31,3 · pole 12,2 · zasoby 4,0 · długość 10,4 · d
 
 #### Kroki
 
-1. Aktywuj · Rainbow Bridge Bifrost → Wybierz · Psychic End Punisher → Wybierz · Mannadium Prime-Heart → Wybierz · Chaos Angel → Wybierz · Perfect Toon World
-2. Aktywuj · Perfect Toon World
-3. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-4. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 2 → Dołącz do łańcucha · Evil Box → Wybierz · Rainbow Bridge Bifrost → Perfect Toon World · Nie
+1. Aktywuj z ręki · Rainbow Bridge Bifrost: Banish 3 Level 10 or higher monsters from your Extra Deck, including a LIGHT Synchro Monster; add 1 Field Spell from your Deck to your hand
+   - Wygnaj z Extra Decku · Psychic End Punisher
+   - Wygnaj z Extra Decku · Mannadium Prime-Heart
+   - Wygnaj z Extra Decku jako koszt · Chaos Angel
+   - Dodaj z talii do ręki · Perfect Toon World
+2. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+3. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+4. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
+   - Dołącz do łańcucha z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
+   - Zwróć z cmentarza do talii · Rainbow Bridge Bifrost
+   - Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?” · Nie
 
 #### Choke pointy
 
@@ -508,8 +530,8 @@ Wynik 57,9 • handtrapy 31,3 · pole 12,2 · zasoby 4,0 · długość 10,4 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 57,9 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 2 • Wybierz · Psychic End Punisher → Wybierz · Mannadium Prime-Heart
-- Wynik 57,9 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 3 • Wybierz · Mannadium Prime-Heart → Wybierz · Chaos Angel
+- Wynik 57,9 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 2 • Wygnaj z Extra Decku · Psychic End Punisher → Wygnaj z Extra Decku · Mannadium Prime-Heart
+- Wynik 57,9 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 3 • Wygnaj z Extra Decku · Mannadium Prime-Heart → Wygnaj z Extra Decku · Chaos Angel
 
 #### Follow-up
 
@@ -524,9 +546,17 @@ Wynik 55,1 • handtrapy 27,5 · pole 5,5 · zasoby 10,0 · długość 12,1 · d
 
 #### Kroki
 
-1. Aktywuj · Tri-Brigade Fraktall → Wybierz · Tri-Brigade Kitt → Tri-Brigade Kitt · Tak → Wybierz · Tri-Brigade Nervall → Tri-Brigade Nervall · Tak → Wybierz · Tri-Brigade Fraktall
-2. Normal Summon · Tri-Brigade Fraktall
-3. Aktywuj · Tri-Brigade Fraktall → Liczba · 2 → Wybierz · Tri-Brigade Nervall + Tri-Brigade Kitt → Wybierz · Ancient Warriors Oath - Double Dragon Lords
+1. Aktywuj z ręki · Tri-Brigade Fraktall: send this card from your hand or field to the GY; send 1 Level 3 or lower Beast, Beast-Warrior, or Winged Beast monster from your Deck to the GY
+   - Wyślij z talii na cmentarz · Tri-Brigade Kitt
+   - Tri-Brigade Kitt: aktywować efekt z cmentarza (If this card is sent to the GY: send 1 "Tri-Brigade" card from your Deck to the GY, except "Tri-Brigade Kitt")? · Tak
+   - Wyślij z talii na cmentarz · Tri-Brigade Nervall
+   - Tri-Brigade Nervall: aktywować efekt z cmentarza (If this card is sent to the GY: add 1 "Tri-Brigade" monster from your Deck to your hand, except "Tri-Brigade Nervall")? · Tak
+   - Dodaj z talii do ręki · Tri-Brigade Fraktall
+2. Normal Summon z ręki · Tri-Brigade Fraktall
+3. Aktywuj z pola · Tri-Brigade Fraktall: banish any number of Beast, Beast-Warrior, and/or Winged Beast monsters in your GY; Special Summon 1 Beast, Beast-Warrior, or Winged Beast Link Monster from…
+   - Liczba kart do wygnania = Link Rating przywoływanego potwora: 2
+   - Wygnaj z cmentarza jako koszt · Tri-Brigade Nervall + Tri-Brigade Kitt
+   - Special Summon z Extra Decku · Ancient Warriors Oath - Double Dragon Lords
 
 #### Choke pointy
 
@@ -599,11 +629,20 @@ Wynik 63,4 • handtrapy 28,6 · pole 14,0 · zasoby 10,0 · długość 10,8 · 
 
 #### Kroki
 
-1. Normal Summon · Animimicat
-2. Aktywuj · Animimicat → Wybierz · Animimicat → Wybierz · Funny Dark Rabbit
-3. Aktywuj · Funny Dark Rabbit → Wybierz · Perfect Toon World → Opcja 2
-4. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-5. Aktywuj · Evil Box → Perfect Toon World · Nie → Tak → Wybierz · Toon Terror → Opcja 2
+1. Normal Summon z ręki · Animimicat
+2. Aktywuj z pola · Animimicat: During the Main Phase (Quick Effect): Tribute 1 monster (if you control "Toon World", you can Tribute 1 monster your opponent controls, even though you do not…
+   - Poświęć z pola · Animimicat
+   - Special Summon z talii · Funny Dark Rabbit
+3. Aktywuj z pola · Funny Dark Rabbit: Once per turn: add to your hand or place face-up on your field, 1 "Toon" Field or Continuous Spell from your Deck
+   - Wybierz z talii · Perfect Toon World
+   - Funny Dark Rabbit • opcja 2: „Place it face-up on your field”
+4. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+5. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?” · Nie
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -669,8 +708,8 @@ Wynik 63,4 • handtrapy 28,6 · pole 14,0 · zasoby 10,0 · długość 10,8 · 
 
 #### Inne drogi do tego samego pola
 
-- Wynik 60,8 (handtrapy 29,2, pole 14,0, zasoby 8,0, długość 9,6) • 17 decyzji • pierwsza różnica w decyzji 15 • koniec → Aktywuj · Evil Box
-- Wynik 60,6 (handtrapy 29,0, pole 14,0, zasoby 8,0, długość 9,6) • 17 decyzji • pierwsza różnica w decyzji 15 • koniec → Dołącz do łańcucha · Evil Box
+- Wynik 60,8 (handtrapy 29,2, pole 14,0, zasoby 8,0, długość 9,6) • 17 decyzji • pierwsza różnica w decyzji 15 • koniec → Aktywuj z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
+- Wynik 60,6 (handtrapy 29,0, pole 14,0, zasoby 8,0, długość 9,6) • 17 decyzji • pierwsza różnica w decyzji 15 • koniec → Dołącz do łańcucha z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
 
 #### Follow-up
 
@@ -685,10 +724,20 @@ Wynik 51,6 • handtrapy 23,8 · pole 7,0 · zasoby 10,0 · długość 10,8 · d
 
 #### Kroki
 
-1. Aktywuj · Fire Formation - Tenki → Tak → Wybierz · Tri-Brigade Fraktall
-2. Aktywuj · Tri-Brigade Fraktall → Wybierz · Tri-Brigade Kitt → Tri-Brigade Kitt · Tak → Wybierz · Tri-Brigade Nervall → Tri-Brigade Nervall · Tak → Wybierz · Tri-Brigade Fraktall
-3. Normal Summon · Tri-Brigade Fraktall
-4. Aktywuj · Tri-Brigade Fraktall → Liczba · 2 → Wybierz · Tri-Brigade Nervall + Tri-Brigade Kitt → Wybierz · Ancient Warriors Oath - Double Dragon Lords
+1. Aktywuj z ręki · Fire Formation - Tenki: When this card is activated: add 1 Level 4 or lower Beast-Warrior monster from your Deck to your hand
+   - Fire Formation - Tenki: „Add 1 Level 4 or lower Beast-Warrior monster from your Deck to your hand?” · Tak
+   - Dodaj z talii do ręki · Tri-Brigade Fraktall
+2. Aktywuj z ręki · Tri-Brigade Fraktall: send this card from your hand or field to the GY; send 1 Level 3 or lower Beast, Beast-Warrior, or Winged Beast monster from your Deck to the GY
+   - Wyślij z talii na cmentarz · Tri-Brigade Kitt
+   - Tri-Brigade Kitt: aktywować efekt z cmentarza (If this card is sent to the GY: send 1 "Tri-Brigade" card from your Deck to the GY, except "Tri-Brigade Kitt")? · Tak
+   - Wyślij z talii na cmentarz · Tri-Brigade Nervall
+   - Tri-Brigade Nervall: aktywować efekt z cmentarza (If this card is sent to the GY: add 1 "Tri-Brigade" monster from your Deck to your hand, except "Tri-Brigade Nervall")? · Tak
+   - Dodaj z talii do ręki · Tri-Brigade Fraktall
+3. Normal Summon z ręki · Tri-Brigade Fraktall
+4. Aktywuj z pola · Tri-Brigade Fraktall: banish any number of Beast, Beast-Warrior, and/or Winged Beast monsters in your GY; Special Summon 1 Beast, Beast-Warrior, or Winged Beast Link Monster from…
+   - Liczba kart do wygnania = Link Rating przywoływanego potwora: 2
+   - Wygnaj z cmentarza jako koszt · Tri-Brigade Nervall + Tri-Brigade Kitt
+   - Special Summon z Extra Decku · Ancient Warriors Oath - Double Dragon Lords
 
 #### Choke pointy
 
@@ -767,10 +816,15 @@ Wynik 62,4 • handtrapy 31,3 · pole 12,2 · zasoby 6,0 · długość 12,9 · d
 
 #### Kroki
 
-1. Aktywuj · Terraforming → Wybierz · Perfect Toon World
-2. Aktywuj · Perfect Toon World
-3. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-4. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 2
+1. Aktywuj z ręki · Terraforming: Add 1 Field Spell from your Deck to your hand
+   - Dodaj z talii do ręki · Perfect Toon World
+2. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+3. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+4. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -816,8 +870,8 @@ Wynik 62,4 • handtrapy 31,3 · pole 12,2 · zasoby 6,0 · długość 12,9 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 61,1 (handtrapy 30,8, pole 12,2, zasoby 6,0, długość 12,1) • 11 decyzji • pierwsza różnica w decyzji 5 • Wybierz · Evil Box → Wybierz · Toon Bookmark
-- Wynik 59,2 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 10 • koniec → Dołącz do łańcucha · Evil Box
+- Wynik 61,1 (handtrapy 30,8, pole 12,2, zasoby 6,0, długość 12,1) • 11 decyzji • pierwsza różnica w decyzji 5 • Dodaj z talii do ręki · Evil Box → Dodaj z talii do ręki · Toon Bookmark
+- Wynik 59,2 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 10 • koniec → Dołącz do łańcucha z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
 
 #### Follow-up
 
@@ -833,10 +887,15 @@ Wynik 62,4 • handtrapy 31,3 · pole 12,2 · zasoby 6,0 · długość 12,9 · d
 
 #### Kroki
 
-1. Aktywuj · Toon Table of Contents → Wybierz · Perfect Toon World
-2. Aktywuj · Perfect Toon World
-3. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-4. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 2
+1. Aktywuj z ręki · Toon Table of Contents: Add 1 "Toon" card from your Deck to your hand
+   - Dodaj z talii do ręki · Perfect Toon World
+2. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+3. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+4. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -882,8 +941,8 @@ Wynik 62,4 • handtrapy 31,3 · pole 12,2 · zasoby 6,0 · długość 12,9 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 59,2 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 10 • koniec → Dołącz do łańcucha · Evil Box
-- Wynik 59,2 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 10 • koniec → Aktywuj · Evil Box
+- Wynik 59,2 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 10 • koniec → Dołącz do łańcucha z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
+- Wynik 59,2 (handtrapy 31,3, pole 12,2, zasoby 4,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 10 • koniec → Aktywuj z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
 
 #### Follow-up
 
@@ -899,11 +958,19 @@ Wynik 60,9 • handtrapy 25,6 · pole 14,0 · zasoby 10,0 · długość 11,3 · 
 
 #### Kroki
 
-1. Aktywuj · Toon Bookmark → Wybierz · Funny Dark Rabbit
-2. Normal Summon · Funny Dark Rabbit
-3. Aktywuj · Funny Dark Rabbit → Wybierz · Perfect Toon World → Opcja 2
-4. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-5. Aktywuj · Evil Box → Perfect Toon World · Nie → Tak → Wybierz · Toon Terror → Opcja 2
+1. Aktywuj z ręki · Toon Bookmark: Add 1 "Toon World", or 1 card that specifically lists the card "Toon World" in its text, from your Deck to your hand, except "Toon Bookmark"
+   - Dodaj z talii do ręki · Funny Dark Rabbit
+2. Normal Summon z ręki · Funny Dark Rabbit
+3. Aktywuj z pola · Funny Dark Rabbit: Once per turn: add to your hand or place face-up on your field, 1 "Toon" Field or Continuous Spell from your Deck
+   - Wybierz z talii · Perfect Toon World
+   - Funny Dark Rabbit • opcja 2: „Place it face-up on your field”
+4. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+5. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?” · Nie
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -967,8 +1034,8 @@ Wynik 60,9 • handtrapy 25,6 · pole 14,0 · zasoby 10,0 · długość 11,3 · 
 
 #### Inne drogi do tego samego pola
 
-- Wynik 58,0 (handtrapy 26,0, pole 14,0, zasoby 8,0, długość 10,0) • 16 decyzji • pierwsza różnica w decyzji 14 • koniec → Aktywuj · Evil Box
-- Wynik 57,9 (handtrapy 25,9, pole 14,0, zasoby 8,0, długość 10,0) • 16 decyzji • pierwsza różnica w decyzji 14 • koniec → Dołącz do łańcucha · Evil Box
+- Wynik 58,0 (handtrapy 26,0, pole 14,0, zasoby 8,0, długość 10,0) • 16 decyzji • pierwsza różnica w decyzji 14 • koniec → Aktywuj z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
+- Wynik 57,9 (handtrapy 25,9, pole 14,0, zasoby 8,0, długość 10,0) • 16 decyzji • pierwsza różnica w decyzji 14 • koniec → Dołącz do łańcucha z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
 
 #### Follow-up
 
@@ -983,10 +1050,21 @@ Wynik 56,0 • handtrapy 21,4 · pole 12,2 · zasoby 12,0 · długość 10,4 · 
 
 #### Kroki
 
-1. Normal Summon · Tri-Brigade Nervall
-2. Special Summon · Salamangreat Almiraj → Wybierz · Tri-Brigade Nervall → Tri-Brigade Nervall · Tak → Wybierz · Tri-Brigade Fraktall
-3. Aktywuj · Tri-Brigade Fraktall → Wybierz · Tri-Brigade Kitt → Tri-Brigade Kitt · Tak → Wybierz · Tri-Brigade Springans Kitt → Tri-Brigade Springans Kitt · Tak → Wybierz · Tri-Brigade Kitt
-4. Aktywuj · Tri-Brigade Kitt → Liczba · 2 → Wybierz · Tri-Brigade Springans Kitt + Tri-Brigade Fraktall → Wybierz · Ancient Warriors Oath - Double Dragon Lords
+1. Normal Summon z ręki · Tri-Brigade Nervall
+2. Link Summon z Extra Decku · Salamangreat Almiraj: 1 Normal Summoned/Set monster with 1000 or less ATK
+   - Materiały Link z pola · Tri-Brigade Nervall → Salamangreat Almiraj
+   - Tri-Brigade Nervall: aktywować efekt z cmentarza (If this card is sent to the GY: add 1 "Tri-Brigade" monster from your Deck to your hand, except "Tri-Brigade Nervall")? · Tak
+   - Dodaj z talii do ręki · Tri-Brigade Fraktall
+3. Aktywuj z ręki · Tri-Brigade Fraktall: send this card from your hand or field to the GY; send 1 Level 3 or lower Beast, Beast-Warrior, or Winged Beast monster from your Deck to the GY
+   - Wyślij z talii na cmentarz · Tri-Brigade Kitt
+   - Tri-Brigade Kitt: aktywować efekt z cmentarza (If this card is sent to the GY: send 1 "Tri-Brigade" card from your Deck to the GY, except "Tri-Brigade Kitt")? · Tak
+   - Wyślij z talii na cmentarz · Tri-Brigade Springans Kitt
+   - Tri-Brigade Springans Kitt: aktywować efekt z cmentarza (If this card is sent to the GY: Special Summon 1 of the following monsters from your GY in Defense Position, except "Tri-Brigade Springans Kitt")? · Tak
+   - Special Summon z cmentarza · Tri-Brigade Kitt
+4. Aktywuj z pola · Tri-Brigade Kitt: banish any number of Beast, Beast-Warrior, and/or Winged Beast monsters in your GY; Special Summon 1 Beast, Beast-Warrior, or Winged Beast Link Monster from…
+   - Liczba kart do wygnania = Link Rating przywoływanego potwora: 2
+   - Wygnaj z cmentarza jako koszt · Tri-Brigade Springans Kitt + Tri-Brigade Fraktall
+   - Special Summon z Extra Decku · Ancient Warriors Oath - Double Dragon Lords
 
 #### Choke pointy
 
@@ -1067,7 +1145,7 @@ Wynik 56,0 • handtrapy 21,4 · pole 12,2 · zasoby 12,0 · długość 10,4 · 
 
 #### Inne drogi do tego samego pola
 
-- Wynik 56,0 (handtrapy 21,4, pole 12,2, zasoby 12,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 14 • Wybierz · Tri-Brigade Springans Kitt + Tri-Brigade Fraktall → Wybierz · Tri-Brigade Springans Kitt + Tri-Brigade Nervall
+- Wynik 56,0 (handtrapy 21,4, pole 12,2, zasoby 12,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 14 • Wygnaj z cmentarza jako koszt · Tri-Brigade Springans Kitt + Tri-Brigade Fraktall → Wygnaj z cmentarza jako koszt · Tri-Brigade Springans Kitt + Tri-Brigade Nervall
 
 #### Follow-up
 
@@ -1083,11 +1161,16 @@ Wynik 73,4 • handtrapy 35,0 · pole 17,9 · zasoby 8,0 · długość 12,5 · d
 
 #### Kroki
 
-1. Aktywuj · Perfect Toon World
-2. Normal Summon · Ghost Ogre & Snow Rabbit
-3. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-4. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 2
-5. Special Summon · Salamangreat Almiraj → Wybierz · Ghost Ogre & Snow Rabbit
+1. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+2. Normal Summon z ręki · Ghost Ogre & Snow Rabbit
+3. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+4. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
+5. Link Summon z Extra Decku · Salamangreat Almiraj: 1 Normal Summoned/Set monster with 1000 or less ATK
+   - Materiały Link z pola · Ghost Ogre & Snow Rabbit → Salamangreat Almiraj
 
 #### Choke pointy
 
@@ -1137,8 +1220,8 @@ Wynik 73,4 • handtrapy 35,0 · pole 17,9 · zasoby 8,0 · długość 12,5 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 73,4 (handtrapy 35,0, pole 17,9, zasoby 8,0, długość 12,5) • 10 decyzji • pierwsza różnica w decyzji 1 • Aktywuj · Perfect Toon World → Normal Summon · Ghost Ogre & Snow Rabbit
-- Wynik 71,4 (handtrapy 35,0, pole 17,9, zasoby 6,0, długość 12,5) • 10 decyzji • pierwsza różnica w decyzji 2 • Normal Summon · Ghost Ogre & Snow Rabbit → Aktywuj · Perfect Toon World
+- Wynik 73,4 (handtrapy 35,0, pole 17,9, zasoby 8,0, długość 12,5) • 10 decyzji • pierwsza różnica w decyzji 1 • Aktywuj z ręki · Perfect Toon World • aktywacja karty → Normal Summon z ręki · Ghost Ogre & Snow Rabbit
+- Wynik 71,4 (handtrapy 35,0, pole 17,9, zasoby 6,0, długość 12,5) • 10 decyzji • pierwsza różnica w decyzji 2 • Normal Summon z ręki · Ghost Ogre & Snow Rabbit → Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
 
 #### Follow-up
 
@@ -1154,11 +1237,18 @@ Wynik 72,4 • handtrapy 36,7 · pole 14,0 · zasoby 10,0 · długość 11,7 · 
 
 #### Kroki
 
-1. Aktywuj · Perfect Toon World
-2. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-3. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 2
-4. Normal Summon · Funny Dark Rabbit
-5. Aktywuj · Funny Dark Rabbit → Perfect Toon World · Nie → Wybierz · Perfect Toon World → Opcja 1
+1. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+2. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+3. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
+4. Normal Summon z ręki · Funny Dark Rabbit
+5. Aktywuj z pola · Funny Dark Rabbit: Once per turn: add to your hand or place face-up on your field, 1 "Toon" Field or Continuous Spell from your Deck
+   - Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?” · Nie
+   - Wybierz z talii · Perfect Toon World
+   - Funny Dark Rabbit • opcja 1
 
 #### Choke pointy
 
@@ -1207,8 +1297,8 @@ Wynik 72,4 • handtrapy 36,7 · pole 14,0 · zasoby 10,0 · długość 11,7 · 
 
 #### Inne drogi do tego samego pola
 
-- Wynik 69,6 (handtrapy 36,3, pole 14,0, zasoby 6,0, długość 13,3) • 8 decyzji • pierwsza różnica w decyzji 9 • Aktywuj · Funny Dark Rabbit → koniec
-- Wynik 67,1 (handtrapy 36,7, pole 14,0, zasoby 6,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 12 • Opcja 1 → Opcja 2
+- Wynik 69,6 (handtrapy 36,3, pole 14,0, zasoby 6,0, długość 13,3) • 8 decyzji • pierwsza różnica w decyzji 9 • Aktywuj z pola · Funny Dark Rabbit: Once per turn: add to your hand or place face-up on your field, 1 "Toon" Field or Continuous Spell from your… → koniec
+- Wynik 67,1 (handtrapy 36,7, pole 14,0, zasoby 6,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 12 • Funny Dark Rabbit • opcja 1 → Funny Dark Rabbit • opcja 2: „Place it face-up on your field”
 
 #### Follow-up
 
@@ -1224,11 +1314,16 @@ Wynik 71,4 • handtrapy 35,0 · pole 17,9 · zasoby 6,0 · długość 12,5 · d
 
 #### Kroki
 
-1. Aktywuj · Perfect Toon World
-2. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-3. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 2
-4. Normal Summon · Ash Blossom & Joyous Spring
-5. Special Summon · Salamangreat Almiraj → Wybierz · Ash Blossom & Joyous Spring
+1. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+2. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+3. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
+4. Normal Summon z ręki · Ash Blossom & Joyous Spring
+5. Link Summon z Extra Decku · Salamangreat Almiraj: 1 Normal Summoned/Set monster with 1000 or less ATK
+   - Materiały Link z pola · Ash Blossom & Joyous Spring → Salamangreat Almiraj
 
 #### Choke pointy
 
@@ -1272,8 +1367,8 @@ Wynik 71,4 • handtrapy 35,0 · pole 17,9 · zasoby 6,0 · długość 12,5 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 68,2 (handtrapy 35,0, pole 17,9, zasoby 4,0, długość 11,3) • 13 decyzji • pierwsza różnica w decyzji 11 • koniec → Dołącz do łańcucha · Evil Box
-- Wynik 60,7 (handtrapy 22,7, pole 17,9, zasoby 8,0, długość 12,1) • 11 decyzji • pierwsza różnica w decyzji 7 • Opcja 2 → Opcja 1
+- Wynik 68,2 (handtrapy 35,0, pole 17,9, zasoby 4,0, długość 11,3) • 13 decyzji • pierwsza różnica w decyzji 11 • koniec → Dołącz do łańcucha z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
+- Wynik 60,7 (handtrapy 22,7, pole 17,9, zasoby 8,0, długość 12,1) • 11 decyzji • pierwsza różnica w decyzji 7 • Evil Box • opcja 2: „Set it to your field” → Evil Box • opcja 1
 
 #### Follow-up
 
@@ -1289,11 +1384,16 @@ Wynik 71,4 • handtrapy 35,0 · pole 17,9 · zasoby 6,0 · długość 12,5 · d
 
 #### Kroki
 
-1. Aktywuj · Perfect Toon World
-2. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-3. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 2
-4. Normal Summon · Mulcharmy Fuwalos
-5. Special Summon · Salamangreat Almiraj → Wybierz · Mulcharmy Fuwalos
+1. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+2. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+3. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
+4. Normal Summon z ręki · Mulcharmy Fuwalos
+5. Link Summon z Extra Decku · Salamangreat Almiraj: 1 Normal Summoned/Set monster with 1000 or less ATK
+   - Materiały Link z pola · Mulcharmy Fuwalos → Salamangreat Almiraj
 
 #### Choke pointy
 
@@ -1337,8 +1437,8 @@ Wynik 71,4 • handtrapy 35,0 · pole 17,9 · zasoby 6,0 · długość 12,5 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 68,2 (handtrapy 35,0, pole 17,9, zasoby 4,0, długość 11,3) • 13 decyzji • pierwsza różnica w decyzji 11 • koniec → Dołącz do łańcucha · Evil Box
-- Wynik 60,7 (handtrapy 22,7, pole 17,9, zasoby 8,0, długość 12,1) • 11 decyzji • pierwsza różnica w decyzji 7 • Opcja 2 → Opcja 1
+- Wynik 68,2 (handtrapy 35,0, pole 17,9, zasoby 4,0, długość 11,3) • 13 decyzji • pierwsza różnica w decyzji 11 • koniec → Dołącz do łańcucha z pola · Evil Box: Once per turn (Quick Effect): target 1 card in either GY; place it on the bottom of the Deck
+- Wynik 60,7 (handtrapy 22,7, pole 17,9, zasoby 8,0, długość 12,1) • 11 decyzji • pierwsza różnica w decyzji 7 • Evil Box • opcja 2: „Set it to your field” → Evil Box • opcja 1
 
 #### Follow-up
 
@@ -1354,11 +1454,15 @@ Wynik 70,4 • handtrapy 35,0 · pole 16,5 · zasoby 6,0 · długość 12,9 · d
 
 #### Kroki
 
-1. Aktywuj · Perfect Toon World
-2. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-3. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 1
-4. Ustaw · Toon Terror
-5. Ustaw · Typhoon
+1. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+2. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+3. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 1
+4. Ustaw z ręki · Toon Terror
+5. Ustaw z ręki · Typhoon
 
 #### Choke pointy
 
@@ -1398,8 +1502,8 @@ Wynik 70,4 • handtrapy 35,0 · pole 16,5 · zasoby 6,0 · długość 12,9 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 70,4 (handtrapy 35,0, pole 16,5, zasoby 6,0, długość 12,9) • 9 decyzji • pierwsza różnica w decyzji 8 • Ustaw · Toon Terror → Ustaw · Typhoon
-- Wynik 68,8 (handtrapy 35,0, pole 16,5, zasoby 4,0, długość 13,3) • 8 decyzji • pierwsza różnica w decyzji 7 • Opcja 1 → Opcja 2
+- Wynik 70,4 (handtrapy 35,0, pole 16,5, zasoby 6,0, długość 12,9) • 9 decyzji • pierwsza różnica w decyzji 8 • Ustaw z ręki · Toon Terror → Ustaw z ręki · Typhoon
+- Wynik 68,8 (handtrapy 35,0, pole 16,5, zasoby 4,0, długość 13,3) • 8 decyzji • pierwsza różnica w decyzji 7 • Evil Box • opcja 1 → Evil Box • opcja 2: „Set it to your field”
 
 #### Follow-up
 
@@ -1414,9 +1518,17 @@ Wynik 48,8 • handtrapy 19,0 · pole 9,7 · zasoby 8,0 · długość 12,1 · do
 
 #### Kroki
 
-1. Normal Summon · Tri-Brigade Kitt
-2. Special Summon · Salamangreat Almiraj → Wybierz · Tri-Brigade Kitt → Tri-Brigade Kitt · Tak → Wybierz · Tri-Brigade Springans Kitt → Tri-Brigade Springans Kitt · Tak → Wybierz · Tri-Brigade Kitt
-3. Aktywuj · Tri-Brigade Kitt → Liczba · 1 → Wybierz · Tri-Brigade Springans Kitt → Wybierz · Yummy★Snatchy
+1. Normal Summon z ręki · Tri-Brigade Kitt
+2. Link Summon z Extra Decku · Salamangreat Almiraj: 1 Normal Summoned/Set monster with 1000 or less ATK
+   - Materiały Link z pola · Tri-Brigade Kitt → Salamangreat Almiraj
+   - Tri-Brigade Kitt: aktywować efekt z cmentarza (If this card is sent to the GY: send 1 "Tri-Brigade" card from your Deck to the GY, except "Tri-Brigade Kitt")? · Tak
+   - Wyślij z talii na cmentarz · Tri-Brigade Springans Kitt
+   - Tri-Brigade Springans Kitt: aktywować efekt z cmentarza (If this card is sent to the GY: Special Summon 1 of the following monsters from your GY in Defense Position, except "Tri-Brigade Springans Kitt")? · Tak
+   - Special Summon z cmentarza · Tri-Brigade Kitt
+3. Aktywuj z pola · Tri-Brigade Kitt: banish any number of Beast, Beast-Warrior, and/or Winged Beast monsters in your GY; Special Summon 1 Beast, Beast-Warrior, or Winged Beast Link Monster from…
+   - Liczba kart do wygnania = Link Rating przywoływanego potwora: 1
+   - Wygnaj z cmentarza jako koszt · Tri-Brigade Springans Kitt
+   - Special Summon z Extra Decku · Yummy★Snatchy
 
 #### Choke pointy
 
@@ -1487,10 +1599,17 @@ Wynik 69,7 • handtrapy 29,6 · pole 14,0 · zasoby 14,0 · długość 12,1 · 
 
 #### Kroki
 
-1. Normal Summon · Funny Dark Rabbit
-2. Aktywuj · Funny Dark Rabbit → Wybierz · Perfect Toon World → Opcja 2
-3. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-4. Aktywuj · Evil Box → Perfect Toon World · Nie → Tak → Wybierz · Toon Terror → Opcja 2
+1. Normal Summon z ręki · Funny Dark Rabbit
+2. Aktywuj z pola · Funny Dark Rabbit: Once per turn: add to your hand or place face-up on your field, 1 "Toon" Field or Continuous Spell from your Deck
+   - Wybierz z talii · Perfect Toon World
+   - Funny Dark Rabbit • opcja 2: „Place it face-up on your field”
+3. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+4. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?” · Nie
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -1540,8 +1659,8 @@ Wynik 69,7 • handtrapy 29,6 · pole 14,0 · zasoby 14,0 · długość 12,1 · 
 
 #### Inne drogi do tego samego pola
 
-- Wynik 65,8 (handtrapy 26,1, pole 14,0, zasoby 14,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 4 • Opcja 2 → Opcja 1
-- Wynik 62,0 (handtrapy 22,3, pole 14,0, zasoby 14,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 11 • Opcja 2 → Opcja 1
+- Wynik 65,8 (handtrapy 26,1, pole 14,0, zasoby 14,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 4 • Funny Dark Rabbit • opcja 2: „Place it face-up on your field” → Funny Dark Rabbit • opcja 1
+- Wynik 62,0 (handtrapy 22,3, pole 14,0, zasoby 14,0, długość 11,7) • 12 decyzji • pierwsza różnica w decyzji 11 • Evil Box • opcja 2: „Set it to your field” → Evil Box • opcja 1
 
 #### Follow-up
 
@@ -1557,10 +1676,17 @@ Wynik 69,7 • handtrapy 29,6 · pole 14,0 · zasoby 14,0 · długość 12,1 · 
 
 #### Kroki
 
-1. Normal Summon · Funny Dark Rabbit
-2. Aktywuj · Funny Dark Rabbit → Wybierz · Perfect Toon World → Opcja 2
-3. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-4. Aktywuj · Evil Box → Perfect Toon World · Nie → Tak → Wybierz · Toon Terror → Opcja 2
+1. Normal Summon z ręki · Funny Dark Rabbit
+2. Aktywuj z pola · Funny Dark Rabbit: Once per turn: add to your hand or place face-up on your field, 1 "Toon" Field or Continuous Spell from your Deck
+   - Wybierz z talii · Perfect Toon World
+   - Funny Dark Rabbit • opcja 2: „Place it face-up on your field”
+3. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+4. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?” · Nie
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -1610,7 +1736,7 @@ Wynik 69,7 • handtrapy 29,6 · pole 14,0 · zasoby 14,0 · długość 12,1 · 
 
 #### Inne drogi do tego samego pola
 
-- Wynik 62,7 (handtrapy 30,3, pole 14,0, zasoby 8,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 1 • Normal Summon · Funny Dark Rabbit → Aktywuj · Mulcharmy Fuwalos
+- Wynik 62,7 (handtrapy 30,3, pole 14,0, zasoby 8,0, długość 10,4) • 15 decyzji • pierwsza różnica w decyzji 1 • Normal Summon z ręki · Funny Dark Rabbit → Aktywuj z ręki · Mulcharmy Fuwalos: If you control no cards (Quick Effect): discard this card; apply these effects this turn
 
 #### Follow-up
 
@@ -1626,10 +1752,17 @@ Wynik 69,7 • handtrapy 29,6 · pole 14,0 · zasoby 14,0 · długość 12,1 · 
 
 #### Kroki
 
-1. Normal Summon · Funny Dark Rabbit
-2. Aktywuj · Funny Dark Rabbit → Wybierz · Perfect Toon World → Opcja 2
-3. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-4. Aktywuj · Evil Box → Perfect Toon World · Nie → Tak → Wybierz · Toon Terror → Opcja 2
+1. Normal Summon z ręki · Funny Dark Rabbit
+2. Aktywuj z pola · Funny Dark Rabbit: Once per turn: add to your hand or place face-up on your field, 1 "Toon" Field or Continuous Spell from your Deck
+   - Wybierz z talii · Perfect Toon World
+   - Funny Dark Rabbit • opcja 2: „Place it face-up on your field”
+3. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+4. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?” · Nie
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 2: „Set it to your field”
 
 #### Choke pointy
 
@@ -1695,10 +1828,14 @@ Wynik 68,5 • handtrapy 35,0 · pole 12,2 · zasoby 8,0 · długość 13,3 · d
 
 #### Kroki
 
-1. Aktywuj · Perfect Toon World
-2. Aktywuj · Perfect Toon World → Wybierz · Evil Box
-3. Aktywuj · Evil Box → Tak → Wybierz · Toon Terror → Opcja 1
-4. Ustaw · Toon Terror
+1. Aktywuj z ręki · Perfect Toon World • aktywacja karty
+2. Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card, or 1 card that mentions a "Toon" card's name, from your Deck to your hand
+   - Dodaj z talii do ręki · Evil Box
+3. Aktywuj z ręki · Evil Box: If you control "Toon World": Special Summon this card from your hand, then you can add to your hand or Set 1 "Toon" Trap from your Deck
+   - Evil Box: „Add to your hand or Set 1 "Toon" Trap from your Deck?” · Tak
+   - Wybierz z talii · Toon Terror
+   - Evil Box • opcja 1
+4. Ustaw z ręki · Toon Terror
 
 #### Choke pointy
 
@@ -1735,8 +1872,8 @@ Wynik 68,5 • handtrapy 35,0 · pole 12,2 · zasoby 8,0 · długość 13,3 · d
 
 #### Inne drogi do tego samego pola
 
-- Wynik 67,0 (handtrapy 35,0, pole 12,2, zasoby 6,0, długość 13,8) • 7 decyzji • pierwsza różnica w decyzji 7 • Opcja 1 → Opcja 2
-- Wynik 66,4 (handtrapy 31,3, pole 12,2, zasoby 10,0, długość 12,9) • 9 decyzji • pierwsza różnica w decyzji 3 • Wybierz · Evil Box → Wybierz · Toon Bookmark
+- Wynik 67,0 (handtrapy 35,0, pole 12,2, zasoby 6,0, długość 13,8) • 7 decyzji • pierwsza różnica w decyzji 7 • Evil Box • opcja 1 → Evil Box • opcja 2: „Set it to your field”
+- Wynik 66,4 (handtrapy 31,3, pole 12,2, zasoby 10,0, długość 12,9) • 9 decyzji • pierwsza różnica w decyzji 3 • Dodaj z talii do ręki · Evil Box → Dodaj z talii do ręki · Toon Bookmark
 
 #### Follow-up
 

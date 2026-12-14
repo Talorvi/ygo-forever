@@ -69,3 +69,13 @@ assert.equal(stress.type,'pressure')
 assert.equal(stress.report.groups[0].rows[1].result.kept,5)
 assert.equal(stress.defense[0].best.independent,1)
 console.log('Podwójna reakcja i obrona pola OK')
+// Linia zapisana bez notatek dostaje je z ponownego odtworzenia decyzji; zapis niezgodny z silnikiem zgłasza błąd.
+const bare={opening:seed.lines[1].opening,picks:seed.lines[1].picks,frames:seed.lines[1].frames.map(f=>({moves:f.moves}))}
+await send({type:'describe',lines:[bare,{...bare,picks:[999]}]})
+const told=results.at(-1)
+assert.equal(told.type,'described')
+assert.deepEqual(told.rows[0].notes,seed.lines[1].frames.map(f=>f.notes))
+assert.deepEqual(told.rows[0].alts,seed.lines[1].frames.map(f=>f.quizzes.map(q=>q.notes)))
+assert.ok(told.rows[1].issue)
+assert.ok(told.strings[87209160].length>=2)
+console.log('Opisy decyzji OK')

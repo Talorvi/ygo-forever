@@ -1,0 +1,142 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {card} from './cards.js'
+import {annotate} from './studio-engine.js'
+import {explainStep,stepEffect,stepTexts,stepMarkdown} from './step-notes.js'
+import {insightGuide} from './insight-data.js'
+import {guideText} from './studio-lab-data.js'
+import {prepare,windows,testWindow} from './interruptions.js'
+import {reconstruct} from './studio-probe.js'
+import {fieldKeys} from './studio-analysis.js'
+
+const seed=JSON.parse(readFileSync('studio-seed.json','utf8'))
+const stored=id=>seed.cards[id]
+const fraktall=87209160,kitt=56196385,tenki=57103969,rugal=52331012,world=7293697
+// Linia „Tri-Brigade Fraktall + Fire Formation - Tenki” kończąca się na Rugal: oba kroki ze zgłoszenia.
+const line=seed.lines.find(l=>l.opening.join()===fraktall+','+tenki&&l.frames.at(-1).monsters.includes(rugal))
+const texts=(l,i,lookup=stored)=>stepTexts(l.frames[i].moves,l.frames[i].notes,lookup)
+
+test('Opis decyzji: etap 0 → 1 linii Fraktall + Tenki mówi, który efekt, skąd i po co',()=>{
+ assert.deepEqual(line.frames[0].moves,['Aktywuj · Tri-Brigade Fraktall','Wybierz · Tri-Brigade Kitt','Tri-Brigade Kitt · Tak','Wybierz · Tri-Brigade Fraktall'])
+ assert.deepEqual(texts(line,0),[
+  'Aktywuj z ręki · Tri-Brigade Fraktall: send this card from your hand or field to the GY; send 1 Level 3 or lower Beast, Beast-Warrior, or Winged Beast monster from…',
+  'Wyślij z talii na cmentarz · Tri-Brigade Kitt',
+  'Tri-Brigade Kitt: aktywować efekt z cmentarza (If this card is sent to the GY: send 1 "Tri-Brigade" card from your Deck to the GY, except "Tri-Brigade Kitt")? · Tak',
+  'Wyślij z talii na cmentarz · Tri-Brigade Fraktall'])
+ const [act,send,ask,again]=line.frames[0].moves.map((m,i)=>explainStep(m,line.frames[0].notes[i],stored))
+ assert.equal(act.card,fraktall)
+ assert.match(act.detail.join(' '),/pełny tekst efektu: You can send this card from your hand or field to the GY; send 1 Level 3 or lower .* from your Deck to the GY\./)
+ assert.match(act.detail.join(' '),/Opis efektu w silniku: „Send 1 level 3 or lower monster to the GY”/)
+ assert.equal(send.why,'efekt Tri-Brigade Fraktall')
+ assert.match(send.detail.join(' '),/Ruch kart: z talii na cmentarz efektem/)
+ assert.equal(ask.card,kitt)
+ assert.equal(again.why,'efekt Tri-Brigade Kitt')
+ // nazwa karty w wierszu prowadzi do bloku PSCT użytego efektu
+ assert.deepEqual(act.parts.find(p=>p.id),{t:'Tri-Brigade Fraktall',id:fraktall,b:act.block})
+ assert.notEqual(act.block,null)
+})
+test('Opis decyzji: etap 3 → 4 wyjaśnia liczbę, koszt i przywołanie z Extra Decku',()=>{
+ assert.deepEqual(line.frames[3].moves,['Aktywuj · Tri-Brigade Fraktall','Liczba · 3','Wybierz · Tri-Brigade Fraktall + Tri-Brigade Kitt + Tri-Brigade Fraktall','Wybierz · Tri-Brigade Rugal the Silver Sheller'])
+ assert.deepEqual(texts(line,3),[
+  'Aktywuj z pola · Tri-Brigade Fraktall: banish any number of Beast, Beast-Warrior, and/or Winged Beast monsters in your GY; Special Summon 1 Beast, Beast-Warrior, or…',
+  'Liczba kart do wygnania = Link Rating przywoływanego potwora: 3',
+  'Wygnaj z cmentarza jako koszt · Tri-Brigade Fraktall + Tri-Brigade Kitt + Tri-Brigade Fraktall',
+  'Special Summon z Extra Decku · Tri-Brigade Rugal the Silver Sheller'])
+ const first=explainStep(line.frames[0].moves[0],line.frames[0].notes[0],stored)
+ const second=explainStep(line.frames[3].moves[0],line.frames[3].notes[0],stored)
+ assert.notEqual(first.block,second.block,'dwa różne efekty tej samej karty')
+ assert.equal(explainStep(line.frames[3].moves[1],line.frames[3].notes[1],stored).why,'aktywacja efektu Tri-Brigade Fraktall')
+ // Tenki: aktywacja karty z ręki i pytanie o opcjonalną część efektu z tekstem z bazy kart
+ assert.deepEqual(texts(line,1),[
+  'Aktywuj z ręki · Fire Formation - Tenki: When this card is activated: add 1 Level 4 or lower Beast-Warrior monster from your Deck to your hand',
+  'Fire Formation - Tenki: „Add 1 Level 4 or lower Beast-Warrior monster from your Deck to your hand?” · Tak',
+  'Dodaj z talii do ręki · Tri-Brigade Fraktall'])
+ assert.deepEqual(texts(line,2),['Normal Summon z ręki · Tri-Brigade Fraktall'])
+})
+test('Opis decyzji: notatki w zapisie są tym, co daje ponowne odtworzenie w silniku',()=>{
+ const fresh=annotate(seed.deck,line)
+ assert.deepEqual(fresh.notes,line.frames.map(f=>f.notes))
+ assert.deepEqual(fresh.alts,line.frames.map(f=>f.quizzes.map(q=>q.notes)))
+ // baza kart silnika i karty zapisane w talii dają ten sam tekst
+ for(const i of line.frames.keys())assert.deepEqual(texts(line,i,card),texts(line,i))
+ // zapis bez pasującej decyzji nie dostaje zgadywanych notatek
+ assert.throws(()=>annotate(seed.deck,{...line,picks:[999]}),/decyzji/)
+ assert.throws(()=>annotate(seed.deck,{...line,frames:line.frames.map(f=>({...f,moves:f.moves.map(()=>'x')}))}),/różni się/)
+})
+test('Opis decyzji: starszy zapis bez notatek zostaje przy etykiecie',()=>{
+ const x=explainStep('Aktywuj · Tri-Brigade Fraktall',undefined,stored)
+ assert.equal(x.text,'Aktywuj · Tri-Brigade Fraktall')
+ assert.ok(x.limited)
+ assert.deepEqual(x.detail,[])
+ assert.equal(explainStep('Liczba · 3',null,stored).text,'Liczba · 3')
+ assert.deepEqual(stepTexts(['a','b'],undefined,stored),['a','b'])
+ assert.deepEqual(stepMarkdown([{moves:['Aktywuj · X','Wybierz · Y','Wybierz · Z']},{moves:[]}],stored),['1. Aktywuj · X','   - Wybierz · Y','   - Wybierz · Z','2. —'])
+})
+test('Opis decyzji: niepewne dopasowanie pokazuje tylko dane z silnika',()=>{
+ const twin={name:'Bliźniak',type:0x21,text:'You can discard 1 card; draw 1 card. You can discard 1 card; draw 2 cards.',strings:['Draw','Draw']}
+ const look=id=>id===1?twin:id===2?{...twin,strings:undefined}:null
+ const unsure=explainStep('Aktywuj · Bliźniak',{k:'a',c:1,l:4,d:3},look)
+ assert.equal(unsure.block,null)
+ assert.equal(unsure.text,'Aktywuj z pola · Bliźniak')
+ assert.match(unsure.detail.join(' '),/Nie dopasowano pewnie/)
+ // remis słów rozstrzyga kolejność efektów w tekście
+ assert.equal(stepEffect(twin,{k:'a',l:4,d:1}).block.id,stepEffect(twin,{k:'a',l:4,d:0}).block.id+1)
+ // efekt z innej strefy niż ta, z której silnik go aktywuje: sam opis z silnika
+ const away=explainStep('Aktywuj · Bliźniak',{k:'a',c:1,l:16,d:0},look)
+ assert.equal(away.block,null)
+ assert.equal(away.text,'Aktywuj z cmentarza · Bliźniak • efekt „Draw”')
+ // karta spoza zapisanych danych talii
+ assert.equal(explainStep('Aktywuj · ?',{k:'a',c:9,l:2,d:0},look).text,'Aktywuj z ręki · #9')
+ assert.equal(stepEffect(look(2),{k:'a',l:4,d:0}).string,null)
+})
+test('Opis decyzji: własne pytanie karty, efekt zastępujący, łańcuch i wszystkie linie Toon',()=>{
+ const seen=new Set()
+ let steps=0,links=0
+ for(const l of seed.lines)for(const f of l.frames){
+   assert.equal(f.notes.length,f.moves.length)
+   for(const q of f.quizzes)assert.equal(q.notes.length,q.options.length-1)
+   f.moves.forEach((m,i)=>{
+     const note=f.notes[i],x=explainStep(m,note,stored)
+     steps++
+     assert.ok(x.text&&!x.limited,m)
+     assert.ok(!/undefined|NaN|#\d/.test(x.text),x.text)
+     if(note.w&&note.cl>1)links++
+     if('aj'.includes(note.k)||note.k==='y'&&note.c){
+       const ef=stepEffect(stored(note.c),note)
+       // w tej talii każdy aktywowany efekt ma pewny blok tekstu albo jest samą aktywacją karty
+       assert.ok(ef.block||ef.plain,x.text)
+       seen.add(x.text.replace(/ · (Tak|Nie)$/,''))
+     }
+   })
+ }
+ assert.ok(steps>15000&&links>50)
+ const has=s=>assert.ok([...seen].some(t=>t.includes(s)),s)
+ has('Perfect Toon World: „Banish 1 Toon monster you control until immediately after that card/effect resolves?”')
+ has('Toon Bookmark: użyć efektu zamiast zniszczenia z cmentarza (If a "Toon World(s)" you control would be destroyed')
+ has('Aktywuj z ręki · Perfect Toon World • aktywacja karty')
+ has('Aktywuj z pola · Perfect Toon World: Once per turn: add 1 "Toon" card')
+ has('Aktywuj z ręki · Foolish Burial: Send 1 monster from your Deck to the GY')
+ assert.ok([...seen].some(t=>/^Dołącz do łańcucha z cmentarza \(CL[2-9]\) · /.test(t)),'numer ogniwa przy kilku triggerach')
+ assert.equal(explainStep('x',{k:'y',c:world,l:8,g:221,a:0},stored).text,'Perfect Toon World: aktywować efekt z pola? · Nie')
+})
+test('Opis decyzji: eksporty Markdown i odzyskana droga po handtrapie używają tych samych opisów',()=>{
+ const guide=guideText({...seed,lines:[line]})
+ assert.ok(guide.includes('1. Aktywuj z ręki · Tri-Brigade Fraktall: send this card from your hand or field to the GY;'))
+ assert.ok(guide.includes('   - Wyślij z talii na cmentarz · Tri-Brigade Kitt'))
+ assert.ok(guide.includes('   - Liczba kart do wygnania = Link Rating przywoływanego potwora: 3'))
+ assert.equal(typeof insightGuide,'function')
+ // Ash Blossom na pierwszy efekt Fraktalla: decyzje po przerwaniu dostają notatki z tej samej partii
+ const raw=reconstruct(seed.deck,line)
+ const ctx=prepare(seed.deck,{opening:line.opening,line:raw,profile:{field:fieldKeys(raw.board)}})
+ const {spots,path}=windows(ctx,14558127)
+ assert.ok(spots.length)
+ const tests=spots.flatMap(spot=>testWindow(ctx,14558127,path,spot,2))
+ const moved=tests.filter(t=>t.moves.length)
+ assert.ok(moved.length)
+ for(const t of moved){
+   assert.equal(t.notes.length,t.moves.length)
+   for(const s of stepTexts(t.moves,t.notes,card))assert.ok(s&&!/undefined/.test(s))
+ }
+ assert.ok(moved.some(t=>stepTexts(t.moves,t.notes,card).some(s=>/^(Aktywuj|Normal Summon) z (ręki|pola) · /.test(s))))
+})

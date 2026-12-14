@@ -23,7 +23,7 @@ export function resilience(deck,line,{traps=3,routes=2,search=24,defense=true}={
    const item={index:row.index,line:route,next:row.next,traps:ranking.reports.map(report=>{
      const test=report.rows[row.index]
      // Only a changed line needs its moves. A direct result repeats the route.
-     const tests=test.tests.map(t=>t.outcome==='adapted'?t:{...t,moves:[]})
+     const tests=test.tests.map(t=>t.outcome==='adapted'?t:{...t,moves:[],notes:[]})
      return {trap:report.trap,windows:test.windows,issues:test.issues,tests,...summarize(test)}
    })}
    if(defense)item.defense=shield(deck,route||line)

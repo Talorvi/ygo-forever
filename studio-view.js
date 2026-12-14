@@ -2,7 +2,7 @@
 // ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.
 const art={small:new Set(),full:new Set(),dir:'',source:null}
 const boardCache=new WeakMap()
-let picked=null,endFilter=null,endSort='count',endShown=24,psctOff=new Set(),psctOpen=false
+let picked=null,pickedBlock=null,endFilter=null,endSort='count',endTower='all',endShown=24,psctOff=new Set(),psctOpen=false
 try{psctOff=new Set(JSON.parse(localStorage.getItem('tcg12.psct')||'[]'))}catch{}
 
 // ───── Obrazki ─────
@@ -214,7 +214,9 @@ function psctFill(box,x){
  for(const [id,list] of groups){
    if(!list.some(s=>s.text.trim()))continue
    const b=r.blocks.find(b=>b.id===id)
-   const node=el(box,'div',null,'psct-block'+(b?' k-'+b.kind:''))
+   const used=id===box.psctUsed
+   const node=el(box,'div',null,'psct-block'+(b?' k-'+b.kind:'')+(used?' used':''))
+   if(used)el(node,'span','UŻYTY W TYM KROKU','psct-used')
    const cats=(b?.cats||[]).filter(k=>k!=='conj'&&!psctOff.has(k))
    if(cats.length){
      const tags=el(node,'span',null,'psct-tags')
@@ -246,8 +248,9 @@ function psctFill(box,x){
    }
  }
 }
-function psctText(parent,x){
+function psctText(parent,x,used){
  const box=el(parent,'div',null,'psct')
+ box.psctUsed=used??null
  psctFill(box,x)
  return box
 }
@@ -285,7 +288,7 @@ function typeLine(x){
  const kinds=[has(0x40)&&'Fusion',has(0x2000)&&'Synchro',has(0x800000)&&'Xyz',has(0x4000000)&&'Link',has(0x80)&&'Ritual',has(0x1000000)&&'Pendulum',has(0x400000)&&'Toon',has(0x1000)&&'Tuner',has(0x200000)&&'Flip',has(0x20)?'Effect':has(0x10)&&'Normal'].filter(Boolean)
  return kinds.join(' / ')+' Monster · '+(has(0x4000000)?'LINK '+x.level:(has(0x800000)?'Rank ':'Level ')+x.level)+' · ATK '+(x.attack<0?'?':x.attack)+(has(0x4000000)?'':' / DEF '+(x.defense<0?'?':x.defense))
 }
-function cardPanel(parent,id,roomy){
+function cardPanel(parent,id,roomy,used){
  parent.replaceChildren()
  const x=deck.cards[id]||base.cards[id]
  el(parent,'span','KARTA · ID '+id,'tag')
@@ -302,20 +305,114 @@ function cardPanel(parent,id,roomy){
    const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
    button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
  }else if(!src)el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
- psctText(parent,x)
+ psctText(parent,x,used)
  psctLegend(parent)
 }
-function cardInfo(id){
+// block: numer bloku PSCT (z explainStep) do podświetlenia jako efekt użyty w klikniętym kroku.
+function cardInfo(id,block){
+ pickedBlock=block??null
  const pane=document.getElementById('cardpane')
  if(pane&&!$('modal').open){
    picked=id
-   cardPanel(pane,id)
+   cardPanel(pane,id,false,pickedBlock)
    for(const t of document.querySelectorAll('#view .tile'))t.classList.toggle('sel',+t.dataset.id===id)
    if(pane.getBoundingClientRect().top>innerHeight-80)pane.scrollIntoView({block:'nearest'})
+   pane.querySelector('.psct-block.used')?.scrollIntoView({block:'nearest'})
    return
  }
  modal(nm(id))
- cardPanel(c,id,true)
+ cardPanel(c,id,true,pickedBlock)
+}
+
+// ───── Opis decyzji (step-notes.js) ─────
+const noteJobs=new WeakMap()
+let noteBusy=false
+const cardOf=id=>deck.cards[id]||base.cards[id]
+const hasNotes=l=>l.frames.some(f=>f.notes)
+// full: notatki z silnika; wait: da się je uzupełnić odtworzeniem zapisanych decyzji; limited: zostaje sama etykieta.
+function noteState(l){return hasNotes(l)?'full':l.picks&&noteJobs.get(l)!=='fail'&&typeof Worker==='function'?'wait':'limited'}
+function stepInfo(label,note,max){return explainStep(label,note,cardOf,max)}
+function stepText(label,note,max){return stepInfo(label,note,max).text}
+const flatNotes=l=>l.frames.flatMap(f=>f.notes||f.moves.map(()=>null))
+// Wiersz kroku: krótki opis z klikalnymi nazwami kart, kontekst i pełny tekst po rozwinięciu oraz w podpowiedzi.
+function stepRow(parent,label,note,cls){
+ const x=stepInfo(label,note),row=el(parent,'div',null,(cls||'action')+' step')
+ const text=el(row,'span')
+ for(const p of x.parts){
+   if(typeof p==='string'){text.append(p);continue}
+   const b=button(text,p.t,e=>{e.stopPropagation();cardInfo(p.id,p.b)},'plain stepcard')
+   b.title='Pokaż kartę'+(p.b==null?'':' z podświetlonym efektem')
+ }
+ if(x.why)el(row,'small',x.why,'stepwhy')
+ if(x.detail.length){
+   text.title=x.detail.join('\n')
+   const more=el(row,'details',null,'stepmore')
+   el(more,'summary','Pełny opis')
+   for(const s of x.detail)el(more,'p',s)
+ }
+ return row
+}
+// Starsze zapisy bez notatek: odtwarza decyzje w silniku (w tle, jedna partia naraz) i dopisuje notatki do linii.
+function fillNotes(lines,done){
+ const owner=deck,list=[...new Set(lines)].filter(l=>l?.picks&&!hasNotes(l)&&noteJobs.get(l)!=='fail')
+ if(!list.length||noteBusy||typeof Worker!=='function'){done?.(false);return}
+ noteBusy=true
+ let w,url
+ const finish=ok=>{
+   w?.terminate()
+   if(url)URL.revokeObjectURL(url)
+   noteBusy=false
+   if(!ok)for(const l of list)noteJobs.set(l,'fail')
+   if(done)done(ok)
+   else if(deck===owner&&!$('modal').open&&['Odtwarzacz','Drzewo','Trening'].includes(tab))content()
+ }
+ try{
+   url=URL.createObjectURL(new Blob([Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0))],{type:'text/javascript'}))
+   w=new Worker(url,{type:'module'})
+   w.onerror=()=>finish(false)
+   w.onmessage=({data:m})=>{
+     if(m.type==='error')return finish(false)
+     if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
+     if(m.type==='ready')return w.postMessage({type:'parse',ydk:ydk(owner.deck)})
+     if(m.type==='parsed')return w.postMessage({type:'describe',lines:list.map(l=>({opening:l.opening,picks:l.picks,frames:l.frames.map(f=>({moves:f.moves}))}))})
+     if(m.type!=='described')return
+     m.rows.forEach((r,i)=>{
+       const l=list[i]
+       if(r.issue){noteJobs.set(l,'fail');return}
+       l.frames.forEach((f,j)=>{f.notes=r.notes[j];f.quizzes?.forEach((q,k)=>{q.notes=r.alts[j][k]})})
+     })
+     for(const [id,s] of Object.entries(m.strings))if(owner.cards[id]&&!owner.cards[id].strings)owner.cards[id].strings=s
+     // Tylko talie już zapisane w przeglądarce; notatki to dodatkowe pola, reszta zapisu zostaje bez zmian.
+     if(owner!==base&&db)try{
+       const store=db.transaction('decks','readwrite').objectStore('decks'),known=store.getKey(owner.id)
+       known.onsuccess=()=>{if(known.result!==undefined)store.put(owner)}
+     }catch{}
+     finish(true)
+   }
+ }catch{finish(false)}
+}
+// Eksport: najpierw uzupełnij brakujące notatki, potem wykonaj fn.
+function withNotes(lines,fn){
+ const need=lines.filter(l=>l?.picks&&!hasNotes(l)&&noteJobs.get(l)!=='fail')
+ if(!need.length||noteBusy||typeof Worker!=='function')return fn()
+ toast('Uzupełniam opisy efektów w silniku • linie: '+need.length)
+ fillNotes(need,()=>fn())
+}
+function noteStatus(parent,l){
+ const state=noteState(l)
+ if(state==='wait')el(parent,'p','Uzupełniam opisy efektów: odtwarzam zapisane decyzje w silniku…','muted').setAttribute('role','status')
+ else if(state==='limited')el(parent,'p','Starszy zapis bez danych o efektach. Kroki pokazujemy w skróconej formie.','muted')
+}
+// Etapy linii w rozwijanej liście (Nauka, Test talii); brakujące notatki dociągamy przy otwarciu.
+function stepList(parent,l){
+ const fill=()=>{
+   for(const n of parent.querySelectorAll(':scope>.action'))n.remove()
+   for(const [i,f] of l.frames.slice(0,-1).entries())el(parent,'div',(i+1)+'. '+stepTexts(f.moves,f.notes,cardOf,90).join(' → '),'action')
+ }
+ fill()
+ if(noteState(l)==='wait')parent.addEventListener('toggle',()=>{
+   if(parent.open&&!hasNotes(l))fillNotes([l],ok=>{if(ok&&parent.isConnected)fill()})
+ })
 }
 
 // Otwarcie → pole końcowe jako miniatury, do ekranów Nauka i Przewodnik.
@@ -339,7 +436,17 @@ function boards(){
  let hit=boardCache.get(deck)
  if(!hit||hit.size!==deck.lines.length){
    const scores=boardScores()
-   hit={size:deck.lines.length,scores,all:endboards(deck.lines,scores),byOpening:new Map()}
+   // Liczby z board-effects.js zależą też od ręki, cmentarza i wygnanych, więc liczymy je dla każdej linii (raz na ten sam stan).
+   const seen=new Map()
+   const count=l=>{
+     const f=end(l),id=JSON.stringify([f.monsters,f.spells,f.facedown,f.hand,f.grave,f.banished])
+     if(!seen.has(id)){
+       const r=boardEffects(f,k=>deck.cards[k])
+       seen.set(id,{interactions:r.interactions.length,towers:r.towers.length,protection:r.protection.length})
+     }
+     return seen.get(id)
+   }
+   hit={size:deck.lines.length,scores,all:endboards(deck.lines,scores,count),byOpening:new Map()}
    boardCache.set(deck,hit)
  }
  return hit
@@ -362,12 +469,19 @@ function endPick(g,opening){
 }
 function endClear(){endFilter=null;draw()}
 // Cel linii i wszystkie pola końcowe tego otwarcia, nad planszą.
-function effectCount(parent,l,label){
+// range: zakres po wszystkich liniach pola (endboards z licznikiem) albo nic, gdy opisujemy jedną linię.
+function effectCount(parent,l,label,range){
  const {interactions,towers,protection,notes}=boardEffects(end(l),id=>deck.cards[id])
  const box=el(parent,'details',null,'effect-count')
  const summary=el(box,'summary')
- el(summary,'b','Interakcje: '+interactions.length+' · Wieże: '+towers.length)
- el(summary,'span',label+' · szacunek','muted')
+ const span=([a,b])=>a===b?String(a):a+'–'+b
+ if(range?.varies){
+   el(summary,'b','Interakcje: '+span(range.interactions)+' · Wieże: '+span(range.towers)+(range.protection[1]?' · Ochrona częściowa: '+span(range.protection):''))
+   el(summary,'span','zakres zależy od linii (ręka, cmentarz, wygnane) · '+label+' · szacunek','muted')
+ }else{
+   el(summary,'b','Interakcje: '+interactions.length+' · Wieże: '+towers.length+(range&&protection.length?' · Ochrona częściowa: '+protection.length:''))
+   el(summary,'span',label+' · szacunek','muted')
+ }
  el(box,'p',names(l.opening)+' · '+endRoute(l)+' · #'+l.key)
  el(box,'p','Tura rywala. Silnik potwierdził pole, nie aktywacje. Koszty i cele mogą się wykluczać.','muted')
  for(const [title,items] of [['Zakłócenia',interactions],['Wieże',towers],['Inna ochrona',protection],['Nie doliczono',notes]]){
@@ -417,15 +531,24 @@ function endboardsView(){
  el(box,'h2','Do których pól talia dochodzi najczęściej?')
  if(!all.length){el(box,'p','Brak zapisanych linii. Uruchom analizę otwarć albo zadanie w kolejce.');return}
  el(box,'p','Identyczne pola końcowe z różnych otwarć są zgrupowane. O identyczności decydują ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii znalezionych w ograniczonym wyszukiwaniu, nie częstości w grze.')
- el(box,'p','Procent przy polu to udział jego linii we wszystkich liniach talii. Słupek porównuje liczbę linii z najczęstszym polem (pełny słupek = najczęstsze pole) i nie jest postępem żadnego liczenia.')
- const bar=el(box,'div',null,'flex')
- const sorter=select(bar,[['count','Najwięcej linii'],['openings','Najwięcej otwarć'],['cards','Najwięcej kart na polu'],...(hit.scores?[['score','Najwyższy wynik rankingu']]:[])],'Kolejność endboardów')
+ el(box,'p','Procent przy polu to udział jego linii we wszystkich liniach talii. Słupek porównuje liczbę linii z najczęstszym polem (pełny słupek = najczęstsze pole) i nie jest postępem żadnego liczenia ani nie zależy od wybranej kolejności.')
+ el(box,'p','Interakcje i wieże to szacunek z tekstu kart dla stanu po linii. Gdy linie do tego samego pola kończą z inną ręką, cmentarzem lub wygnanymi, pokazujemy zakres, a sortujemy po linii z najwyższą liczbą. Wieża to potwór z pełną niewrażliwością na efekty; ochrona częściowa lub warunkowa liczy się w remisach po pełnych wieżach.')
+ const bar=el(box,'div',null,'flex endbar')
+ const sorts=[['count','Najwięcej linii'],['interactions','Najwięcej interakcji'],['towers','Najwięcej wież'],['openings','Najwięcej otwarć'],['cards','Najwięcej kart na polu'],...(hit.scores?[['score','Najwyższy wynik rankingu']]:[])]
+ if(!sorts.some(s=>s[0]===endSort))endSort='count'
+ const sorter=select(bar,sorts,'Kolejność endboardów')
  sorter.value=endSort
  sorter.onchange=()=>{endSort=sorter.value;endShown=24;content()}
+ const towers=select(bar,[['all','Wszystkie pola'],['tower','Zawiera wieżę'],['guard','Wieża lub ochrona częściowa']],'Filtr wież')
+ towers.value=endTower
+ towers.onchange=()=>{endTower=towers.value;endShown=24;content()}
  if(endFilter)button(bar,'Wyłącz filtr pola',endClear)
- el(bar,'span',all.length+' różnych pól'+(hit.scores?' · z wynikami rankingu 1.2':' · bez rankingu 1.2 (zadanie „Ranking linii”)'),'muted')
- const by={count:g=>g.count,openings:g=>g.openings.length,cards:g=>g.cards,score:g=>g.score?.total??-1}[endSort]
- const rows=all.slice().sort((a,b)=>!a.cards-!b.cards||by(b)-by(a))
+ const rows=endboardOrder(endboardFilter(all,endTower),endSort)
+ el(bar,'span',(endTower==='all'?all.length+' różnych pól':rows.length+' z '+all.length+' pól')+(hit.scores?' · z wynikami rankingu 1.2':' · bez rankingu 1.2 (zadanie „Ranking linii”)'),'muted').setAttribute('role','status')
+ if(!rows.length){
+   el(v,'p',endTower==='tower'?'Żadne zapisane pole nie zawiera potwora z pełną niewrażliwością na efekty. Filtr „Wieża lub ochrona częściowa” pokaże pola z ochroną warunkową.':'Żadne zapisane pole nie ma rozpoznanej wieży ani ochrony.')
+   return
+ }
  const grid=el(v,'div',null,'endgrid')
  const top=all.reduce((n,g)=>Math.max(n,g.count),1)
  for(const g of rows.slice(0,endShown)){
@@ -440,7 +563,7 @@ function endboardsView(){
    const from=el(card,'p',null,'muted')
    from.textContent='Najczęściej z • '+g.openings.slice(0,3).map(o=>names(o.opening)+(o.count>1?' ×'+o.count:'')).join(' · ')+(g.openings.length>3?' · i '+(g.openings.length-3)+' innych':'')
    endScore(card,g)
-   effectCount(card,g.best,g.score?'Najlepsza linia':'Najkrótsza linia')
+   effectCount(card,g.effects.varies?g.effects.top:g.best,g.effects.varies?'rozpiska linii z najwyższą liczbą':g.score?'Najlepsza linia':'Najkrótsza linia',g.effects)
    const actions=el(card,'div',null,'flex')
    button(actions,hit.scores&&g.score?'Odtwórz najlepszą':'Odtwórz najkrótszą',()=>endPick(g),'primary')
    button(actions,'Pokaż linie',()=>{endFilter={key:g.key,opening:null,label:names([...g.frame.monsters,...g.frame.spells])||'puste pole'};draw()})

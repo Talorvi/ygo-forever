@@ -99,11 +99,11 @@ function renderRanking(box,result){
    el(top,'strong',position+'. '+(r.index?'Wariant '+(r.index+1):'Wybrana linia'))
    el(top,'b',r.safe+' / '+result.count+' pkt','tag')
    el(card,'p',r.steps+' etapów · opcje w turze 3 • '+(r.next.options??'brak danych')+' · maks. dobrań rywala • '+r.draws)
-   el(card,'p',route.frames.slice(0,-1).map(f=>f.moves[0]).filter(Boolean).join(' → '),'muted')
+   el(card,'p',route.frames.slice(0,-1).filter(f=>f.moves.length).map(f=>stepText(f.moves[0],f.notes?.[0],70)).join(' → '),'muted')
    if(r.index){
      const orig=line.frames.flatMap(f=>f.moves),alt=route.frames.flatMap(f=>f.moves)
      const first=Array.from({length:Math.max(orig.length,alt.length)},(_,i)=>i).find(i=>orig[i]!==alt[i])
-     if(first!==undefined)el(card,'p','Pierwsza różnica w decyzji '+(first+1)+' • '+(orig[first]||'koniec')+' → '+(alt[first]||'koniec'),'action')
+     if(first!==undefined)el(card,'p','Pierwsza różnica w decyzji '+(first+1)+' • '+(orig[first]?stepText(orig[first],flatNotes(line)[first],90):'koniec')+' → '+(alt[first]?stepText(alt[first],flatNotes(route)[first],90):'koniec'),'action')
    }
    for(const t of r.results){
      const link=button(card,'',()=>{lastTrap=t.trap;tab='Analiza';draw();v.querySelector('.inspect:last-child')?.scrollIntoView({block:'start'})},'rankrow')
