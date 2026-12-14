@@ -31,6 +31,7 @@ test('Zamiany zachowują rozmiar i limity TCG oraz kolejność przy tym samym zi
  }
  assert.equal(keys.size,a.changes.length)
  assert.throws(()=>plan({...opt,budget:12,checkBudget:2}))
+ assert.deepEqual([plan(scan).deep,plan({...scan,deep:true,dual:true}).deep,plan({...scan,deep:true,dual:true}).dual],[false,true,false])
  assert.throws(()=>plan({...opt,threads:99}))
  assert.throws(()=>plan({...opt,goal:{type:'card',id:666}}))
 })

@@ -587,7 +587,7 @@ function begin(text,title){
  function assign(w){
    if(next>=total)return
    track.assign(next,next<solo?'solo':'pair')
-   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,simulate:result.simulate})
+   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,deep:result.deep,simulate:result.simulate})
  }
  session(text,(w,m,spawn)=>{
    if(result)return assign(w)
@@ -611,7 +611,7 @@ function begin(text,title){
    const budget=select(c,[[2,'Szybki • 2 przebiegi'],[6,'Standard • 6 przebiegów'],[12,'Dokładny • 12 przebiegów'],[24,'Rozszerzony • 24 przebiegi']],'Budżet')
    budget.value='6'
    el(c,'label','Wyszukiwanie')
-   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę']],'Metoda')
+   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę'],['deep','1.3 • pogłębianie, 8 rozgrywek na przebieg, kilka razy dłużej']],'Metoda')
    el(c,'label','Zasoby w następnej turze')
    const future=select(c,[['later','Na żądanie w zakładce Strategia'],['now','Oblicz od razu dla wszystkich wyników']],'Symulacja tury 3')
    el(c,'label','Filtr wyników')
@@ -624,7 +624,7 @@ function begin(text,title){
    threads.value=String(auto)
    el(c,'p','Każdy wątek ładuje własną kopię silnika i danych. Do trzech pól na otwarcie. Filtr uwzględnia karty zakryte. W trybie par sprawdzamy też solo jako punkt odniesienia. Zamknięcie okna przerywa obliczenia.')
    button(c,'Analizuj talię',()=>{
-     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',simulate:future.value==='now'}
+     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep',simulate:future.value==='now'}
      total=result.scope==='solo'?m.solo:m.total
      solo=m.solo
      started=performance.now()

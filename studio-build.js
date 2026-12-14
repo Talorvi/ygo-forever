@@ -39,7 +39,7 @@ if(!process.argv.includes('--ui')){
     })
     b.onLoad({filter:/\/discovery\.js$/},args=>{
       const js=read(args.path)
-      return {contents:js.slice(0,js.indexOf('import {createHash}'))+js.slice(js.indexOf('const sum=')).replace('seen.add(fingerprint(line))','')}
+      return {contents:js.slice(0,js.indexOf('import {createHash}'))+js.slice(js.indexOf('const sum=')).replaceAll('seen.add(fingerprint(line))','')}
     })
   }}]})
  writeFileSync('studio.bundle.mjs',out.outputFiles[0].text)

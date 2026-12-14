@@ -3,9 +3,9 @@ var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res) => function __init() {
   return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
 };
-var __export = (target, all) => {
-  for (var name2 in all)
-    __defProp(target, name2, { get: all[name2], enumerable: true });
+var __export = (target, all2) => {
+  for (var name2 in all2)
+    __defProp(target, name2, { get: all2[name2], enumerable: true });
 };
 
 // node_modules/ocgcore-wasm/dist/chunk-6GYI7QPM.js
@@ -58,14 +58,14 @@ var init_ocgcore_jspi_V6S5ZB3O = __esm({
         if (e2 = await fetch(e2, { credentials: "same-origin" }), e2.ok) return e2.arrayBuffer();
         throw Error(e2.status + " : " + e2.url);
       };
-      var B2 = console.log.bind(console), f = console.error.bind(console), g, p2, T2 = false, D2, u2, Q2, k, y, H2, A, N2, x2 = false;
+      var B2 = console.log.bind(console), f = console.error.bind(console), g, p2, T3 = false, D2, u2, Q2, k, y, H2, A, N2, x2 = false;
       function E4() {
         var e2 = p2.buffer;
         t.HEAP8 = D2 = new Int8Array(e2), Q2 = new Int16Array(e2), t.HEAPU8 = u2 = new Uint8Array(e2), new Uint16Array(e2), k = new Int32Array(e2), y = new Uint32Array(e2), H2 = new Float32Array(e2), N2 = new Float64Array(e2), A = new BigInt64Array(e2), new BigUint64Array(e2);
       }
       var l3 = 0, m2 = null;
       function d(e2) {
-        throw t.onAbort?.(e2), e2 = "Aborted(" + e2 + ")", f(e2), T2 = true, e2 += ". Build with -sASSERTIONS for more info.", x2 && ue2(), e2 = new WebAssembly.RuntimeError(e2), h(e2), e2;
+        throw t.onAbort?.(e2), e2 = "Aborted(" + e2 + ")", f(e2), T3 = true, e2 += ". Build with -sASSERTIONS for more info.", x2 && ue2(), e2 = new WebAssembly.RuntimeError(e2), h(e2), e2;
       }
       var R2;
       async function Z2(e2) {
@@ -283,7 +283,7 @@ var init_ocgcore_jspi_V6S5ZB3O = __esm({
       var se2 = t._malloc = o3.malloc, ue2 = o3.__trap, le2 = o3._emscripten_stack_restore, fe2 = o3._emscripten_stack_alloc, pe2 = o3.emscripten_stack_get_current;
       function C2() {
         async function e2() {
-          if (t.calledRun = true, !T2) {
+          if (t.calledRun = true, !T3) {
             if (x2 = true, o3.__wasm_call_ctors(), j2(t), t.onRuntimeInitialized?.(), t.postRun) for (typeof t.postRun == "function" && (t.postRun = [t.postRun]); t.postRun.length; ) {
               var r = t.postRun.shift();
               b2.push(r);
@@ -845,11 +845,11 @@ var init_ocgcore_sync_VACWSK37 = __esm({
         if (t != 0 && t != 1 && t != 2) throw new u2(28);
         r.position = r.O.X(r, e2, t), r.Ia = [];
       }
-      function T2(r, e2, t) {
+      function T3(r, e2, t) {
         r = Er("/dev/" + r);
         var n2 = ie2(!!e2, !!t);
-        T2.wa ?? (T2.wa = 64);
-        var o3 = T2.wa++ << 8 | 0;
+        T3.wa ?? (T3.wa = 64);
+        var o3 = T3.wa++ << 8 | 0;
         ur(o3, { open(i) {
           i.seekable = false;
         }, close() {
@@ -888,7 +888,7 @@ var init_ocgcore_sync_VACWSK37 = __esm({
       U2 = Array(4096), Yr(s, "/"), A("/tmp"), A("/home"), A("/home/web_user"), (function() {
         A("/dev"), ur(259, { read: () => 0, write: (n2, o3, i, f) => f, X: () => 0 }), Q2("/dev/null", 259), Tr(1280, ne2), Tr(1536, oe2), Q2("/dev/tty", 1280), Q2("/dev/tty1", 1536);
         var r = new Uint8Array(1024), e2 = 0, t = () => (e2 === 0 && (Ur(r), e2 = r.byteLength), r[--e2]);
-        T2("random", t), T2("urandom", t), A("/dev/shm"), A("/dev/shm/tmp");
+        T3("random", t), T3("urandom", t), A("/dev/shm"), A("/dev/shm/tmp");
       })(), (function() {
         A("/proc");
         var r = A("/proc/self");
@@ -1201,7 +1201,7 @@ var init_ocgcore_sync_VACWSK37 = __esm({
           if (a.calledRun = true, !yr) {
             if (gr = true, !a.noFSInit && !Mr) {
               var e2, t;
-              Mr = true, e2 ?? (e2 = a.stdin), t ?? (t = a.stdout), n2 ?? (n2 = a.stderr), e2 ? T2("stdin", e2) : sr("/dev/tty", "/dev/stdin"), t ? T2("stdout", null, t) : sr("/dev/tty", "/dev/stdout"), n2 ? T2("stderr", null, n2) : sr("/dev/tty1", "/dev/stderr"), K2("/dev/stdin", 0), K2("/dev/stdout", 1), K2("/dev/stderr", 1);
+              Mr = true, e2 ?? (e2 = a.stdin), t ?? (t = a.stdout), n2 ?? (n2 = a.stderr), e2 ? T3("stdin", e2) : sr("/dev/tty", "/dev/stdin"), t ? T3("stdout", null, t) : sr("/dev/tty", "/dev/stdout"), n2 ? T3("stderr", null, n2) : sr("/dev/tty1", "/dev/stderr"), K2("/dev/stdin", 0), K2("/dev/stdout", 1), K2("/dev/stderr", 1);
             }
             if (w2.s(), $r = false, pr(a), a.onRuntimeInitialized?.(), a.postRun) for (typeof a.postRun == "function" && (a.postRun = [a.postRun]); a.postRun.length; ) {
               var n2 = a.postRun.shift();
@@ -2540,8 +2540,8 @@ function choices(m2, deck) {
       const out = [];
       for (let k = 1; k <= Math.min(m2.max, m2.selects.length); k++) {
         for (const indicies of groups(m2.selects.length, k)) {
-          const value = indicies.reduce((sum2, i) => sum2 + m2.selects[i].release_param, 0);
-          if (value < m2.min) continue;
+          const value2 = indicies.reduce((sum2, i) => sum2 + m2.selects[i].release_param, 0);
+          if (value2 < m2.min) continue;
           out.push(make("Po\u015Bwi\u0119\u0107 \xB7 " + indicies.map((i) => name(m2.selects[i].code)).join(" + "), { indicies }));
           if (out.length >= 48) return out;
         }
@@ -2549,7 +2549,7 @@ function choices(m2, deck) {
       return out;
     }
     case z.ANNOUNCE_NUMBER:
-      return m2.options.map((n2, value) => make("Liczba \xB7 " + n2, { value })).reverse();
+      return m2.options.map((n2, value2) => make("Liczba \xB7 " + n2, { value: value2 })).reverse();
     case z.SORT_CARD:
     case z.SORT_CHAIN:
       return [{ label: "Zachowaj kolejno\u015B\u0107", response: { type: Z.SORT_CARD, order: null } }];
@@ -2633,6 +2633,480 @@ function covers(found, goal) {
   });
 }
 
+// psct.js
+var T2 = { SPELL: 2, TRAP: 4, NORMAL: 16, EFFECT: 32, FUSION: 64, RITUAL: 128, SYNCHRO: 8192, QUICK: 65536, CONT: 131072, EQUIP: 262144, FIELD: 524288, COUNTER: 1048576, XYZ: 8388608, PEND: 16777216, LINK: 67108864 };
+function scan(s) {
+  const even = (s.match(/"/g) || []).length % 2 === 0;
+  let q2 = "", p2 = "", quoted = false, depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '"' && even) {
+      quoted = !quoted;
+      q2 += ch;
+      p2 += ch;
+    } else if (quoted) {
+      q2 += "q";
+      p2 += "q";
+    } else if (ch === "(") {
+      depth++;
+      q2 += ch;
+      p2 += depth > 1 ? "p" : ch;
+    } else if (ch === ")" && depth) {
+      depth--;
+      q2 += ch;
+      p2 += depth ? "p" : ch;
+    } else {
+      q2 += ch;
+      p2 += depth ? "p" : ch;
+    }
+  }
+  return { q: q2, p: p2 };
+}
+var SHORT = /(?:^|[\s(])(?:[A-Z]|vs|etc|No|Lv|Mr|Mrs|Dr|St|Jr|e\.g|i\.e)$/;
+function sentences(q2, p2) {
+  const out = [];
+  let from = 0;
+  while (from < p2.length && /\s/.test(p2[from])) from++;
+  for (let i = from; i < p2.length; i++) {
+    const stop = ".!?".includes(p2[i]) || p2[i] === ")" && q2[i - 1] === ".";
+    if (!stop) continue;
+    if (p2[i] === "." && SHORT.test(p2.slice(from, i))) continue;
+    const rest = p2.slice(i + 1), gap = rest.match(/^\s*/)[0].length;
+    if (rest.length > gap && (!gap || !/[A-Z"(●•①-⑳]/.test(rest[gap]))) continue;
+    out.push([from, i + 1]);
+    from = i + 1 + gap;
+    i = from - 1;
+  }
+  if (from < p2.length) out.push([from, p2.trimEnd().length]);
+  return out.filter(([a, b2]) => b2 > a);
+}
+var all = (re2, s) => [...s.matchAll(re2)].map((m2) => [m2.index, m2.index + m2[0].length]);
+var overlaps = (a, list2) => list2.some((b2) => a[0] < b2[1] && b2[0] < a[1]);
+var SUMMON = [
+  /^Cannot be (?:Normal|Special|Tribute|Flip|Fusion|Synchro|Xyz|Link|Ritual|Pendulum) Summoned/,
+  /^Cannot be (?:Normal Summoned\/)?Set\b/,
+  /^Must (?:first )?be (?:either )?(?:Normal|Special|Tribute|Fusion|Synchro|Xyz|Link|Ritual|Pendulum) Summoned/,
+  /^This card (?:can only|cannot|can) be (?:Normal|Special|Tribute|Ritual|Fusion|Synchro|Xyz|Link) Summoned/,
+  /^You can (?:also )?(?:Normal |Special |Tribute |Ritual |Fusion |Synchro |Xyz |Link )?Summon this card\b/,
+  /^To (?:Normal|Special|Tribute|Ritual|Fusion|Synchro|Xyz|Link) Summon this card\b/,
+  /^For this card's (?:Fusion|Synchro|Xyz|Link|Ritual) Summon\b/,
+  /^Requires? \d+ Tributes?\b/,
+  /\bSpecial Summon this card \(from (?:your|the|either) [^)]*\)/
+];
+var LOCK = [/^(?:You|Your opponent|Neither player|Both players|Each player) (?:cannot|can only)\b/, /^(?:This card |It )?[Cc]annot (?:attack|be used as|declare|be Tributed)\b/];
+var FOLLOW = /^(?:It|They|That|Those|Then|If you do|If it does|Also|After that|Otherwise|This turn|Until|When this effect resolves)\b/;
+var ACT = /^(?:Add|Send|Destroy|Special Summon|Normal Summon|Fusion Summon|Ritual Summon|Synchro Summon|Xyz Summon|Link Summon|Draw|Target|Banish|Negate|Excavate|Return|Shuffle|Set|Take|Look|Reveal|Discard|Tribute|Change|Equip|Place|Pay|Apply|Declare|Each player|Both players|Inflict|Gain|Roll|Toss|Select|Choose|Detach|Attach|Move|Switch|Halve|Double|Remove|Flip)\b/;
+var OLD = /\b(?:removed? from play|side of the field|Graveyard|successfully|Spell or Trap Cards?|Monster Card Zone)\b|-Type\b/;
+var OLDSTART = /^(?:When|If|Once per turn,|FLIP|During|Each time|At the|You can (?:Tribute|discard|pay|remove|send|banish|offer))\b/;
+var STATE = /^If (?:(?:you|your opponent|either player|neither player|both players) (?:control|controls|have|has)\b|there (?:is|are)\b|(?:this card|it) is in\b)/;
+var EVENT = /^(?:If|When|Each time|At the (?:start|end) of|During (?:the|each|your|your opponent's) (?:End|Standby|Draw) Phase)\b/;
+function tagSpans(q2, ranges, lead) {
+  const tags = [];
+  const hard = [], soft = [];
+  for (const m2 of q2.matchAll(/\b(?:but )?you can only (?:use|activate|apply|gain|(?:\w+ )?Summon) [^.;:()]*?\b(?:once|twice|thrice) (?:per|during|while|each) [^.;:()]*|\bYou can only (?:activate|use|control|(?:\w+ )?Summon) (?:1|one) [^.;:(),]*?\bper turn\b|\b(?:This effect|Each effect|This card's effect) can (?:only be|be) (?:used|activated) (?:only )?once [^.;:()]*/gi)) {
+    const span = [m2.index, m2.index + m2[0].length];
+    (/"/.test(m2[0]) || / (?:1|one) /.test(m2[0]) && /per turn$/i.test(m2[0]) ? hard : soft).push(span);
+  }
+  for (const span of all(/\b(?:once|twice|thrice) per (?:turn|Chain|Duel|Battle Phase)\b/gi, q2)) if (!overlaps(span, hard) && !overlaps(span, soft)) soft.push(span);
+  for (const s of hard) tags.push([...s, "hopt"]);
+  for (const s of soft) tags.push([...s, "sopt"]);
+  const limits2 = [...hard, ...soft];
+  const locks = [];
+  for (const re2 of [
+    /\b(?:you|your opponent|neither player|both players|each player|they|players) (?:cannot|can only|can also only)\b[^.;:]*?(?:for the rest of th(?:is|e) (?:turn|Duel)|the turn you activate[^.,;:]*|until the end of [^.,;:]*?turn|this turn\b)(?:, except [^.;:]*)?/gi,
+    /\bfor the rest of th(?:is|e) (?:turn|Duel)[^.;:]*?\b(?:cannot|can only)\b[^.;:]*/gi,
+    /\bneither player can\b[^.;:]*/gi,
+    /\b(?:you|your opponent) cannot\b[^.;:]*?, except [^.;:]*/gi
+  ])
+    for (const span of all(re2, q2)) if (!overlaps(span, limits2) && !overlaps(span, locks)) locks.push(span);
+  for (const s of locks) tags.push([...s, "restrict"]);
+  for (const m2 of q2.matchAll(/\btarget(?:ing)? (?:(?:up to|exactly|a total of|any number of) )?(?:\d+|an?|that|the|those|all|both|your|their|this)\b[^;:.]*?(?=;|:|\.|, then\b|, and if\b|, also\b|$)/gi)) {
+    if (/\battacks?\b/i.test(m2[0]) || /\b(?:cannot|must) $/i.test(q2.slice(0, m2.index))) continue;
+    tags.push([m2.index, m2.index + m2[0].length, "target"]);
+  }
+  for (const s of all(/\b(?:that|those|the|both|either|first|second|same) targets?\b|\bthe targeted (?:monster|card)s?\b/gi, q2)) if (!tags.some((t) => t[2] === "target" && overlaps(s, [t]))) tags.push([...s, "target"]);
+  for (const s of all(/\(Quick Effect\)|\bduring either player's (?:turn|\w+ (?:Phase|Step))/gi, q2)) tags.push([...s, "quick"]);
+  const zones = ranges.filter((r) => r[2] !== "condition");
+  const inside = (s) => zones.some((z2) => s[0] >= z2[0] && s[1] <= z2[1]) && !overlaps(s, limits2);
+  const joins = [];
+  for (const re2 of [
+    /\balso,? after that\b,?/gi,
+    /\band if (?:you do|it does)\b,?/gi,
+    /(?<![a-z] )\bthen\b,?/gi,
+    /(?<=, )also\b,?|\balso,/gi,
+    /\band(?= (?:destroy|draw|discard|banish|send|add|return|shuffle|negate|inflict|gain|take|place|change|equip|reveal|excavate|tribute|detach|attach|set|special summon)\b)/gi
+  ])
+    for (const s of all(re2, q2)) if (inside(s) && !overlaps(s, joins)) joins.push(s);
+  for (const s of joins) tags.push([...s, "conj"]);
+  const cond = ranges.find((r) => r[2] === "condition");
+  if (cond && lead.trigger) {
+    const text = q2.slice(cond[0], cond[1]).replace(/^Once per (?:turn|Chain|Duel|Battle Phase),? /, "");
+    const fast = tags.some((t) => t[2] === "quick");
+    if (!fast && EVENT.test(text) && !STATE.test(text) && !/^When this card is activated/.test(text)) {
+      tags.push([cond[0], cond[1], "trigger"]);
+      if (/^When\b/.test(text) && /^\s*You can\b/.test(q2.slice(cond[1]))) tags.push([cond[0], cond[1], "timing"]);
+    }
+  }
+  return tags;
+}
+function pieces(text, ranges, tags) {
+  const cuts = /* @__PURE__ */ new Set([0, text.length]);
+  for (const [a, b2] of [...ranges, ...tags]) {
+    cuts.add(a);
+    cuts.add(b2);
+  }
+  const at = [...cuts].filter((x2) => x2 >= 0 && x2 <= text.length).sort((a, b2) => a - b2), out = [];
+  for (let i = 0; i < at.length - 1; i++) {
+    const a = at[i], b2 = at[i + 1];
+    const part = ranges.find((r) => a >= r[0] && b2 <= r[1])?.[2] || null;
+    const cats = [...new Set(tags.filter((t) => a >= t[0] && b2 <= t[1]).map((t) => t[2]))];
+    const raw = text.slice(a, b2), body = raw.trimStart(), pad = raw.length - body.length;
+    if (pad) out.push({ text: raw.slice(0, pad), part: null, cats: [] });
+    if (body) out.push({ text: body, part, cats });
+  }
+  return out;
+}
+function parsePsct(text, type = 0) {
+  text = String(text ?? "");
+  const segments = [], blocks = [];
+  const spell = type & T2.SPELL, trap = type & T2.TRAP;
+  const oneShot = spell && !(type & (T2.CONT | T2.EQUIP | T2.FIELD)) || trap && !(type & T2.CONT);
+  const extra = !spell && !trap && type & (T2.FUSION | T2.SYNCHRO | T2.XYZ | T2.LINK);
+  const whole = scan(text).p;
+  const marked = /[:;]/.test(whole.replace(/^\[.*\]$/gm, ""));
+  const legacy = !marked && !(type & T2.NORMAL && !(type & T2.PEND)) && OLD.test(text);
+  const speed = trap ? type & T2.COUNTER ? "counter" : "trap" : spell && type & T2.QUICK ? "quickplay" : null;
+  let section = type & T2.NORMAL && !(type & T2.PEND) && !spell && !trap ? "flavor" : "main", first = true, colonSeen = false;
+  let open = null;
+  const block = (kind, parent) => {
+    blocks.push({ id: blocks.length, kind, cats: [], parts: [], ...parent == null ? {} : { parent } });
+    return blocks.length - 1;
+  };
+  const push = (id, list2) => {
+    for (const s of list2) {
+      segments.push({ ...s, effect: id });
+      if (id < 0) continue;
+      const b2 = blocks[id];
+      for (const k of s.cats) if (!b2.cats.includes(k)) b2.cats.push(k);
+      if (s.part && !b2.parts.includes(s.part)) b2.parts.push(s.part);
+    }
+  };
+  const plain = (kind, str) => push(block(kind), [{ text: str, part: null, cats: [] }]);
+  function sentence2(str, q2, p2, id, lineStart) {
+    const aside = /^\(.*\)$/.test(str.trim());
+    let colon = -1, semi = -1;
+    if (!aside) {
+      for (let i = 0; i < p2.length; i++) if (p2[i] === ":" && (i + 1 === p2.length || p2[i + 1] === " ")) {
+        colon = i;
+        break;
+      }
+      semi = p2.indexOf(";", colon + 1);
+    }
+    const ranges = [];
+    if (colon >= 0) ranges.push([0, colon + 1, "condition"]);
+    if (semi >= 0) ranges.push([colon + 1, semi + 1, "cost"]);
+    const activated = colon >= 0 || semi >= 0;
+    const tail = Math.max(colon, semi) + 1;
+    if (activated && str.slice(tail).trim()) ranges.push([tail, str.length, "effect"]);
+    let kind = "effect", join = false;
+    const lead = { trigger: !trap && !(oneShot && !colonSeen) };
+    if (colon >= 0) colonSeen = true;
+    let tags;
+    if (activated) tags = tagSpans(q2, ranges, lead);
+    else {
+      tags = tagSpans(q2, [[0, str.length, "effect"]], lead);
+      const limit = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt").reduce((n2, t) => n2 + t[1] - t[0], 0);
+      const follows = id != null && open?.activated && !lineStart;
+      const old = legacy && OLDSTART.test(str) && /,/.test(p2);
+      if (aside) {
+        join = id != null;
+        kind = "aside";
+        tags = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt");
+      } else if (limit > str.length * 0.6) {
+        join = id != null && /\bthis effect\b/i.test(q2) && !lineStart;
+        tags = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt");
+      } else if (SUMMON.some((re2) => re2.test(q2))) {
+        tags = [[0, str.length, "summon"]];
+      } else if (LOCK.some((re2) => re2.test(q2)) || tags.some((t) => t[2] === "restrict" && t[1] - t[0] > str.length * 0.8)) {
+        tags = tags.filter((t) => t[2] !== "restrict" && t[2] !== "conj");
+        tags.push([0, str.length, "restrict"]);
+      } else if (follows && (FOLLOW.test(str) || /\bthis effect\b/i.test(q2))) {
+        join = true;
+        if (FOLLOW.test(str)) ranges.push([0, str.length, "effect"]);
+        else tags = tags.filter((t) => t[2] !== "conj");
+      } else if (old) {
+        tags = tags.filter((t) => t[2] !== "conj");
+        const m2 = p2.match(/^When\b[^.]*?, you can\b/);
+        if (m2) tags.push([0, m2[0].length, "trigger"], [0, m2[0].length, "timing"]);
+      } else if (oneShot) {
+        if (ACT.test(str) && !/^Activate\b/.test(str)) ranges.push([0, str.length, "effect"]);
+        else tags = tags.filter((t) => t[2] !== "conj");
+      } else if (/^Activate (?:this card|only)\b/.test(str)) tags = tags.filter((t) => t[2] !== "conj");
+      else if (section === "main" || section === "pendulum") {
+        tags = tags.filter((t) => t[2] !== "conj");
+        tags.push([0, str.length, "continuous"]);
+      }
+    }
+    const target = join ? id : block(kind);
+    push(target, pieces(str, ranges, tags));
+    return {
+      id: target,
+      activated: activated || ranges.some((r) => r[2] === "effect"),
+      ended: semi >= 0 && !str.slice(semi + 1).trim() || colon >= 0 && !str.slice(colon + 1).trim(),
+      lists: /\b(?:these|the following|following)\b/i.test(colon >= 0 ? q2.slice(colon) : q2) ? "body" : /\b(?:these|the following)\b/i.test(q2) ? "condition" : null,
+      continuous: tags.some((t) => t[2] === "continuous")
+    };
+  }
+  for (const line of text.split(/(\r?\n)/)) {
+    if (!line) continue;
+    if (/^\r?\n$/.test(line)) {
+      push(-1, [{ text: line, part: null, cats: [], kind: "break" }]);
+      continue;
+    }
+    const trimmed = line.trim();
+    if (!trimmed) {
+      push(-1, [{ text: line, part: null, cats: [] }]);
+      continue;
+    }
+    const head = trimmed.match(/^\[\s*(Pendulum Effect|Monster Effect|Flavor Text)\s*\]$/i);
+    if (head) {
+      section = /pendulum/i.test(head[1]) ? "pendulum" : /flavor/i.test(head[1]) ? "flavor" : type & T2.NORMAL ? "flavor" : "main";
+      first = true;
+      open = null;
+      plain("header", line);
+      continue;
+    }
+    if (/^-{5,}$/.test(trimmed)) {
+      plain("header", line);
+      open = null;
+      continue;
+    }
+    if (/^\*/.test(trimmed)) {
+      plain("note", line);
+      continue;
+    }
+    if (section === "flavor") {
+      plain("flavor", line);
+      continue;
+    }
+    const { q: q2, p: p2 } = scan(line);
+    const dot = trimmed.match(/^(?:●|•|[①-⑳])\s*/);
+    if (dot) {
+      const at2 = line.indexOf(dot[0]) + dot[0].length, body = line.slice(at2);
+      const id2 = block("bullet", open?.id);
+      push(id2, [{ text: line.slice(0, at2), part: null, cats: [], kind: "mark" }]);
+      const { q: bq, p: bp } = scan(body);
+      const role = open?.lists === "condition" ? "condition" : open?.activated && (open.lists || open.ended) ? "effect" : open?.continuous && open.lists ? "continuous" : null;
+      const colon = [...bp].findIndex((ch, i) => ch === ":" && (i + 1 === bp.length || bp[i + 1] === " "));
+      if (colon >= 0 && colon < 26 && !/^(?:If|When|During|Once|You|At|Each|\()/.test(body)) {
+        push(id2, [{ text: body.slice(0, colon + 1), part: null, cats: [], kind: "label" }]);
+        const rest = body.slice(colon + 1);
+        push(id2, pieces(rest, role && role !== "continuous" ? [[0, rest.length, role]] : [], role === "continuous" ? [[0, rest.length, "continuous"]] : []));
+      } else if (colon >= 0 || bp.includes(";")) {
+        const keep = open;
+        const r = sentence2(body, bq, bp, null, true);
+        for (const s of segments) if (s.effect === r.id) s.effect = id2;
+        Object.assign(blocks[id2], { cats: [.../* @__PURE__ */ new Set([...blocks[id2].cats, ...blocks[r.id].cats])], parts: [.../* @__PURE__ */ new Set([...blocks[id2].parts, ...blocks[r.id].parts])] });
+        blocks[r.id].kind = "merged";
+        open = keep;
+      } else {
+        const tags = tagSpans(bq, role === "effect" ? [[0, body.length, "effect"]] : [], { trigger: false }).filter((t) => role === "effect" || t[2] !== "conj");
+        if (role === "continuous") tags.push([0, body.length, "continuous"]);
+        push(id2, pieces(body, role && role !== "continuous" ? [[0, body.length, role]] : [], tags));
+      }
+      continue;
+    }
+    if (extra && first && section === "main" && !/[:;]/.test(p2) && !/\.\s/.test(p2.trim()) && !/^\(/.test(trimmed)) {
+      first = false;
+      push(block("materials"), pieces(line, [], [[line.length - line.trimStart().length, line.trimEnd().length, "summon"]]));
+      continue;
+    }
+    if (!/^\(/.test(trimmed)) first = false;
+    let at = 0, id = null, lineStart = true;
+    for (const [a, b2] of sentences(q2, p2)) {
+      if (a > at) push(id ?? -1, [{ text: line.slice(at, a), part: null, cats: [] }]);
+      const r = sentence2(line.slice(a, b2), q2.slice(a, b2), p2.slice(a, b2), id, lineStart);
+      if (blocks[r.id].kind !== "aside") open = r;
+      id = r.id;
+      at = b2;
+      lineStart = false;
+    }
+    if (at < line.length) push(id ?? -1, [{ text: line.slice(at), part: null, cats: [] }]);
+  }
+  return { segments, blocks: blocks.filter((b2) => b2.kind !== "merged"), legacy, speed };
+}
+
+// board-effects.js
+function boardEffects(frame, lookup2) {
+  const interactions = [], towers = [], protection = [], notes = [], used = /* @__PURE__ */ new Set();
+  const down = [...frame.facedown || []], sources = [];
+  for (const [key2, zone] of [["monsters", "pole"], ["spells", "pole"], ["hand", "r\u0119ka"], ["grave", "GY"], ["banished", "wygnanie"]]) {
+    for (const id of frame[key2] || []) {
+      const i = zone === "pole" ? down.indexOf(id) : -1;
+      if (i >= 0) down.splice(i, 1);
+      const c = lookup2(id);
+      if (!c) {
+        notes.push({ id, zone, kind: "brak danych", condition: "Pomini\u0119to kart\u0119." });
+        continue;
+      }
+      sources.push({ id, c, zone: i < 0 ? zone : "set", key: key2 });
+    }
+  }
+  const field = sources.filter((x2) => x2.zone === "pole"), gy = sources.filter((x2) => x2.zone === "GY");
+  const world2 = field.some(({ c }) => c.name === "Toon World" || /name becomes "Toon World" while in the Field Zone/i.test(c.text));
+  const toon = ({ c, zone }) => !!(c.type & 4194304) || zone === "pole" && world2 && /treated as a Toon monster while "Toon World"/i.test(c.text);
+  const scan2 = [...field, ...gy].some(toon) && [...field, ...gy].some(({ c }) => c.type & 2 && /\bToon\b/.test(c.name));
+  const cat2 = 72921536, chimera = 1769875, shuraig2 = 99726621;
+  const revive = gy.some((x2) => x2.id === chimera) && gy.some((x2) => x2.id === cat2);
+  const route = "Chimera w GY: wygnaj j\u0105 i przywo\u0142aj Animimicat (Beast) z GY.";
+  for (const { id, c, zone, key: key2 } of sources) {
+    let add = function(kind, condition, limit = true) {
+      const token = (c.alias || id) + ":" + kind;
+      if (limit && used.has(token)) return;
+      if (limit) used.add(token);
+      interactions.push({ ...row(kind, condition), worth: kind === "negacja" ? 3 : kind === "lock" ? 2 : 2.5 });
+    };
+    const text = c.text || "", trap = !!(c.type & 4), quickSpell = !!(c.type & 2 && c.type & 65536);
+    const row = (kind, condition) => ({ id, zone, kind, condition });
+    const note = (condition) => notes.push(row("poza licznikiem", condition));
+    if (zone === "pole" && key2 === "monsters") {
+      const full = /(?:^|[.\n]\s*)(?:This card is )?unaffected by (?:all |any )?(?:other )?cards?'? effects?\.(?:\s|$)/i;
+      if (full.test(text)) towers.push(row("pe\u0142na niewra\u017Cliwo\u015B\u0107", text.match(full)[0].trim().replace(/^\.\s*/, "")));
+      else for (const s of text.split(/(?<=\.)\s+|\n/)) {
+        if (/unaffected by/i.test(s)) protection.push(row("odporno\u015B\u0107 cz\u0119\u015Bciowa lub warunkowa", s));
+        else if (/cannot be (?:targeted|destroyed)|(?:cannot|neither player can) target this card/i.test(s)) protection.push(row("ochrona", s));
+      }
+    }
+    if (zone === "set" && !(trap || quickSpell)) continue;
+    if (zone === "pole" && (quickSpell || trap && !(c.type & 131072))) continue;
+    if (id === cat2) {
+      if (zone === "pole" || zone === "GY" && revive) {
+        const path = zone === "GY" ? route + " " : "";
+        if (world2) add("usuwanie", path + "Main Phase: przy Toon World po\u015Bwi\u0119\u0107 potwora rywala. Potrzebny legalny potw\xF3r z r\u0119ki lub talii wymieniaj\u0105cy Toon World.");
+        else note(path + "Bez Toon World nie po\u015Bwi\u0119ci potwora rywala.");
+      }
+      continue;
+    }
+    if (id === chimera && zone === "GY") {
+      note((revive ? route + " " : "") + "Samo przywo\u0142anie nie zak\u0142\xF3ca gry.");
+      continue;
+    }
+    if (zone === "pole" && id === shuraig2) {
+      const enabler = field.some((x2) => x2.id === 52331012) || sources.some((x2) => x2.id === 40975243 && x2.zone === "set");
+      if (revive || enabler) add("wygnanie", (revive ? route : "Rugal lub Revolt: potrzebne legalne przywo\u0142anie Beast, Beast-Warrior lub Winged Beast.") + " Po przywo\u0142aniu innego takiego potwora wygnaj kart\u0119 z pola.");
+      else note("Brak rozpoznanego przywo\u0142ania Beast, Beast-Warrior lub Winged Beast w turze rywala.");
+      continue;
+    }
+    if (zone === "pole" && id === 8915275) {
+      add("usuwanie z GY", "Raz na tur\u0119: wybierz kart\u0119 w GY rywala i od\u0142\xF3\u017C na sp\xF3d talii.", false);
+      continue;
+    }
+    if (zone === "pole" && id === 65711558) {
+      add("usuwanie", "Wy\u015Blij kart\u0119 z r\u0119ki lub pola do GY. Zwr\xF3\u0107 odkryt\u0105 kart\u0119 rywala do r\u0119ki.");
+      continue;
+    }
+    if (zone === "set" && id === 53094821) {
+      if (world2 && field.some(toon)) add("negacja", "Toon World i potw\xF3r Toon na polu. W odpowiedzi na aktywacj\u0119 S/T lub efektu potwora: zaneguj i zniszcz.");
+      else note("Potrzeba Toon World i potwora Toon na polu.");
+      continue;
+    }
+    if ((zone === "set" || zone === "pole") && id === 34298391) {
+      if (scan2) add("negacja", "Potw\xF3r Toon i czar Toon na polu lub w GY. Zadeklaruj nazw\u0119 spoza aktywacji w tym \u0142a\u0144cuchu. Tylko aktywowane efekty, dop\xF3ki Mind Scan jest odkryty, do ko\u0144ca tury.");
+      else note("Potrzeba potwora Toon i czaru Toon na polu lub w GY.");
+      continue;
+    }
+    const { blocks, segments } = parsePsct(text, c.type);
+    const hard = blocks.some((b2) => b2.cats.includes("hopt"));
+    for (const block of blocks) {
+      const parts = segments.filter((s2) => s2.effect === block.id), s = parts.map((p2) => p2.text).join("").trim();
+      const effect = parts.filter((p2) => p2.part === "effect").map((p2) => p2.text).join("") || s.split(/[:;]/).at(-1);
+      const hand = /discard this card|(?:send|banish|reveal) this card from your hand/i.test(s);
+      const grave = /this card (?:from|in) your GY/i.test(s), away = /while (?:this card is )?banished|this banished card/i.test(s);
+      const handTrap = zone === "r\u0119ka" && trap && /activate this card from your hand/i.test(text) && (!/If you control no cards/i.test(text) || !sources.some((x2) => x2.zone === "pole" || x2.zone === "set"));
+      if (zone === "r\u0119ka" ? !(hand || handTrap) : zone === "GY" ? !grave : zone === "wygnanie" ? !away : hand || grave || away) continue;
+      if (/during your (?:own )?(?:turn|main|end|standby|draw)|if this card is (?:sent|banished|special summoned)/i.test(s)) continue;
+      const fast = trap || quickSpell || block.cats.includes("quick") || /opponent's (?:turn|main phase)|when (?:your opponent|an? .*activates)|if your opponent|when a monster declares/i.test(s);
+      const lock = /cards cannot be added from|(?:your opponent cannot|neither player can) (?:activate|special summon|add|banish|draw|summon|attack)/i.test(effect);
+      if (!fast && !(lock && zone === "pole" && !/[:;]/.test(s))) continue;
+      if (/special summon.*(?:negate (?:its|their) effects|return it to the hand)/i.test(effect)) continue;
+      if (/discard 1 card/i.test(s) && !frame.hand?.length) continue;
+      const kind = /\bnegate\b/i.test(effect) ? "negacja" : lock ? "lock" : /opponent|on the field|either GY/i.test(s) && /\b(?:destroy|banish|shuffle|return|take control|place .*bottom|send .*to the GY)\b/i.test(effect) ? "usuwanie" : null;
+      if (kind) {
+        add(kind, handTrap || /any of these effects/i.test(s) ? text : s, hard || kind === "lock");
+        break;
+      }
+    }
+  }
+  return { interactions, towers, protection, notes };
+}
+
+// evaluate.js
+var FAST = /\(Quick Effect\)|during (?:either player's|your opponent's) |when your opponent|if your opponent|when an? (?:card|spell|trap|monster)[^:.]*(?:is activated|activates)/i;
+var NEGATE = /\bnegate\b/i;
+var THEIRS = /(?:cards?|monsters?|Spells?\/Traps?|Spells?|Traps?) on the field|your opponent (?:currently )?controls/i;
+var REMOVE = /\b(?:destroy|banish|tribute|shuffle)\b|\breturn (?:it|them|that)\b|to the hand\b|to the GY\b/i;
+var TRIGGER = /^\s*(?:if|when|each time)\b[^:]*:/i;
+var LOCK2 = /your opponent cannot|neither player can/i;
+var FROM_HAND = /discard this card|(?:send|reveal|banish) this card from your hand|activate this card from your hand|Special Summon this card from your hand/i;
+var FROM_GRAVE = /this card (?:from|in) your GY|while this card is in your GY/i;
+function sentence(s, trap) {
+  const fast = trap || FAST.test(s);
+  let kind = null, worth = 0;
+  const put = (k, w2) => {
+    if (w2 > worth) {
+      kind = k;
+      worth = w2;
+    }
+  };
+  if (NEGATE.test(s)) put("negacja", fast ? 3 : 1);
+  if (THEIRS.test(s) && REMOVE.test(s)) put("usuwanie", fast ? 2.5 : TRIGGER.test(s) ? 1.5 : 0.5);
+  if (LOCK2.test(s)) put("ograniczenie", 1);
+  if (fast && !trap) put("efekt szybki", 1);
+  return { fast, kind, worth, hand: FROM_HAND.test(s), grave: FROM_GRAVE.test(s) };
+}
+var cache = /* @__PURE__ */ new Map();
+function traits(id) {
+  if (cache.has(id)) return cache.get(id);
+  const c = card(id) ?? { text: "", type: 0, attack: 0 };
+  const trap = !!(c.type & 4), quickPlay = !!(c.type & 2) && !!(c.type & 65536);
+  const parts = String(c.text || "").split(/\.\s+|\n|●/).map((s) => sentence(s, trap || quickPlay));
+  const top = (list2) => list2.reduce((a, b2) => b2.worth > a.worth ? b2 : a, { worth: 0, kind: null });
+  const result = {
+    monster: !!(c.type & 1),
+    trap,
+    quickPlay,
+    field: !!(c.type & 524288),
+    body: 0.25 + 0.25 * Math.min(Math.max(c.attack || 0, 0), 3e3) / 3e3,
+    // na polu liczy się najmocniejszy z efektów karty
+    board: top(parts.filter((p2) => !p2.grave || p2.hand)),
+    hand: top(parts.filter((p2) => p2.fast && p2.hand)),
+    grave: top(parts.filter((p2) => p2.fast && p2.grave))
+  };
+  cache.set(id, result);
+  return result;
+}
+function value(b2) {
+  let total = 0;
+  const result = boardEffects(b2, card);
+  for (const x2 of result.interactions) total += x2.worth;
+  total += result.towers.length;
+  const down = b2.facedown.slice();
+  for (const id of b2.monsters) {
+    const i = down.indexOf(id);
+    if (i >= 0) {
+      down.splice(i, 1);
+      total += 0.2;
+    } else total += traits(id).body;
+  }
+  for (const id of b2.spells) {
+    const i = down.indexOf(id);
+    if (i >= 0) down.splice(i, 1);
+    else total += 0.3 + 0.4 * traits(id).field;
+  }
+  total += 0.15 * b2.hand.length;
+  return Math.round(total * 100) / 100;
+}
+
 // discovery.js
 var sum = (list2, fn) => list2.reduce((n2, x2) => n2 + fn(x2), 0);
 var features = /* @__PURE__ */ new Map();
@@ -2697,7 +3171,9 @@ function priority(m2, c, b2) {
   }
   return 5;
 }
-function discover(deck, opening, { budget = 10, width = 4, depth = 128, settings, variants = false, optimize = true } = {}) {
+function discover(deck, opening, { budget = 10, width = 4, depth, settings, variants = false, optimize = true, method } = {}) {
+  if (method === "deep") return deepen(deck, opening, { budget, depth, settings, variants });
+  depth ??= 128;
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set();
   const root = { children: /* @__PURE__ */ new Map() }, positions = /* @__PURE__ */ new Map();
   const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0 };
@@ -2748,13 +3224,13 @@ function discover(deck, opening, { budget = 10, width = 4, depth = 128, settings
             const ranked = available.map((c) => ({ c, value: priority(m2, c, current) - Math.min(3, visitsAtPosition?.get(c.label) || 0) })).sort((a, b2) => b2.value - a.value);
             next = ranked[0].c;
             const used = /* @__PURE__ */ new Set([next.label]);
-            for (const { c, value } of ranked.slice(1)) {
+            for (const { c, value: value2 } of ranked.slice(1)) {
               if (used.has(c.label)) {
                 cut++;
                 continue;
               }
               used.add(c.label);
-              const valueAtFork = 0.25 * score(current) + value - ranked[0].value + 0.25 * value - 0.01 * steps.length;
+              const valueAtFork = 0.25 * score(current) + value2 - ranked[0].value + 0.25 * value2 - 0.01 * steps.length;
               const cheap = m2.type === z.ANNOUNCE_NUMBER && m2.options.every((n2) => n2 >= m2.options[c.response.value] && n2 > 0n);
               candidates.push({ prefix: [...steps, c], value: valueAtFork + (cheap ? 1.5 : 0), fork: node });
             }
@@ -2780,9 +3256,9 @@ function discover(deck, opening, { budget = 10, width = 4, depth = 128, settings
       while (pool.length && beam.length < Math.min(width, budget - runs)) {
         let best = 0, top = -Infinity;
         for (let i = 0; i < pool.length; i++) {
-          const x3 = pool[i], value = x3.value - 2 * (counts.get(x3.fork) || 0);
-          if (value > top) {
-            top = value;
+          const x3 = pool[i], value2 = x3.value - 2 * (counts.get(x3.fork) || 0);
+          if (value2 > top) {
+            top = value2;
             best = i;
           }
         }
@@ -2802,6 +3278,133 @@ function discover(deck, opening, { budget = 10, width = 4, depth = 128, settings
     }
   }
   const lines = [...boards.values()].sort((a, b2) => b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
+  stats.positions = positions.size;
+  return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen] };
+}
+var DEEP_RUNS = 8;
+var DEEP_DEPTH = 512;
+var HINT_TOGRAVE = 504n;
+var outcome = (b2) => value(b2) + 0.1 * score(b2);
+function deepPriority(m2, c, b2, hint) {
+  const r = c.response;
+  if (m2.type === z.SELECT_IDLECMD && r.action === 5) {
+    const f = info(m2.activates[r.index].code);
+    if (f.reactive && !f.search && !f.ignition) return priority(m2, c, b2) - 4;
+  } else if (hint === HINT_TOGRAVE && m2.type === z.SELECT_CARD) {
+    return sum(r.indicies, (i) => 4 + 3 * info(m2.selects[i].code).grave) / Math.max(1, r.indicies.length);
+  }
+  return priority(m2, c, b2);
+}
+function deepen(deck, opening, { budget = 10, depth, settings, variants = false } = {}) {
+  depth ??= DEEP_DEPTH;
+  const limit = budget * DEEP_RUNS, alternatives = 2 + Math.floor(Math.log2(Math.max(2, limit)));
+  const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set(), positions = /* @__PURE__ */ new Set(), groups2 = /* @__PURE__ */ new Map();
+  const root = { children: /* @__PURE__ */ new Map(), tried: 0 };
+  const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0 };
+  const pool = [], learned = /* @__PURE__ */ new Map();
+  let prefix = [], origin2, runs = 0, cut = 0, visits = 0;
+  while (prefix && runs < limit) {
+    runs++;
+    const steps = [], forks = [];
+    let current, active = 0, node = root, hint, chain = 0, best = -Infinity, bestAt = 0, bestKey = "";
+    const sign = (m2, c) => m2.type + "|" + c.label + "|" + (m2.type === z.SELECT_IDLECMD ? "" : chain);
+    try {
+      run(deck, opening, (m2, snapshot, extra, layout) => {
+        const idle = m2.type === z.SELECT_IDLECMD;
+        if (idle || !current) current = snapshot();
+        if (idle && active) {
+          visits++;
+          const key2 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current);
+          const q2 = outcome(current);
+          if (q2 > best) {
+            best = q2;
+            bestAt = steps.length;
+            bestKey = key2;
+          }
+          if (steps.length >= prefix.length) {
+            const line2 = { board: current, steps: steps.slice(), actions: active, score: score(current), value: value(current) };
+            const old = boards.get(key2);
+            if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key2, line2);
+          }
+        }
+        if (steps.length >= depth) {
+          cut++;
+          return;
+        }
+        const available = choices(m2, deck);
+        if (!available.length) {
+          if (!idle) issues.add("Brak obs\u0142ugi: " + (z[m2.type] ?? m2.type));
+          return;
+        }
+        let next = prefix[steps.length];
+        if (next) {
+          if (!available.some((c) => equal(c, next))) throw Error("Rozbie\u017Cno\u015B\u0107 prefiksu");
+        } else {
+          if (idle) {
+            const key2 = JSON.stringify([current, layout(), available]);
+            if (positions.has(key2)) stats.revisits++;
+            else positions.add(key2);
+          }
+          const ranked = available.map((c) => ({ c, value: deepPriority(m2, c, current, hint) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
+          next = ranked[0].c;
+          const used = /* @__PURE__ */ new Set([next.label]);
+          for (const { c, value: value2 } of ranked.slice(1)) {
+            if (used.has(c.label) || used.size > alternatives) {
+              cut++;
+              continue;
+            }
+            used.add(c.label);
+            forks.push({ at: steps.length, c, gap: value2 - ranked[0].value, node, idle, sign: sign(m2, c) });
+          }
+        }
+        if (idle) active++;
+        const token = JSON.stringify(next.response, (key2, value2) => typeof value2 === "bigint" ? value2.toString() : value2);
+        if (!node.children.has(token)) node.children.set(token, { children: /* @__PURE__ */ new Map(), tried: 0 });
+        node = node.children.get(token);
+        steps.push(next);
+        hint = void 0;
+        return next.response;
+      }, { ...settings, onMessages: (ms) => {
+        settings?.onMessages?.(ms);
+        for (const m2 of ms) {
+          if (m2.type === z.HINT && m2.hint_type === 3 && m2.player === 0) hint = m2.hint;
+          else if (m2.type === z.CHAINING) chain = m2.code;
+        }
+      } });
+    } catch (e2) {
+      issues.add(e2.message);
+    }
+    stats.deepest = Math.max(stats.deepest, steps.length);
+    if (best > stats.outcome) stats.outcome = best;
+    const gain = origin2 ? best - origin2.line.best : 0;
+    if (gain > 0.05) learned.set(origin2.sign, Math.min(6, (learned.get(origin2.sign) || 0) + Math.min(3, gain)));
+    if (!groups2.has(bestKey)) groups2.set(bestKey, { spawned: 0 });
+    const line = { steps, best, bestAt, group: groups2.get(bestKey) };
+    for (const f2 of forks) {
+      f2.line = line;
+      pool.push(f2);
+    }
+    let pick = -1, top = -Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      const f2 = pool[i], l3 = f2.line;
+      const v2 = l3.best - 2 * Math.sqrt(l3.group.spawned) + 0.3 * f2.gap - 0.75 * f2.node.tried + (f2.idle && f2.at === l3.bestAt ? 0.3 : 0) - 2e-3 * f2.at;
+      if (v2 > top) {
+        top = v2;
+        pick = i;
+      }
+    }
+    if (pick < 0) break;
+    const f = pool[pick];
+    pool[pick] = pool.at(-1);
+    pool.pop();
+    f.line.group.spawned++;
+    f.node.tried++;
+    if (f.at >= f.line.bestAt) stats.resumed++;
+    prefix = [...f.line.steps.slice(0, f.at), f.c];
+    origin2 = f;
+  }
+  cut += pool.length;
+  const lines = [...boards.values()].sort((a, b2) => b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
   stats.positions = positions.size;
   return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen] };
 }
@@ -3347,8 +3950,8 @@ function testRoutes(deck, selected, variants, trap, progress2, plan = scout(deck
         progress2?.({ index, routes: routes.length, number: spot.number, windows: spots.length });
         try {
           for (const t of testWindow(ctx, trap, path, spot, 4)) {
-            const { number, when, step, target, outcome, draws, moves } = t;
-            row.tests.push({ number, when, step, target, outcome, draws, moves });
+            const { number, when, step, target, outcome: outcome2, draws, moves } = t;
+            row.tests.push({ number, when, step, target, outcome: outcome2, draws, moves });
           }
         } catch (e2) {
           row.issues.push("#" + spot.number + " \xB7 " + e2.message);
@@ -3953,9 +4556,9 @@ async function init(data) {
   globalThis.scripts = scripts;
   send({ type: "ready" });
 }
-function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false) {
-  const r = discover(deck, opening, { budget, width: 4 });
-  if (dual) {
+function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false) {
+  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0 });
+  if (dual && !deep) {
     const old = discover(deck, opening, { budget, width: 4, optimize: false });
     r.runs += old.runs;
     r.issues = [.../* @__PURE__ */ new Set([...r.issues, ...old.issues])];
@@ -3990,19 +4593,19 @@ self.onmessage = async ({ data }) => {
     if (data.type === "init") return await init(data.payload);
     if (data.type === "parse") {
       const deck2 = parse(data.ydk);
-      const all2 = openings(deck2.main);
-      session = { deck: deck2, all: all2 };
+      const all3 = openings(deck2.main);
+      session = { deck: deck2, all: all3 };
       return send({
         type: "parsed",
         deck: deck2,
         cards: lookup([...Object.values(deck2).flat(), ...traps]),
         format,
-        solo: all2.filter((h) => h.length === 1).length,
-        total: all2.length
+        solo: all3.filter((h) => h.length === 1).length,
+        total: all3.length
       });
     }
     if (!session) throw Error("Wczytaj tali\u0119 ponownie.");
-    const { deck, all } = session;
+    const { deck, all: all2 } = session;
     if (data.type === "pressure") {
       const defense = fieldTrial(deck, data.line, progress);
       const report = pressure(deck, data.line, data.ids, data.policy, progress);
@@ -4036,7 +4639,7 @@ self.onmessage = async ({ data }) => {
     const { budget, scope, target } = data;
     if (![2, 6, 12, 24, 48, 96].includes(budget)) throw Error("Nieznany bud\u017Cet");
     if (data.type === "insight") {
-      const opening = all[data.index];
+      const opening = all2[data.index];
       if (!opening) throw Error("Brak otwarcia");
       const found = analyze(deck, opening, budget, 0, false, false, false);
       const ids = /* @__PURE__ */ new Set();
@@ -4056,12 +4659,12 @@ self.onmessage = async ({ data }) => {
       return send({ type: "insight", index: data.index, coverage: found.coverage, lines: found.lines, study, cards: { ...found.cards, ...extra } });
     }
     if (data.type === "job") {
-      const opening = all[data.index];
+      const opening = all2[data.index];
       if (!opening) throw Error("Brak otwarcia");
-      return send({ type: "result", index: data.index, ...analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate) });
+      return send({ type: "result", index: data.index, ...analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate, data.deep === true) });
     }
     if (data.type !== "go") throw Error("Nieznane zadanie");
-    const jobs = all.filter((h) => scope === "all" || scope === "solo" && h.length === 1 || scope === "pairs" && h.length === 2);
+    const jobs = all2.filter((h) => scope === "all" || scope === "solo" && h.length === 1 || scope === "pairs" && h.length === 2);
     if (!jobs.length) throw Error("Brak otwar\u0107");
     let done = 0;
     for (const opening of jobs) send({ type: "result", done: ++done, total: jobs.length, ...analyze(deck, opening, budget, target, false) });

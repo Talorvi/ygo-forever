@@ -19,7 +19,7 @@ parentPort.on('message',async({idx,winner})=>{
  try{
    let result
    if(p.kind==='scan'){
-     const {coverage,lines,cards}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,dual:p.dual,simulate:p.simulate})
+     const {coverage,lines,cards}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,simulate:p.simulate})
      result={coverage,lines,cards}
    }else if(p.kind==='insight'){
      const {coverage,lines,study,cards}=await call({type:'insight',index:idx,budget:p.budget,

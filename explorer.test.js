@@ -410,3 +410,29 @@ test('Triggery po Link Summonie Mousera: silnik TCG dopuszcza tylko CL1 Kitt, CL
  // Every step is an ordinary solver decision: the application's own replay accepts the whole line.
  assert.ok(replay(deck,opening,{steps,board:next.board}))
 })
+
+import {boardEffects} from './board-effects.js'
+import {card as cardData} from './cards.js'
+test('Metoda 1.3 dochodzi na Fraktallu do pola z co najmniej dwiema interakcjami, a 0.8 zostaje bez zmian',()=>{
+ const deck=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),opening=[87209160]
+ const count=l=>boardEffects(l.board,cardData).interactions.length
+ const old=discover(deck,opening,{budget:12,width:4})
+ assert.equal(old.runs,12)
+ assert.ok(old.lines.every(l=>l.steps.length<=128&&count(l)<2))
+ const deep=discover(deck,opening,{budget:2,method:'deep'})
+ assert.deepEqual(deep.issues,[])
+ assert.equal(deep.runs,16)
+ const best=deep.lines[0]
+ assert.ok(count(best)>=2,`interakcje ${count(best)}`)
+ assert.ok(deep.lines.every((l,i)=>i===0||l.value<=deep.lines[i-1].value))
+ assert.ok(deep.lines.slice(0,5).every(l=>replay(deck,opening,l)))
+ assert.deepEqual(discover(deck,opening,{budget:2,method:'deep'}).hashes,deep.hashes)
+})
+test('Metoda 1.3 nie gubi pól metody 0.8 na talii demo',()=>{
+ const demo=parse(readFileSync('demo.ydk','utf8')),opening=[85138716]
+ const old=discover(demo,opening,{budget:6,width:4}),deep=discover(demo,opening,{budget:6,method:'deep'})
+ assert.deepEqual(deep.issues,[])
+ const top=Math.max(...old.lines.map(l=>l.score))
+ assert.ok(deep.lines.some(l=>l.score>=top))
+ assert.ok(deep.lines.every(l=>replay(demo,opening,l)))
+})

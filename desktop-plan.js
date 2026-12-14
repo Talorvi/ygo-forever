@@ -57,7 +57,7 @@ export function plan(input){
  if(kind==='scan'){
    if(!['all','solo','pairs'].includes(scope))throw Error('Nieprawidłowy zakres')
    const total=openings(deck.main).filter(o=>scope!=='solo'||o.length===1).length
-   return {...p,scope,total,dual:!!input.dual,simulate:!!input.simulate}
+   return {...p,scope,total,dual:!!input.dual&&!input.deep,deep:!!input.deep,simulate:!!input.simulate}
  }
  if(kind==='insight'){
    if(!['all','solo'].includes(scope))throw Error('Nieprawidłowy zakres')
@@ -107,7 +107,7 @@ export function reopen(id,p,records){
  const references=records.filter(r=>r.coverage.opening.length===1).map(r=>r.coverage)
  const solos=new Map(references.map(r=>[r.opening[0],r]))
  const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,
-   budget:p.budget,scope:p.scope,dual:p.dual,threads:p.threads,simulate:p.simulate}
+   budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,threads:p.threads,simulate:p.simulate}
  for(const r of records){
    if(p.scope==='pairs'&&r.coverage.opening.length===1)continue
    result.coverage.push(r.coverage)

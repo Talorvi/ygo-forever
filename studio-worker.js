@@ -22,9 +22,10 @@ async function init(data){
  globalThis.scripts=scripts
  send({type:'ready'})
 }
-function analyze(deck,opening,budget,target,reference,dual=false,simulate=false){
- const r=discover(deck,opening,{budget,width:4})
- if(dual){
+function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false){
+ // Metoda 1.3 zastępuje 0.8; wynik sortuje według interakcji pola.
+ const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined})
+ if(dual&&!deep){
    const old=discover(deck,opening,{budget,width:4,optimize:false})
    r.runs+=old.runs
    r.issues=[...new Set([...r.issues,...old.issues])]
@@ -117,7 +118,7 @@ self.onmessage=async({data})=>{
   if(data.type==='job'){
     const opening=all[data.index]
     if(!opening)throw Error('Brak otwarcia')
-    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate)})
+    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true)})
   }
   if(data.type!=='go')throw Error('Nieznane zadanie')
   const jobs=all.filter(h=>scope==='all'||scope==='solo'&&h.length===1||scope==='pairs'&&h.length===2)

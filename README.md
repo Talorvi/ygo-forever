@@ -234,6 +234,29 @@ Na 337 otwarciach Toon Tri-Brigade, przy szerokości 4 i limicie 12 przebiegów 
 
 Przy imporcie domyślna jest metoda 0.8. „0.8 + 0.7” uruchamia obie metody z osobnymi budżetami i łączy wyniki przed wyborem maksymalnie trzech różnych pól. Ta opcja może wymagać około dwukrotnie więcej obliczeń. Analogiczne łączenie dotyczy porównania z próbami solo.
 
+### Metoda 1.3 • pogłębianie
+
+Trzecia pozycja listy „Metoda” przy imporcie YDK i w zadaniu „Przeszukaj otwarcia”. Metody 0.8 i „0.8 + 0.7” działają bez zmian i pozostają domyślne. Ranking linii oraz wbudowane dane Toon nadal korzystają z 0.8.
+
+- Każdy przebieg jest pełną rozgrywką do wyczerpania akcji, z limitem 512 decyzji zamiast 128. Na jednostkę budżetu przypada 8 rozgrywek, więc budżet 12 oznacza do 96 rozgrywek na otwarcie, a obliczenia trwają kilka razy dłużej. Pasek postępu i szacunek czasu liczą się jak dotąd, z czasu ukończonych otwarć.
+- Wynikiem rozgrywki jest najlepsze pole, przez które przeszła: najpierw interakcje i wieże rozpoznane z tekstu kart (ten sam licznik co w widoku endboardów, `board-effects.js`), potem zasoby. Kolejne rozgałęzienia wychodzą z rozgrywek o najlepszym wyniku. Każde wykorzystane rozgałęzienie obniża pozycję swojej decyzji i wszystkich rozgrywek z tym samym najlepszym polem, dlatego większy budżet sięga po niżej oceniane opcje zamiast powtarzać te same.
+- Wybór, który jako jedyna zmiana poprawił wynik rozgrywki, dostaje pierwszeństwo przy tym samym pytaniu w dalszych rozgrywkach tego otwarcia. Karty wybierane do wysłania na cmentarz oceniamy według efektu cmentarnego. Aktywacja karty czysto reaktywnej w pustej turze schodzi na koniec kolejki.
+- Solver nie zawiera sekwencji, list kart ani reguł dla konkretnej talii. Licznik interakcji ma natomiast kilka ręcznie opisanych kart z przykładu Toon, więc ich wartość jest dokładniejsza niż kart rozpoznawanych wyłącznie z tekstu.
+- Wyniki sortujemy według wartości pola, nie według samych zasobów.
+
+Pomiar na otwarciu Tri-Brigade Fraktall z `fraktall-5JLmaw.ydk` (`node fraktall-bench.js 2 12 48`, jeden wątek):
+
+| Metoda | Budżet | Rozgrywki | Czas | Najlepsze pole | Interakcje |
+|---|---|---|---|---|---|
+| 0.8 | 12 | 12 | 0,3 s | Nervall, Double Dragon Lords, Arms Mouser | 1 |
+| 0.8 | 96 | 96 | 2,1 s | Fraktall, Rugal, Ferrijit, Double Dragon Lords | 1 |
+| 1.3 | 2 | 16 | 0,4 s | Evil Box, Arms Mouser, zakryty Toon Terror, Perfect Toon World | 2 |
+| 1.3 | 12 | 96 | 2,5 s | to samo pole | 2 |
+| 1.3 | 48 | 384 | 10,7 s | Fraktall, Evil Box, Double Dragon Lords, Arms Mouser, zakryty Toon Terror, Perfect Toon World | 3 |
+| 1.3 | 96 | 768 | 24 s | to samo pole | 3 |
+
+Wzorzec gracza dla tego otwarcia ma 174 decyzje i kończy się polem z czterema interakcjami (dwa Funny Dark Rabbit, Double Dragon Lords, Evil Box, Ferrijit, Mind Scan, zakryty Toon Terror, Perfect Toon World). Metoda 1.3 tego pola nie znajduje: jej linie zgadzają się ze wzorcem do decyzji 38, a 0.8 do decyzji 37. Wzorzec odbiega od domyślnej kolejności wyborów w 26 miejscach, z których kilka pogarsza pole na kilkanaście decyzji przed zyskiem. Na talii demo obie metody dają te same najlepsze pola.
+
 ## Analiza otwarć i obrony pola
 
 Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema etapami i przejdź do zakładki „Analiza”. W tym przykładzie Foolish Burial wysyła Kitt, która wysyła Fraktalla. Po Normal Summon Nervall wyklucza oba potwory, aby przywołać Ancient Warriors Oath - Double Dragon Lords. Ash Blossom zagrana na Foolish Burial albo na Kitt uniemożliwiła solverowi znalezienie tego pola w przewidzianym limicie.
@@ -250,7 +273,7 @@ Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema
 ## Zakres i ograniczenia
 
 - Biblioteka zawiera 1129 sekwencji. Zapisano układ stref oraz wybrane decyzje z ponownej symulacji w silniku. Gracz zaczyna, przeciwnik standardowo pasuje. Etapy odpowiadają powrotom do swobodnej decyzji w Main Phase 1. Nie pokazujemy efektów klatka po klatce, materiałów Xyz ani wszystkich stanów wewnętrznych.
-- Pracę rozdzielamy pomiędzy niezależne moduły Web Worker. Lista par uwzględnia podwójne kopie dostępne w Main. Analiza jest ograniczona liczbą przebiegów, szerokością 4 oraz głębokością 128 decyzji. Zapisuje do trzech różnych układów pola dla otwarcia. Ręka minimalna ma 1 lub 2 karty, kolejność i ziarno są ustalone. Brak wyniku przy tym budżecie nie wyklucza combo. Nie wszystkie decyzje silnika są obsługiwane. Wysoka ocena zasobów nie gwarantuje silnej pozycji.
+- Pracę rozdzielamy pomiędzy niezależne moduły Web Worker. Lista par uwzględnia podwójne kopie dostępne w Main. Analiza jest ograniczona liczbą przebiegów, szerokością 4 oraz głębokością 128 decyzji. Metoda 1.3 ma limit 512 decyzji i 8 rozgrywek na jednostkę budżetu. Zapisuje do trzech różnych układów pola dla otwarcia. Ręka minimalna ma 1 lub 2 karty, kolejność i ziarno są ustalone. Brak wyniku przy tym budżecie nie wyklucza combo. Nie wszystkie decyzje silnika są obsługiwane. Wysoka ocena zasobów nie gwarantuje silnej pozycji.
 - Kontrole TCG wykorzystują przypiętą bazę Project Ignis, listę 2026.10 oraz korekty z tcg.js. Brak gwarancji zgodności ze wszystkimi rulingami i obecną listą turniejową.
 - Własne wyniki korzystają z IndexedDB, ulubione z localStorage. Dostępność i trwałość pamięci przy otwieraniu lokalnego HTML zależą od przeglądarki, trybu oraz ścieżki pliku. Zachowaj źródłowe YDK. Obrazy wczytane z dysku działają do zamknięcia strony. Wbudowane kafelki są schematyczne. Nie dołączono oficjalnych ilustracji. Aplikacja z kolejką może je pobrać na dysk użytkownika na jego żądanie.
 - Trening decyzji, drzewo i odtwarzacz obsługują nowe talie. Gotowy quiz handtrapów oraz raport 0.5 dotyczą Toon Tri-Brigade. Nowy test losowych rąk obsługuje importowane talie. Ranking linii, choke pointy i poradnik 1.2 obsługują importowane talie przez zadanie w kolejce. Bez kolejki dostępny jest gotowy wynik Toon. Wcześniejsze etapy opisano w V02.md–V11.md.

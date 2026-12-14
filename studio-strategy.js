@@ -78,7 +78,8 @@ function strategy(){
  if(r?.stats){
    const details=el(box,'details')
    el(details,'summary','Jak przebiegało wyszukiwanie dla tego otwarcia?')
-   el(details,'p','Wersja 0.8 • rozpoznane pozycje '+r.stats.positions+' · ponowne wizyty inną drogą '+r.stats.revisits+' · ponownie użyte wyniki częściowe '+r.stats.prefixHits+' · wznowione gałęzie '+r.stats.resumed)
+   if(r.stats.deepest!==undefined)el(details,'p','Metoda 1.3 • rozgrywki '+r.runs+' · najdłuższa '+r.stats.deepest+' decyzji · rozpoznane pozycje '+r.stats.positions+' · ponowne wizyty inną drogą '+r.stats.revisits+' · kontynuacje od najlepszego pola '+r.stats.resumed)
+   else el(details,'p','Wersja 0.8 • rozpoznane pozycje '+r.stats.positions+' · ponowne wizyty inną drogą '+r.stats.revisits+' · ponownie użyte wyniki częściowe '+r.stats.prefixHits+' · wznowione gałęzie '+r.stats.resumed)
    if(r.before!==undefined)el(details,'p','Pola według otwarcia • 0.7 znalazła '+r.before+', 0.8 znalazła '+r.after+'. Tylko w 0.8 • '+r.gained+'. Tylko w 0.7 • '+r.lost+'.')
  }
 }
