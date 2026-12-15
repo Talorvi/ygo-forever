@@ -157,6 +157,27 @@ for(const react of [false,true]){
   console.log('Trening z AI',react?'z reakcją':'pas','•',turn.info.end,'tura',turn.info.turn,'zwycięzca',turn.info.winner,'LP',turn.info.lp.join('/'),'• linie',turn.lines.map(l=>'T'+l.turn+' '+l.executed+'/'+l.total).join(', '),
     '• kroki',turn.log.length,'interakcje po turze 1',turn.summary.interactions,'przerwania',turn.stops.length,'reakcje AI',turn.replies.length,'wybory strefy',zones)
 }
+// Zaczyna gracz: tura 1 jest jego (bez Battle Phase), AI gra turę 2 i gra toczy się do końca.
+for(const first of ['player','random']){
+  await send({type:'train',op:'start',seed:7,player:read('demo.ydk'),library:trainLines,first})
+  let turn=results.at(-1),acts=0,at=0,battle1=false
+  assert.deepEqual([turn.state.status,turn.info.first,turn.info.drawn,turn.view.ai.hand,turn.view.you.cards.length],['ready','player',first==='random',5,5])
+  for(let n=0;n<6000&&!trainOver(turn);n++){
+    if(turn.info.turn!==at){at=turn.info.turn;acts=0}
+    if(turn.state.status==='reaction'){
+      const list=turn.state.options,mine=turn.info.active===1,idle=turn.state.prompt==='SELECT_IDLECMD'
+      if(mine&&turn.info.turn===1&&list.some(o=>/Battle Phase/.test(o.label)))battle1=true
+      const o=mine?(idle&&acts++<6&&list.find(o=>/^(Normal Summon|Ustaw)/.test(o.label)))||list.find(o=>/Battle Phase|^Atak/.test(o.label))||list.find(o=>/Zakończ/.test(o.label))||list.find(o=>o.pass)||list.at(-1)
+        :list.find(o=>o.pass)||list[0]
+      await send({type:'train',op:'answer',id:o.id,single:false})
+    }else await send({type:'train',op:'step',single:true})
+    turn=results.at(-1)
+    assert.equal(turn.info.active,turn.info.turn%2?1:0)
+  }
+  assert.deepEqual([turn.state.status,turn.state.issue,battle1],['handed',null,false])
+  assert.ok(turn.log.some(e=>e.rival&&e.turn===1)&&turn.log.some(e=>!e.rival&&e.turn===2)&&turn.lines.every(l=>l.turn%2===0))
+  console.log('Trening z AI, zaczyna gracz ('+first+')','•',turn.info.end,'tura',turn.info.turn,'zwycięzca',turn.info.winner,'• linie',turn.lines.map(l=>'T'+l.turn+' '+l.executed+'/'+l.total).join(', '))
+}
 await send({type:'train',op:'start',seed:7,player:read('demo.ydk'),library:trainLines})
 await send({type:'train',op:'step',single:false})
 await send({type:'train',op:'surrender'})

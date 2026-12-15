@@ -32,7 +32,7 @@ const GROW=/^(Normal Summon|Special Summon|Aktywuj|Ustaw|Set potwora)/
 export function choose(state,info,memory){
   const o=state.options
   if(memory.turn!==info.turn){memory.turn=info.turn;memory.acts=0}
-  if(info.turn%2||state.prompt==='SELECT_CHAIN')return o.find(x=>x.pass)??o[0]
+  if(info.active!==1||state.prompt==='SELECT_CHAIN')return o.find(x=>x.pass)??o[0]
   if(state.prompt==='SELECT_IDLECMD')return (memory.acts++<8&&o.find(x=>GROW.test(x.label)))||o.find(x=>/Battle Phase/.test(x.label))||o.find(x=>/Zakończ/.test(x.label))||o[0]
   if(state.prompt==='SELECT_BATTLECMD')return o.find(x=>/^Atak/.test(x.label))||o.find(x=>/Zakończ/.test(x.label))||o.at(-1)
   return o[0]
@@ -40,13 +40,13 @@ export function choose(state,info,memory){
 // Ostrożniejszy wariant tej samej polityki: atakuje tylko wtedy, gdy AI nie ma potworów albo bazowy ATK atakującego
 // przewyższa każdego potwora AI (zakryty liczony jako 2000). Daje dłuższe gry niż atak za wszelką cenę.
 export function careful(state,info,memory,view){
-  if(info.turn%2||state.prompt!=='SELECT_BATTLECMD')return choose(state,info,memory)
+  if(info.active!==1||state.prompt!=='SELECT_BATTLECMD')return choose(state,info,memory)
   const o=state.options,wall=Math.max(-1,...view.ai.m.filter(Boolean).map(([id,pos])=>!id?2000:pos&1?card(id)?.attack??0:card(id)?.defense??0))
   return o.find(x=>/^Atak/.test(x.label)&&(card(x.code)?.attack??0)>wall)||o.find(x=>/Zakończ/.test(x.label))||o.at(-1)
 }
 // Jedna gra do rozstrzygnięcia albo limitu tur. onState dostaje każdy stan, który zobaczyłby gracz.
-export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,policy=choose,onState}){
-  const game=createTraining({ai:decks[ai]??ai,player:decks[player]??player,seed,library:lines,turns})
+export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,policy=choose,onState,first='ai'}){
+  const game=createTraining({ai:decks[ai]??ai,player:decks[player]??player,seed,library:lines,turns,first})
   const memory={}
   let decisions=0
   try{
@@ -61,16 +61,16 @@ export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,poli
   }finally{game.close()}
 }
 // Zestaw gier: ile skończyło się wynikiem, ile limitem tur, średnia liczba tur, nieobsłużone komunikaty, linie AI po turze 1.
-export function playSet(seeds,pairs=[['toon','demo'],['demo','toon']],report,policy=choose){
+export function playSet(seeds,pairs=[['toon','demo'],['demo','toon']],report,policy=choose,first='ai'){
   const total={games:0,result:0,limit:0,stopped:0,turns:0,lateLines:0,lateGames:0,replies:0,attackReplies:0,unhandled:{},issues:[]}
   for(const [ai,player] of pairs)for(const seed of seeds){
-    const start=Date.now(),r=playGame({ai,player,seed,policy}),end=r.info.end
+    const start=Date.now(),r=playGame({ai,player,seed,policy,first}),end=r.info.end
     total.games++
     if(r.state.status!=='handed'||r.state.issue){total.stopped++;total.issues.push(ai+' vs '+player+' ziarno '+seed+': '+(r.state.issue??r.state.status)+(r.fault?' '+r.fault.split('\n')[0]:''))}
     else if(end==='win')total.result++
     else total.limit++
     total.turns+=Math.min(r.info.turn,TURN_LIMIT)
-    const late=r.lines.filter(l=>l.turn>1&&l.executed>0).length
+    const late=r.lines.filter(l=>l.turn>(r.info.first==='player'?2:1)&&l.executed>0).length
     total.lateLines+=late
     if(late)total.lateGames++
     total.replies+=r.replies.length

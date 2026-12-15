@@ -48,17 +48,18 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     opponentExtra.forEach(id=>add(id,64,1))
     if(opponentSpell)add(opponentSpell,1,1)
     lib.startDuel(h)
-    const zone=(location,flags=1)=>lib.duelQueryLocation(h,{controller:0,location,flags}).filter(Boolean)
-    const snapshot=()=>{
-      const monsters=zone(4,3), spells=zone(8,3)
+    // p: strona, której pole czytamy (domyślnie pierwsza); trening sadza AI także na drugim miejscu.
+    const zone=(location,flags=1,p=0)=>lib.duelQueryLocation(h,{controller:p,location,flags}).filter(Boolean)
+    const snapshot=(p=0)=>{
+      const monsters=zone(4,3,p), spells=zone(8,3,p)
       const ids=cards=>cards.map(c=>c.code)
-      return {monsters:ids(monsters),spells:ids(spells),hand:ids(zone(2)),grave:ids(zone(16)),
-        banished:ids(zone(32)),facedown:ids([...monsters,...spells].filter(c=>c.position&10))}
+      return {monsters:ids(monsters),spells:ids(spells),hand:ids(zone(2,1,p)),grave:ids(zone(16,1,p)),
+        banished:ids(zone(32,1,p)),facedown:ids([...monsters,...spells].filter(c=>c.position&10))}
     }
-    const layout=()=>{
-      const slots=location=>lib.duelQueryLocation(h,{controller:0,location,flags:3})
+    const layout=(p=0)=>{
+      const slots=location=>lib.duelQueryLocation(h,{controller:p,location,flags:3})
         .map(c=>c?[c.code,c.position]:null)
-      return {m:slots(4),s:slots(8),x:zone(64).map(c=>c.code),d:zone(1).length}
+      return {m:slots(4),s:slots(8),x:zone(64,1,p).map(c=>c.code),d:zone(1,1,p).length}
     }
     const query=(controller,location,flags=3)=>lib.duelQueryLocation(h,{controller,location,flags})
     const hand=controller=>query(controller,2).filter(Boolean).map(c=>c.code)
@@ -81,7 +82,7 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
       if(state===P.CONTINUE) continue
       const msg=messages.at(-1)
       if(!msg) throw Error('Brak decyzji')
-      const response=yield {msg,snapshot,extra:()=>zone(64).map(c=>c.code),layout,hand,query}
+      const response=yield {msg,snapshot,extra:(p=0)=>zone(64,1,p).map(c=>c.code),layout,hand,query}
       if(!response) return
       lib.duelSetResponse(h,response)
     }

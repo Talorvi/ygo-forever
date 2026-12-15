@@ -2471,22 +2471,22 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     opponentExtra.forEach((id) => add(id, 64, 1));
     if (opponentSpell) add(opponentSpell, 1, 1);
     lib.startDuel(h);
-    const zone = (location, flags = 1) => lib.duelQueryLocation(h, { controller: 0, location, flags }).filter(Boolean);
-    const snapshot = () => {
-      const monsters = zone(4, 3), spells = zone(8, 3);
+    const zone = (location, flags = 1, p2 = 0) => lib.duelQueryLocation(h, { controller: p2, location, flags }).filter(Boolean);
+    const snapshot = (p2 = 0) => {
+      const monsters = zone(4, 3, p2), spells = zone(8, 3, p2);
       const ids = (cards) => cards.map((c) => c.code);
       return {
         monsters: ids(monsters),
         spells: ids(spells),
-        hand: ids(zone(2)),
-        grave: ids(zone(16)),
-        banished: ids(zone(32)),
+        hand: ids(zone(2, 1, p2)),
+        grave: ids(zone(16, 1, p2)),
+        banished: ids(zone(32, 1, p2)),
         facedown: ids([...monsters, ...spells].filter((c) => c.position & 10))
       };
     };
-    const layout = () => {
-      const slots = (location) => lib.duelQueryLocation(h, { controller: 0, location, flags: 3 }).map((c) => c ? [c.code, c.position] : null);
-      return { m: slots(4), s: slots(8), x: zone(64).map((c) => c.code), d: zone(1).length };
+    const layout = (p2 = 0) => {
+      const slots = (location) => lib.duelQueryLocation(h, { controller: p2, location, flags: 3 }).map((c) => c ? [c.code, c.position] : null);
+      return { m: slots(4), s: slots(8), x: zone(64, 1, p2).map((c) => c.code), d: zone(1, 1, p2).length };
     };
     const query = (controller, location, flags = 3) => lib.duelQueryLocation(h, { controller, location, flags });
     const hand = (controller) => query(controller, 2).filter(Boolean).map((c) => c.code);
@@ -2515,7 +2515,7 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
       if (state === w.CONTINUE) continue;
       const msg = messages.at(-1);
       if (!msg) throw Error("Brak decyzji");
-      const response = yield { msg, snapshot, extra: () => zone(64).map((c) => c.code), layout, hand, query };
+      const response = yield { msg, snapshot, extra: (p2 = 0) => zone(64, 1, p2).map((c) => c.code), layout, hand, query };
       if (!response) return;
       lib.duelSetResponse(h, response);
     }
@@ -5856,97 +5856,94 @@ function publicEntry(e2) {
   }
   return { ...e2.meta, label, note };
 }
-function createTraining({ ai, player, seed, library, turns = 1 }) {
-  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200) throw Error("invalid-settings");
-  for (const deck of [ai, player]) if (!Array.isArray(deck?.main) || deck.main.length < 5 || !Array.isArray(deck.extra)) throw Error("invalid-deck");
-  const main = ai.main.slice(), opponentDeck = player.main.slice();
-  shuffle(main, seed);
-  shuffle(opponentDeck, seed ^ 305419896);
-  const chain = [], links = [], track = stepTracker(), mine = stepTracker(), log = [], lines = [], tried = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Map(), stops = [], replies = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3];
-  let ended = false, waiting = null, asked = null, serial = 0, phase = null, started = false, current = null, resume = null, reason = null, issue = null, last = null, final = null;
-  let fault = null, turn = 0, winner = null, summoned = null, answered = 0, linkSerial = 0, built = null, extra = 0, made = 0;
-  let acts = 0, swings = 0, clock = 0, aim = null, strike = null, focus = null, gave = false;
-  const used = /* @__PURE__ */ new Map();
-  const duel = duelSteps({ ...ai, main }, [], {
+function firstTurn(first, seed) {
+  if (first === "ai" || first === "player") return first;
+  let x2 = (seed ^ 2654435769) >>> 0;
+  x2 = Math.imul(x2 ^ x2 >>> 16, 2246822507) >>> 0;
+  x2 = Math.imul(x2 ^ x2 >>> 13, 3266489909) >>> 0;
+  return (x2 ^ x2 >>> 16) & 1 ? "player" : "ai";
+}
+var SIDE = /* @__PURE__ */ new Set(["player", "controller", "triggering_controller", "owner"]);
+function mirror(x2) {
+  if (Array.isArray(x2)) return x2.map(mirror);
+  if (x2 && typeof x2 === "object") {
+    const out = {};
+    for (const k in x2) {
+      const v2 = x2[k];
+      out[k] = SIDE.has(k) && (v2 === 0 || v2 === 1) ? 1 - v2 : mirror(v2);
+    }
+    return out;
+  }
+  return x2;
+}
+function flipView(v2) {
+  return {
+    over: v2.over,
+    msg: v2.msg && mirror(v2.msg),
+    hand: (p2) => v2.hand(1 - p2),
+    query: (p2, location, flags) => mirror(v2.query(1 - p2, location, flags)),
+    snapshot: (p2 = 0) => v2.snapshot(1 - p2),
+    layout: (p2 = 0) => v2.layout(1 - p2),
+    extra: (p2 = 0) => v2.extra(1 - p2)
+  };
+}
+function openTable({ sides, seed, turns, swap }, onMessages) {
+  const [first, second] = swap ? [sides[1], sides[0]] : sides;
+  const duel = duelSteps(first, [], {
     startingDrawCount: 5,
-    ...turns > 1 ? { turns } : { stopOnTurn: 1 },
-    opponentDeck,
-    opponentExtra: player.extra,
+    ...turns > 1 || swap ? { turns } : { stopOnTurn: 1 },
+    opponentDeck: second.main,
+    opponentExtra: second.extra,
     seed: [BigInt(seed) + 1n, 3n, 13n, 91n],
-    onMessages(messages) {
-      track.feed(messages);
-      mine.feed(messages.map((m2) => m2.type === z.HINT ? { ...m2, player: 1 - m2.player } : m2.type === z.CHAINING ? { ...m2, triggering_controller: 1 - m2.triggering_controller } : m2));
-      for (const m2 of messages) {
-        if (m2.type === z.NEW_TURN) {
-          turn++;
-          if (current) leave("turn-end");
-          if (turn > 1) {
-            tried.clear();
-            extra = made = acts = swings = 0;
-            used.clear();
-          }
-          aim = strike = focus = null;
-          clock = Date.now();
-        }
-        if (m2.type === z.ATTACK) strike = m2.card.controller === 1 ? { card: m2.card, target: m2.target } : null;
-        if (m2.type === z.BATTLE || m2.type === z.ATTACK_DISABLED || m2.type === z.DAMAGE_STEP_START) strike = null;
-        if (m2.type === z.NEW_PHASE) {
-          phase = m2.phase;
-          summoned = null;
-        }
-        if (m2.type === z.CHAINING) {
-          chain.push({ player: m2.triggering_controller, code: m2.code });
-          links.push({ id: ++linkSerial, player: m2.triggering_controller, code: m2.code, location: m2.triggering_location, description: m2.description });
-        }
-        if (m2.type === z.CHAIN_END) {
-          chain.length = links.length = 0;
-          focus = null;
-        }
-        if (m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) lp[m2.player] = Math.max(0, lp[m2.player] - m2.amount);
-        if (m2.type === z.RECOVER) lp[m2.player] += m2.amount;
-        if (m2.type === z.LPUPDATE && Number.isFinite(m2.lp)) lp[m2.player] = m2.lp;
-        if (m2.type === z.WIN) winner = m2.player;
-        if ((m2.type === z.SUMMONING || m2.type === z.SPSUMMONING || m2.type === z.FLIPSUMMONING) && m2.controller === 1) summoned = { code: m2.code };
-      }
-    }
+    onMessages: (messages) => onMessages?.(swap ? mirror(messages) : messages)
   });
-  function look({ query, hand }) {
-    const side = (p2) => {
-      const cards = (location) => query(p2, location).filter(Boolean);
-      const slots = (location) => query(p2, location).map((c) => c ? [!p2 && c.position & 10 ? 0 : c.code, c.position] : null);
-      return {
-        m: slots(4),
-        s: slots(8),
-        grave: cards(16).map((c) => c.code),
-        banished: cards(32).map((c) => !p2 && c.position & 10 ? 0 : c.code),
-        hand: cards(2).length,
-        deck: cards(1).length,
-        extra: cards(64).length
-      };
-    };
-    return { ai: side(0), you: { ...side(1), cards: hand(1) } };
-  }
-  function close() {
-    ended = true;
-    waiting = null;
-    resume = null;
-    duel.return();
-  }
-  function finish(problem = null, value2) {
-    if (value2 && !final) try {
-      final = { view: look(value2), board: value2.snapshot() };
-    } catch {
+  return {
+    next(response) {
+      const n2 = duel.next(swap && response ? mirror(response) : response);
+      return n2.done ? null : swap ? flipView(n2.value) : n2.value;
+    },
+    close() {
+      duel.return();
     }
-    close();
-    issue = problem;
-    if (current) leave(problem ? "stopped" : "turn-end");
-    return { status: problem ? "unsupported" : "handed", issue: problem };
+  };
+}
+function createBrain({ deck, library, unknown = () => null }) {
+  const links = [], lines = [], tried = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Map(), replies = [], used = /* @__PURE__ */ new Map();
+  let turn = 0, own = false, phase = null, current = null, reason = null, summoned = null, answered = 0, linkSerial = 0, extra = 0, made = 0;
+  let acts = 0, swings = 0, clock = 0, aim = null, strike = null, focus = null;
+  function feed(messages) {
+    for (const m2 of messages) {
+      if (m2.type === z.NEW_TURN) {
+        turn++;
+        own = m2.player === 0;
+        if (current) leave("turn-end");
+        if (turn > 1) {
+          tried.clear();
+          extra = made = acts = swings = 0;
+          used.clear();
+        }
+        aim = strike = focus = null;
+        clock = Date.now();
+      }
+      if (m2.type === z.ATTACK) strike = m2.card.controller === 1 ? { card: m2.card, target: m2.target } : null;
+      if (m2.type === z.BATTLE || m2.type === z.ATTACK_DISABLED || m2.type === z.DAMAGE_STEP_START) strike = null;
+      if (m2.type === z.NEW_PHASE) {
+        phase = m2.phase;
+        summoned = null;
+      }
+      if (m2.type === z.CHAINING) links.push({ id: ++linkSerial, player: m2.triggering_controller, code: m2.code, location: m2.triggering_location, description: m2.description });
+      if (m2.type === z.CHAIN_END) {
+        links.length = 0;
+        focus = null;
+      }
+      if ((m2.type === z.SUMMONING || m2.type === z.SPSUMMONING || m2.type === z.FLIPSUMMONING) && m2.controller === 1) summoned = { code: m2.code };
+    }
   }
   function plan(line) {
     if (!plans.has(line)) {
       let p2 = null;
       try {
-        p2 = compile(ai, line);
+        p2 = compile(deck, line);
       } catch {
       }
       plans.set(line, p2);
@@ -5979,26 +5976,11 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
     if (first) reason = "no-line";
     return true;
   }
-  function note(m2, step, off) {
-    const n2 = track.decide(m2, step);
-    if (QUIET.test(step.label)) return false;
-    if (n2?.k === "y" && !n2.a && n2.c && m2.location & 67) return false;
-    log.push({ label: step.label, note: n2, cards: picked(m2, step.response), meta: { line: off ? null : lines.indexOf(current), phase, turn } });
-    return true;
-  }
-  function unknown(m2, rival) {
-    const response = defaults(m2);
-    if (!response) return null;
-    const type = z[m2.type];
-    unhandled.set(type, (unhandled.get(type) || 0) + 1);
-    log.push({ label: "nieobs\u0142u\u017Cone: " + type + " \u2022 odpowied\u017A domy\u015Blna", note: null, cards: [], meta: rival ? { rival: true, codes: [], phase, turn, system: true } : { line: null, phase, turn, system: true } });
-    return response;
-  }
   function monsters(query, p2) {
     return query(p2, 4, 771).map((c, sequence2) => c && { sequence: sequence2, position: c.position, ...p2 === 1 && c.position & 10 ? {} : { code: c.code, attack: c.attack, defense: c.defense } }).filter(Boolean);
   }
   function policy(m2, legal, value2, tired, online) {
-    const { query, snapshot } = value2, move = (step, open2) => step && { step, off: true, ...open2 ? { open: true } : {} };
+    const { query, snapshot } = value2, move = (step, open) => step && { step, off: true, ...open ? { open: true } : {} };
     if (m2.type === z.SELECT_BATTLECMD) {
       const end = m2.to_ep || m2.to_m2 ? { label: "Koniec Battle Phase", response: battle(m2.to_ep ? 3 : 2, null) } : null;
       const hit = tired || swings >= AI_ATTACKS ? null : attackChoice(m2, monsters(query, 0), monsters(query, 1));
@@ -6009,15 +5991,15 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
     }
     if (m2.type === z.SELECT_IDLECMD) {
       if (!tired && phase === 4) {
-        const mine2 = monsters(query, 0), rivalAtk = Math.max(0, ...monsters(query, 1).filter((c) => c.position & 1).map((c) => c.attack));
-        const step = acts < AI_ACTIONS ? developChoice(m2, ai, used, rivalAtk, (c) => kindOf(c) === "negacja") : null;
+        const mine = monsters(query, 0), rivalAtk = Math.max(0, ...monsters(query, 1).filter((c) => c.position & 1).map((c) => c.attack));
+        const step = acts < AI_ACTIONS ? developChoice(m2, deck, used, rivalAtk, (c) => kindOf(c) === "negacja") : null;
         if (step) {
           acts++;
           used.set(step.id, (used.get(step.id) || 0) + 1);
           return move(step);
         }
         const turnable = m2.pos_changes.findIndex((c) => {
-          const o3 = mine2.find((x2) => x2.sequence === c.sequence);
+          const o3 = mine.find((x2) => x2.sequence === c.sequence);
           return o3 && o3.position & 12 && o3.attack > rivalAtk && !used.has("pos:" + c.sequence);
         });
         if (turnable >= 0) {
@@ -6025,7 +6007,7 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
           used.set("pos:" + c.sequence, 1);
           return move({ label: "Zmie\u0144 pozycj\u0119 \xB7 " + name(c.code), response: idle(oe.SELECT_POS_CHANGE, turnable) }, true);
         }
-        if (m2.to_bp && mine2.some((c) => c.position & 1 && c.attack > 0)) return move({ label: "Battle Phase", response: idle(oe.TO_BP, null) }, true);
+        if (m2.to_bp && mine.some((c) => c.position & 1 && c.attack > 0)) return move({ label: "Battle Phase", response: idle(oe.TO_BP, null) }, true);
       }
       return move(fallback(m2, legal) ?? (m2.to_bp ? { label: "Battle Phase", response: idle(oe.TO_BP, null) } : legal[0]), true);
     }
@@ -6072,12 +6054,12 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
       return move(legal.map((c) => [priority(m2, c, b2), c]).sort((a, b3) => b3[0] - a[0])[0]?.[1]);
     }
     if (legal[0]) return move(legal[0]);
-    const response = unknown(m2, false);
+    const response = unknown(m2);
     return response && { step: { label: "Pas", response }, off: true, silent: true };
   }
   function decide(m2, value2) {
     const { hand } = value2;
-    const legal = choices(m2, ai), idle2 = m2.type === z.SELECT_IDLECMD, late = turn > 1;
+    const legal = choices(m2, deck), idle2 = m2.type === z.SELECT_IDLECMD, late = turn > 1;
     const tired = late && (made >= AI_DECISIONS || Date.now() - clock > AI_MS);
     if (tired && current) leave("limit");
     for (let n2 = 0; n2 < 64 && !tired; n2++) {
@@ -6148,8 +6130,8 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
   }
   function react(m2, value2) {
     if (current) leave("turn-end");
-    const legal = choices(m2, ai);
-    const open2 = () => opening(value2);
+    const legal = choices(m2, deck);
+    const open = () => opening(value2);
     if (m2.type === z.SELECT_CHAIN) {
       const hit = counter(m2, legal, value2);
       if (hit) return hit;
@@ -6158,7 +6140,7 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
       return step && { step, off: true };
     }
     if (m2.type === z.SELECT_EFFECTYN) {
-      const on2 = open2(), kind = on2?.why && kindOf(m2);
+      const on2 = open(), kind = on2?.why && kindOf(m2);
       if (kind) use(m2, kind, on2);
       const step = legal.find((c) => c.response.yes === !!kind);
       return step && { step, off: true, ...kind ? { against: on2.code, why: on2.why } : {} };
@@ -6172,8 +6154,113 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
       if (hit) return hit;
     }
     if (legal[0]) return { step: legal[0], off: true };
-    const response = unknown(m2, false);
+    const response = unknown(m2);
     return response && { step: { label: "Pas", response }, off: true, silent: true };
+  }
+  return {
+    feed,
+    // Pierwsze pytanie silnika: ręce są rozdane. Strona, która zaczyna, wybiera linię do swojej ręki.
+    open(value2, starts) {
+      const opening2 = value2.hand(0);
+      if (opening2.length !== 5) return "opening";
+      return starts && adopt(value2.msg, opening2, [], true) === false ? "invalid-line" : null;
+    },
+    move(m2, value2) {
+      const move = own ? decide(m2, value2) : react(m2, value2);
+      made++;
+      if (move && !move.off) move.line = lines.indexOf(current);
+      return move;
+    },
+    stop(why) {
+      if (current) leave(why);
+    },
+    cursor: () => ({ line: lines.indexOf(current), executed: current?.executed ?? null }),
+    lines: () => lines.map((l3) => ({ line: l3.line, executed: l3.executed, total: l3.plan.length, end: l3.end, turn: l3.turn })),
+    first: () => lines[0],
+    reason: () => reason,
+    replies: () => replies.map((r) => ({ ...r }))
+  };
+}
+function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null }) {
+  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first)) throw Error("invalid-settings");
+  for (const deck of [ai, player]) if (!Array.isArray(deck?.main) || deck.main.length < 5 || !Array.isArray(deck.extra)) throw Error("invalid-deck");
+  const main = ai.main.slice(), opponentDeck = player.main.slice();
+  shuffle(main, seed);
+  shuffle(opponentDeck, seed ^ 305419896);
+  const starter = firstTurn(first, seed), swap = starter === "player";
+  const chain = [], track = stepTracker(), mine = stepTracker(), log = [], stops = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], history = [];
+  let ended = false, waiting = null, asked = null, serial = 0, phase = null, started = false, resume = null, issue = null, last = null, final = null;
+  let fault = null, turn = 0, active = null, winner = null, built = null, gave = false, played = false;
+  function unknown(m2, rival2) {
+    const response = defaults(m2);
+    if (!response) return null;
+    const type = z[m2.type];
+    unhandled.set(type, (unhandled.get(type) || 0) + 1);
+    log.push({ label: "nieobs\u0142u\u017Cone: " + type + " \u2022 odpowied\u017A domy\u015Blna", note: null, cards: [], meta: rival2 ? { rival: true, codes: [], phase, turn, system: true } : { line: null, phase, turn, system: true } });
+    return response;
+  }
+  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false) });
+  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true) });
+  const setup = { sides: [{ ...ai, main }, { ...player, main: opponentDeck }], seed, turns, swap };
+  const table = openTable(setup, (messages) => {
+    track.feed(messages);
+    mine.feed(messages.map((m2) => m2.type === z.HINT ? { ...m2, player: 1 - m2.player } : m2.type === z.CHAINING ? { ...m2, triggering_controller: 1 - m2.triggering_controller } : m2));
+    brain.feed(messages);
+    other?.feed(mirror(messages));
+    for (const m2 of messages) {
+      if (m2.type === z.NEW_TURN) {
+        turn++;
+        active = m2.player;
+        if (active === 0) played = true;
+      }
+      if (m2.type === z.NEW_PHASE) phase = m2.phase;
+      if (m2.type === z.CHAINING) chain.push({ player: m2.triggering_controller, code: m2.code });
+      if (m2.type === z.CHAIN_END) chain.length = 0;
+      if (m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) lp[m2.player] = Math.max(0, lp[m2.player] - m2.amount);
+      if (m2.type === z.RECOVER) lp[m2.player] += m2.amount;
+      if (m2.type === z.LPUPDATE && Number.isFinite(m2.lp)) lp[m2.player] = m2.lp;
+      if (m2.type === z.WIN) winner = m2.player;
+    }
+  });
+  function look({ query, hand }) {
+    const side = (p2) => {
+      const cards = (location) => query(p2, location).filter(Boolean);
+      const slots = (location) => query(p2, location).map((c) => c ? [!p2 && c.position & 10 ? 0 : c.code, c.position] : null);
+      return {
+        m: slots(4),
+        s: slots(8),
+        grave: cards(16).map((c) => c.code),
+        banished: cards(32).map((c) => !p2 && c.position & 10 ? 0 : c.code),
+        hand: cards(2).length,
+        deck: cards(1).length,
+        extra: cards(64).length
+      };
+    };
+    return { ai: side(0), you: { ...side(1), cards: hand(1) } };
+  }
+  function close() {
+    ended = true;
+    waiting = null;
+    resume = null;
+    table.close();
+  }
+  function finish(problem = null, value2) {
+    if (value2 && !final) try {
+      final = { view: look(value2), board: value2.snapshot() };
+    } catch {
+    }
+    close();
+    issue = problem;
+    brain.stop(problem ? "stopped" : "turn-end");
+    other?.stop(problem ? "stopped" : "turn-end");
+    return { status: problem ? "unsupported" : "handed", issue: problem };
+  }
+  function note(m2, step, move) {
+    const n2 = track.decide(m2, step);
+    if (QUIET.test(step.label)) return false;
+    if (n2?.k === "y" && !n2.a && n2.c && m2.location & 67) return false;
+    log.push({ label: step.label, note: n2, cards: picked(m2, step.response), meta: { line: move.off ? null : move.line, phase, turn } });
+    return true;
   }
   function ask(m2, hand) {
     if (pass2(m2) && !m2.selects.length) return pass2(m2);
@@ -6212,21 +6299,21 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
   }
   function open(value2) {
     started = true;
-    const opening2 = value2.hand(0);
-    if (opening2.length !== 5) return finish("opening", value2);
-    if (adopt(value2.msg, opening2, [], true) === false) return finish("invalid-line", value2);
+    const problem = brain.open(value2, !swap);
+    if (problem) return finish(problem, value2);
+    other?.open(flipView(value2), swap);
   }
   function advance(response, single) {
     let paused = false;
     try {
-      for (let n2 = 0; n2 < 2048; n2++) {
+      for (let n2 = 0; n2 < (other ? 4e5 : 2048); n2++) {
         if (resume) {
           last = resume;
           resume = null;
         } else {
-          const next = duel.next(response);
-          if (next.done) return finish("duel-ended");
-          last = next.value;
+          if (response !== void 0) history.push(response);
+          last = table.next(response);
+          if (!last) return finish("duel-ended");
         }
         if (last.over) return finish(null, last);
         const { msg: m2, hand } = last;
@@ -6234,8 +6321,14 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
           const stopped = open(last);
           if (stopped) return stopped;
         }
-        if (turn >= 2 && !built) built = last.snapshot();
+        if (active === 1 && played && !built) built = last.snapshot();
         if (m2.player === 1) {
+          if (other) {
+            const move2 = other.move(mirror(m2), flipView(last));
+            if (!move2) return finish(z[m2.type] ?? "rival-prompt", last);
+            response = mirror(move2.step.response);
+            continue;
+          }
           const reply = ask(m2, hand);
           if (!reply) return finish(z[m2.type] ?? "player-prompt", last);
           if (reply.status) return reply;
@@ -6247,15 +6340,14 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
           resume = last;
           return { status: "step" };
         }
-        const move = turn % 2 ? decide(m2, last) : react(m2, last);
+        const move = brain.move(m2, last);
         if (!move) return finish(z[m2.type] ?? "ai-prompt", last);
-        made++;
         response = move.step.response;
         if (move.silent) continue;
-        const shown3 = note(m2, move.step, move.off);
+        const shown3 = note(m2, move.step, move);
         if (shown3 && move.against != null) Object.assign(log.at(-1).meta, { against: move.against, why: move.why });
         if (shown3 && move.open) log.at(-1).meta.open = true;
-        if (shown3 && single && turn % 2) paused = true;
+        if (shown3 && single && active === 0) paused = true;
       }
       return finish("step-limit", last);
     } catch (e2) {
@@ -6267,9 +6359,8 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
     // Rozdanie bez żadnej decyzji: pierwsze pytanie silnika czeka na step().
     begin() {
       if (ended || last) throw Error("not-ready");
-      const next = duel.next();
-      if (next.done) return finish("duel-ended");
-      last = next.value;
+      last = table.next();
+      if (!last) return finish("duel-ended");
       if (last.over) return finish(null, last);
       resume = last;
       return open(last) ?? { status: "ready" };
@@ -6284,7 +6375,10 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
       if (!option) throw Error("invalid-answer");
       waiting = null;
       const top = chain.at(-1), m2 = asked;
-      if (m2.type === z.SELECT_CHAIN && !option.pass && turn % 2) stops.push({ turn, code: option.code, against: top?.player === 0 ? top.code : null, step: log.length, line: lines.indexOf(current), executed: current?.executed ?? null });
+      if (m2.type === z.SELECT_CHAIN && !option.pass && active === 0) {
+        const at2 = brain.cursor();
+        stops.push({ turn, code: option.code, against: top?.player === 0 ? top.code : null, step: log.length, line: at2.line, executed: at2.executed });
+      }
       const n2 = mine.decide({ ...m2, player: 0 }, { label: option.raw, response: option.response });
       if (!option.pass && !QUIET.test(option.raw)) log.push({ label: option.label, note: option.hidden || option.note === null ? null : n2, cards: [], meta: { rival: true, codes: option.codes, phase, turn } });
       return advance(option.response, single);
@@ -6300,13 +6394,14 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
     // Dane dla gracza: bez ręki, talii i zakrytych kart AI.
     view: () => ended ? final?.view ?? null : last && !last.over ? look(last) : null,
     log: () => log.map((e2) => e2.meta.rival ? { ...e2.meta, label: e2.label, note: e2.note } : publicEntry(e2)),
-    lines: () => lines.map((l3) => ({ line: l3.line, executed: l3.executed, total: l3.plan.length, end: l3.end, turn: l3.turn })),
+    lines: () => brain.lines(),
     stops: () => stops.map((s) => ({ ...s })),
     // Tura, faza i punkty życia [AI, gracz]; winner: 0 AI, 1 gracz, 2 remis, null bez rozstrzygnięcia.
     // end: surrender (poddanie), win (wynik z silnika), turn-limit (limit tur bez rozstrzygnięcia), null w trakcie gry.
-    info: () => ({ turn, phase, lp: lp.slice(), winner, turns, end: gave ? "surrender" : winner != null ? "win" : ended && !issue ? "turn-limit" : null }),
+    // first: kto gra turę 1; drawn: czy wynik pochodzi z losowania; active: czyja jest bieżąca tura (0 AI, 1 gracz).
+    info: () => ({ turn, phase, lp: lp.slice(), winner, turns, end: gave ? "surrender" : winner != null ? "win" : ended && !issue ? "turn-limit" : null, first: starter, drawn: first === "random", active }),
     // Reakcje AI w turze gracza: karta, rodzaj (negacja/usuwanie), na co i dlaczego. Wszystko to jawne aktywacje.
-    replies: () => replies.map((r) => ({ ...r })),
+    replies: () => brain.replies(),
     unhandled: () => Object.fromEntries(unhandled),
     // Ile kart z pola AI z początku tury gracza zostało na polu po jej końcu (same liczby).
     survival() {
@@ -6324,12 +6419,12 @@ function createTraining({ ai, player, seed, library, turns = 1 }) {
     },
     // Pełne pole AI po turze, do policzenia interakcji po stronie silnika; samo nie trafia do gracza.
     board: () => final?.board ?? null,
-    // Pełne pole AI na początku tury gracza (koniec tury 1 AI).
+    // Pełne pole AI na początku pierwszej tury gracza po turze AI.
     built: () => built,
     // Tylko do testów: karty AI ukryte w tej chwili (ręka i zakryte na polu). Nie do postMessage.
     peek: () => last && !ended && !last.over ? { hand: last.hand(0), facedown: last.snapshot().facedown } : null,
     // Tylko do testów w workerze, nie do postMessage.
-    diagnostics: () => ({ executed: lines[0]?.executed ?? 0, total: lines[0]?.plan.length ?? 0, reason: lines[0]?.end ?? reason, handed: ended && !issue, issue }),
+    diagnostics: () => ({ executed: brain.first()?.executed ?? 0, total: brain.first()?.plan.length ?? 0, reason: brain.first()?.end ?? brain.reason(), handed: ended && !issue, issue }),
     fault: () => fault
   };
 }
@@ -6471,7 +6566,9 @@ self.onmessage = async ({ data }) => {
         if (!Number.isSafeInteger(data.seed) || data.seed < 0 || data.seed > 999999999) throw Error("Nieprawid\u0142owe ziarno.");
         const player = parse(String(data.player));
         if (player.main.length < 5) throw Error("Twoja talia ma mniej ni\u017C 5 kart w Main Decku.");
-        training = createTraining({ ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS });
+        const first = data.first ?? "ai";
+        if (!["ai", "player", "random"].includes(first)) throw Error("Nieprawid\u0142owy wyb\xF3r zaczynaj\u0105cego.");
+        training = createTraining({ ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first });
         return send(trainReport(training.begin()));
       }
       if (!training) throw Error("Zacznij now\u0105 gr\u0119.");

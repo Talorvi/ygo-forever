@@ -127,7 +127,9 @@ self.onmessage=async({data})=>{
       if(!Number.isSafeInteger(data.seed)||data.seed<0||data.seed>999999999)throw Error('Nieprawidłowe ziarno.')
       const player=parse(String(data.player))
       if(player.main.length<5)throw Error('Twoja talia ma mniej niż 5 kart w Main Decku.')
-      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS})
+      const first=data.first??'ai'
+      if(!['ai','player','random'].includes(first))throw Error('Nieprawidłowy wybór zaczynającego.')
+      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')

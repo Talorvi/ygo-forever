@@ -7,7 +7,7 @@ import {lesson} from './studio-engine.js'
 import {drive} from './fraktall-path.js'
 import {manualLine} from './manual.js'
 import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
-import {createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
+import {firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
 import {playGame,playSet,careful,decks} from './sim-duel.js'
 
 const ai=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),player=parse(readFileSync('toon.ydk','utf8'))
@@ -251,10 +251,10 @@ test('Pełne gry: sześć pojedynków kończy się wynikiem, AI gra linie z bibl
   const run=()=>{const r=playGame({ai:'toon',player:'demo',seed:5});return [r.info,r.log,r.lines.map(l=>[l.turn,l.executed,l.end]),r.replies]}
   assert.deepEqual(run(),run())
 })
-test('Pełna gra: gracz nie dostaje kart, które AI trzyma w ręce albo zakryte, przez wszystkie tury',()=>{
+for(const first of ['ai','player'])test('Pełna gra: gracz nie dostaje kart, które AI trzyma w ręce albo zakryte, przez wszystkie tury • zaczyna '+first,()=>{
   const open=new Set([...decks.demo.main,...decks.demo.extra])
   let checked=0,states=0
-  const r=playGame({ai:'toon',player:'demo',seed:2,policy:careful,onState(state,game){
+  const r=playGame({ai:'toon',player:'demo',seed:2,policy:careful,first,onState(state,game){
     const hidden=game.peek(),view=game.view()
     if(!hidden||!view)return
     states++
@@ -272,7 +272,7 @@ test('Pełna gra: gracz nie dostaje kart, które AI trzyma w ręce albo zakryte,
     for(const id of secret)assert.ok(!text.includes(String(id)),'tura '+game.info().turn+' karta '+id)
   }})
   assert.deepEqual([r.state,r.info.end],[{status:'handed',issue:null},'win'])
-  assert.ok(r.info.turn>6&&states>30&&checked>50)
+  assert.ok(r.info.turn>5&&states>30&&checked>50,[r.info.turn,states,checked].join())
 })
 test('Limit tur kończy grę bez rozstrzygnięcia, a poddanie oddaje zwycięstwo AI',()=>{
   const r=playGame({ai:'demo',player:'toon',seed:1,turns:4,policy:passive})
@@ -337,4 +337,48 @@ test('Gracz w prawdziwej grze: Set potwora, zmiana pozycji, ataki bezpośrednie 
   assert.ok(r.log.some(e=>!e.rival&&e.turn===5&&/^Wybierz · /.test(e.label)))
   assert.ok(r.info.turn>=6&&seen.filter(([turn])=>turn>=6).every(([,,hand])=>hand===6))
   assert.deepEqual(r.unhandled,{})
+})
+// Kto zaczyna. Silnik daje turę 1 stronie 0, więc gdy zaczyna gracz, AI siada na drugim miejscu, a komunikaty są odbijane.
+test('Kto zaczyna: wybór albo powtarzalne losowanie z ziarna, odbicie stron w komunikatach',()=>{
+  assert.deepEqual([firstTurn('ai',5),firstTurn('player',5)],['ai','player'])
+  const drawn=Array.from({length:200},(_,seed)=>firstTurn('random',seed))
+  assert.deepEqual(drawn,Array.from({length:200},(_,seed)=>firstTurn('random',seed)))
+  const share=drawn.filter(x=>x==='player').length
+  assert.ok(share>70&&share<130&&drawn.every(x=>x==='ai'||x==='player'))
+  assert.deepEqual(mirror({player:0,card:{controller:1,location:4,sequence:2},amount:3n,list:[{owner:1,code:7}],value:1,triggering_controller:0,winner:2}),
+    {player:1,card:{controller:0,location:4,sequence:2},amount:3n,list:[{owner:0,code:7}],value:1,triggering_controller:1,winner:2})
+  assert.throws(()=>createTraining({ai:demo,player,seed:1,library:[],turns:4,first:'ja'}),/invalid-settings/)
+})
+test('Zaczyna gracz: tura 1 bez dobierania i bez Battle Phase, AI odpowiada w niej z ręki, potem gra turę 2 z dobraniem i walką',()=>{
+  const mine=[],hands=[]
+  const r=playGame({ai:'toon',player:'demo',seed:1,first:'player',onState(state,game){
+    const i=game.info()
+    if(state.status==='reaction'&&i.turn===1){
+      assert.equal(i.active,1)
+      mine.push(state)
+    }
+    if(state.status==='reaction')hands.push([i.turn,game.view().ai.hand,game.view().ai.deck])
+  }})
+  assert.deepEqual([r.state,r.info.end,r.info.first,r.info.drawn],[{status:'handed',issue:null},'win','player',false])
+  const idle=mine.filter(s=>s.prompt==='SELECT_IDLECMD')
+  assert.ok(idle.length&&idle[0].hand.length===5)
+  assert.ok(mine.every(s=>!s.options.some(o=>/Battle Phase/.test(o.label))))
+  // AI nie ma tury 1, ale ma w niej okno reakcji: odpowiedź z ręki jest w przebiegu i w reakcjach.
+  assert.ok(r.log.some(e=>e.rival&&e.turn===1)&&r.log.some(e=>!e.rival&&e.turn===1&&e.against))
+  assert.ok(r.replies.some(x=>x.turn===1))
+  // Tura 2 należy do AI: dobiera kartę (talia AI maleje o jedną między turą 1 a pierwszym stanem tury 3), gra linię i atakuje.
+  const deck1=hands.find(h=>h[0]===1)[2],deck3=hands.find(h=>h[0]===3)[2]
+  assert.ok(deck3<deck1)
+  assert.ok(r.lines.length&&r.lines.every(l=>l.turn%2===0)&&r.lines[0].executed>0)
+  assert.ok(r.log.some(e=>!e.rival&&e.turn===2&&/^Atak · /.test(e.label)))
+  assert.deepEqual(r.unhandled,{})
+  // Losowanie: wynik zależy tylko od ziarna i jest oznaczony jako wylosowany.
+  const a=playGame({ai:'demo',player:'toon',seed:4,first:'random'}),b=playGame({ai:'demo',player:'toon',seed:1,first:'random'})
+  assert.deepEqual([a.info.first,a.info.drawn,b.info.first,b.info.drawn],[firstTurn('random',4),true,firstTurn('random',1),true])
+  assert.notEqual(a.info.first,b.info.first)
+  assert.deepEqual([a.state,b.state],[{status:'handed',issue:null},{status:'handed',issue:null}])
+})
+test('Pełne gry w obu układach startu: każda kończy się wynikiem, bez nieobsłużonych pytań',()=>{
+  const t=playSet([3,6],undefined,undefined,undefined,'player')
+  assert.deepEqual([t.games,t.stopped,t.result,t.limit,t.unhandled,t.issues],[4,0,4,0,{},[]])
 })
