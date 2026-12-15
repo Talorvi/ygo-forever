@@ -2736,6 +2736,54 @@ function* groups(n2, k, start = 0, picked2 = []) {
   }
   for (let i = start; i <= n2 - k; i++) yield* groups(n2, k - 1, i + 1, [...picked2, i]);
 }
+var SUM_OPTIONS = 48;
+var SUM_TRIES = 2e4;
+var sumValues = (c) => {
+  const a = c.amount & 65535, b2 = c.amount >>> 16;
+  return b2 ? [a, b2] : [a];
+};
+var total = (list2) => list2.reduce((n2, x2) => n2 + x2, 0);
+var sumTotal = (m2, cards) => m2.select_max ? total([...m2.selects_must || [], ...cards].map((c) => Math.max(...sumValues(c)))) : m2.amount;
+function sumLegal(m2, cards) {
+  const all2 = [...m2.selects_must || [], ...cards].map(sumValues);
+  if (!all2.length) return false;
+  if (m2.select_max) {
+    const low = all2.map((v2) => Math.min(...v2));
+    return total(all2.map((v2) => Math.max(...v2))) >= m2.amount && total(low) - Math.min(...low) < m2.amount;
+  }
+  if (cards.length < m2.min || cards.length > m2.max) return false;
+  let sums = /* @__PURE__ */ new Set([0]);
+  for (const v2 of all2) {
+    const next = /* @__PURE__ */ new Set();
+    for (const s of sums) for (const x2 of v2) if (s + x2 <= m2.amount) next.add(s + x2);
+    sums = next;
+  }
+  return sums.has(m2.amount);
+}
+var cutIssue = (m2) => "Obci\u0119ty wyb\xF3r: " + (z[m2.type] ?? m2.type) + " (pierwsze " + SUM_OPTIONS + " zestaw\xF3w kart)";
+function sumChoices(m2, make) {
+  const n2 = m2.selects.length, out = [], seen = /* @__PURE__ */ new Set();
+  let tried = 0;
+  for (let k = m2.select_max ? 0 : m2.min; k <= (m2.select_max ? n2 : Math.min(m2.max, n2)); k++) {
+    for (const indicies of groups(n2, k)) {
+      if (++tried > SUM_TRIES) {
+        out.cut = true;
+        return out;
+      }
+      const cards = indicies.map((i) => m2.selects[i]);
+      if (!sumLegal(m2, cards)) continue;
+      const key3 = cards.map((c) => [c.code, c.controller, c.location, c.amount].join("/")).sort().join("+");
+      if (seen.has(key3)) continue;
+      if (out.length >= SUM_OPTIONS) {
+        out.cut = true;
+        return out;
+      }
+      seen.add(key3);
+      out.push(make("Wybierz \xB7 " + (cards.map((c) => name(c.code)).join(" + ") || "bez dodatkowych kart") + " (suma " + sumTotal(m2, cards) + ")", { indicies }));
+    }
+  }
+  return out;
+}
 var optionAt = (m2, options, pick) => pick < 0 ? m2.player ? void 0 : declareStep(m2, -pick) ?? void 0 : options[pick];
 function choices(m2, deck, want) {
   const type = Z[z[m2.type]];
@@ -2743,9 +2791,12 @@ function choices(m2, deck, want) {
   const pick = (cards, action) => cards.map((c, index2) => make(action + " \xB7 " + name(c.code), { index: index2 }));
   if (m2.player === 1) {
     if (m2.type === z.SELECT_CHAIN && !m2.forced) return [make("Przeciwnik pasuje", { index: null })];
+    if (m2.type === z.SELECT_YESNO || m2.type === z.SELECT_EFFECTYN) return [make("Przeciwnik odmawia", { yes: false })];
     return [];
   }
   switch (m2.type) {
+    case z.SELECT_SUM:
+      return sumChoices(m2, make);
     case z.SELECT_IDLECMD:
       return [[m2.activates, 5, "Aktywuj"], [m2.summons, 0, "Normal Summon"], [m2.special_summons, 1, "Special Summon"], [m2.spell_sets, 4, "Ustaw"]].flatMap(([cards, action, label2]) => cards.map((c, index2) => make(label2 + " \xB7 " + name(c.code), { action, index: index2 })));
     case z.SELECT_PLACE: {
@@ -3336,25 +3387,25 @@ function traits(id) {
   return result;
 }
 function value(b2) {
-  let total = 0;
+  let total2 = 0;
   const result = boardEffects(b2, card);
-  for (const x2 of result.interactions) total += x2.worth;
-  total += result.towers.length;
+  for (const x2 of result.interactions) total2 += x2.worth;
+  total2 += result.towers.length;
   const down = b2.facedown.slice();
   for (const id of b2.monsters) {
     const i = down.indexOf(id);
     if (i >= 0) {
       down.splice(i, 1);
-      total += 0.2;
-    } else total += traits(id).body;
+      total2 += 0.2;
+    } else total2 += traits(id).body;
   }
   for (const id of b2.spells) {
     const i = down.indexOf(id);
     if (i >= 0) down.splice(i, 1);
-    else total += 0.3 + 0.4 * traits(id).field;
+    else total2 += 0.3 + 0.4 * traits(id).field;
   }
-  total += 0.15 * b2.hand.length;
-  return Math.round(total * 100) / 100;
+  total2 += 0.15 * b2.hand.length;
+  return Math.round(total2 * 100) / 100;
 }
 
 // deep-options.js
@@ -3370,6 +3421,7 @@ function optionKey(m2, c) {
       return r.index === null ? "pass" : "c" + at(m2.selects[r.index]) + ":" + m2.selects[r.index].description;
     case z.SELECT_CARD:
     case z.SELECT_TRIBUTE:
+    case z.SELECT_SUM:
       return "s" + r.indicies.map((i) => at(m2.selects[i])).sort().join("+");
     case z.SELECT_UNSELECT_CARD:
       return r.index === null ? "done" : "u" + at(m2.select_cards[r.index]);
@@ -3512,6 +3564,7 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
             return;
           }
           const available = choices(m2, deck);
+          if (available.cut) issues.add(cutIssue(m2));
           if (!available.length) {
             if (m2.type !== z.SELECT_IDLECMD) issues.add("Brak obs\u0142ugi: " + (z[m2.type] ?? m2.type));
             return;
@@ -3621,6 +3674,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         const idle2 = m2.type === z.SELECT_IDLECMD;
         if (idle2 || !current) current = snapshot();
         const available = steps.length < depth ? choices(m2, deck) : [];
+        if (available.cut) issues.add(cutIssue(m2));
         if (idle2 && active) {
           visits++;
           const key3 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current);
@@ -3871,12 +3925,14 @@ function stepBase(m2, step) {
       return Object.assign(put("y"), stepDesc(m2.description, 0), { a: r.yes ? 1 : 0 });
     case z.SELECT_CARD:
     case z.SELECT_UNSELECT_CARD:
-    case z.SELECT_TRIBUTE: {
+    case z.SELECT_TRIBUTE:
+    case z.SELECT_SUM: {
       const pool = m2.selects ?? m2.select_cards, idx = r.indicies ?? (r.index == null ? null : [r.index]);
       if (!idx) return put("f");
       const cards = idx.map((i) => pool[i]).filter(Boolean);
       put(m2.type === z.SELECT_TRIBUTE ? "r" : "s");
       note.ids = cards.map((c) => c.code);
+      if (m2.type === z.SELECT_SUM) note.sum = m2.select_max ? [...m2.selects_must || [], ...cards].reduce((n2, c) => n2 + Math.max(c.amount & 65535, c.amount >>> 16), 0) : m2.amount;
       if (cards.length && cards.every((c) => c.location === cards[0].location)) note.z = cards[0].location;
       return note;
     }
@@ -3936,7 +3992,12 @@ function stepTracker() {
     }
   }
   function decide(m2, step) {
-    if (m2.player !== 0) return last = null;
+    if (m2.player !== 0) {
+      last = null;
+      if (step.label !== "Przeciwnik odmawia") return null;
+      const e3 = context();
+      return { k: "y", p: 1, ...m2.code ? { c: m2.code, l: m2.location } : null, ...stepDesc(m2.description, m2.code || 0), a: 0, ...e3 ? { e: e3 } : null };
+    }
     const h = stepHintValue(hint);
     hint = null;
     if (/^(Pas$|Strefa |Pozycja )/.test(step.label)) return last = null;
@@ -4566,10 +4627,10 @@ function probe2(deck, selected, trap, progress2) {
   if (!traps.includes(trap)) throw Error("Nieznana karta");
   progress2?.({ stage: "search" });
   const variants = findVariants(deck, selected);
-  const plan = scout(deck, selected, variants, trap), total = planned(plan);
+  const plan = scout(deck, selected, variants, trap), total2 = planned(plan);
   let done = 0;
-  const report = testRoutes(deck, selected, variants, trap, progress2 && ((detail) => progress2({ stage: "test", done: done++, total, detail })), plan);
-  progress2?.({ stage: "test", done: total, total });
+  const report = testRoutes(deck, selected, variants, trap, progress2 && ((detail) => progress2({ stage: "test", done: done++, total: total2, detail })), plan);
+  progress2?.({ stage: "test", done: total2, total: total2 });
   return report;
 }
 function summarize(row) {
@@ -4599,10 +4660,10 @@ function rankRoutes(deck, selected, count = 3, progress2, options) {
   }));
   const reports = [], list2 = traps.slice(0, count);
   const plans = progress2 && list2.map((trap) => scout(deck, selected, variants, trap));
-  const total = plans?.reduce((n2, plan) => n2 + planned(plan), 0);
+  const total2 = plans?.reduce((n2, plan) => n2 + planned(plan), 0);
   let done = 0;
   for (const [i, trap] of list2.entries()) {
-    const notify = progress2 && ((spot) => progress2({ stage: "test", done: done++, total, detail: { trap, turn: i, count, ...spot } }));
+    const notify = progress2 && ((spot) => progress2({ stage: "test", done: done++, total: total2, detail: { trap, turn: i, count, ...spot } }));
     const report = testRoutes(deck, selected, variants, trap, notify, plans?.[i]);
     reports.push(report);
     for (const [j2, test] of report.rows.entries()) {
@@ -4613,7 +4674,7 @@ function rankRoutes(deck, selected, count = 3, progress2, options) {
       row.draws = Math.max(row.draws, detail.draws);
     }
   }
-  progress2?.({ stage: "test", done: total, total });
+  progress2?.({ stage: "test", done: total2, total: total2 });
   rows.sort((a, b2) => b2.safe - a.safe || a.unknown - b2.unknown || a.draws - b2.draws || (b2.next.options ?? -1) - (a.next.options ?? -1) || a.steps - b2.steps || a.index - b2.index);
   return { rows, reports, count };
 }
@@ -4629,9 +4690,9 @@ function defenses(deck, selected, progress2) {
     }
   });
   const replies = (c) => c.baseline && c.baseline.status !== "unavailable" ? c.baseline.offered.slice(0, 12) : [];
-  const total = controls.reduce((n2, c) => n2 + replies(c).length, 0);
+  const total2 = controls.reduce((n2, c) => n2 + replies(c).length, 0);
   let done = 0;
-  progress2?.({ stage: "replies", done, total });
+  progress2?.({ stage: "replies", done, total: total2 });
   return controls.map((c) => {
     const { spell, baseline } = c;
     if (c.issue) return { spell, issue: c.issue };
@@ -4645,7 +4706,7 @@ function defenses(deck, selected, progress2) {
       } catch (e2) {
         return { code, issue: e2.message };
       } finally {
-        progress2?.({ stage: "replies", done: ++done, total });
+        progress2?.({ stage: "replies", done: ++done, total: total2 });
       }
     });
     return { spell, control: baseline.after, responses, truncated: baseline.offered.length > 12 };
@@ -4834,9 +4895,9 @@ function pressure(deck, line, ids2, { budget = 6, second = 1, last = false, same
       return { group, spots: [] };
     }
   });
-  const total = plans.reduce((n2, g) => n2 + g.spots.length * budget, 0);
+  const total2 = plans.reduce((n2, g) => n2 + g.spots.length * budget, 0);
   let base = 0;
-  const report = (done, order, spot, count) => notify?.({ stage: "trial", done, total, early: true, detail: { order, number: spot.number, total: count } });
+  const report = (done, order, spot, count) => notify?.({ stage: "trial", done, total: total2, early: true, detail: { order, number: spot.number, total: count } });
   for (const { group, path, spots } of plans) {
     const { order } = group;
     try {
@@ -4851,7 +4912,7 @@ function pressure(deck, line, ids2, { budget = 6, second = 1, last = false, same
       group.issue = e2.message;
     }
   }
-  notify?.({ stage: "trial", done: total, total, early: true });
+  notify?.({ stage: "trial", done: total2, total: total2, early: true });
   return { groups: plans.map((g) => g.group), policy: { budget, second, last, sameChain, cap } };
 }
 
@@ -5470,6 +5531,7 @@ var TITLES = {
   [z.SELECT_CARD]: "Wyb\xF3r kart",
   [z.SELECT_UNSELECT_CARD]: "Wyb\xF3r kart po jednej",
   [z.SELECT_TRIBUTE]: "Po\u015Bwi\u0119cenie",
+  [z.SELECT_SUM]: "Wyb\xF3r kart o wymaganej sumie",
   [z.ANNOUNCE_NUMBER]: "Deklaracja liczby",
   [z.SELECT_OPTION]: "Wyb\xF3r opcji efektu",
   [z.ANNOUNCE_CARD]: "Deklaracja nazwy",
@@ -5495,7 +5557,7 @@ function optionCards(m2, r) {
   if (m2.type === z.SELECT_IDLECMD) list2 = [{ 5: m2.activates, 0: m2.summons, 1: m2.special_summons, 4: m2.spell_sets }[r.action]?.[r.index]];
   else if (m2.type === z.SELECT_CHAIN) list2 = [m2.selects[r.index]];
   else if (m2.type === z.SELECT_EFFECTYN) list2 = [m2];
-  else if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_TRIBUTE) list2 = r.indicies.map((i) => m2.selects[i]);
+  else if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM) list2 = r.indicies.map((i) => m2.selects[i]);
   else if (m2.type === z.SELECT_UNSELECT_CARD) list2 = [m2.select_cards[r.index]];
   return list2.map(at2).filter(Boolean);
 }
@@ -5597,13 +5659,13 @@ var shown2 = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
 function record(deck, opening, raw, tag, source, extra = {}) {
   if (!replay(deck, opening, raw)) throw Error("Kontrolne odtworzenie da\u0142o inne pole.");
   const at2 = [];
-  let total = 0;
+  let total2 = 0;
   const route = lesson(deck, opening, { ...raw, score: score(raw.board) }, {}, (m2, step) => {
-    at2.push(total);
-    if (shown2(step)) total++;
+    at2.push(total2);
+    if (shown2(step)) total2++;
   });
   const said = /* @__PURE__ */ new Map();
-  const notes = [...cleanRemarks(extra.remarks, total), ...cleanRemarks(extra.marks, at2.length).map(([i, t]) => [Math.min(at2[i], total - 1), t])].sort((a, b2) => a[0] - b2[0]);
+  const notes = [...cleanRemarks(extra.remarks, total2), ...cleanRemarks(extra.marks, at2.length).map(([i, t]) => [Math.min(at2[i], total2 - 1), t])].sort((a, b2) => a[0] - b2[0]);
   for (const [i, t] of notes) said.set(i, said.has(i) ? (said.get(i) + " / " + t).slice(0, 600) : t);
   let first = 0;
   for (const f of route.frames) {
@@ -5675,7 +5737,7 @@ function variantsAround(deck, line, { budget = 6, better: better2 = 3, shorter =
     return { interactions: r.interactions.length, towers: r.towers.length };
   };
   progress2?.({ stage: "variants", done: 0, total: budget * 8 });
-  const found = deepen(deck, opening, { budget, seed: seed.steps, onRun: (done, total) => progress2?.({ stage: "variants", done, total }) });
+  const found = deepen(deck, opening, { budget, seed: seed.steps, onRun: (done, total2) => progress2?.({ stage: "variants", done, total: total2 }) });
   const issues = new Set(found.issues), out = [], seen = /* @__PURE__ */ new Set([JSON.stringify(line.picks)]);
   function add(raw, why) {
     try {
@@ -6156,8 +6218,8 @@ function duelValue(s, w2 = STRATEGIES.midrange) {
   }
   const hit = incomingDamage(after, s.mine);
   parts.safety = hit >= s.lp[0] ? -w2.safety * 40 : -w2.safety * hit / 1e3 * 0.6;
-  const total = Object.values(parts).reduce((a, b2) => a + b2, 0);
-  return { total: Math.round(total * 100) / 100, parts, incoming: hit, danger: hit >= s.lp[0] };
+  const total2 = Object.values(parts).reduce((a, b2) => a + b2, 0);
+  return { total: Math.round(total2 * 100) / 100, parts, incoming: hit, danger: hit >= s.lp[0] };
 }
 function activationValue(text, ctx = {}) {
   const t = String(text || "");
@@ -6283,7 +6345,7 @@ function picked(m2, r) {
   if (m2.type === z.SELECT_IDLECMD) return [{ 5: m2.activates, 0: m2.summons, 1: m2.special_summons, 4: m2.spell_sets, 3: m2.monster_sets, 2: m2.pos_changes }[r.action]?.[r.index]].filter(Boolean);
   if (m2.type === z.SELECT_BATTLECMD) return [{ 0: m2.chains, 1: m2.attacks }[r.action]?.[r.index]].filter(Boolean);
   if (m2.type === z.SELECT_CHAIN) return [m2.selects[r.index]].filter(Boolean);
-  if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_TRIBUTE) return (r.indicies || []).map((i) => m2.selects[i]);
+  if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM) return (r.indicies || []).map((i) => m2.selects[i]);
   if (m2.type === z.SELECT_UNSELECT_CARD) return [m2.select_cards[r.index]].filter(Boolean);
   return [];
 }
@@ -6450,6 +6512,9 @@ function worth(c) {
   if (!d) return 0;
   return (d.type & 1 ? Math.max(d.attack, 0) : 0) + effects(d) * 10 + 2;
 }
+function sumChoice(m2, legal) {
+  return legal.map((step, i) => [picked(m2, step.response).reduce((sum2, c) => sum2 + worth(c), 0), i, step]).sort((a, b2) => a[0] - b2[0] || a[1] - b2[1])[0]?.[2] ?? null;
+}
 function fallback(m2, legal) {
   if (m2.type === z.SELECT_IDLECMD) return m2.to_ep ? { label: "Koniec tury", response: { type: Z.SELECT_IDLECMD, action: oe.TO_EP, index: null } } : null;
   if (pass2(m2)) return legal.find((c) => c.response.index === null) ?? { label: "Pas", response: pass2(m2) };
@@ -6561,7 +6626,7 @@ function openRival(m2, st, plan, aim) {
   const legal = playerChoices(m2, { main: [], extra: [] });
   if (m2.type === z.SELECT_EFFECTYN) return legal.find((c) => c.response.yes === !concealed(m2))?.response;
   if (m2.type === z.SELECT_YESNO) return legal.find((c) => c.response.yes === (Number(m2.description) === 31))?.response;
-  if (st.busy && (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE)) {
+  if (st.busy && (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM)) {
     const hit = aim(m2, legal);
     if (hit) return hit.response;
   }
@@ -6883,8 +6948,8 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats.searchMs += now() - start;
     let best = null;
     for (const l3 of found.lines) {
-      const total = rate(l3.board) - 0.01 * l3.steps.length;
-      if (!best || total > best.total) best = { total, l: l3 };
+      const total2 = rate(l3.board) - 0.01 * l3.steps.length;
+      if (!best || total2 > best.total) best = { total: total2, l: l3 };
     }
     if (best && greedy && best.total > rate(greedy) + 0.05) stats.better++;
     mark("search", { base, best: best?.total ?? null, greedy: greedy ? rate(greedy) : null, runs, ms: now() - start, steps: best?.l.steps.length ?? 0, boards: found.lines.length, deepest: found.stats?.deepest ?? 0 });
@@ -6913,9 +6978,9 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     if (q2.type === z.SELECT_CHAIN) return (q2.forced ? legal[0] : legal.find((c) => c.response.index === null))?.response;
     if (q2.type === z.SELECT_YESNO && Number(q2.description) === 31) return legal.find((c) => c.response.yes === false)?.response;
     if (q2.type === z.SELECT_EFFECTYN || q2.type === z.SELECT_OPTION || q2.type === z.SELECT_YESNO) return top((c) => priority(q2, c));
-    if (q2.type === z.SELECT_CARD || q2.type === z.SELECT_UNSELECT_CARD || q2.type === z.SELECT_TRIBUTE) {
+    if (q2.type === z.SELECT_CARD || q2.type === z.SELECT_UNSELECT_CARD || q2.type === z.SELECT_TRIBUTE || q2.type === z.SELECT_SUM) {
       const field = legal.some((c) => picked(q2, c.response).some((x2) => x2.controller === 1 || x2.location & 12));
-      if (field || q2.type === z.SELECT_TRIBUTE) return aimed(q2, legal)?.step.response;
+      if (field || q2.type === z.SELECT_TRIBUTE || q2.type === z.SELECT_SUM) return aimed(q2, legal)?.step.response;
       const b2 = v2.snapshot();
       return top((c) => priority(q2, c, b2));
     }
@@ -6923,7 +6988,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   }
   function foresee(steps, from, plan2) {
     const st = { k: 0, mine: false, used: false, busy: false, offers: /* @__PURE__ */ new Map() }, acts2 = [], points = lp.slice();
-    let alive = true, offset = from, drift = 0, total = null, peak = null, peakAt = from;
+    let alive = true, offset = from, drift = 0, total2 = null, peak = null, peakAt = from;
     const f = fork((ms) => {
       for (const x2 of ms) {
         lpFeed(points, x2);
@@ -6945,9 +7010,9 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
           if (q2.type === z.SELECT_BATTLECMD) break;
           const legal = choices(q2, deck), idle2 = q2.type === z.SELECT_IDLECMD;
           if (idle2) {
-            total = rate({ ...v2.snapshot(), duel: features2(v2, points) });
-            if (peak == null || total >= peak) {
-              peak = total;
+            total2 = rate({ ...v2.snapshot(), duel: features2(v2, points) });
+            if (peak == null || total2 >= peak) {
+              peak = total2;
               peakAt = offset;
             }
           }
@@ -6971,7 +7036,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         if (!r) break;
         v2 = f.next(r);
       }
-      return total == null ? null : { value: total, peak, peakAt, acts: acts2, offers: st.offers, used: st.used };
+      return total2 == null ? null : { value: total2, peak, peakAt, acts: acts2, offers: st.offers, used: st.used };
     } catch {
       return null;
     } finally {
@@ -7181,7 +7246,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     }
     if (tired) return move(fallback(m2, legal));
     if (m2.type === z.SELECT_EFFECTYN || m2.type === z.SELECT_OPTION || m2.type === z.SELECT_YESNO) return move(legal.map((c) => [priority(m2, c), c]).sort((a, b2) => b2[0] - a[0])[0]?.[1]);
-    if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE) {
+    if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM) {
       if (aim && m2.type === z.SELECT_CARD && phase & 248) {
         const want = aim.target;
         aim = null;
@@ -7192,7 +7257,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         if (step) return move(step, true);
       }
       const field = legal.some((c) => picked(m2, c.response).some((x2) => x2.controller === 1 || x2.location & 12));
-      if (field || m2.type === z.SELECT_TRIBUTE) return aimed(m2, legal);
+      if (field || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM) return aimed(m2, legal);
       const b2 = snapshot();
       return move(legal.map((c) => [priority(m2, c, b2), c]).sort((a, b3) => b3[0] - a[0])[0]?.[1]);
     }
@@ -7340,7 +7405,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     if (m2.type === z.SELECT_CHAIN) return m2.forced ? legal[0] : legal.find((c) => c.response.index === null);
     if (m2.type === z.SELECT_EFFECTYN) return legal.find((c) => c.response.yes === !!willing);
     if (m2.type === z.SELECT_YESNO) return legal.find((c) => c.response.yes === false);
-    if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE) return aimed(m2, legal)?.step;
+    if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM) return aimed(m2, legal)?.step;
     return legal[0];
   }
   function trial(response, on2, aimAt) {
@@ -7427,6 +7492,10 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     return null;
   }
   function aimed(m2, legal) {
+    if (m2.type === z.SELECT_SUM) {
+      const step2 = sumChoice(m2, legal);
+      return step2 ? { step: step2, off: true } : null;
+    }
     const done = legal.find((c) => m2.type === z.SELECT_UNSELECT_CARD && c.response.index === null);
     const value2 = (step2) => picked(m2, step2.response).reduce((sum2, c) => sum2 + (c.controller === 1 ? worth(c) + (c.location === 4 && c.sequence === focus ? 1e6 : 0) : -worth(c)), 0);
     const step = done ?? legal.map((s) => [value2(s), s]).sort((a, b2) => b2[0] - a[0])[0]?.[1];
@@ -7460,7 +7529,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       const step = legal.find((c) => c.response.yes === false);
       return step && { step, off: true };
     }
-    if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE) {
+    if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM) {
       const hit = aimed(m2, legal);
       if (hit) return hit;
     }

@@ -51,12 +51,14 @@ function stepBase(m,step){
   }
   case M.SELECT_EFFECTYN:return Object.assign(put('y',m),stepDesc(m.description,m.code),{a:r.yes?1:0})
   case M.SELECT_YESNO:return Object.assign(put('y'),stepDesc(m.description,0),{a:r.yes?1:0})
-  case M.SELECT_CARD:case M.SELECT_UNSELECT_CARD:case M.SELECT_TRIBUTE:{
+  case M.SELECT_CARD:case M.SELECT_UNSELECT_CARD:case M.SELECT_TRIBUTE:case M.SELECT_SUM:{
     const pool=m.selects??m.select_cards,idx=r.indicies??(r.index==null?null:[r.index])
     if(!idx)return put('f')
     const cards=idx.map(i=>pool[i]).filter(Boolean)
     put(m.type===M.SELECT_TRIBUTE?'r':'s')
     note.ids=cards.map(c=>c.code)
+    // Suma jak w etykiecie z decisions.js: wymagana przy dokładnej, największa możliwa przy „co najmniej”.
+    if(m.type===M.SELECT_SUM)note.sum=m.select_max?[...(m.selects_must||[]),...cards].reduce((n,c)=>n+Math.max(c.amount&0xffff,c.amount>>>16),0):m.amount
     if(cards.length&&cards.every(c=>c.location===cards[0].location))note.z=cards[0].location
     return note
   }
@@ -308,6 +310,7 @@ export function explainStep(label,note,lookup,max=130){
    else{
      parts.push(join(verb,from(src),dest,cost?'jako koszt':'')+' · ')
      if(note.ids.length)cards(note.ids);else parts.push('pomiń')
+     if(note.sum!=null)parts.push(' (suma poziomów '+note.sum+')')
      if(ctx?.phase===2&&(material||/^Materiały/.test(verb))){parts.push(' → ');cardPart(ctx.c)}
      if(to&&src)out.detail.push('Ruch kart: '+from(src)+' '+STEP_ZONE[to][1]+(cost?' jako koszt aktywacji':material?' jako materiał':' efektem')+'.')
      else if(!mv.length)out.detail.push('Silnik nie pokazał przeniesienia tych kart zaraz po wyborze (np. wskazanie celu).')

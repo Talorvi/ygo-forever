@@ -70,7 +70,7 @@ function picked(m,r){
   if(m.type===M.SELECT_IDLECMD)return [({5:m.activates,0:m.summons,1:m.special_summons,4:m.spell_sets,3:m.monster_sets,2:m.pos_changes})[r.action]?.[r.index]].filter(Boolean)
   if(m.type===M.SELECT_BATTLECMD)return [({0:m.chains,1:m.attacks})[r.action]?.[r.index]].filter(Boolean)
   if(m.type===M.SELECT_CHAIN)return [m.selects[r.index]].filter(Boolean)
-  if(m.type===M.SELECT_CARD||m.type===M.SELECT_TRIBUTE)return (r.indicies||[]).map(i=>m.selects[i])
+  if(m.type===M.SELECT_CARD||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM)return (r.indicies||[]).map(i=>m.selects[i])
   if(m.type===M.SELECT_UNSELECT_CARD)return [m.select_cards[r.index]].filter(Boolean)
   return []
 }
@@ -158,6 +158,7 @@ export function playerChoices(m,deck){
   return choices(as,deck)
 }
 // Komunikaty bez obsługi w warstwie decyzji: najprostsza poprawna odpowiedź, zawsze z wpisem „nieobsłużone” w przebiegu.
+// SELECT_SUM trafia tu tylko wtedy, gdy decisions.js nie znalazło żadnego zestawu (zwykle wybiera gracz albo AI z listy).
 function bits(mask,count){
   const big=typeof mask==='bigint',out=[]
   for(let i=0;i<64&&out.length<count;i++)if(BigInt(mask)>>BigInt(i)&1n)out.push(big?1n<<BigInt(i):2**i)
@@ -233,6 +234,10 @@ function worth(c){
   const d=card(c.code)
   if(!d)return 0
   return (d.type&1?Math.max(d.attack,0):0)+effects(d)*10+2
+}
+// Zestaw o wymaganej sumie (SELECT_SUM), który oddaje najmniej wartościowe karty; przy remisie wcześniejszy, czyli z mniejszą liczbą kart.
+export function sumChoice(m,legal){
+  return legal.map((step,i)=>[picked(m,step.response).reduce((sum,c)=>sum+worth(c),0),i,step]).sort((a,b)=>a[0]-b[0]||a[1]-b[1])[0]?.[2]??null
 }
 // Wybór poza linią: zakończ turę, spasuj, odmów, a przy wyborze obowiązkowym weź pierwszą legalną opcję.
 function fallback(m,legal){
@@ -340,7 +345,7 @@ function openRival(m,st,plan,aim){
   const legal=playerChoices(m,{main:[],extra:[]})
   if(m.type===M.SELECT_EFFECTYN)return legal.find(c=>c.response.yes===!concealed(m))?.response
   if(m.type===M.SELECT_YESNO)return legal.find(c=>c.response.yes===(Number(m.description)===31))?.response
-  if(st.busy&&(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE)){
+  if(st.busy&&(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM)){
     const hit=aim(m,legal)
     if(hit)return hit.response
   }
@@ -659,9 +664,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     if(q.type===M.SELECT_CHAIN)return (q.forced?legal[0]:legal.find(c=>c.response.index===null))?.response
     if(q.type===M.SELECT_YESNO&&Number(q.description)===31)return legal.find(c=>c.response.yes===false)?.response
     if(q.type===M.SELECT_EFFECTYN||q.type===M.SELECT_OPTION||q.type===M.SELECT_YESNO)return top(c=>priority(q,c))
-    if(q.type===M.SELECT_CARD||q.type===M.SELECT_UNSELECT_CARD||q.type===M.SELECT_TRIBUTE){
+    if(q.type===M.SELECT_CARD||q.type===M.SELECT_UNSELECT_CARD||q.type===M.SELECT_TRIBUTE||q.type===M.SELECT_SUM){
       const field=legal.some(c=>picked(q,c.response).some(x=>x.controller===1||x.location&12))
-      if(field||q.type===M.SELECT_TRIBUTE)return aimed(q,legal)?.step.response
+      // Poświęcenie i zestaw o wymaganej sumie: najmniej wartościowe karty.
+      if(field||q.type===M.SELECT_TRIBUTE||q.type===M.SELECT_SUM)return aimed(q,legal)?.step.response
       const b=v.snapshot()
       return top(c=>priority(q,c,b))
     }
@@ -903,7 +909,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     }
     if(tired)return move(fallback(m,legal))
     if(m.type===M.SELECT_EFFECTYN||m.type===M.SELECT_OPTION||m.type===M.SELECT_YESNO)return move(legal.map(c=>[priority(m,c),c]).sort((a,b)=>b[0]-a[0])[0]?.[1])
-    if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE){
+    if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM){
       if(aim&&m.type===M.SELECT_CARD&&phase&0xf8){
         const want=aim.target
         aim=null
@@ -912,7 +918,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       }
       // Karty z pola i karty rywala: wartość celu. Karty z talii, ręki i Extra Decku: ranking solvera.
       const field=legal.some(c=>picked(m,c.response).some(x=>x.controller===1||x.location&12))
-      if(field||m.type===M.SELECT_TRIBUTE)return aimed(m,legal)
+      if(field||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM)return aimed(m,legal)
       const b=snapshot()
       return move(legal.map(c=>[priority(m,c,b),c]).sort((a,b)=>b[0]-a[0])[0]?.[1])
     }
@@ -1052,7 +1058,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     if(m.type===M.SELECT_CHAIN)return m.forced?legal[0]:legal.find(c=>c.response.index===null)
     if(m.type===M.SELECT_EFFECTYN)return legal.find(c=>c.response.yes===!!willing)
     if(m.type===M.SELECT_YESNO)return legal.find(c=>c.response.yes===false)
-    if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE)return aimed(m,legal)?.step
+    if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM)return aimed(m,legal)?.step
     return legal[0]
   }
   // Krótka symulacja w silniku: co się stanie po tej odpowiedzi. Kopia pojedynku gra do końca łańcucha (albo do końca walki przy ataku).
@@ -1135,6 +1141,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   }
   // Cele: najcenniejsza jawna karta rywala (przy odpowiedzi na atak sam atakujący); z własnych kart (koszt) najmniej cenna.
   function aimed(m,legal){
+    if(m.type===M.SELECT_SUM){const step=sumChoice(m,legal);return step?{step,off:true}:null}
     const done=legal.find(c=>m.type===M.SELECT_UNSELECT_CARD&&c.response.index===null)
     const value=step=>picked(m,step.response).reduce((sum,c)=>sum+(c.controller===1?worth(c)+(c.location===4&&c.sequence===focus?1e6:0):-worth(c)),0)
     const step=done??legal.map(s=>[value(s),s]).sort((a,b)=>b[0]-a[0])[0]?.[1]
@@ -1166,7 +1173,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       return step&&{step,off:true,...(kind?{against:on.code,why:on.why}:{})}
     }
     if(m.type===M.SELECT_YESNO){const step=legal.find(c=>c.response.yes===false);return step&&{step,off:true}}
-    if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE){
+    if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM){
       const hit=aimed(m,legal)
       if(hit)return hit
     }

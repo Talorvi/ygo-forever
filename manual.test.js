@@ -295,3 +295,27 @@ test('Pytanie silnika do biernego przeciwnika: Dark Magical Curtain dostaje odmo
  assert.equal(explainStep(step.label,step.note,card).text,'Przeciwnik · Dark Magical Curtain: „Special Summon 1 DARK Spellcaster monster from your hand or Deck?” · Nie')
  assert.equal(s.issue,null)
 })
+test('Własne combo: zestaw o wymaganej sumie przy Ritual Summon jest wyborem gracza z opisem sumy poziomów',()=>{
+ // Contract with the Abyss, Dark Master - Zorc (8), Ritual Raven (1 albo cały koszt), Jack's Knight (5), Mushroom Man (2)
+ const ABYSS=69035382,ZORC=97642679,RAVEN=34334692,JACK=90876561,MUSH=14181608
+ const hand=[ABYSS,ZORC,RAVEN,JACK,MUSH],d={main:[...hand,...Array(35).fill(32274490)],extra:[]}
+ const s=manualUntil(d,hand,s=>!s.prompt.idle)
+ assert.equal(s.prompt.title,'Wybór kart o wymaganej sumie')
+ assert.equal(s.issue,null)
+ assert.deepEqual(s.prompt.options.map(o=>o.label),['Wybierz · Ritual Raven (suma 8)',"Wybierz · Ritual Raven + Jack's Knight + Mushroom Man (suma 8)"])
+ assert.deepEqual(s.prompt.options.map(o=>o.cards.map(c=>c[0])),[[RAVEN],[RAVEN,JACK,MUSH]])
+ assert.deepEqual(s.prompt.options.map(o=>[o.note.k,o.note.sum]),[['s',8],['s',8]])
+ assert.match(explainStep(s.prompt.options[1].label,s.prompt.options[1].note,card).text,/ · Ritual Raven \+ Jack's Knight \+ Mushroom Man \(suma poziomów 8\)$/)
+ // Wybór trzech kart: silnik przyjmuje odpowiedź, Zorc wchodzi na pole, a zapis odtwarza się od początku.
+ const end=manualUntil(d,hand,x=>x.picks.length>s.picks.length&&x.prompt.idle)
+ assert.ok(end.picks.length>s.picks.length)
+ const wide=manualState(d,hand,[...s.picks,1])
+ const done=wide.prompt.idle?wide:manualUntil(d,hand,x=>x.prompt.idle&&x.picks.length>s.picks.length&&x.picks[s.picks.length]===1)
+ assert.deepEqual(end.frame.monsters,[ZORC])
+ assert.deepEqual(wide.picks.slice(0,s.picks.length+1),[...s.picks,1])
+ const step=wide.trail[s.picks.length]
+ assert.match(explainStep(step.label,step.note,card).text,/^Poświęć z ręki · Ritual Raven \+ Jack's Knight \+ Mushroom Man \(suma poziomów 8\)$/)
+ assert.equal(step.note.mv.length,3)
+ const full=manualSteps(d,wide.opening,wide.prompt.idle?wide.picks:done.picks)
+ assert.ok(replay(d,wide.opening,full))
+})

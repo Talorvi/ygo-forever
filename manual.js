@@ -20,7 +20,7 @@ import {parseComboText,cardMatcher,comboSteps,stepChoice,stepMatches} from './co
 export const MANUAL_HAND=5,MANUAL_STEPS=512
 const TITLES={[M.SELECT_IDLECMD]:'Main Phase 1 • swobodna decyzja',[M.SELECT_CHAIN]:'Łańcuch • dołącz efekt albo spasuj',
  [M.SELECT_EFFECTYN]:'Pytanie o efekt',[M.SELECT_YESNO]:'Pytanie silnika',[M.SELECT_CARD]:'Wybór kart',[M.SELECT_UNSELECT_CARD]:'Wybór kart po jednej',
- [M.SELECT_TRIBUTE]:'Poświęcenie',[M.ANNOUNCE_NUMBER]:'Deklaracja liczby',[M.SELECT_OPTION]:'Wybór opcji efektu',[M.ANNOUNCE_CARD]:'Deklaracja nazwy',[M.ANNOUNCE_RACE]:'Deklaracja typu',[M.ANNOUNCE_ATTRIB]:'Deklaracja atrybutu'}
+ [M.SELECT_TRIBUTE]:'Poświęcenie',[M.SELECT_SUM]:'Wybór kart o wymaganej sumie',[M.ANNOUNCE_NUMBER]:'Deklaracja liczby',[M.SELECT_OPTION]:'Wybór opcji efektu',[M.ANNOUNCE_CARD]:'Deklaracja nazwy',[M.ANNOUNCE_RACE]:'Deklaracja typu',[M.ANNOUNCE_ATTRIB]:'Deklaracja atrybutu'}
 
 // Ręka w kolejności kart Main Decku, żeby otwarcie miało ten sam zapis co otwarcia solvera.
 export function manualHand(deck,ids){
@@ -43,7 +43,7 @@ function optionCards(m,r){
  if(m.type===M.SELECT_IDLECMD)list=[({5:m.activates,0:m.summons,1:m.special_summons,4:m.spell_sets})[r.action]?.[r.index]]
  else if(m.type===M.SELECT_CHAIN)list=[m.selects[r.index]]
  else if(m.type===M.SELECT_EFFECTYN)list=[m]
- else if(m.type===M.SELECT_CARD||m.type===M.SELECT_TRIBUTE)list=r.indicies.map(i=>m.selects[i])
+ else if(m.type===M.SELECT_CARD||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM)list=r.indicies.map(i=>m.selects[i])
  else if(m.type===M.SELECT_UNSELECT_CARD)list=[m.select_cards[r.index]]
  return list.map(at).filter(Boolean)
 }

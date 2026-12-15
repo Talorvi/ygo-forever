@@ -933,3 +933,17 @@ test('Podsumowanie tury AI w przebiegu: liczba interakcji pola i najlepsza znana
     assert.match(e.label,/^Pole AI po turze • interakcje: \d+ • najlepsza znana linia dla tej ręki: \d+$/)
   }finally{game.close()}
 })
+import {sumChoice} from './simulator.js'
+test('Zestaw o wymaganej sumie: gracz dostaje listę zestawów, AI oddaje najmniej wartościowy',()=>{
+  // próg 8: Jinzo (poziom wpisany jako 8) albo Kuriboh + Skull Servant po 4
+  const at=(code,amount,sequence)=>({code,controller:0,location:2,sequence,position:10,amount})
+  const m={type:M.SELECT_SUM,player:1,select_max:1,amount:8,min:0,max:0,selects_must:[],selects:[at(77585513,8,0),at(40640057,4,1),at(32274490,4,2)]}
+  const legal=playerChoices(m,player)
+  assert.deepEqual(legal.map(c=>c.response),[{type:R.SELECT_SUM,indicies:[0]},{type:R.SELECT_SUM,indicies:[1,2]}])
+  assert.deepEqual(legal.map(c=>c.label),['Wybierz · Jinzo (suma 8)','Wybierz · Kuriboh + Skull Servant (suma 8)'])
+  assert.deepEqual(sumChoice(m,legal).response.indicies,[1,2])
+  // bez tańszego zestawu zostaje jedyny legalny; pusta lista nie daje wyboru
+  assert.deepEqual(sumChoice(m,legal.slice(0,1)).response.indicies,[0])
+  assert.equal(sumChoice(m,[]),null)
+  assert.equal(explainStep(legal[1].label,{k:'s',ids:[40640057,32274490],z:2,sum:8,h:500},card).text,'Poświęć z ręki · Kuriboh + Skull Servant (suma poziomów 8)')
+})

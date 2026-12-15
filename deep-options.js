@@ -18,6 +18,7 @@ export function optionKey(m,c){
       return r.index===null?'pass':'c'+at(m.selects[r.index])+':'+m.selects[r.index].description
     case M.SELECT_CARD:
     case M.SELECT_TRIBUTE:
+    case M.SELECT_SUM:
       return 's'+r.indicies.map(i=>at(m.selects[i])).sort().join('+')
     case M.SELECT_UNSELECT_CARD:
       return r.index===null?'done':'u'+at(m.select_cards[r.index])
