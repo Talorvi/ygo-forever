@@ -132,7 +132,9 @@ const hash=picks=>{
 // source: {kind:'manual'|'import'|'variant', ...}. Klucz zależy tylko od ręki i wyborów.
 // extra: title (nazwa gracza), remarks [[numer pokazanego kroku, tekst]] albo marks [[numer decyzji, tekst]].
 const shown=s=>!/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label)
-function record(deck,opening,raw,tag,source,extra={}){
+function record(deck,opening,raw,tag,source,extra){
+ // Strona wysyła extra:null, gdy linia nie ma nazwy ani notatek (prowadzona ręcznie bez importu tekstu).
+ extra??={}
  if(!replay(deck,opening,raw))throw Error('Kontrolne odtworzenie dało inne pole.')
  const at=[]
  let total=0

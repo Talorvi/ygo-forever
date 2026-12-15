@@ -1468,6 +1468,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   let fault=null,turn=0,active=null,winner=null,built=null,gave=false,played=false,recap=0
   // Karty AI, które gracz widział w tej grze przy aktywacji (kod → ile razy): skróty przy deklaracji nazwy.
   const aiShown=new Map()
+  // Kody kart AI, które były w tej grze jawne dla gracza: od nich zależy, czy widok gracza może nazwać linię po kartach otwarcia.
+  const aiPublic=new Set()
   function unknown(m,rival){
     const response=defaults(m)
     if(!response)return null
@@ -1527,7 +1529,14 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       if(m.type===M.NEW_PHASE)phase=m.phase
       if(m.type===M.CHAINING){
         chain.push({player:m.triggering_controller,code:m.code})
-        if(m.triggering_controller===0)aiShown.set(m.code,(aiShown.get(m.code)||0)+1)
+        if(m.triggering_controller===0){aiShown.set(m.code,(aiShown.get(m.code)||0)+1);aiPublic.add(m.code)}
+      }
+      // Jawne karty AI: odkryte na polu, na cmentarzu, wśród odkrytych wygnanych albo dodane z talii do ręki.
+      if((m.type===M.SUMMONING||m.type===M.SPSUMMONING||m.type===M.FLIPSUMMONING)&&m.controller===0&&m.position&5)aiPublic.add(m.code)
+      if(m.type===M.POS_CHANGE&&m.controller===0&&m.position&5)aiPublic.add(m.code)
+      if(m.type===M.MOVE&&m.card&&(m.from.controller===0||m.to.controller===0)){
+        const to=m.to
+        if(to.location&16||to.location&44&&to.position&5||m.from.controller===0&&to.controller===0&&m.from.location===1&&to.location===2)aiPublic.add(m.card)
       }
       if(m.type===M.CHAIN_END)chain.length=0
       if(m.type===M.DAMAGE||m.type===M.PAY_LPCOST)lp[m.player]=Math.max(0,lp[m.player]-m.amount)
@@ -1721,6 +1730,12 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     // Zdarzenia planszy od poprzedniego odczytu, do animacji; bez kart AI, których gracz nie widzi.
     events:()=>motionPublic(motion.take(),1),
     lines:()=>brain.lines(),
+    // Spis linii w widoku gracza: klucz linii (a z nim nazwy kart otwarcia) dopiero po grze albo gdy wszystkie karty otwarcia były jawne.
+    // Do tego czasu zostaje samo źródło (own: własne combo albo solver; null, gdy plan nie zaczyna się linią z biblioteki) i liczniki decyzji.
+    shown:()=>brain.lines().map(({line,...l})=>{
+      const open=ended||line.opening.length>0&&new Set(line.opening).size===line.opening.length&&line.opening.every(id=>aiPublic.has(id))
+      return {...l,plan:!!l.plan,own:line.key==null?null:isOwn(line),key:open?line.key:null}
+    }),
     stops:()=>stops.map(s=>({...s})),
     // Tura, faza i punkty życia [AI, gracz]; winner: 0 AI, 1 gracz, 2 remis, null bez rozstrzygnięcia.
     // end: surrender (poddanie), win (wynik z silnika), turn-limit (limit tur bez rozstrzygnięcia), null w trakcie gry.

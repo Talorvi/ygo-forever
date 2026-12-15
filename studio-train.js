@@ -52,7 +52,9 @@ function trainName(key){
 }
 const trainCard=id=>id?cardOf(id):{name:'zakryta karta'}
 // Plan tury na całej ręce w spisie linii: sam plan z przeszukiwania albo plan zaczynający się linią z biblioteki.
-const trainLabel=l=>l?.plan?'plan tury na całej ręce'+(l.key?' • od linii '+trainName(l.key):''):trainName(l?.key)
+// Dopóki karty otwarcia linii nie są jawne, worker nie podaje jej klucza: zostaje źródło linii i liczniki decyzji, pełna nazwa wraca w podsumowaniu.
+const trainTitle=(l,pre='linia')=>l?.key!=null?(pre==='linia'?'':pre+' ')+trainName(l.key):l?.own==null?'linia spoza biblioteki':pre+' z biblioteki ('+(l.own?'własne combo':'solver')+')'
+const trainLabel=l=>l?.plan?'plan tury na całej ręce'+(l.own!=null?' • od '+trainTitle(l,'linii'):''):trainTitle(l)
 const trainSecs=ms=>(Math.round(ms/100)/10).toLocaleString('pl-PL')+' s'
 let trainPlanNote=''
 // Worker zgłasza planowanie tury, zanim zacznie liczyć: wskaźnik mówi wprost, co się dzieje i ile to najwyżej potrwa.
@@ -265,7 +267,8 @@ function trainRow(parent,e,i){
  const x=explainStep(e.label,e.note,trainCard),line=el(row,'div',null,'action step'),text=el(line,'span')
  const noted=e.note&&e.note.k!=='x'
  if(e.rival)text.append('Ty • ')
- else if(e.turn>=2)text.append('AI • ')
+ // Gdy zaczyna gracz, odpowiedzi AI w turze 1 też dostają przedrostek (w turze 1 AI wszystkie wpisy są jego).
+ else if(e.turn>=2||trainFirst())text.append('AI • ')
  if(e.rival&&!noted&&e.codes?.length){
    text.append(e.label.split(' · ')[0]+' · ')
    e.codes.forEach((id,n)=>{if(n)text.append(' + ');button(text,nm(id),()=>cardInfo(id),'plain stepcard')})

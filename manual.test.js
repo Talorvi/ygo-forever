@@ -319,3 +319,10 @@ test('Własne combo: zestaw o wymaganej sumie przy Ritual Summon jest wyborem gr
  const full=manualSteps(d,wide.opening,wide.prompt.idle?wide.picks:done.picks)
  assert.ok(replay(d,wide.opening,full))
 })
+test('Własne combo: linia prowadzona ręcznie zapisuje się, gdy strona nie podaje nazwy ani notatek (extra: null)',()=>{
+ // „Zakończ linię tutaj” wysyła do workera extra:null i źródło undefined; zapis ma dać zwykłą linię ręczną.
+ const {state}=lead(toon,[RABBIT],s=>s.canEnd?null:s.prompt.options[0].index)
+ const {line}=manualLine(toon,[RABBIT],state.picks,undefined,null)
+ assert.deepEqual([line.source,line.title,line.remarks,line.tags],[{kind:'manual'},undefined,undefined,['manual']])
+ assert.equal(line.key,manualLine(toon,[RABBIT],state.picks).line.key)
+})

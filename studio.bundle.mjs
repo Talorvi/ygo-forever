@@ -5735,7 +5735,8 @@ var hash = (picks) => {
   return h.toString(36);
 };
 var shown2 = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
-function record(deck, opening, raw, tag, source, extra = {}) {
+function record(deck, opening, raw, tag, source, extra) {
+  extra ??= {};
   if (!replay(deck, opening, raw)) throw Error("Kontrolne odtworzenie da\u0142o inne pole.");
   const at2 = [];
   let total2 = 0;
@@ -7930,6 +7931,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   let ended = false, waiting = null, asked = null, serial = 0, phase = null, started = false, resume = null, issue = null, last = null, final = null;
   let fault = null, turn = 0, active = null, winner = null, built = null, gave = false, played = false, recap = 0;
   const aiShown = /* @__PURE__ */ new Map();
+  const aiPublic = /* @__PURE__ */ new Set();
   function unknown(m2, rival2) {
     const response = defaults(m2);
     if (!response) return null;
@@ -7988,7 +7990,16 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       if (m2.type === z.NEW_PHASE) phase = m2.phase;
       if (m2.type === z.CHAINING) {
         chain.push({ player: m2.triggering_controller, code: m2.code });
-        if (m2.triggering_controller === 0) aiShown.set(m2.code, (aiShown.get(m2.code) || 0) + 1);
+        if (m2.triggering_controller === 0) {
+          aiShown.set(m2.code, (aiShown.get(m2.code) || 0) + 1);
+          aiPublic.add(m2.code);
+        }
+      }
+      if ((m2.type === z.SUMMONING || m2.type === z.SPSUMMONING || m2.type === z.FLIPSUMMONING) && m2.controller === 0 && m2.position & 5) aiPublic.add(m2.code);
+      if (m2.type === z.POS_CHANGE && m2.controller === 0 && m2.position & 5) aiPublic.add(m2.code);
+      if (m2.type === z.MOVE && m2.card && (m2.from.controller === 0 || m2.to.controller === 0)) {
+        const to = m2.to;
+        if (to.location & 16 || to.location & 44 && to.position & 5 || m2.from.controller === 0 && to.controller === 0 && m2.from.location === 1 && to.location === 2) aiPublic.add(m2.card);
       }
       if (m2.type === z.CHAIN_END) chain.length = 0;
       if (m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) lp[m2.player] = Math.max(0, lp[m2.player] - m2.amount);
@@ -8223,6 +8234,12 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     // Zdarzenia planszy od poprzedniego odczytu, do animacji; bez kart AI, których gracz nie widzi.
     events: () => motionPublic(motion.take(), 1),
     lines: () => brain.lines(),
+    // Spis linii w widoku gracza: klucz linii (a z nim nazwy kart otwarcia) dopiero po grze albo gdy wszystkie karty otwarcia były jawne.
+    // Do tego czasu zostaje samo źródło (own: własne combo albo solver; null, gdy plan nie zaczyna się linią z biblioteki) i liczniki decyzji.
+    shown: () => brain.lines().map(({ line, ...l3 }) => {
+      const open2 = ended || line.opening.length > 0 && new Set(line.opening).size === line.opening.length && line.opening.every((id) => aiPublic.has(id));
+      return { ...l3, plan: !!l3.plan, own: line.key == null ? null : isOwn(line), key: open2 ? line.key : null };
+    }),
     stops: () => stops.map((s) => ({ ...s })),
     // Tura, faza i punkty życia [AI, gracz]; winner: 0 AI, 1 gracz, 2 remis, null bez rozstrzygnięcia.
     // end: surrender (poddanie), win (wynik z silnika), turn-limit (limit tur bez rozstrzygnięcia), null w trakcie gry.
@@ -8299,7 +8316,7 @@ function trainReport(state) {
     view,
     log,
     events: game.events(),
-    lines: game.lines().map((l3) => ({ key: l3.line.key, executed: l3.executed, skipped: l3.skipped, total: l3.total, end: l3.end, turn: l3.turn, plan: !!l3.plan })),
+    lines: game.shown(),
     stops: game.stops(),
     info: game.info(),
     replies,

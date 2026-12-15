@@ -1019,3 +1019,58 @@ test('Zestaw o wymaganej sumie: gracz dostaje listę zestawów, AI oddaje najmni
   assert.equal(sumChoice(m,[]),null)
   assert.equal(explainStep(legal[1].label,{k:'s',ids:[40640057,32274490],z:2,sum:8,h:500},card).text,'Poświęć z ręki · Kuriboh + Skull Servant (suma poziomów 8)')
 })
+test('Spis linii w widoku gracza: klucz linii (nazwy kart otwarcia) dopiero, gdy wszystkie jej karty otwarcia były jawne, i po grze',()=>{
+  const {manual,solver}=fraktallLines()
+  const library=[...solver,manual],byKey=new Map(library.map(l=>[l.key,l]))
+  const game=createTraining({ai,player,seed:22,library,turns:2})
+  try{
+    let state=game.begin(),named=0
+    // Jawne karty AI liczone niezależnie od silnika gry: z widoku gracza i z wpisów AI w przebiegu.
+    const open=new Set()
+    for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported'&&game.info().turn<2;n++){
+      const v=game.view().ai
+      for(const id of [...v.m,...v.s].filter(Boolean).map(c=>c[0]).concat(v.grave,v.banished))if(id)open.add(id)
+      for(const e of game.log())if(!e.rival)for(const id of [e.note?.c,...(e.note?.ids||[])])if(id)open.add(id)
+      const shown=game.shown()
+      assert.equal(shown.length,game.lines().length)
+      for(const l of shown){
+        assert.deepEqual(Object.keys(l).sort(),['end','executed','key','own','plan','skipped','total','turn'])
+        if(l.key==null)continue
+        named++
+        assert.equal(l.own,!!byKey.get(l.key).source)
+        for(const id of byKey.get(l.key).opening)assert.ok(open.has(id),'wyciek '+id+' w nazwie linii '+l.key)
+      }
+      state=state.status==='reaction'?game.answer(state.options.find(o=>o.pass).id,true):game.step(true)
+    }
+    assert.ok(named>0,'linia nie dostała nazwy po odkryciu kart otwarcia')
+    // Podsumowanie po grze podaje pełną nazwę każdej linii.
+    game.surrender()
+    assert.deepEqual(game.shown().map(l=>l.key),game.lines().map(l=>l.line.key))
+  }finally{game.close()}
+})
+test('Spis linii w widoku gracza: linia z kartą otwarcia, która została w ręce AI, nie zdradza jej nazwą przed końcem gry',()=>{
+  // Linia solvera 1.3 dla pary Tri-Brigade Fraktall + Effect Veiler: Veiler zostaje w ręce AI przez całą turę.
+  const veiler=97268402,pair=[opening[0],veiler]
+  assert.ok(!player.main.includes(veiler))
+  const l=lesson(ai,pair,discover(ai,pair,{budget:1,method:'deep'}).lines[0])
+  const line={key:'para-z-veilerem',opening:l.opening,picks:l.picks,score:50}
+  const game=createTraining({ai,player,seed:22,library:[line],turns:2})
+  try{
+    let state=game.begin(),hidden=0
+    for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported'&&game.info().turn<2;n++){
+      assert.ok(game.peek().hand.includes(veiler))
+      const shown=game.shown(),text=JSON.stringify([state,game.view(),game.log(),shown])
+      assert.ok(!text.includes(String(veiler))&&!text.includes(line.key),'wyciek karty z ręki AI w kroku '+n)
+      for(const x of shown){
+        // Ukryta linia: samo źródło (solver) i liczniki decyzji.
+        assert.deepEqual([x.key,x.own,x.plan,x.total>0],[null,false,true,true])
+        hidden++
+      }
+      state=state.status==='reaction'?game.answer(state.options.find(o=>o.pass).id,true):game.step(true)
+    }
+    assert.ok(hidden>0,'AI nie zagrało planu od linii z biblioteki')
+    assert.equal(game.lines()[0].line.key,line.key)
+    game.surrender()
+    assert.deepEqual(game.shown().map(x=>[x.key,x.own]),[[line.key,false]])
+  }finally{game.close()}
+})
