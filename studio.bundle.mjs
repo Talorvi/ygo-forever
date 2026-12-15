@@ -3259,6 +3259,8 @@ function boardEffects(frame, lookup2) {
   const scan2 = [...field, ...gy].some(toon) && [...field, ...gy].some(({ c }) => c.type & 2 && /\bToon\b/.test(c.name));
   const cat2 = 72921536, chimera = 1769875, shuraig2 = 99726621;
   const revive = gy.some((x2) => x2.id === chimera) && gy.some((x2) => x2.id === cat2);
+  const others = field.filter((x2) => x2.key === "monsters").length - 1;
+  const pointed = (text, s) => /number of monsters (?:it|this card) points to/i.test(text) ? Number(s.match(/^\s*●\s*(\d+)\+?\s*:/)?.[1] || 0) : 0;
   const route = "Chimera w GY: wygnaj j\u0105 i przywo\u0142aj Animimicat (Beast) z GY.";
   for (const { id, c, zone, key: key3 } of sources) {
     let add = function(kind, condition, limit = true) {
@@ -3274,6 +3276,7 @@ function boardEffects(frame, lookup2) {
       const full = /(?:^|[.\n]\s*)(?:This card is )?unaffected by (?:all |any )?(?:other )?cards?'? effects?\.(?:\s|$)/i;
       if (full.test(text)) towers.push(row("pe\u0142na niewra\u017Cliwo\u015B\u0107", text.match(full)[0].trim().replace(/^\.\s*/, "")));
       else for (const s of text.split(/(?<=\.)\s+|\n/)) {
+        if (pointed(text, s) > others) continue;
         if (/unaffected by/i.test(s)) protection.push(row("odporno\u015B\u0107 cz\u0119\u015Bciowa lub warunkowa", s));
         else if (/cannot be (?:targeted|destroyed)|(?:cannot|neither player can) target this card/i.test(s)) protection.push(row("ochrona", s));
       }
@@ -3331,6 +3334,10 @@ function boardEffects(frame, lookup2) {
       if (!fast && !(lock && zone === "pole" && !/[:;]/.test(s))) continue;
       if (/special summon.*(?:negate (?:its|their) effects|return it to the hand)/i.test(effect)) continue;
       if (/discard 1 card/i.test(s) && !frame.hand?.length) continue;
+      if (zone === "pole" && pointed(text, s) > others) {
+        note("Efekt wymaga " + pointed(text, s) + " wskazywanych potwor\xF3w; innych odkrytych potwor\xF3w na polu: " + others + ".");
+        continue;
+      }
       const kind = /\bnegate\b/i.test(effect) ? "negacja" : lock ? "lock" : /opponent|on the field|either GY/i.test(s) && /\b(?:destroy|banish|shuffle|return|take control|place .*bottom|send .*to the GY)\b/i.test(effect) ? "usuwanie" : null;
       if (kind) {
         add(kind, handTrap || /any of these effects/i.test(s) ? text : s, hard || kind === "lock");
@@ -3391,13 +3398,14 @@ function value(b2) {
   const result = boardEffects(b2, card);
   for (const x2 of result.interactions) total2 += x2.worth;
   total2 += result.towers.length;
+  const guarded = new Set(result.protection.filter((x2) => x2.kind.startsWith("odporno\u015B\u0107")).map((x2) => x2.id));
   const down = b2.facedown.slice();
   for (const id of b2.monsters) {
     const i = down.indexOf(id);
     if (i >= 0) {
       down.splice(i, 1);
       total2 += 0.2;
-    } else total2 += traits(id).body;
+    } else total2 += traits(id).body + (guarded.has(id) ? 0.5 : 0);
   }
   for (const id of b2.spells) {
     const i = down.indexOf(id);

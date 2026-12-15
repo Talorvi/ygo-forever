@@ -19,6 +19,10 @@ export function boardEffects(frame,lookup){
  const scan=[...field,...gy].some(toon)&&[...field,...gy].some(({c})=>(c.type&2)&&/\bToon\b/.test(c.name))
  const cat=72921536,chimera=1769875,shuraig=99726621
  const revive=gy.some(x=>x.id===chimera)&&gy.some(x=>x.id===cat)
+ // „● N+:” pod „based on the number of monsters it points to”: efekt działa dopiero przy N wskazywanych potworach,
+ // a wskazywać można najwyżej tyle, ile jest innych odkrytych potworów na polu (stref strzałek zrzut nie zna).
+ const others=field.filter(x=>x.key==='monsters').length-1
+ const pointed=(text,s)=>/number of monsters (?:it|this card) points to/i.test(text)?Number(s.match(/^\s*●\s*(\d+)\+?\s*:/)?.[1]||0):0
  const route='Chimera w GY: wygnaj ją i przywołaj Animimicat (Beast) z GY.'
  for(const {id,c,zone,key} of sources){
   const text=c.text||'',trap=!!(c.type&4),quickSpell=!!(c.type&2&&c.type&0x10000)
@@ -34,6 +38,7 @@ export function boardEffects(frame,lookup){
    const full=/(?:^|[.\n]\s*)(?:This card is )?unaffected by (?:all |any )?(?:other )?cards?'? effects?\.(?:\s|$)/i
    if(full.test(text))towers.push(row('pełna niewrażliwość',text.match(full)[0].trim().replace(/^\.\s*/,'')))
    else for(const s of text.split(/(?<=\.)\s+|\n/)){
+    if(pointed(text,s)>others)continue
     if(/unaffected by/i.test(s))protection.push(row('odporność częściowa lub warunkowa',s))
     else if(/cannot be (?:targeted|destroyed)|(?:cannot|neither player can) target this card/i.test(s))protection.push(row('ochrona',s))
    }
@@ -82,6 +87,7 @@ export function boardEffects(frame,lookup){
    if(!fast&&!(lock&&zone==='pole'&&!/[:;]/.test(s)))continue
    if(/special summon.*(?:negate (?:its|their) effects|return it to the hand)/i.test(effect))continue
    if(/discard 1 card/i.test(s)&&!frame.hand?.length)continue
+   if(zone==='pole'&&pointed(text,s)>others){note('Efekt wymaga '+pointed(text,s)+' wskazywanych potworów; innych odkrytych potworów na polu: '+others+'.');continue}
    const kind=/\bnegate\b/i.test(effect)?'negacja':lock?'lock':
     /opponent|on the field|either GY/i.test(s)&&/\b(?:destroy|banish|shuffle|return|take control|place .*bottom|send .*to the GY)\b/i.test(effect)?'usuwanie':null
    if(kind){add(kind,handTrap||/any of these effects/i.test(s)?text:s,hard||kind==='lock');break}

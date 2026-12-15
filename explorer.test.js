@@ -612,3 +612,45 @@ test('SELECT_SUM w silniku: sumLegal zgadza się z silnikiem dla każdej kombina
   assert.deepEqual(search(ars,[98684220],{budget:8}).issues,[])
   assert.deepEqual(discover(ars,[98684220],{budget:4,width:2}).issues.filter(x=>/SELECT_SUM/.test(x)),[])
 })
+// Talia rytualna: solver przeprowadza Ritual Summon z jednej karty i zostawia potwora rytualnego na polu końcowym.
+import {discover as ritualDiscover} from './discovery.js'
+import {value as ritualValue} from './evaluate.js'
+import {boardEffects as ritualEffects} from './board-effects.js'
+import {card as ritualCard} from './cards.js'
+import {fieldKeys as ritualKeys} from './studio-analysis.js'
+test('Rytuał Ars Magna: metoda 1.3 z budżetem 6 daje linię z potworem rytualnym na polu, a ocena pola liczy niewrażliwość warunkową i nie liczy efektu Link bez wskazywanych potworów',()=>{
+  const ars=parse(readFileSync('ars-magna.ydk','utf8')),MAGICIAN=44001993,CHAOS=98684220,MEDICLIUS=4063756,DHARC=8264361,RAGGED=24461358,TRUNADE=2729965
+  const empty={monsters:[],spells:[],hand:[],grave:[],banished:[],facedown:[]}
+  const ritual=id=>!!(ritualCard(id).type&1)&&!!(ritualCard(id).type&0x80)
+  const ends=l=>l.board.monsters.some(ritual)&&!l.board.facedown.some(ritual)
+  // „● 3: (Quick Effect) banish…” i „● 2+: Unaffected…” liczą się dopiero przy tylu innych odkrytych potworach na polu.
+  const own=(monsters,key)=>ritualEffects({...empty,monsters},ritualCard)[key].filter(x=>x.id===MEDICLIUS)
+  assert.deepEqual([own([MEDICLIUS],'interactions').length,own([MEDICLIUS],'protection').length],[0,0])
+  assert.match(own([MEDICLIUS],'notes')[0].condition,/wymaga 3 wskazywanych potworów; innych odkrytych potworów na polu: 0/)
+  assert.deepEqual([own([MEDICLIUS,DHARC,DHARC],'interactions').length,own([MEDICLIUS,DHARC,DHARC],'protection').length],[0,1])
+  assert.deepEqual(own([MEDICLIUS,DHARC,DHARC,DHARC],'interactions').map(x=>x.kind),['usuwanie'])
+  // Zakryty potwór nie jest wskazywanym odkrytym potworem.
+  assert.equal(ritualEffects({...empty,monsters:[MEDICLIUS,DHARC,DHARC,DHARC],facedown:[DHARC]},ritualCard).interactions.length,0)
+  // Niewrażliwość warunkowa to pół wieży, raz na potwora; potwór bez niej wart tyle, co przedtem.
+  assert.equal(ritualValue({...empty,monsters:[MAGICIAN]}),0.98)
+  assert.equal(ritualValue({...empty,monsters:[DHARC]}),0.4)
+  assert.equal(ritualValue({...empty,monsters:[MAGICIAN],facedown:[MAGICIAN]}),0.2)
+  // Jedna karta: rytuał kończy się w 39. decyzji, linia odtwarza się w silniku.
+  const solo=ritualDiscover(ars,[CHAOS],{budget:6,method:'deep'})
+  const line=solo.lines.filter(ends).sort((a,b)=>a.steps.length-b.steps.length)[0]
+  assert.deepEqual(solo.issues,[])
+  assert.ok(line,'linia kończąca się potworem rytualnym')
+  assert.ok(line.board.monsters.includes(MAGICIAN))
+  assert.ok(line.steps.length<=48)
+  assert.equal(line.steps.filter(s=>/^Wybierz · .+ \(suma 8\)$/.test(s.label)).length,1)
+  assert.ok(replay(ars,[CHAOS],line))
+  // Dwie karty: pole z potworem rytualnym jest wśród trzech układów, które pokazuje aplikacja.
+  const pair=ritualDiscover(ars,[RAGGED,TRUNADE],{budget:6,method:'deep'}),shown=[]
+  for(const l of pair.lines){
+    const k=ritualKeys(l.board).join()
+    if(!shown.some(x=>x.k===k))shown.push({k,l})
+  }
+  const top=shown.slice(0,3).map(x=>x.l).find(ends)
+  assert.ok(top,'pole z potworem rytualnym wśród trzech pokazywanych')
+  assert.ok(replay(ars,[RAGGED,TRUNADE],top))
+})

@@ -51,11 +51,13 @@ export function value(b){
   const result=boardEffects(b,card)
   for(const x of result.interactions)total+=x.worth
   total+=result.towers.length
+  // Niewrażliwość częściowa lub warunkowa to pół wieży, raz na potwora.
+  const guarded=new Set(result.protection.filter(x=>x.kind.startsWith('odporność')).map(x=>x.id))
   const down=b.facedown.slice()
   for(const id of b.monsters){
     const i=down.indexOf(id)
     if(i>=0){down.splice(i,1);total+=0.2}
-    else total+=traits(id).body
+    else total+=traits(id).body+(guarded.has(id)?0.5:0)
   }
   for(const id of b.spells){
     const i=down.indexOf(id)
