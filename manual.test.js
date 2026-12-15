@@ -272,3 +272,26 @@ test('Własne combo: deklaracja nazwy jest decyzją gracza, zapisuje się kodem 
  assert.doesNotThrow(()=>plan({kind:'insight',scope:'solo',threads:1,budget:2,ydk:readFileSync('toon.ydk','utf8'),manual:[{key:saved.line.key,opening:base.opening,picks}]}))
  assert.ok(Number.isInteger(followup(toon,saved.line).options))
 })
+// Prowadzi „Własne combo” pierwszymi opcjami do stanu spełniającego warunek.
+function manualUntil(d,hand,done){
+ let s=manualState(d,hand)
+ for(let i=0;i<40&&!done(s);i++)s=manualState(d,hand,[...s.picks,s.prompt.options[0].index])
+ return s
+}
+test('Pytanie silnika do biernego przeciwnika: Dark Magical Curtain dostaje odmowę z treścią pytania zamiast braku obsługi',async()=>{
+ const {search}=await import('./search.js')
+ const ars=parse(readFileSync('ars-magna.ydk','utf8')),CURTAIN=41350417
+ const r=search(ars,[CURTAIN],{budget:8})
+ assert.deepEqual(r.issues,[])
+ const line=r.lines.find(l=>l.steps.some(s=>s.label==='Przeciwnik odmawia'))
+ assert.deepEqual(line.steps.find(s=>s.label==='Przeciwnik odmawia').response.yes,false)
+ assert.ok(line.board.monsters.length>0)
+ // We „Własnym combo” odmowa jest krokiem wymuszonym z pytaniem karty w opisie.
+ const s=manualUntil(ars,[CURTAIN],s=>s.trail.some(t=>t.label==='Przeciwnik odmawia'))
+ const step=s.trail.find(t=>t.label==='Przeciwnik odmawia')
+ assert.equal(step.forced,true)
+ assert.equal(step.rival,true)
+ assert.deepEqual(step.note.q,[CURTAIN,1])
+ assert.equal(explainStep(step.label,step.note,card).text,'Przeciwnik · Dark Magical Curtain: „Special Summon 1 DARK Spellcaster monster from your hand or Deck?” · Nie')
+ assert.equal(s.issue,null)
+})

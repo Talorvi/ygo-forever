@@ -4,6 +4,7 @@ import {parsePsct} from './psct.js'
 // explainStep() zamienia etykietę i notatkę na tekst. Etykiety z decisions.js zostają bez zmian, bo są częścią zapisu linii.
 // Notatka: k rodzaj, c karta, l strefa, d indeks efektu (strN z bazy), g tekst systemowy, q [karta,indeks] cudzego tekstu,
 // cl ogniwo łańcucha, w łańcuch miał kilka ogniw, h podpowiedź wyboru, e [karta,strefa,efekt,ogniwo,faza,rywal] efekt w tle,
+// p pytanie zadane rywalowi, sum suma wartości zestawu (SELECT_SUM),
 // ids wybrane karty, z ich strefa, mv [karta,skąd,dokąd,1 koszt|2 materiał], n liczba, f podpowiedź wyboru po liczbie, a odpowiedź, i opcja.
 const STEP_ZONE={1:['z talii','do talii'],2:['z ręki','do ręki'],4:['z pola','na pole'],8:['z pola','na pole'],16:['z cmentarza','na cmentarz'],32:['z wygnanych','do wygnanych'],64:['z Extra Decku','do Extra Decku'],128:['z materiałów Xyz','pod potwora Xyz']}
 // Podpowiedzi wyboru silnika (HINTMSG_* z constant.lua): czasownik i ewentualna strefa docelowa.
@@ -106,7 +107,13 @@ export function stepTracker(){
  }
  // Notatka do wybranej decyzji gracza; pasy, strefy i pozycje nie mają notatki i nie zamykają poprzedniej.
  function decide(m,step){
-   if(m.player!==0)return last=null
+   if(m.player!==0){
+     last=null
+     // Odmowa biernego przeciwnika: pytanie silnika zostaje w notatce, żeby krok miał czytelny opis.
+     if(step.label!=='Przeciwnik odmawia')return null
+     const e=context()
+     return {k:'y',p:1,...(m.code?{c:m.code,l:m.location}:null),...stepDesc(m.description,m.code||0),a:0,...(e?{e}:null)}
+   }
    const h=stepHintValue(hint);hint=null
    if(/^(Pas$|Strefa |Pozycja )/.test(step.label))return last=null
    const num=number,e=context()
@@ -271,6 +278,7 @@ export function explainStep(label,note,lookup,max=130){
    out.card=note.c
  }else if(k==='y'){
    const answer=' · '+(note.a?'Tak':'Nie')
+   if(note.p)parts.push('Przeciwnik · ')
    if(note.c){
      const ef=stepEffect(lookup(note.c),note)
      cardPart(note.c,ef.block?.id)

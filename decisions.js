@@ -60,6 +60,8 @@ export function choices(m,deck,want){
   const pick=(cards,action)=>cards.map((c,index)=>make(action+' · '+name(c.code),{index}))
   if(m.player===1){
     if(m.type===M.SELECT_CHAIN&&!m.forced) return [make('Przeciwnik pasuje',{index:null})]
+    // Bierny przeciwnik nie korzysta z propozycji efektu (np. przywołania z własnej talii przy Dark Magical Curtain).
+    if(m.type===M.SELECT_YESNO||m.type===M.SELECT_EFFECTYN) return [make('Przeciwnik odmawia',{yes:false})]
     return []
   }
   switch(m.type){
