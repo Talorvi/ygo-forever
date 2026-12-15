@@ -50,10 +50,10 @@ function play(library,interrupt,more){
     return game.diagnostics()
   }finally{game.close()}
 }
-function verify(library,total,more){
+function verify(library,total,more,cut='diverged:SELECT_IDLECMD'){
   for(const stop of [false,true]){
     assert.deepEqual(play(library,stop,more),{executed:stop?2:total,total,handed:true,issue:null,
-      reason:stop?'diverged:SELECT_IDLECMD':'complete'})
+      reason:stop?cut:'complete'})
   }
 }
 test('AI: liczy kopie, preferuje własne/importowane, potem wynik solvera',()=>{
@@ -81,7 +81,8 @@ test('AI: solver na pięciu kartach, pas 7/7 vs Ash 2/7',()=>{
   }
   const was=turn(true),now=turn(false)
   assert.equal(was.lines[0].executed,7)
-  assert.equal(now.lines.length,0)
+  // Jedyny zapis to plan tury z samego przeszukiwania (bez linii wiodącej).
+  assert.deepEqual(now.lines.map(l=>[l.plan,l.line.key]),[[true,null]])
   assert.ok(now.n>was.n,now.n+' vs '+was.n)
 })
 test('AI: linia ręczna, pas 129/129 vs Ash 2/129',()=>{
@@ -89,10 +90,14 @@ test('AI: linia ręczna, pas 129/129 vs Ash 2/129',()=>{
   const {picks}=lesson(ai,opening,{steps:oracle.steps,board:oracle.next.board})
   assert.equal(picks.length,174)
   const {line}=manualLine(ai,opening,picks)
-  verify([line],129)
+  // Plan tury zaczyna się linią ręczną i ma jej 129 decyzji; po Ash Blossom AI przelicza plan (zapis kończy się 'interrupted').
+  verify([line],129,{},'interrupted')
+  verify([line],129,{whole:false})
 })
 test('AI: bez linii powód to no-line, uszkodzony zapis jawnie zatrzymuje sesję',()=>{
-  assert.equal(play([],false).reason,'no-line')
+  assert.equal(play([],false,{whole:false}).reason,'no-line')
+  // Z planem tury pusta biblioteka daje plan z samego przeszukiwania.
+  assert.equal(play([],false).reason,'complete')
   assert.deepEqual(session([{opening,picks:[255]}]).step(),{status:'unsupported',issue:'invalid-line'})
 })
 test('AI: po przerwaniu gra inną linię z ręki, a log i widok nie pokazują jej ukrytych kart',()=>{
@@ -588,7 +593,7 @@ function waryTurn({wary,placed=[openNegate],deck=Array(20).fill(CELTIC),seed=7,a
       for(const o of state.options)if(o.code)offered.add(o.code)
       state=game.answer((answer(state)??state.options.find(o=>o.pass)).id)
     }
-    return {state,hand,offered,log:game.log(),labels:game.log().filter(e=>!e.rival).map(e=>e.label),stats:game.stats().ai,view:game.view(),fault:game.fault()}
+    return {state,hand,offered,log:game.log(),labels:game.log().filter(e=>!e.rival&&!e.drafted).map(e=>e.label),stats:game.stats().ai,view:game.view(),fault:game.fault()}
   }finally{game.close()}
 }
 test('Jawne interakcje: z opcji łańcucha rywala zostają tylko karty, które AI widzi',()=>{
@@ -930,8 +935,75 @@ test('Podsumowanie tury AI w przebiegu: liczba interakcji pola i najlepsza znana
     assert.ok(e,'brak wpisu')
     assert.deepEqual([e.turn,e.known,e.note,e.open],[1,manual.field,null,true])
     assert.equal(e.interactions,boardEffects(game.built(),card).interactions.length)
-    assert.match(e.label,/^Pole AI po turze • interakcje: \d+ • najlepsza znana linia dla tej ręki: \d+$/)
+    assert.match(e.label,/^Pole AI po turze • pole: \d+ interakcji • plan tury: wykonano \d+ z \d+ decyzji • najlepsza znana linia dla tej ręki: \d+$/)
+    assert.deepEqual(Object.keys(e.done).sort(),['again','executed','plan','total'])
   }finally{game.close()}
+})
+// Plan tury na całej ręce: tura 1 AI na talii Fraktall z biblioteką (linie solvera i linia ręczna), do początku tury gracza.
+function planTurn(more={},interrupt=false){
+  const {manual,solver}=fraktallLines()
+  const game=createTraining({ai,player,seed:22,library:[...solver,manual],turns:2,...more}),seen=[]
+  try{
+    let state=game.begin(),used=false
+    for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported'&&game.info().turn<2;n++){
+      seen.push(JSON.stringify([state,game.view(),game.log()]))
+      if(state.status!=='reaction'){state=game.step(true);continue}
+      const hit=interrupt&&!used&&state.options.find(o=>o.code===ash)
+      if(hit)used=true
+      state=game.answer((hit||state.options.find(o=>o.pass)).id,true)
+    }
+    seen.push(JSON.stringify([state,game.view(),game.log()]))
+    const trace=game.trace()
+    return {manual,used,seen,hidden:game.peek(),field:fieldCount(game.built()),lines:game.lines(),log:game.log(),cut:trace.some(e=>e.ev==='leave'&&e.why==='limit')||trace.some(e=>e.ev==='end'&&e.tired),
+      ms:trace.find(e=>e.ev==='end')?.ms}
+  }finally{game.close()}
+}
+test('Plan tury na całej ręce: jedna sekwencja z linią gracza na czele, pole nie gorsze niż linia ręczna i niż linia z dogrywaniem, sygnał planowania i licznik w podsumowaniu',()=>{
+  const calls=[]
+  const plan=planTurn({notify:m=>calls.push(m)}),old=planTurn({whole:false})
+  assert.ok(plan.manual.field>=5)
+  assert.ok(plan.field>=plan.manual.field,plan.field+' < '+plan.manual.field)
+  assert.ok(plan.field>=old.field,plan.field+' < '+old.field)
+  // Sygnał dla interfejsu przychodzi raz, przed liczeniem, z budżetem planu w granicach limitu myślenia tury (6,5 s).
+  assert.equal(calls.length,1)
+  assert.deepEqual([calls[0].kind,calls[0].again],['plan',false])
+  assert.ok(calls[0].ms>=500&&calls[0].ms<=6500)
+  assert.ok(!plan.cut&&plan.ms<=6500,'myślenie '+plan.ms)
+  // Plan jest jednym zapisem w spisie linii: zaczyna się linią gracza i jest wykonany do końca.
+  const first=plan.lines[0]
+  assert.deepEqual([first.plan,first.line.key,first.end,first.turn],[true,'manual','complete',1])
+  assert.ok(first.executed>0&&first.executed<=first.total)
+  const drafted=plan.log.filter(e=>e.drafted),recap=plan.log.find(e=>e.recap)
+  assert.equal(drafted.length,1)
+  assert.match(drafted[0].label,/^AI planuje turę na całej ręce • plan: \d+ decyzji$/)
+  assert.deepEqual([drafted[0].note,drafted[0].open,'ms' in drafted[0],drafted[0].runs>0],[null,true,false,true])
+  assert.equal(recap.label,'Pole AI po turze • pole: '+recap.interactions+' interakcji • plan tury: wykonano '+first.executed+' z '+first.total+' decyzji • najlepsza znana linia dla tej ręki: '+plan.manual.field)
+  assert.deepEqual(recap.done,{plan:true,executed:first.executed,total:first.total,again:0})
+  // Bez planu licznik dotyczy pierwszej linii tury.
+  assert.match(old.log.find(e=>e.recap).label,/ • linia: wykonano \d+ z \d+ decyzji • /)
+  assert.ok(!old.log.some(e=>e.drafted)&&!old.lines.some(l=>l.plan))
+  // To samo ziarno daje ten sam przebieg.
+  assert.deepEqual(planTurn().log.map(e=>e.label),plan.log.map(e=>e.label))
+})
+test('Plan tury na całej ręce: po odpowiedzi gracza AI przelicza plan od bieżącego stanu i gra dalej, a wpisy o planie nie zdradzają ukrytych kart',()=>{
+  const calls=[]
+  const cut=planTurn({notify:m=>calls.push(m)},true)
+  assert.ok(cut.used,'gracz nie dostał okna z Ash Blossom')
+  assert.deepEqual(calls.map(c=>c.again),[false,true])
+  assert.ok(calls[1].ms>=500&&calls[0].ms+calls[1].ms<=6500)
+  assert.ok(!cut.cut&&cut.ms<=6500,'myślenie '+cut.ms)
+  // AI nie kończy tury na przerwanej linii: po odpowiedzi gra kolejne decyzje i zostawia pole.
+  const at=cut.log.findIndex(e=>e.rival&&e.codes?.[0]===ash)
+  assert.ok(at>0)
+  assert.ok(cut.log.slice(at+1).filter(e=>!e.rival&&!e.recap&&!e.drafted&&e.turn===1).length>3)
+  assert.ok(cut.field>=1,'pole '+cut.field)
+  const recap=cut.log.find(e=>e.recap)
+  assert.match(recap.label,/ • plan tury: wykonano \d+ z \d+ decyzji/)
+  // Karty, które zostały w ręce AI, nie pojawiają się w niczym, co dostał gracz (wpisy planu to same liczby).
+  const board=cut.log.flatMap(e=>(e.note?.mv||[]).filter(x=>x[1]===1&&x[2]===2).map(x=>x[0]))
+  const secret=cut.hidden?cut.hidden.hand.filter(id=>!board.includes(id)&&!player.main.includes(id)):[]
+  for(const text of cut.seen)for(const id of secret)assert.ok(!text.includes(String(id)),'wyciek '+id)
+  for(const e of cut.log.filter(e=>e.drafted))assert.deepEqual([e.note,e.line],[null,null])
 })
 import {sumChoice} from './simulator.js'
 test('Zestaw o wymaganej sumie: gracz dostaje listę zestawów, AI oddaje najmniej wartościowy',()=>{

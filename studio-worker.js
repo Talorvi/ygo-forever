@@ -36,7 +36,7 @@ function trainReport(state){
  for(const o of state.options||[])for(const id of [...o.codes,...noted(o.note)])ids.add(id)
  // Interakcje liczymy z pola, z którym gracz zaczyna swoją turę; gdy do niej nie doszło, z pola końcowego.
  const board=over?game.built()??game.board():null,fx=board&&boardEffects(board,card)
- return {type:'train',state,view,log,events:game.events(),lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,skipped:l.skipped,total:l.total,end:l.end,turn:l.turn})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
+ return {type:'train',state,view,log,events:game.events(),lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,skipped:l.skipped,total:l.total,end:l.end,turn:l.turn,plan:!!l.plan})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
    summary:fx?{interactions:fx.interactions.length,towers:fx.towers.length}:null,cards:lookup([...ids].filter(Boolean))}
 }
 async function init(data){
@@ -147,7 +147,8 @@ self.onmessage=async({data})=>{
       const strategy=data.strategy??'auto',level=data.level??'normal'
       if(strategy!=='auto'&&!STRATEGIES[strategy])throw Error('Nieznana strategia AI.')
       if(!LEVELS[level])throw Error('Nieznany poziom przeszukiwania.')
-      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level})
+      // trainPlan: sygnał wysłany tuż przed planowaniem tury, żeby strona pokazała je, zanim worker zacznie liczyć.
+      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again})})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')

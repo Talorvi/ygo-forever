@@ -362,6 +362,12 @@ const WARY_WINDOWS=3,WARY_OFFERS=2,WARY_BAITS=2,WARY_LINES=2,WARY_EDGE=0.1
 // Budowanie pola: limit decyzji na turę, ile linii biblioteki AI porównuje w kopiach pojedynku na rundę, ile rund linii i przeszukiwań na turę,
 // głębokość rozgrywki przeszukiwania i różnica oceny, przy której linia gracza ma pierwszeństwo przed lepiej ocenioną linią solvera.
 const BUILD_DECISIONS=400,LINE_SIMS=6,LINE_ROUNDS=8,LINE_COMPILES=16,BUILD_SEARCHES=6,BUILD_DEPTH=160,OWN_EDGE=0.5,GAIN=0.1
+// Plan tury na całej ręce: jaka część limitu myślenia tury idzie na plan, jaka część tego czasu najwyżej na linie biblioteki i na cały łańcuch linii i przeszukiwań (ziarno),
+// ile rozgrywek ma przeszukiwanie (krotność budżetu poziomu), jego głębokość,
+// przy ilu własnych kartach na polu tura po pierwszej też zaczyna się od planu i ile kosztuje w ocenie jedna decyzja planu.
+const PLAN_SHARE=0.7,PLAN_LINES=0.45,PLAN_CHAIN=1,PLAN_RUNS=2,PLAN_DEPTH=240,PLAN_FIELD=1,PLAN_STEP=0.002
+// Plan tury bez linii wiodącej (samo przeszukiwanie) w spisie linii.
+const NO_LINE={key:null,opening:[],picks:[]}
 
 // Decyzje jednej strony. Mózg widzi siebie zawsze jako stronę 0 i zna tylko to, co ta strona widzi przy stole.
 // baseline: polityka z wersji 3edfd53 (linie od pierwszego kroku, zachłanna polityka zapasowa, reakcje z samego tekstu), do porównań.
@@ -370,9 +376,11 @@ const BUILD_DECISIONS=400,LINE_SIMS=6,LINE_ROUNDS=8,LINE_COMPILES=16,BUILD_SEARC
 // previous: budowanie pola jak w wersji 4510f1c (pierwsza linia po ocenie z biblioteki, do 3 dogrywanych linii bez sprawdzenia, jedno przeszukiwanie
 // 8 rozgrywek na 40 decyzji, limit czasu tury liczony zegarem od początku tury), do porównań.
 // now: zegar w ms (domyślnie systemowy); testy wstrzykują własny, żeby symulować przerwy między decyzjami.
-function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now}){
+// whole: tura budowania pola zaczyna się od planu na całej ręce (draft); notify({kind:'plan',ms,again}): sygnał tuż przed planowaniem.
+function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null}){
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
+  let drafted=false,replan=false
   let bait=null
   const w=STRATEGIES[strategy]??STRATEGIES.midrange,think=LEVELS[level]??LEVELS.normal,turnMs=baseline?AI_MS:AI_MS+think.ms
   const old=baseline||previous||!fork,cap=old?AI_DECISIONS:BUILD_DECISIONS
@@ -409,6 +417,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         own=m.player===0
         if(own)stats.turns++
         spent=0;lineRounds=0;linesOpen=true
+        drafted=replan=false
         // Nowa tura: linia z poprzedniej tury jest zamknięta, a limity i próby linii liczą się od zera.
         if(current)leave('turn-end')
         if(turn>1||!baseline){tried.clear();extra=made=acts=swings=0;used.clear()}
@@ -423,7 +432,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(m.type===M.NEW_PHASE){phase=m.phase;summoned=null}
       if(m.type===M.CHAINING){
         links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description,size:m.chain_size})
-        if(m.triggering_controller===1){theirActs++;show(m.code)}
+        // Odpowiedź rywala w Main Phase tury AI: plan tury zostanie przeliczony przy najbliższej swobodnej decyzji.
+        if(m.triggering_controller===1){theirActs++;show(m.code);if(own&&drafted&&phase===4)replan=true}
         // Wpis o wabieniu pojawia się dopiero, gdy karta-przynęta jest aktywowana, czyli jawna.
         else if(bait){
           if(bait.code===m.code)thoughts.push(bait.label)
@@ -453,6 +463,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       return
     }
     mark('leave',{why,key:current.line.key,executed:current.executed,skipped:current.skipped,total:current.plan.length})
+    if(current.sated&&why==='complete'&&!current.skipped)planned=true
     current.end=reason=why
     current=null
   }
@@ -511,13 +522,14 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // z biblioteki, najwyżej dwie na to samo otwarcie i trzy własne). Każdą AI rozgrywa w kopii pojedynku i bierze tę, po której ocena pojedynku jest
   // najwyższa; linia gracza wygrywa przy porównywalnej ocenie. Linia jest grana do miejsca, w którym ocena była najwyższa, a linia, która
   // nie poprawia bieżącego stanu, odpada na tę turę. Tak samo dobierane są kolejne linie dla pozostałych kart.
+  const candidates=(hand,near)=>library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&!tried.has(l))
+    .map(l=>({l,fit:fits(hand,l.opening),share:l.opening.filter(id=>near.has(id)).length/Math.max(1,l.opening.length)}))
+    .filter(x=>x.fit||x.share>0)
+    .sort((a,b)=>Number(isOwn(b.l))-Number(isOwn(a.l))||Number(b.fit)-Number(a.fit)||(b.l.score??0)-(a.l.score??0)||b.share-a.share)
   function bestLine(m,value,legal){
     const start=now(),hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
     const keys=legal.map(c=>key(m,c)),base=rate(stateOf(value))
-    const pool=library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&!tried.has(l))
-      .map(l=>({l,fit:fits(hand,l.opening),share:l.opening.filter(id=>near.has(id)).length/Math.max(1,l.opening.length)}))
-      .filter(x=>x.fit||x.share>0)
-      .sort((a,b)=>Number(isOwn(b.l))-Number(isOwn(a.l))||Number(b.fit)-Number(a.fit)||(b.l.score??0)-(a.l.score??0)||b.share-a.share)
+    const pool=candidates(hand,near)
     const hits=[],per=new Map()
     let owned=0,compiled=0
     for(const {l,fit} of pool){
@@ -588,11 +600,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Przeszukiwanie od bieżącego stanu metodą 1.3: każda rozgrywka to kopia pojedynku odtworzona od początku z zapisanych odpowiedzi,
   // dalej grana do końca Main Phase; wynik to najlepiej ocenione pole po drodze (ocena pojedynku, nie samego pola).
   // Zwraca plan (klucze znaczeń decyzji) albo null, gdy nic nie przebija bieżącego stanu.
-  function search(value){
-    searches++
+  // wide ({seed, from, runs, depth, ms}): przeszukiwanie planu tury; zwraca wszystkie znalezione pola do wyboru w draft.
+  // from: decyzje AI odtwarzane w każdej rozgrywce przed przeszukiwaniem (szukanie od końca łańcucha); seed: pierwsza rozgrywka.
+  function search(value,wide=null){
+    if(!wide)searches++
     stats.searches++
     // deepen porównuje termin z zegarem systemowym, więc termin liczony jest od niego, a nie od wstrzykniętego zegara.
-    const start=now(),deadline=Date.now()+Math.max(0,Math.min(turnMs-200-elapsed(),think.ms))
+    const start=now(),deadline=Date.now()+Math.max(0,wide?wide.ms:Math.min(turnMs-200-elapsed(),think.ms))
     const keysOf=new WeakMap(),base=rate(stateOf(value)),quiet={k:0,mine:false,used:false,busy:false,offers:new Map()}
     let runs=0,greedy=null
     const runner=(d,o,visit,settings)=>{
@@ -605,10 +619,15 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       })
       try{
         let v=f.value
+        for(let i=0;i<(wide?.from?.length??0)&&v&&!v.over&&alive;){
+          const q=v.msg,r=q.player===1?simRival(q,quiet):wide.from[i++].response
+          if(!r)break
+          v=f.next(r)
+        }
         for(let n=0;n<(old?400:1600)&&v&&!v.over&&alive;n++){
           const q=v.msg
           let r
-          if(q.player===1)r=careful?openRival(q,quiet,null):autoRival(q)
+          if(q.player===1)r=simRival(q,quiet)
           else{
             if(q.type===M.SELECT_BATTLECMD)break
             const now=v
@@ -626,9 +645,16 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(runs===1)greedy=last
     }
     let found
-    try{found=deepen(deck,[],{runs:old?think.runs:searches>1?Math.ceil(think.build/2):think.build,depth:old?SEARCH_DEPTH:BUILD_DEPTH,run:runner,outcome:rate,deadline})}catch{found={lines:[]}}
+    try{
+      found=wide?deepen(deck,[],{runs:wide.runs,depth:wide.depth,run:runner,outcome:rate,deadline,...(wide.seed?.length?{seed:wide.seed}:{})})
+        :deepen(deck,[],{runs:old?think.runs:searches>1?Math.ceil(think.build/2):think.build,depth:old?SEARCH_DEPTH:BUILD_DEPTH,run:runner,outcome:rate,deadline})
+    }catch{found={lines:[]}}
     stats.runs+=runs
     stats.searchMs+=now()-start
+    if(wide){
+      const stepsOf=l=>{const steps=l.steps.map(s=>keysOf.get(s.response));return steps.some(s=>!s)?null:steps}
+      return {base,runs,deepest:found.stats?.deepest??0,issues:found.issues??[],lines:found.lines.map(l=>({steps:stepsOf(l),value:rate(l.board)})).filter(l=>l.steps)}
+    }
     let best=null
     for(const l of found.lines){
       const total=rate(l.board)-0.01*l.steps.length
@@ -645,6 +671,161 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     const others=found.lines.filter(l=>l!==best.l&&rate(l.board)-0.01*l.steps.length>=base+0.1)
       .sort((a,b)=>rate(b.board)-0.01*b.steps.length-(rate(a.board)-0.01*a.steps.length)).slice(0,WARY_LINES).map(stepsOf).filter(Boolean)
     return guard(value,[{steps},...others.map(steps=>({steps}))]).steps
+  }
+  // Rywal w rozgrywkach przeszukiwania i w próbach ziaren: pasuje (z przełącznikiem wary widzi tylko jawne karty).
+  const simRival=(q,st)=>careful?openRival(q,st,null):autoRival(q)
+  // Próba sekwencji w jednej kopii pojedynku z zapisem. AI gra kroki tak, jak zagra je przy stole (elastyczne dopasowanie, pas w nieprzewidzianym
+  // oknie, polityka przy wyborze obowiązkowym poza sekwencją), a wynik to dokładne decyzje do miejsca najwyższej oceny pojedynku:
+  // choices (ziarno przeszukiwania) i keys (plan). null, gdy sekwencja nie dochodzi do swobodnej decyzji.
+  function rehearse(steps){
+    const st={k:0,mine:false,used:false,busy:false,offers:new Map()},points=lp.slice(),done=[]
+    let alive=true,offset=0,drift=0,peak=null,peakAt=0,at=null
+    const f=fork(ms=>{for(const x of ms){lpFeed(points,x);if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false}})
+    try{
+      let v=f.value
+      for(let n=0;n<1600&&v&&!v.over&&alive;n++){
+        const q=v.msg
+        let r
+        if(q.player===1)r=simRival(q,st)
+        else{
+          if(q.type===M.SELECT_BATTLECMD)break
+          const legal=choices(q,deck),idle=q.type===M.SELECT_IDLECMD
+          if(idle){
+            const total=rate({...v.snapshot(),duel:features(v,points)})
+            if(peak==null||total>=peak){
+              const b=v.snapshot(),hand=v.hand(0)
+              peak=total;peakAt=done.length
+              at={keys:legal.map(x=>key(q,x)),hand,near:new Set([...hand,...b.monsters,...b.spells,...b.grave])}
+            }
+          }
+          while(steps[offset]?.pass&&q.type!==M.SELECT_CHAIN)offset++
+          const goal=steps[offset]
+          let c=goal&&legal.find(x=>key(q,x)===goal.id)
+          if(c){offset++;drift=0}
+          else if(!idle&&pass(q))c=legal.find(x=>x.response.index===null)
+          else{
+            const hit=goal&&matchPlan(steps,offset,legal.map(x=>key(q,x)),{idle,idleType:IDLE_TYPE})
+            if(hit){offset=hit.at+1;drift=0;c=legal[hit.index]}
+            else if(idle||++drift>12)break
+            else{const o=offPlan(q,legal,v);c=o&&legal.find(x=>equal(x.response,o))}
+          }
+          if(!c)break
+          done.push({c,id:key(q,c),pass:q.type===M.SELECT_CHAIN&&c.response.index===null})
+          r=c.response
+        }
+        if(!r)break
+        v=f.next(r)
+      }
+      if(peak==null)return null
+      const kept=done.slice(0,peakAt)
+      return {peak,at,choices:kept.map(x=>x.c),keys:kept.map(({id,pass})=>({id,pass}))}
+    }catch{return null}finally{f.close()}
+  }
+  // Plan tury na całej ręce. Ziarno: łańcuch złożony w kopiach pojedynku tak, jak AI budowałoby pole przy stole (najlepsza linia dla ręki,
+  // kolejne dla pozostałych kart, każda grana do miejsca najwyższej oceny, i przeszukiwania od końca), czyli „linia + dogrywanie”.
+  // Potem przeszukiwanie metodą 1.3 od bieżącego stanu z najlepszym ziarnem jako pierwszą rozgrywką, więc wynik nie jest gorszy od ziarna.
+  // Ziarno z linii gracza ma pierwszeństwo przy porównywalnej ocenie, także przy wyborze wyniku. rest: zapis przerwanego planu (przeliczenie
+  // po odpowiedzi rywala); jego pozostałe kroki są jednym z ziaren. Zwraca zapis planu albo null, gdy nic nie przebija bieżącego stanu.
+  function draft(m,value,legal,rest=null){
+    const start=now(),budget=Math.min(turnMs-elapsed()-500,Math.round(turnMs*PLAN_SHARE))
+    if(budget<500)return null
+    notify?.({kind:'plan',ms:budget,again:!!rest})
+    const hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
+    const keys=legal.map(c=>key(m,c)),base=rate(stateOf(value)),seeds=[]
+    const worth=s=>s.peak-PLAN_STEP*s.keys.length
+    const add=(r,lead,parts)=>{
+      if(!r?.keys.length||r.peak<base+GAIN)return null
+      const s={...r,lead,parts}
+      seeds.push(s)
+      return s
+    }
+    if(rest)add(rehearse(rest.plan.slice(rest.offset)),rest.line===NO_LINE?null:rest.line,rest.parts??[])
+    // Łańcuch jak przy stole, tylko w kopiach pojedynku. Runda linii: kandydaci dobierani do stanu po dotychczasowym łańcuchu, każdy zagrany
+    // za nim w kopii; zostaje ten o najwyższej ocenie (linia gracza przy porównywalnej), dopóki ocena rośnie. Gdy żadna linia nie pomaga,
+    // przeszukiwanie od końca łańcucha; jego wynik przedłuża łańcuch i wraca kolej na linie.
+    let cur={keys:[],choices:[],peak:base,at:{keys,hand,near},lead:null,parts:[]},compiled=0,rounds=0,probes=0,runs=0,spare=false
+    const spentMs=()=>now()-start
+    for(let open=true;;){
+      if(open&&rounds<LINE_ROUNDS){
+        rounds++
+        const hits=[],per=new Map()
+        let owned=0
+        for(const {l} of candidates(cur.at.hand,cur.at.near)){
+          if(hits.length>=LINE_SIMS||spentMs()>budget*PLAN_LINES)break
+          if(cur.parts.includes(l))continue
+          const own=isOwn(l),sig=l.opening.slice().sort((x,y)=>x-y).join(',')+(own?'o':'')
+          if((per.get(sig)||0)>=2||own&&owned>=3)continue
+          if(!plans.has(l)&&++compiled>LINE_COMPILES*2)break
+          const p=plan(l)
+          if(!p)continue
+          const hit=matchPlan(p,0,cur.at.keys,{idle:true,idleType:IDLE_TYPE})
+          if(!hit)continue
+          per.set(sig,(per.get(sig)||0)+1)
+          if(own)owned++
+          stats.lineSims++
+          const r=rehearse([...cur.keys,...p.slice(hit.at)])
+          if(r&&r.keys.length>cur.keys.length&&r.peak>=cur.peak+GAIN)hits.push({...r,lead:cur.lead??l,parts:[...cur.parts,l],own})
+        }
+        if(hits.length){
+          hits.sort((x,y)=>y.peak-x.peak)
+          cur=hits.find(h=>h.own&&h.peak>=hits[0].peak-OWN_EDGE)??hits[0]
+          seeds.push(cur)
+          continue
+        }
+        open=false
+      }
+      const left=budget*PLAN_CHAIN-spentMs()
+      if(probes>=BUILD_SEARCHES||left<300)break
+      const found=search(value,{from:cur.choices,runs:probes?Math.ceil(think.build/2):think.build,depth:BUILD_DEPTH,ms:Math.min(left,think.ms)})
+      probes++
+      runs+=found.runs
+      let best=null
+      for(const l of found.lines){
+        const total=l.value-0.01*l.steps.length
+        if(!best||total>best.total)best={total,l}
+      }
+      // spare: łańcuch skończył się, bo ani linia, ani przeszukiwanie nic nie dodaje (a nie przez brak czasu).
+      if(!best||best.total<cur.peak+GAIN){spare=found.runs>1||!found.lines.length;break}
+      // Dokładne decyzje i stan po przedłużeniu: ta sama sekwencja zagrana jeszcze raz z zapisem.
+      const r=rehearse([...cur.keys,...best.l.steps])
+      if(!r||r.keys.length<=cur.keys.length||r.peak<cur.peak+GAIN)break
+      cur={...r,lead:cur.lead,parts:cur.parts}
+      seeds.push(cur)
+      open=true
+    }
+    const top=list=>list.reduce((x,s)=>!x||worth(s)>=worth(x)?s:x,null)
+    const lead=top(seeds),mine=top(seeds.filter(s=>s.lead&&isOwn(s.lead)))
+    const seed=mine&&worth(mine)>=worth(lead)-OWN_EDGE?mine:lead
+    // Reszta budżetu: przeszukiwanie całej tury od bieżącego stanu z łańcuchem jako pierwszą rozgrywką (rozwidlenia także w jego środku).
+    const left=budget-spentMs()
+    const wide=left>300?search(value,{seed:seed?.choices,runs:think.build*PLAN_RUNS,depth:Math.max(PLAN_DEPTH,(seed?.keys.length??0)+80),ms:left}):null
+    const found=wide&&{...wide,runs:runs+wide.runs,lines:wide.lines.map(l=>({steps:l.steps,total:l.value-PLAN_STEP*l.steps.length}))}
+    const same=l=>seed.keys.every((k,i)=>l.steps[i]?.id===k.id)
+    let pick=null
+    for(const l of found?.lines??[])if(!pick||l.total>pick.total)pick=l
+    // Wynik, który zaczyna się całą linią gracza, wygrywa przy porównywalnej ocenie.
+    if(pick&&seed?.lead&&isOwn(seed.lead)&&!same(pick)){
+      let kept=null
+      for(const l of found.lines)if(same(l)&&(!kept||l.total>kept.total))kept=l
+      if(kept&&kept.total>=pick.total-OWN_EDGE)pick=kept
+    }
+    if(seed&&(!pick||pick.total<worth(seed)))pick={steps:seed.keys,total:worth(seed)}
+    let steps=pick&&pick.total>=base+GAIN?pick.steps:null
+    const from=steps&&seed&&same({steps})?seed:null
+    // Jawne interakcje rywala: plan i kolejne znalezione sekwencje porównane najgorszym przypadkiem.
+    if(steps&&careful&&exposed(value)){
+      const others=(found?.lines??[]).filter(l=>l.steps!==steps&&l.total>=base+GAIN).sort((x,y)=>y.total-x.total).slice(0,WARY_LINES)
+      const safe=guard(value,[{steps},...others.map(l=>({steps:l.steps}))])
+      steps=safe.steps
+    }
+    const ms=now()-start
+    mark('plan',{base,seeds:seeds.length,seed:seed?worth(seed):null,seedSteps:seed?.keys.length??0,own:!!seed?.lead&&isOwn(seed.lead),joined:seed?.parts.length??0,
+      best:pick?.total??null,steps:steps?.length??0,runs:found?.runs??0,deepest:found?.deepest??0,ms,again:!!rest,kept:!!from})
+    if(!steps)return null
+    for(const l of from?.parts??[])tried.add(l)
+    thoughts.push({label:(rest?'AI przelicza plan tury po Twojej odpowiedzi':'AI planuje turę na całej ręce')+' • plan: '+steps.length+' decyzji',plan:true,runs:found?.runs??runs})
+    // sated: plan to cały łańcuch, który sam wyczerpał linie i przeszukiwania; po jego ukończeniu nie ma czego dogrywać.
+    return {line:from?.lead??NO_LINE,plan:steps,offset:0,executed:0,skipped:0,drift:0,end:null,turn,whole:true,parts:from?.parts??[],sated:spare&&from===cur&&steps===pick.steps}
   }
   // Czy rywal ma jawną kartę (odkrytą na polu, w cmentarzu albo wśród odkrytych wygnanych), której tekst pozwala odpowiadać w turze AI.
   // To tylko tani filtr: bez takiej karty nic się nie zmienia i nic nie kosztuje. Czy odpowiedź jest legalna, mówi dopiero silnik.
@@ -965,10 +1146,31 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     const legal=options(m,value),idle=m.type===M.SELECT_IDLECMD
     const tired=made>=cap||elapsed()>turnMs
     if(tired&&current)leave('limit')
+    // Rywal odpowiedział w tej turze: plan liczony od nowa od bieżącego stanu w pozostałym budżecie; bez lepszego planu zostaje dotychczasowy.
+    if(replan&&idle&&phase===4&&!tired){
+      replan=false
+      const next=draft(m,value,legal,current?.whole?current:null)
+      if(next){
+        if(current)leave('interrupted')
+        planned=false
+        current=next
+        lines.push(current)
+        reason=null
+      }
+    }
     for(let n=0;n<16&&!tired;n++){
       if(!current){
         if(!idle||phase!==4||planned)break
         if(!old){
+          // Tura budowania pola (pierwsza własna albo z prawie pustym polem) zaczyna się od planu na całej ręce.
+          if(whole&&!drafted){
+            drafted=true
+            const b=value.snapshot()
+            if(stats.turns===1||b.monsters.length+b.spells.length<=PLAN_FIELD){
+              const next=draft(m,value,legal)
+              if(next){current=next;lines.push(current);reason=null;continue}
+            }
+          }
           // Granie do wyczerpania: kolejne linie i przeszukiwania, dopóki poprawiają ocenę i jest czas.
           if(grow(m,value,legal))continue
           planned=true
@@ -986,14 +1188,14 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       while(p[current.offset]?.pass&&m.type!==M.SELECT_CHAIN)current.offset++
       const goal=p[current.offset]
       const exact=goal&&legal.find(c=>key(m,c)===goal.id)
-      if(exact){current.offset++;current.executed++;current.drift=0;if(current.search)stats.played++;return {step:exact}}
+      if(exact){current.offset++;current.executed++;current.drift=0;if(current.search||current.line===NO_LINE)stats.played++;return {step:exact}}
       // Okno łańcucha, którego plan nie przewiduje: pas, plan zostaje.
       if(!idle&&pass(m))break
       const hit=goal&&matchPlan(p,current.offset,legal.map(c=>key(m,c)),{idle,idleType:IDLE_TYPE})
       if(hit){
         current.skipped+=hit.at-current.offset
         current.offset=hit.at+1;current.executed++;current.drift=0
-        if(current.search)stats.played++
+        if(current.search||current.line===NO_LINE)stats.played++
         return {step:legal[hit.index]}
       }
       if(idle){
@@ -1216,13 +1418,24 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(own){stats.ms+=took;stats.slowest=Math.max(stats.slowest,spent)}
       if(move&&!move.off){
         if(current?.search){move.line=null;move.search=true}
-        else move.line=lines.indexOf(current)
+        else{
+          move.line=lines.indexOf(current)
+          // Plan tury bez linii wiodącej to sekwencja z samego przeszukiwania.
+          if(current?.line===NO_LINE)move.search=true
+        }
       }
       return move
     },
     stop(why){if(current)leave(why)},
     cursor:()=>({line:current?.search?-1:lines.indexOf(current),executed:current?.search?null:current?.executed??null}),
-    lines:()=>lines.map(l=>({line:l.line,executed:l.executed,skipped:l.skipped,total:l.plan.length,end:l.end,turn:l.turn})),
+    lines:()=>lines.map(l=>({line:l.line,executed:l.executed,skipped:l.skipped,total:l.plan.length,end:l.end,turn:l.turn,...(l.whole?{plan:true}:{})})),
+    // Licznik do podsumowania tury: plan tury (z przeliczeniami) albo pierwsza linia tej tury; null, gdy AI nie grało ani planu, ani linii.
+    progress(t){
+      const mine=lines.filter(l=>l.turn===t),drafts=mine.filter(l=>l.whole),list=drafts.length?drafts:mine.slice(0,1)
+      if(!list.length)return null
+      const executed=list.reduce((sum,l)=>sum+l.executed,0)
+      return {plan:drafts.length>0,executed,total:executed-list.at(-1).executed+list.at(-1).plan.length,again:Math.max(0,drafts.length-1)}
+    },
     first:()=>lines[0],
     reason:()=>reason,
     replies:()=>replies.map(r=>({...r})),
@@ -1240,7 +1453,9 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // rival: zamiast gracza druga strona to drugie AI ({library, strategy, level, baseline}); wtedy gra nie zatrzymuje się na pytaniach do gracza.
 // wary (domyślnie włączone): w symulacjach własnej tury AI zakłada, że gracz użyje jawnych interakcji w najgorszym dla AI momencie (false: gracz w symulacjach pasuje, do porównań).
 // placed: scenariusz startowy, karty położone w strefach przed rozdaniem [{code, player (0 AI, 1 gracz), location, sequence, position}].
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now}){
+// whole (domyślnie włączone): tura budowania pola zaczyna się od planu na całej ręce (false: linia, potem dogrywanie, do porównań).
+// notify({kind:'plan',ms,again}): wywoływane tuż przed planowaniem tury, żeby interfejs mógł to pokazać, zanim worker zacznie liczyć.
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
     ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level])throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
@@ -1285,10 +1500,16 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
   }
   const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now})
+  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify})
+  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole})
   // Wpisy AI o decyzji zmienionej przez jawne interakcje gracza: wymieniają tylko jawne karty.
-  const drain=()=>{for(const label of brain.thoughts())log.push({label,note:null,cards:[],meta:{line:null,phase,turn,open:true,thought:true}})}
+  // Wpis o planie tury (plan:true) podaje tylko liczbę decyzji i liczbę sprawdzonych rozgrywek (bez czasu: przebieg jest powtarzalny).
+  const drain=()=>{
+    for(const t of brain.thoughts()){
+      if(t.plan)log.push({label:t.label,note:null,cards:[],meta:{line:null,phase,turn,open:true,drafted:true,runs:t.runs}})
+      else log.push({label:t,note:null,cards:[],meta:{line:null,phase,turn,open:true,thought:true}})
+    }
+  }
   const table=openTable(setup,messages=>{
     track.feed(messages)
     motion.feed(messages)
@@ -1407,8 +1628,12 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
           const known=brain.potential(turn-1)
           if(known!=null&&!baseline){
             const fx=boardEffects(last.snapshot(),card),n=fx.interactions.length
-            log.push({label:'Pole AI po turze • interakcje: '+n+(fx.towers.length?' • wieże: '+fx.towers.length:'')+' • '+(known<0?'w bibliotece nie ma linii dla tej ręki':'najlepsza znana linia dla tej ręki: '+Math.floor(known/10)),
-              note:null,cards:[],meta:{line:null,phase:null,turn:turn-1,open:true,recap:true,interactions:n,known:known<0?null:Math.floor(known/10)}})
+            // Licznik planu albo pierwszej linii tury: ile jej decyzji AI wykonało (same liczby).
+            const done=brain.progress(turn-1)
+            log.push({label:'Pole AI po turze • pole: '+n+' interakcji'+(fx.towers.length?' • wieże: '+fx.towers.length:'')
+              +(done?' • '+(done.plan?'plan tury':'linia')+': wykonano '+done.executed+' z '+done.total+' decyzji'+(done.again?' (plan przeliczany: '+done.again+')':''):'')
+              +' • '+(known<0?'w bibliotece nie ma linii dla tej ręki':'najlepsza znana linia dla tej ręki: '+Math.floor(known/10)),
+              note:null,cards:[],meta:{line:null,phase:null,turn:turn-1,open:true,recap:true,interactions:n,known:known<0?null:Math.floor(known/10),...(done?{done}:{})}})
           }
         }
         if(m.player===1){

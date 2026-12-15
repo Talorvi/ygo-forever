@@ -4,7 +4,7 @@
 // ui-design: keep middot-join, arrow-link — „·”, „•” i strzałki to dotychczasowy ton aplikacji.
 const TRAIN_TAB='Trening z AI'
 const TRAIN_FILE='__ydk__'
-const TRAIN_END={complete:'ukończona','turn-end':'tura skończyła się przed końcem linii',stopped:'zatrzymana razem z turą',limit:'przerwana limitem decyzji albo czasu myślenia na turę AI'}
+const TRAIN_END={complete:'ukończona','turn-end':'tura skończyła się przed końcem linii',stopped:'zatrzymana razem z turą',limit:'przerwana limitem decyzji albo czasu myślenia na turę AI',interrupted:'przerwana Twoją odpowiedzią, AI przeliczyło plan od bieżącego stanu'}
 const TRAIN_ISSUE={'invalid-line':'Zapis wybranej linii nie odtwarza się na tej talii.',opening:'Silnik nie rozdał AI pięciu kart.','duel-ended':'Pojedynek skończył się przed końcem tury.',
  'step-limit':'Tura przekroczyła limit decyzji.',engine:'Silnik zgłosił błąd w trakcie tury.','unknown-player':'Silnik zapytał nieznanego gracza.'}
 const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle Phase',16:'Battle Phase',32:'Battle Phase • Damage Step',64:'Battle Phase • Damage Step',128:'Battle Phase',256:'Main Phase 2',512:'End Phase'}
@@ -51,13 +51,23 @@ function trainName(key){
  return l?(l.title||names(l.opening))+' ('+(isOwn(l)?'własne combo · '+originShort(l):'solver')+')':'linia spoza biblioteki'
 }
 const trainCard=id=>id?cardOf(id):{name:'zakryta karta'}
+// Plan tury na całej ręce w spisie linii: sam plan z przeszukiwania albo plan zaczynający się linią z biblioteki.
+const trainLabel=l=>l?.plan?'plan tury na całej ręce'+(l.key?' • od linii '+trainName(l.key):''):trainName(l?.key)
+const trainSecs=ms=>(Math.round(ms/100)/10).toLocaleString('pl-PL')+' s'
+let trainPlanNote=''
+// Worker zgłasza planowanie tury, zanim zacznie liczyć: wskaźnik mówi wprost, co się dzieje i ile to najwyżej potrwa.
+function trainPlanning(m){
+ trainPlanNote=(m.again?'AI przelicza plan tury po Twojej odpowiedzi…':'AI planuje turę…')+' • do '+trainSecs(m.ms)+' myślenia'
+ const s=v.querySelector('.trainstatus')
+ if(s&&trainBusy&&tab===TRAIN_TAB)s.textContent=trainPlanNote
+}
 async function trainSend(message,follow){
  if(trainBusy)return
  const owner=deck,was=trainGame
  motionStop()
- trainBusy=true;trainIssue='';trainYield=false;trainPaint()
+ trainBusy=true;trainIssue='';trainYield=false;trainPlanNote='';trainPaint()
  // Podczas odtwarzania wskaźnik pojawia się dopiero, gdy AI faktycznie liczy dłużej (wybór linii, przeszukiwanie), a nie przy każdym kroku.
- const slow=trainAuto&&setTimeout(()=>{const s=v.querySelector('.trainstatus');if(s&&trainBusy&&tab===TRAIN_TAB)s.textContent=trainThinking()},300)
+ const slow=trainAuto&&setTimeout(()=>{const s=v.querySelector('.trainstatus');if(s&&trainBusy&&tab===TRAIN_TAB)s.textContent=trainPlanNote||trainThinking()},300)
  try{
    const m=await ownCall({type:'train',...message})
    if(deck!==owner)return
@@ -114,7 +124,7 @@ function trainHome(){
  const s=trainSetup,box=el(v,'section',null,'box inspect trainlock trainform')
  el(box,'span','TRENING Z AI  /  WERSJA WSTĘPNA','tag')
  el(box,'h2','Zagraj swoją talią przeciw AI')
- el(box,'p','Narzędzie treningowe: pełny pojedynek tura po turze, do LP 0, braku kart w talii, poddania albo limitu 40 tur. Obie strony dobierają po 5 kart. Zaczynającego wybierasz albo losujesz z ziarna. AI gra swoje tury liniami z biblioteki talii (najpierw Twoje własne i zaimportowane combo, potem linie solvera), a gdy żadna nie pasuje albo linia się kończy, przeszukuje zagrania od bieżącego stanu gry. Ty odpowiadasz w oknach reakcji i grasz własne tury przeciw polu AI.')
+ el(box,'p','Narzędzie treningowe: pełny pojedynek tura po turze, do LP 0, braku kart w talii, poddania albo limitu 40 tur. Obie strony dobierają po 5 kart. Zaczynającego wybierasz albo losujesz z ziarna. AI zaczyna turę budowania pola od planu na całej ręce: składa go z linii z biblioteki talii (najpierw Twoje własne i zaimportowane combo, potem linie solvera) i z przeszukiwania zagrań od bieżącego stanu gry, a potem gra jako jedną sekwencję. Gdy odpowiesz w jego turze, przelicza plan. Ty odpowiadasz w oknach reakcji i grasz własne tury przeciw polu AI.')
  const lines=deck.lines.filter(l=>l.picks?.length),mine=lines.filter(isOwn).length
  el(box,'label','TALIA AI')
  const ai=select(box,[...library.values()].map(d=>[d.id,d.title]),'Talia AI')
@@ -269,10 +279,11 @@ function trainRow(parent,e,i){
    if(e.why)text.append(' ('+e.why+')')
  }
  if(x.why)el(line,'small',x.why,'stepwhy')
- if(e.thought)el(row,'span','jawne karty','chip').title='AI zmieniło decyzję, bo w symulacji założyło, że użyjesz odkrytej karty w najgorszym dla niego momencie. Nie zna Twojej ręki ani zakrytych kart'
+ if(e.drafted)el(row,'span','plan tury • '+e.runs+' rozgrywek','chip').title='AI zaplanowało turę przeszukiwaniem od bieżącego stanu na całej ręce, zaczynając od najlepszych linii z biblioteki; liczba to sprawdzone rozgrywki. Plan jest grany od początku do końca; po Twojej odpowiedzi AI liczy go od nowa'
+ else if(e.thought)el(row,'span','jawne karty','chip').title='AI zmieniło decyzję, bo w symulacji założyło, że użyjesz odkrytej karty w najgorszym dla niego momencie. Nie zna Twojej ręki ani zakrytych kart'
  else if(e.system)el(row,'span','domyślna odpowiedź','chip').title='Trening nie obsługuje jeszcze tego pytania silnika, więc odpowiedział najprostszą legalną odpowiedzią'
- else if(e.recap)el(row,'span','podsumowanie tury','chip').title='Liczba interakcji pochodzi z pełnego pola AI, także z kart zakrytych i z ręki; same karty pozostają ukryte. Druga liczba to pole końcowe najlepszej linii z biblioteki pasującej do ręki AI na początku tury'
- else if(!e.rival&&e.search)el(row,'span','przeszukiwanie','chip').title='Decyzja z sekwencji znalezionej przeszukiwaniem od bieżącego stanu gry'
+ else if(e.recap)el(row,'span','podsumowanie tury','chip').title='Liczba interakcji pochodzi z pełnego pola AI, także z kart zakrytych i z ręki; same karty pozostają ukryte. Licznik decyzji mówi, ile kroków planu tury (albo pierwszej linii) AI wykonało. Ostatnia liczba to pole końcowe najlepszej linii z biblioteki pasującej do ręki AI na początku tury'
+ else if(!e.rival&&e.search&&e.line==null)el(row,'span','przeszukiwanie','chip').title='Decyzja z sekwencji znalezionej przeszukiwaniem od bieżącego stanu gry'
  else if(!e.rival&&e.line==null&&!trainMine(e.turn))el(row,'span','polityka','chip').title='Decyzja polityki AI poza linią i przeszukiwaniem: obrona, atak, zakrycie pułapki, koniec tury'
  return row
 }
@@ -309,8 +320,8 @@ function trainTable(){
  if(!g.over&&!own){
    // Linie z tej tury AI; wcześniejsze tury są w przebiegu i w podsumowaniu.
    const lines=g.lines.filter(l=>l.turn===turn),now=lines.at(-1),live=now&&!now.end
-   for(const l of lines.slice(0,live?-1:undefined))el(ask,'p',(l.end==='complete'?'AI zagrało linię: ':'AI zeszło z linii: ')+trainName(l.key)+' • po '+l.executed+' z '+l.total+' decyzji • '+(TRAIN_END[l.end]||'plan przestał pasować do sytuacji na polu'),'muted')
-   if(live)banner('AI gra linię: '+trainName(now.key)+' • decyzja '+now.executed+' z '+now.total)
+   for(const l of lines.slice(0,live?-1:undefined))el(ask,'p',(l.plan?(l.end==='complete'?'AI zagrało ':'AI zeszło z planu: '):(l.end==='complete'?'AI zagrało linię: ':'AI zeszło z linii: '))+trainLabel(l)+' • po '+l.executed+' z '+l.total+' decyzji • '+(TRAIN_END[l.end]||'plan przestał pasować do sytuacji na polu'),'muted')
+   if(live)banner((now.plan?'AI gra ':'AI gra linię: ')+trainLabel(now)+' • wykonano '+now.executed+' z '+now.total+' decyzji')
    else banner((lines.length?'AI gra dalej poza linią':g.count?'AI nie ma linii pasującej do tej ręki i pola':'Biblioteka talii AI nie ma linii z zapisem decyzji')+': przeszukuje zagrania od bieżącego stanu, potem broni się albo atakuje i kończy turę.')
  }else if(!g.over){
    const used=g.replies.filter(r=>r.turn===turn)
@@ -382,14 +393,14 @@ function trainTable(){
  g.log.forEach((e,i)=>{
    if(e.turn>stage0){stage0=e.turn;shown=-1;mode='';el(trail,'small','TURA '+e.turn+'  ·  '+(trainMine(e.turn)?'TWOJA':'AI'),'manualstage')}
    // W turze AI osobny nagłówek dla linii z biblioteki, sekwencji z przeszukiwania i decyzji polityki.
-   if(!e.rival&&!e.thought&&!e.recap&&!trainMine(e.turn)){
+   if(!e.rival&&!e.thought&&!e.recap&&!e.drafted&&!trainMine(e.turn)){
      // Pojedyncza odpowiedź polityki w środku linii albo sekwencji (inny cel, odmowa efektu) nie dostaje własnego nagłówka.
-     const next=g.log.slice(i+1).find(x=>!x.rival&&!x.thought&&!x.recap&&x.turn===e.turn)
+     const next=g.log.slice(i+1).find(x=>!x.rival&&!x.thought&&!x.recap&&!x.drafted&&x.turn===e.turn)
      const kind=x=>x.line!=null?'line'+x.line:x.search?'search':'policy'
      const now=kind(e)==='policy'&&next&&kind(next)===mode?mode:kind(e)
      if(now!==mode&&(mode||now!=='policy')){
        mode=now
-       if(e.line!=null){shown=e.line;el(trail,'small','LINIA '+(shown+1)+'  ·  '+trainName(g.lines[shown]?.key),'manualstage')}
+       if(e.line!=null){shown=e.line;el(trail,'small',(g.lines[shown]?.plan?'PLAN TURY':'LINIA '+(shown+1))+'  ·  '+trainLabel(g.lines[shown]),'manualstage')}
        else el(trail,'small',e.search?'PRZESZUKIWANIE OD BIEŻĄCEGO STANU':'POLITYKA  ·  OBRONA, ATAK, KONIEC TURY','manualstage')
      }
    }
@@ -416,15 +427,15 @@ function trainSummary(ask){
  el(box,'p','Tury • '+last+' · LP • Ty '+i.lp[1]+' · AI '+i.lp[0]+' · zaczynał'+(trainFirst()?'eś Ty':'o AI')+(i.drawn?' (losowanie)':' (wybór)'))
  // Linie z biblioteki według tur AI: ile decyzji z ilu wykonało i jak się skończyły.
  el(box,'p','Strategia AI • '+i.strategy.name+(i.strategy.auto?' (rozpoznana automatycznie) • ':' (wybrana ręcznie) • ')+i.strategy.reason)
- el(box,'h3','Linie AI z biblioteki')
- if(!g.lines.length)el(box,'p','AI nie zagrało żadnej linii z biblioteki.')
- for(const l of g.lines)el(box,'p','Tura '+l.turn+' • '+trainName(l.key)+' • wykonano '+l.executed+' z '+l.total+' decyzji'+(l.skipped?', pominięto '+l.skipped+' niepasujących kroków':'')+' • '+(TRAIN_END[l.end]||'przerwana, plan przestał pasować do sytuacji na polu'))
+ el(box,'h3','Plany tur i linie AI z biblioteki')
+ if(!g.lines.length)el(box,'p','AI nie zagrało żadnego planu ani linii z biblioteki.')
+ for(const l of g.lines)el(box,'p','Tura '+l.turn+' • '+trainLabel(l)+' • wykonano '+l.executed+' z '+l.total+' decyzji'+(l.skipped?', pominięto '+l.skipped+' niepasujących kroków':'')+' • '+(TRAIN_END[l.end]||'przerwana, plan przestał pasować do sytuacji na polu'))
  const bare=[]
  for(let t=trainOpen()+2;t<=last;t+=2)if(!g.lines.some(l=>l.turn===t))bare.push(t)
  if(bare.length)el(box,'p','Tury AI bez linii z biblioteki (przeszukiwanie i polityka) • '+bare.join(', '))
  el(box,'h3','Twoje przerwania w turach AI')
  if(!g.stops.length)el(box,'p','Brak, nie użyto żadnej odpowiedzi.')
- for(const x of g.stops)el(box,'p','Tura '+x.turn+' • '+(x.code?nm(x.code):'efekt')+(x.against?' w odpowiedzi na '+nm(x.against):'')+' • po kroku '+x.step+' przebiegu'+(x.line>=0&&x.executed!=null?', przy decyzji '+x.executed+' z '+g.lines[x.line].total+' linii „'+trainName(g.lines[x.line].key)+'”':', poza linią'))
+ for(const x of g.stops)el(box,'p','Tura '+x.turn+' • '+(x.code?nm(x.code):'efekt')+(x.against?' w odpowiedzi na '+nm(x.against):'')+' • po kroku '+x.step+' przebiegu'+(x.line>=0&&x.executed!=null?', przy decyzji '+x.executed+' z '+g.lines[x.line].total+' • „'+trainLabel(g.lines[x.line])+'”':', poza linią'))
  el(box,'h3','Interakcje AI')
  if(played&&g.summary?.interactions!=null)el(box,'p','Pole AI po jego pierwszej turze • interakcje '+g.summary.interactions+(g.summary.towers?' · wieże '+g.summary.towers:'')+'. Liczba pochodzi z pełnego pola AI, także z kart zakrytych i z ręki; same karty pozostają ukryte.')
  if(played&&!g.replies.length)el(box,'p','AI nie zużyło żadnej interakcji w Twoich turach.')

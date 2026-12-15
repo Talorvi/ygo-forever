@@ -44,6 +44,8 @@ function ownCall(message){
          return e.w.postMessage(message)
        }
        if(m.type==='progress')return
+       // Trening z AI: worker zaczyna planować turę; odpowiedź na krok przyjdzie osobno.
+       if(m.type==='trainPlan')return trainPlanning(m)
        if(m.type==='error')return settle('reject',Error(m.message))
        settle('resolve',m)
      }
