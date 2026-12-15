@@ -7,6 +7,50 @@ function* groups(n,k,start=0,picked=[]){
   if(k===0){yield picked;return}
   for(let i=start;i<=n-k;i++) yield* groups(n,k-1,i+1,[...picked,i])
 }
+// SELECT_SUM: parametr karty to dwie wartości po 16 bitów (druga zwykle 0), select_max=1 to tryb „co najmniej”.
+export const SUM_OPTIONS=48,SUM_TRIES=20000
+const sumValues=c=>{const a=c.amount&0xffff,b=c.amount>>>16;return b?[a,b]:[a]}
+const total=list=>list.reduce((n,x)=>n+x,0)
+// Największa suma zestawu razem z kartami obowiązkowymi (w trybie dokładnym równa wymaganej).
+export const sumTotal=(m,cards)=>m.select_max?total([...(m.selects_must||[]),...cards].map(c=>Math.max(...sumValues(c)))):m.amount
+// Te same warunki co w silniku: dokładna suma przy liczbie kart min–max albo próg bez zbędnej karty.
+export function sumLegal(m,cards){
+  const all=[...(m.selects_must||[]),...cards].map(sumValues)
+  if(!all.length)return false
+  if(m.select_max){
+    const low=all.map(v=>Math.min(...v))
+    return total(all.map(v=>Math.max(...v)))>=m.amount&&total(low)-Math.min(...low)<m.amount
+  }
+  if(cards.length<m.min||cards.length>m.max)return false
+  let sums=new Set([0])
+  for(const v of all){
+    const next=new Set()
+    for(const s of sums)for(const x of v)if(s+x<=m.amount)next.add(s+x)
+    sums=next
+  }
+  return sums.has(m.amount)
+}
+// Ostrzeżenie solvera, gdy choices() oddało niepełną listę (cut).
+export const cutIssue=m=>'Obcięty wybór: '+(M[m.type]??m.type)+' (pierwsze '+SUM_OPTIONS+' zestawów kart)'
+// Zestawy w kolejności: mniej kart, potem indeksy rosnąco. Inna kopia tej samej karty z tej samej strefy to ten sam zestaw.
+// Wynik ma cut=true, gdy lista jest obcięta do SUM_OPTIONS albo przegląd przerwał limit prób.
+function sumChoices(m,make){
+  const n=m.selects.length,out=[],seen=new Set()
+  let tried=0
+  for(let k=m.select_max?0:m.min;k<=(m.select_max?n:Math.min(m.max,n));k++){
+    for(const indicies of groups(n,k)){
+      if(++tried>SUM_TRIES){out.cut=true;return out}
+      const cards=indicies.map(i=>m.selects[i])
+      if(!sumLegal(m,cards))continue
+      const key=cards.map(c=>[c.code,c.controller,c.location,c.amount].join('/')).sort().join('+')
+      if(seen.has(key))continue
+      if(out.length>=SUM_OPTIONS){out.cut=true;return out}
+      seen.add(key)
+      out.push(make('Wybierz · '+(cards.map(c=>name(c.code)).join(' + ')||'bez dodatkowych kart')+' (suma '+sumTotal(m,cards)+')',{indicies}))
+    }
+  }
+  return out
+}
 // Opcja z zapisu linii: indeks z choices() albo, przy deklaracji nazwy, minus kod karty (declare.js).
 export const optionAt=(m,options,pick)=>pick<0?(m.player?undefined:declareStep(m,-pick)??undefined):options[pick]
 // want: krok z zapisu linii; jego zadeklarowana nazwa spoza talii dołącza do listy, o ile filtr silnika ją dopuszcza.
@@ -19,6 +63,8 @@ export function choices(m,deck,want){
     return []
   }
   switch(m.type){
+    case M.SELECT_SUM:
+      return sumChoices(m,make)
     case M.SELECT_IDLECMD:
       return [[m.activates,5,'Aktywuj'],[m.summons,0,'Normal Summon'],[m.special_summons,1,'Special Summon'],[m.spell_sets,4,'Ustaw']]
         .flatMap(([cards,action,label])=>cards.map((c,index)=>make(label+' · '+name(c.code),{action,index})))

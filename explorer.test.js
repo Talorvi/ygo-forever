@@ -523,3 +523,92 @@ test('Błąd importu wymienia wszystkie karty z nazwą i kodem',()=>{
   assert.throws(()=>parse(raw.replace('84013237','101402087')),/zapowiedź/)
   assert.throws(()=>parse(raw.replace('84013237','x1')),/nieczytelny wiersz/)
 })
+import {OcgResponseType as R} from 'ocgcore-wasm'
+import {run as runDuel} from './engine.js'
+import {choices as decide,sumLegal,cutIssue,SUM_OPTIONS} from './decisions.js'
+const sumCard=(code,amount,location=2)=>({code,controller:0,location,sequence:0,position:10,amount})
+const sumMsg=o=>({type:M.SELECT_SUM,player:0,select_max:0,amount:8,min:1,max:9,selects_must:[],selects:[],...o})
+test('SELECT_SUM: legalne zestawy w trybie dokładnym i „co najmniej”, karty obowiązkowe, dwie wartości, sklejone kopie',()=>{
+  const picks=m=>decide(m,deck).map(c=>c.response.indicies)
+  // dokładnie 8 z poziomów 3, 4, 4 (dwie kopie tej samej karty), 5: druga kopia nie tworzy osobnej opcji
+  const exact=sumMsg({selects:[sumCard(1,3),sumCard(2,4),sumCard(2,4),sumCard(3,5)]})
+  assert.deepEqual(picks(exact),[[0,3],[1,2]])
+  assert.deepEqual(picks({...exact,max:1}),[])
+  assert.deepEqual(picks({...exact,min:3}),[])
+  // ta sama karta z innej strefy to inny zestaw
+  assert.deepEqual(picks(sumMsg({selects:[sumCard(1,3),sumCard(3,5),sumCard(3,5,16)]})),[[0,1],[0,2]])
+  // karta obowiązkowa wlicza się do sumy, ale nie do odpowiedzi
+  assert.deepEqual(picks({...exact,selects_must:[sumCard(9,4)]}),[[1]])
+  // dwie wartości w parametrze: 4 albo 8 (górne 16 bitów)
+  const dual=sumMsg({selects:[sumCard(1,4|8<<16),sumCard(2,4)]})
+  assert.deepEqual(picks(dual),[[0],[0,1]])
+  // „co najmniej”: próg osiągnięty, a żadna karta nie jest zbędna
+  const least=sumMsg({select_max:1,min:0,max:0,selects:[sumCard(1,6),sumCard(2,8),sumCard(3,2),sumCard(4,3)]})
+  assert.deepEqual(picks(least),[[1],[0,2],[0,3]])
+  assert.equal(sumLegal(least,[least.selects[0],least.selects[1]]),false)
+  assert.deepEqual(decide(least,deck).map(c=>c.response.type),Array(3).fill(R.SELECT_SUM))
+  assert.match(decide(least,deck)[1].label,/^Wybierz · .+ \+ .+ \(suma 8\)$/)
+  assert.equal(decide(least,deck).cut,undefined)
+  // ponad limit: pierwsze zestawy w stałej kolejności i znacznik obcięcia zamiast braku obsługi
+  const wide=sumMsg({amount:3,selects:Array.from({length:14},(_,i)=>sumCard(100+i,1))})
+  const cut=decide(wide,deck)
+  assert.equal(cut.length,SUM_OPTIONS)
+  assert.equal(cut.cut,true)
+  assert.deepEqual(cut[0].response.indicies,[0,1,2])
+  assert.deepEqual(decide(wide,deck),cut)
+  assert.match(cutIssue(wide),/^Obcięty wybór: SELECT_SUM/)
+})
+// Dojście pierwszymi opcjami do komunikatu danego typu; zwraca komunikat i odpowiedzi po drodze.
+function reach(d,hand,type){
+  const path=[];let msg=null
+  runDuel(d,hand,m=>{
+    if(m.type===type){msg=m;return}
+    const o=decide(m,d)[0]
+    if(!o||path.length>60)return
+    path.push(o.response);return o.response
+  })
+  return {path,msg}
+}
+test('SELECT_SUM w silniku: sumLegal zgadza się z silnikiem dla każdej kombinacji w obu trybach, Ritual Summon z Ars Magna przechodzi',()=>{
+  // Dark Master - Zorc (8) z Ritual Raven (1 albo cały koszt), dwoma Kuriboh, dwoma Skull Servant i Jack's Knight (5)
+  const zorc=97642679,pool=[34334692,40640057,40640057,32274490,32274490,90876561]
+  for(const [spell,mode,legal] of [[96420087,1,31],[69035382,0,11]]){
+    const hand=[spell,zorc,...pool],d={main:[...hand,...Array(32).fill(32274490)],extra:[]}
+    const {path,msg}=reach(d,hand,M.SELECT_SUM)
+    assert.equal(msg.select_max,mode)
+    assert.equal(msg.amount,8)
+    assert.equal(msg.selects.find(c=>c.code===34334692).amount,8|1<<16)
+    let accepted=0
+    for(let mask=0;mask<1<<msg.selects.length;mask++){
+      const indicies=msg.selects.map((_,i)=>i).filter(i=>mask>>i&1)
+      let i=0,ok=true
+      try{runDuel(d,hand,m=>i<path.length?path[i++]:i++===path.length?{type:R.SELECT_SUM,indicies}:undefined)}
+      catch(e){assert.equal(e.message,'RETRY');ok=false}
+      assert.equal(sumLegal(msg,indicies.map(i=>msg.selects[i])),ok,'tryb '+mode+' zestaw '+indicies)
+      accepted+=ok
+    }
+    assert.equal(accepted,legal)
+    assert.ok(decide(msg,d).length<legal)
+  }
+  // Black Chaos → Light and Darkness Ritual → Magician of Dark Chaos - Black Chaos: jedyny legalny zestaw to jedna karta o poziomie 8
+  const ars=parse(readFileSync('ars-magna.ydk','utf8')),steps=[]
+  let board,summed=false
+  runDuel(ars,[98684220],(m,snapshot)=>{
+    if(summed&&m.type===M.SELECT_IDLECMD){board=snapshot();return}
+    const options=decide(m,ars)
+    if(m.type===M.SELECT_SUM){
+      summed=true
+      assert.equal(m.select_max,1)
+      assert.deepEqual(m.selects.map(c=>c.amount).sort(),[6,8])
+      assert.equal(options.length,1)
+      assert.match(options[0].label,/^Wybierz · .+ \(suma 8\)$/)
+    }
+    if(!options.length||steps.length>80)return
+    steps.push(options[0])
+    return options[0].response
+  })
+  assert.ok(board.monsters.map(name).includes('Magician of Dark Chaos - Black Chaos'))
+  assert.ok(replay(ars,[98684220],{steps,board}))
+  assert.deepEqual(search(ars,[98684220],{budget:8}).issues,[])
+  assert.deepEqual(discover(ars,[98684220],{budget:4,width:2}).issues.filter(x=>/SELECT_SUM/.test(x)),[])
+})

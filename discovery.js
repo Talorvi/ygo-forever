@@ -1,5 +1,5 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
-import {choices,equal} from './decisions.js'
+import {choices,equal,cutIssue} from './decisions.js'
 import {run} from './engine.js'
 import {card} from './cards.js'
 import {value as boardValue} from './evaluate.js'
@@ -102,6 +102,7 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
           }
           if(steps.length>=depth){cut++;return}
           const available=choices(m,deck)
+          if(available.cut)issues.add(cutIssue(m))
           if(!available.length){
             if(m.type!==M.SELECT_IDLECMD)issues.add('Brak obsługi: '+(M[m.type]??m.type))
             return
@@ -229,6 +230,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         const idle=m.type===M.SELECT_IDLECMD
         if(idle||!current)current=snapshot()
         const available=steps.length<depth?choices(m,deck):[]
+        if(available.cut)issues.add(cutIssue(m))
         if(idle&&active){
           visits++
           const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current)
