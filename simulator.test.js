@@ -6,7 +6,8 @@ import {discover} from './discovery.js'
 import {lesson} from './studio-engine.js'
 import {drive} from './fraktall-path.js'
 import {manualLine} from './manual.js'
-import {createTraining,selectLine} from './simulator.js'
+import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
+import {createTraining,selectLine,defaultResponse} from './simulator.js'
 
 const ai=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),player=parse(readFileSync('toon.ydk','utf8'))
 const opening=[87209160],ash=14558127
@@ -103,10 +104,81 @@ test('AI: po przerwaniu gra inną linię z ręki, a log i widok nie pokazują je
     assert.ok(game.log().some(e=>e.rival&&e.codes[0]===ash))
     assert.equal(game.log().at(-1).label,'Koniec tury')
     // Karty, które do końca tury zostały w ręce AI, nie pojawiają się w niczym, co dostaje gracz.
-    const board=game.board(),open=new Set([...game.view().you.cards,...board.monsters,...board.spells,...board.grave,...board.banished])
+    // Jawne są też karty dodane z talii do ręki (rywal ma prawo je sprawdzić), np. gdy AI dogrywa kolejną linię.
+    const searched=game.log().flatMap(e=>(e.note?.mv||[]).filter(x=>x[1]===1&&x[2]===2).map(x=>x[0]))
+    const board=game.board(),open=new Set([...game.view().you.cards,...board.monsters,...board.spells,...board.grave,...board.banished,...searched])
     const secret=board.hand.filter(id=>!open.has(id))
     assert.ok(secret.length)
     for(const text of seen)for(const id of secret)assert.ok(!text.includes(String(id)))
     assert.equal(game.view().ai.hand,board.hand.length)
   }finally{game.close()}
+})
+
+// Tura 2: gracz prowadzi swoją turę, AI odpowiada interakcjami. Polityka testowa: rozwijaj, atakuj, kończ turę.
+const demo=parse(readFileSync('demo.ydk','utf8'))
+const toonLines=JSON.parse(readFileSync('studio-seed.json','utf8')).lines.filter(l=>l.picks?.length).map(l=>({key:l.key,opening:l.opening,picks:l.picks,score:l.score}))
+function playTurn(game,wants,seen){
+  let state=game.begin(),acts=0
+  if(state.status==='ready')state=game.step()
+  for(let n=0;n<400&&state.status==='reaction';n++){
+    const o=state.options,turn=game.info().turn
+    seen?.push(JSON.stringify([state,game.view(),game.log(),game.info(),game.replies()]))
+    let pick
+    if(turn<2||state.prompt==='SELECT_CHAIN')pick=o.find(x=>x.pass)??o[0]
+    else if(state.prompt==='SELECT_IDLECMD')pick=(acts++<8&&o.find(x=>wants.test(x.label)))||o.find(x=>/Battle Phase/.test(x.label))||o.find(x=>/Zakończ/.test(x.label))
+    else if(state.prompt==='SELECT_BATTLECMD')pick=o.find(x=>/^Atak/.test(x.label))||o.find(x=>/Zakończ/.test(x.label))
+    else pick=o[0]
+    state=game.answer(pick.id)
+  }
+  return state
+}
+test('Tura gracza: Normal Summon, zakrycie karty, atak i End Phase kończą etap z wynikiem',()=>{
+  const run=()=>{
+    const game=createTraining({ai:demo,player,seed:4,library:[],turns:2})
+    try{
+      const state=playTurn(game,/^(Normal Summon|Ustaw|Set potwora)/)
+      return {state,info:game.info(),log:game.log(),view:game.view(),survival:game.survival(),unhandled:game.unhandled()}
+    }finally{game.close()}
+  }
+  const a=run(),mine=a.log.filter(e=>e.rival&&e.turn===2).map(e=>e.label)
+  assert.deepEqual(a.state,{status:'handed',issue:null})
+  assert.deepEqual([a.info.turn,a.info.winner,a.info.lp[1]],[3,null,8000])
+  assert.ok(a.info.lp[0]<8000)
+  for(const want of [/^Normal Summon · /,/^Ustaw · /,/^Przejdź do Battle Phase$/,/^Atak · /,/^Zakończ turę/])assert.ok(mine.some(l=>want.test(l)),String(want))
+  assert.ok(a.view.you.m.some(Boolean)&&a.view.you.s.some(c=>c&&c[1]&10))
+  assert.deepEqual(a.unhandled,{})
+  // To samo ziarno i te same wybory dają ten sam przebieg.
+  assert.deepEqual(run(),a)
+})
+test('Tura gracza: AI odpowiada interakcją z pola zbudowanego linią i nie ujawnia ukrytych kart',()=>{
+  const game=createTraining({ai:player,player:demo,seed:4,library:toonLines,turns:2}),seen=[]
+  try{
+    const state=playTurn(game,/^(Normal Summon|Special Summon|Aktywuj)/,seen)
+    assert.deepEqual(state,{status:'handed',issue:null})
+    seen.push(JSON.stringify([game.view(),game.log(),game.replies()]))
+    const built=game.built(),replies=game.replies()
+    assert.ok(game.lines().some(l=>l.end==='complete'))
+    // Odpowiedź pochodzi z karty, którą AI miało na polu po swojej turze, i trafia w aktywację gracza.
+    assert.ok(replies.length&&replies.every(r=>r.turn===2&&['negacja','usuwanie'].includes(r.kind)&&demo.main.concat(demo.extra).includes(r.against)))
+    assert.ok(replies.some(r=>built.spells.includes(r.code)||built.monsters.includes(r.code)))
+    const entry=game.log().find(e=>!e.rival&&e.turn===2&&e.against===replies[0].against)
+    assert.ok(entry&&entry.note.c===replies[0].code&&entry.why)
+    assert.deepEqual(Object.keys(game.survival()),['start','kept'])
+    const board=game.board(),log=game.log()
+    const searched=log.flatMap(e=>(e.note?.mv||[]).filter(x=>x[1]===1&&x[2]===2).map(x=>x[0]))
+    const shown=new Set([...board.monsters.filter(id=>!board.facedown.includes(id)),...board.spells.filter(id=>!board.facedown.includes(id)),...board.grave,...board.banished,...searched,...demo.main,...demo.extra])
+    const hidden=[...board.hand,...board.facedown].filter(id=>!shown.has(id))
+    assert.ok(hidden.length)
+    for(const text of seen)for(const id of hidden)assert.ok(!text.includes(String(id)),String(id))
+    assert.equal(game.view().ai.hand,board.hand.length)
+  }finally{game.close()}
+})
+test('Nieobsłużony komunikat dostaje domyślną odpowiedź albo jawnie zatrzymuje grę',()=>{
+  assert.deepEqual(defaultResponse({type:M.ANNOUNCE_RACE,player:1,count:1,available:6}),{type:R.ANNOUNCE_RACE,races:[2]})
+  assert.deepEqual(defaultResponse({type:M.ANNOUNCE_ATTRIB,player:1,count:2,available:7}),{type:R.ANNOUNCE_ATTRIB,attributes:[1,2]})
+  assert.deepEqual(defaultResponse({type:M.SELECT_COUNTER,player:1,count:3,cards:[{count:2},{count:2}]}),{type:R.SELECT_COUNTER,counters:[2,1]})
+  assert.deepEqual(defaultResponse({type:M.SELECT_SUM,player:1,select_max:0,amount:8,min:1,max:3,selects_must:[],selects:[{amount:3},{amount:4},{amount:4}]}),{type:R.SELECT_SUM,indicies:[1,2]})
+  assert.deepEqual(defaultResponse({type:M.SELECT_DISFIELD,player:1,count:1,field_mask:~2}).places,[{player:1,location:4,sequence:1}])
+  assert.equal(defaultResponse({type:M.SELECT_COUNTER,player:1,count:9,cards:[{count:2}]}),null)
+  assert.equal(defaultResponse({type:M.TOSS_COIN,player:1}),null)
 })

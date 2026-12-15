@@ -24,11 +24,14 @@ function trainReport(state){
  const game=training,view=game.view(),log=game.log(),ids=new Set(),over=state.status==='handed'||state.status==='unsupported'
  for(const side of view?[view.ai,view.you]:[])for(const id of [...side.m,...side.s].filter(Boolean).map(c=>c[0]).concat(side.grave,side.banished,side.cards||[]))ids.add(id)
  const noted=n=>[n?.c,...(n?.ids||[]),n?.e?.[0],n?.q?.[0]]
- for(const e of log)for(const id of [...noted(e.note),...(e.codes||[])])ids.add(id)
+ for(const e of log)for(const id of [...noted(e.note),...(e.codes||[]),e.against])ids.add(id)
+ const replies=game.replies()
+ for(const r of replies){ids.add(r.code);ids.add(r.against)}
  for(const c of state.chain||[])ids.add(c.code)
  for(const o of state.options||[])for(const id of [...o.codes,...noted(o.note)])ids.add(id)
- const board=over?game.board():null,fx=board&&boardEffects(board,card)
- return {type:'train',state,view,log,lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,total:l.total,end:l.end})),stops:game.stops(),
+ // Interakcje liczymy z pola, z którym gracz zaczyna swoją turę; gdy do niej nie doszło, z pola końcowego.
+ const board=over?game.built()??game.board():null,fx=board&&boardEffects(board,card)
+ return {type:'train',state,view,log,lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,total:l.total,end:l.end})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
    summary:fx?{interactions:fx.interactions.length,towers:fx.towers.length}:null,cards:lookup([...ids].filter(Boolean))}
 }
 async function init(data){
@@ -122,7 +125,7 @@ self.onmessage=async({data})=>{
       if(!Number.isSafeInteger(data.seed)||data.seed<0||data.seed>999999999)throw Error('Nieprawidłowe ziarno.')
       const player=parse(String(data.player))
       if(player.main.length<5)throw Error('Twoja talia ma mniej niż 5 kart w Main Decku.')
-      training=createTraining({ai:deck,player,seed:data.seed,library:data.library})
+      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:2})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')

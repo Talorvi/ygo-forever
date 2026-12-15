@@ -15,7 +15,7 @@ const STEP_COUNT={500:'Liczba kart do poświęcenia',501:'Liczba kart do odrzuce
 const STEP_STOP=new Set(['the','and','from','your','this','card','that','with','for','you','can','its','their','then','also','all'])
 const STEP_PHASE=['aktywacja (koszt lub cel)','rozpatrzenie efektu','procedura przywołania']
 const stepCache=new Map()
-function stepDesc(desc,code){
+export function stepDesc(desc,code){
  const v=BigInt(desc??0)
  if(v===0n)return null
  if(v<10000n)return {g:Number(v)}
@@ -34,7 +34,7 @@ function stepBase(m,step){
  const put=(k,card)=>Object.assign(note,{k},card?{c:card.code,l:card.location}:null)
  switch(m.type){
   case M.SELECT_IDLECMD:{
-    const pick={5:[m.activates,'a'],0:[m.summons,'n'],1:[m.special_summons,'p'],4:[m.spell_sets,'t']}[r.action]
+    const pick={5:[m.activates,'a'],0:[m.summons,'n'],1:[m.special_summons,'p'],4:[m.spell_sets,'t'],3:[m.monster_sets,'t']}[r.action]
     const card=pick?.[0][r.index]
     if(!card)return put('x')
     put(pick[1],card)

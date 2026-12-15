@@ -23,7 +23,7 @@ export function run(deck,opening,visit,settings){
     }
   }finally{duel.return()}
 }
-export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck}={}){
+export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck}={}){
   const errors=[]
   const h=lib.createDuel({team1:{...team,startingDrawCount},team2:{...team,startingDrawCount:5},
     flags:D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER,
@@ -62,7 +62,8 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,opponent
     }
     const query=(controller,location)=>lib.duelQueryLocation(h,{controller,location,flags:3})
     const hand=controller=>query(controller,2).filter(Boolean).map(c=>c.code)
-    for(let i=0;i<5000;i++){
+    let turn=0
+    for(let i=0;i<(turns?50000:5000);i++){
       const state=lib.duelProcess(h)
       const messages=lib.duelGetMessage(h)
       onMessages?.(messages)
@@ -71,6 +72,11 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,opponent
       if(messages.some(m=>m.type===M.RETRY)) throw Error('RETRY')
       // Tura przeszła na wskazanego gracza: ostatni odczyt pola przed zamknięciem pojedynku.
       if(stopOnTurn!=null&&messages.some(m=>m.type===M.NEW_TURN&&m.player===stopOnTurn)){yield {over:true,snapshot,hand,query};return}
+      // Trening: pojedynek trwa wskazaną liczbę tur albo do rozstrzygnięcia; ostatni odczyt pola przed zamknięciem.
+      if(turns){
+        turn+=messages.filter(m=>m.type===M.NEW_TURN).length
+        if(turn>turns||state===P.END){yield {over:true,snapshot,hand,query};return}
+      }
       if(state===P.END) return
       if(state===P.CONTINUE) continue
       const msg=messages.at(-1)
