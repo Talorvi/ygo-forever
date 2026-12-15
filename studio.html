@@ -6437,7 +6437,7 @@ function trainTable(){
    const lines=g.lines.filter(l=>l.turn===turn),now=lines.at(-1),live=now&&!now.end
    for(const l of lines.slice(0,live?-1:undefined))el(ask,'p',(l.plan?(l.end==='complete'?'AI zagrało ':'AI zeszło z planu: '):(l.end==='complete'?'AI zagrało linię: ':'AI zeszło z linii: '))+trainLabel(l)+' • po '+l.executed+' z '+l.total+' decyzji • '+(TRAIN_END[l.end]||'plan przestał pasować do sytuacji na polu'),'muted')
    if(live)banner((now.plan?'AI gra ':'AI gra linię: ')+trainLabel(now)+' • wykonano '+now.executed+' z '+now.total+' decyzji')
-   else banner((lines.length?'AI gra dalej poza linią':g.count?'AI nie ma linii pasującej do tej ręki i pola':'Biblioteka talii AI nie ma linii z zapisem decyzji')+': przeszukuje zagrania od bieżącego stanu, potem broni się albo atakuje i kończy turę.')
+   else banner(lines.length?'AI gra dalej poza planem i linią: przeszukuje zagrania od bieżącego stanu, potem broni się albo atakuje i kończy turę.':(g.count?'':'Biblioteka talii AI nie ma linii z zapisem decyzji. ')+'AI zaczyna turę: planuje ją na całej ręce albo, gdy pole już stoi, dobiera linie i przeszukuje zagrania od bieżącego stanu, potem broni się albo atakuje i kończy turę.')
  }else if(!g.over){
    const used=g.replies.filter(r=>r.turn===turn)
    el(ask,'p','Reakcje AI w tej turze • '+(used.length?used.map(r=>nm(r.code)+' ('+r.kind+') na '+nm(r.against)).join(' · '):'jeszcze żadnej'),'muted')
