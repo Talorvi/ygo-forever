@@ -3,7 +3,11 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,card} from './cards.js'
 import {manualState} from './manual.js'
-import {motionSolo,motionPlan,motionPublic,motionTiming,motionLinks,boardPose} from './board-motion.js'
+import {motionSolo,motionPlan,motionPublic,motionTiming,motionLinks,boardPose,boardColumn,boardShare,boardShareSeq,boardShared} from './board-motion.js'
+import {OcgMessageType as M} from 'ocgcore-wasm'
+import {duelSteps} from './engine.js'
+import {choices} from './decisions.js'
+import {createTraining} from './simulator.js'
 
 const toon=parse(readFileSync('toon.ydk','utf8')),RABBIT=45536531
 const kinds=plan=>plan.beats.flatMap(b=>b.steps.map(s=>s.k+(s.how?':'+s.how:'')))
@@ -95,4 +99,61 @@ test('Plansza: bity pozycji silnika dają widok karty, poziomo leży tylko potw�
  assert.equal(boardPose(1,8).cls,'')
  assert.equal(boardPose(4,2).def,false)
  assert.equal(boardPose().cls,'')
+})
+const KITT=56196385,ALMIRAJ=60303245
+test('Wspólny stół: sekwencja 5 jednej strony to ta sama Extra Monster Zone co sekwencja 6 drugiej, kolumny stoją naprzeciw siebie',()=>{
+ // Gracz (strona 1) u dołu: lewa EMZ to jego 5 i 6 AI, prawa to jego 6 i 5 AI.
+ assert.deepEqual([boardShare(1,5),boardShare(1,6),boardShare(0,5),boardShare(0,6)],[0,1,1,0])
+ for(const p of [0,1])for(const slot of [0,1])assert.equal(boardShare(p,boardShareSeq(p,slot)),slot)
+ // Strefy główne AI w lustrzanym porządku; EMZ nad kolumnami 1 i 3 stołu.
+ assert.deepEqual([0,1,2,3,4].map(s=>boardColumn(1,s)),[0,1,2,3,4])
+ assert.deepEqual([0,1,2,3,4].map(s=>boardColumn(0,s)),[4,3,2,1,0])
+ assert.deepEqual([boardColumn(1,5),boardColumn(1,6),boardColumn(0,5),boardColumn(0,6)],[1,3,3,1])
+ // Każda EMZ leży nad kolumną 1 albo 3 swojej strony, czyli nad jej sekwencją 1 (dla 5) albo 3 (dla 6).
+ for(const p of [0,1]){assert.equal(boardColumn(p,5),boardColumn(p,1));assert.equal(boardColumn(p,6),boardColumn(p,3))}
+ const empty=()=>({m:Array(7).fill(null)}),ai=empty(),you=empty()
+ ai.m[5]=[ALMIRAJ,1];you.m[5]=[KITT,4]
+ assert.deepEqual(boardShared([ai,you]),[
+  {slot:0,owner:1,seq:5,card:[KITT,4],keys:['0:4:6','1:4:5']},
+  {slot:1,owner:0,seq:5,card:[ALMIRAJ,1],keys:['0:4:5','1:4:6']}])
+ assert.deepEqual(boardShared([empty(),empty()]).map(z=>[z.owner,z.seq,z.card]),[[null,null,null],[null,null,null]])
+})
+test('Wspólny stół: silnik zostawia Link Summonowi tylko tę EMZ, której rywal nie zajmuje (jego 5 blokuje moją 6)',()=>{
+ for(const [theirs,want] of [[null,[5,6]],[5,[5]],[6,[6]]]){
+  const placed=theirs==null?[]:[{code:ALMIRAJ,player:1,location:4,sequence:theirs,position:1}]
+  const duel=duelSteps(toon,[KITT],{placed,opponentDeck:toon.main})
+  let step=duel.next(),free=null,called=false
+  for(let i=0;i<60&&!step.done&&!free;i++){
+   const m=step.value.msg
+   if(m.type===M.SELECT_PLACE&&called){
+    free=[]
+    for(let b=0;b<32;b++)if(!(m.field_mask&(1<<b)))free.push([b>>4,b&8?8:4,b%8])
+    break
+   }
+   const list=choices(m,toon)
+   let pick=list.find(c=>c.label.includes('Special Summon')&&c.label.includes('Almiraj'))
+   if(pick)called=true
+   pick??=list.find(c=>c.label.includes('Normal Summon')&&c.label.includes('Kitt'))??list.find(c=>c.label==='Pas'||c.label.startsWith('Nie'))??list[0]
+   step=duel.next(pick.response)
+  }
+  duel.return()
+  assert.deepEqual(free,want.map(s=>[0,4,s]),'rywal w sekwencji '+theirs)
+  // Zajęta fizyczna strefa rywala i jedyna wolna dla mnie to dwie różne wspólne strefy.
+  if(theirs!=null)assert.notEqual(boardShare(1,theirs),boardShare(0,free[0][2]))
+ }
+})
+test('Wspólny stół: przy obu wariantach startu (zaczyna AI albo gracz) potwór w EMZ zostaje u właściciela w tej samej sekwencji i w tej samej wspólnej strefie',()=>{
+ const placed=[{code:ALMIRAJ,player:0,location:4,sequence:5,position:1},{code:KITT,player:1,location:4,sequence:5,position:4}]
+ for(const first of ['ai','player']){
+  const game=createTraining({ai:toon,player:toon,seed:7,library:[],turns:2,placed,first})
+  try{
+   game.begin()
+   assert.equal(game.info().first,first)
+   const v=game.view()
+   assert.deepEqual(v.ai.m[5],[ALMIRAJ,1],first)
+   assert.deepEqual(v.you.m[5],[KITT,4],first)
+   assert.equal(v.ai.m[6],null);assert.equal(v.you.m[6],null)
+   assert.deepEqual(boardShared([v.ai,v.you]).map(z=>[z.slot,z.owner,z.seq,z.card[0]]),[[0,1,5,KITT],[1,0,5,ALMIRAJ]],first)
+  }finally{game.close?.()}
+ }
 })

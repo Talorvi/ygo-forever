@@ -14,6 +14,29 @@ export function boardPose(pos=0,loc=0){
 }
 // Stan jednej strony: m i s to pola [karta,pozycja] albo null, hand/grave/banished/extra to listy kart (0 = karta ukryta),
 // deck to liczba kart. Solo: jedna strona z zapisu etapu. Pojedynek: strona 0 to AI, strona 1 to gracz.
+// Wspólny stół pojedynku widziany z miejsca gracza (strona 1 u dołu, strona 0, czyli AI, u góry i obrócona o 180°).
+// Każda strona numeruje strefy od swojej lewej: kolumna strefy głównej gracza to jej sekwencja, a AI stoi w lustrzanym
+// porządku (4 − sekwencja). Extra Monster Zone są dwie i wspólne: sekwencja 5 strony leży nad jej kolumną 1, sekwencja 6
+// nad kolumną 3, więc sekwencja 5 jednej strony to ta sama fizyczna strefa co sekwencja 6 drugiej (potwierdzone na silniku:
+// gdy rywal stoi w swojej 5, Link Summon dostaje tylko własną 5). Numery są względne do właściciela, dlatego odbijanie
+// stron w simulator.js (gdy zaczyna gracz, zamieniane są tylko numery stron) niczego tu nie zmienia.
+// boardColumn: kolumna 0–4 strefy potworów albo S/T na stole (lewa strona stołu = 0); EMZ dostają kolumnę 1 albo 3.
+export function boardColumn(p,seq){
+ if(seq>4)return boardShare(p,seq)?3:1
+ return p===1?seq:4-seq
+}
+// boardShare: numer wspólnej EMZ (0 lewa, 1 prawa od strony gracza) dla sekwencji 5 albo 6 danej strony; boardShareSeq odwrotnie.
+export function boardShare(p,seq){return p===1?seq-5:6-seq}
+export function boardShareSeq(p,slot){return p===1?5+slot:6-slot}
+// Dwie wspólne EMZ ze stanu stron [AI, gracz] (pola m jak w motionDuel): właściciel (0 AI, 1 gracz, null gdy wolna),
+// jego sekwencja i karta [kod, pozycja]. Strefa zajęta jest pokazywana raz, u właściciela; wolna ma kotwice obu stron.
+export function boardShared(sides){
+ return [0,1].map(slot=>{
+  const owner=[1,0].find(p=>sides[p]?.m?.[boardShareSeq(p,slot)])??null
+  return {slot,owner,seq:owner==null?null:boardShareSeq(owner,slot),card:owner==null?null:sides[owner].m[boardShareSeq(owner,slot)],
+   keys:[0,1].map(p=>p+':4:'+boardShareSeq(p,slot))}
+ })
+}
 export function motionSolo(f){
  return {sides:[{m:f.m||[],s:f.s||[],hand:f.hand||[],grave:f.grave||[],banished:f.banished||[],extra:f.x||[],deck:f.d??0}]}
 }
