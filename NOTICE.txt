@@ -17,6 +17,13 @@ Project Ignis CardScripts, BabelCDB and LFLists • https://github.com/ProjectIg
 Revisions are listed in setup.js. Original unmodified Lua scripts and card data are included in the source archive.
 The browser build packs the scripts, replaces filesystem access with in-memory tables,
 adds display names and TCG metadata per tcg.js, and uses the synchronous WebAssembly engine.
+Card data revisions (written by update-cards.js on 2026-12-15):
+BabelCDB 4eb7152866260086db000741c5de3ed38d0a08d6 (previously 59c0a67a6b774af3bd43e506d31ab6946c01124e)
+LFLists 038204fb665fd4b34b8c5cd4f0e9c1bd53831b16 (unchanged)
+CardScripts 87253b31f964d3c4096ce2c1092df9589b781e0b (previously 35c181d29d86d0cb9b457069ba466c88dab3d20f)
+Forbidden & Limited list: 2026.10 TCG (data/lists/0TCG.lflist.conf)
+TCG release dates and English names for cards that the Project Ignis data still marks as OCG-only or pre-release:
+YGOPRODeck API https://db.ygoprodeck.com/api/v7/ database version 148.34 (2026-12-13 00:05:44), stored in data/tcg/released.json.
 
 edo9300's YGOPro script engine
 ------------------------------

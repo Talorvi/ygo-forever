@@ -6,8 +6,11 @@ const scripts=new Map()
 function read(file){
   if(!/^[\w.]+\.lua$/.test(file)) return null
   if(!scripts.has(file)){
-    const path='data/scripts/'+(/^c\d+\.lua$/.test(file)?'official/':'')+file
-    scripts.set(file,existsSync(path)?readFileSync(path,'utf8'):null)
+    const id=/^c(\d+)\.lua$/.exec(file)?.[1]
+    // Skrypt karty: wydane, potem zapowiedzi; karta wydana pod nowym kodem ma skrypt pod kodem zapowiedzi.
+    const paths=id?['official/'+file,'pre-release/'+file,'pre-release/c'+card(Number(id))?.script+'.lua']:[file]
+    const path=paths.map(p=>'data/scripts/'+p).find(existsSync)
+    scripts.set(file,path?readFileSync(path,'utf8'):null)
   }
   return scripts.get(file)
 }

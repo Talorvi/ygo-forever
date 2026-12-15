@@ -343,9 +343,19 @@ Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema
 
 - Biblioteka zawiera 1129 sekwencji. Zapisano układ stref oraz wybrane decyzje z ponownej symulacji w silniku. Gracz zaczyna, przeciwnik standardowo pasuje. Etapy odpowiadają powrotom do swobodnej decyzji w Main Phase 1. Nie pokazujemy efektów klatka po klatce, materiałów Xyz ani wszystkich stanów wewnętrznych.
 - Pracę rozdzielamy pomiędzy niezależne moduły Web Worker. Lista par uwzględnia podwójne kopie dostępne w Main. Analiza jest ograniczona liczbą przebiegów, szerokością 4 oraz głębokością 128 decyzji. Metoda 1.3 ma limit 512 decyzji i 8 rozgrywek na jednostkę budżetu. Zapisuje do trzech różnych układów pola dla otwarcia. Ręka minimalna ma 1 lub 2 karty, kolejność i ziarno są ustalone. Brak wyniku przy tym budżecie nie wyklucza combo. Nie wszystkie decyzje silnika są obsługiwane. Wysoka ocena zasobów nie gwarantuje silnej pozycji.
-- Kontrole TCG wykorzystują przypiętą bazę Project Ignis, listę 2026.10 oraz korekty z tcg.js. Brak gwarancji zgodności ze wszystkimi rulingami i obecną listą turniejową.
+- Kontrole TCG wykorzystują przypiętą bazę Project Ignis (baza główna, wydane dodatki i zapowiedzi), listę 2026.10 (obowiązuje od 19.10.2026), daty wydań TCG z data/tcg/released.json oraz korekty z tcg.js. Brak gwarancji zgodności ze wszystkimi rulingami i obecną listą turniejową.
 - Własne wyniki korzystają z IndexedDB, ulubione z localStorage. Dostępność i trwałość pamięci przy otwieraniu lokalnego HTML zależą od przeglądarki, trybu oraz ścieżki pliku. Zachowaj źródłowe YDK. Obrazy wczytane z dysku działają do zamknięcia strony. Wbudowane kafelki są schematyczne. Nie dołączono oficjalnych ilustracji. Aplikacja z kolejką może je pobrać na dysk użytkownika na jego żądanie.
 - Trening decyzji, drzewo i odtwarzacz obsługują nowe talie. Gotowy quiz handtrapów oraz raport 0.5 dotyczą Toon Tri-Brigade. Nowy test losowych rąk obsługuje importowane talie. Ranking linii, choke pointy i poradnik 1.2 obsługują importowane talie przez zadanie w kolejce. Bez kolejki dostępny jest gotowy wynik Toon. Wcześniejsze etapy opisano w V02.md–V11.md.
+
+## Aktualizacja bazy kart
+
+Gdy import talii zgłasza „Brak karty w bazie kart: kod …” albo „Poza pulą TCG …” dla karty z nowego dodatku, odśwież dane w katalogu data. Komunikat importu wymienia wszystkie problemy talii naraz, z nazwą i kodem każdej karty.
+
+    npm run update:cards
+    npm run build:desktop
+    npm test
+
+Pierwsze polecenie pobiera najnowsze rewizje BabelCDB, LFLists i CardScripts z Project Ignis (git, płytkie pobranie do katalogu tymczasowego) i podmienia data/db (cards.cdb, release-*.cdb, prerelease-*.cdb), data/lists/0TCG.lflist.conf oraz data/scripts (pliki główne, official, pre-release). Zapisuje nowe rewizje w setup.js i NOTICE.txt. Project Ignis oznacza kartę jako dostępną w TCG dopiero po przeniesieniu jej do bazy głównej, dlatego polecenie pobiera też z YGOPRODeck daty wydań TCG i zapisuje w data/tcg/released.json angielskie nazwy kart już wydanych oraz oficjalne kody kart, które w Project Ignis mają jeszcze kod zapowiedzi. Karta z zapowiedzi bez daty wydania TCG pozostaje poza pulą. Drugie polecenie przebudowuje studio.html z nową bazą, trzecie sprawdza wbudowane przykłady. Po aktualizacji uruchom ponownie aplikację z kolejką. Bez sieci: `node update-cards.js --from <katalog z klonami> --tcg <zapisana odpowiedź cardinfo.php?misc=yes>`. Przykładowe talie z dodatku BETB: ars-magna.ydk i destiny-hero.ydk.
 
 ## Odtworzenie aplikacji ze źródeł
 

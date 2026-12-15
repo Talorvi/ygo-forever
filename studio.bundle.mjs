@@ -2386,7 +2386,10 @@ var name = (id) => card(id)?.name ?? String(id);
 var format = list.match(/^!(.+)/m)[1].trim();
 var limits = new Map([...list.matchAll(/^(\d+)\s+([0123])\b/gm)].map((m2) => [+m2[1], +m2[2]]));
 function parse(text) {
-  const deck = { main: [], extra: [], side: [] }, counts = /* @__PURE__ */ new Map();
+  const deck = { main: [], extra: [], side: [] }, counts = /* @__PURE__ */ new Map(), problems = [];
+  const add = (p2) => {
+    if (!problems.includes(p2)) problems.push(p2);
+  };
   let zone;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
@@ -2395,19 +2398,44 @@ function parse(text) {
       continue;
     }
     if (!line || line.startsWith("#")) continue;
-    const c = /^\d+$/.test(line) && card(Number(line));
-    if (!c || !zone) throw Error("B\u0142\u0105d YDK lub brak karty w cards.cdb: " + line);
-    if (!(c.ot & 2) || c.type & 16384) throw Error("Poza pul\u0105 TCG: " + c.name);
-    if (zone !== "side" && Boolean(c.type & 75505728) !== (zone === "extra"))
-      throw Error("B\u0142\u0119dna strefa: " + c.name);
+    if (!/^\d+$/.test(line) || !zone) {
+      add("B\u0142\u0105d YDK: nieczytelny wiersz \u201E" + line.slice(0, 40) + "\u201D");
+      continue;
+    }
+    const c = card(Number(line));
+    if (!c) {
+      add("Brak karty w bazie kart: kod " + line + " (nowy dodatek? zaktualizuj baz\u0119: npm run update:cards)");
+      continue;
+    }
+    const label = c.name + " (" + c.code + ")";
+    if (c.type & 16384) {
+      add("Poza pul\u0105 TCG (\u017Ceton): " + label);
+      continue;
+    }
+    if (c.ot & 256) {
+      add("Poza pul\u0105 TCG (zapowied\u017A, jeszcze niewydana): " + label);
+      continue;
+    }
+    if (!(c.ot & 2)) {
+      add("Poza pul\u0105 TCG (karta wydana tylko w OCG): " + label);
+      continue;
+    }
+    if (zone !== "side" && Boolean(c.type & 75505728) !== (zone === "extra")) {
+      add("B\u0142\u0119dna strefa: " + label + (zone === "extra" ? " nie nale\u017Cy do Extra Decku" : " nale\u017Cy do Extra Decku"));
+      continue;
+    }
     const id = c.alias || c.code;
-    const n2 = (counts.get(id) || 0) + 1;
-    if (n2 > (limits.get(id) ?? 3)) throw Error("Limit kopii: " + c.name);
+    const n2 = (counts.get(id) || 0) + 1, limit = limits.get(id) ?? 3;
     counts.set(id, n2);
+    if (n2 > limit) {
+      add("Limit kopii: " + label + ", " + (limit === 3 ? "najwy\u017Cej 3 kopie" : "lista " + format + " pozwala na " + limit));
+      continue;
+    }
     deck[zone].push(c.code);
   }
-  if (deck.main.length < 40 || deck.main.length > 60 || deck.extra.length > 15 || deck.side.length > 15)
-    throw Error("Niepoprawny rozmiar talii");
+  if (!problems.length && (deck.main.length < 40 || deck.main.length > 60 || deck.extra.length > 15 || deck.side.length > 15))
+    add("Niepoprawny rozmiar talii: Main " + deck.main.length + " (40\u201360), Extra " + deck.extra.length + " (do 15), Side " + deck.side.length + " (do 15)");
+  if (problems.length) throw Error(problems.slice(0, 12).join("\n") + (problems.length > 12 ? "\n\u2026 i jeszcze " + (problems.length - 12) : ""));
   return deck;
 }
 function openings(main) {

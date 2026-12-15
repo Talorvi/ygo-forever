@@ -1,20 +1,20 @@
 import {build} from 'esbuild'
 import {readdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
-import {DatabaseSync} from 'node:sqlite'
 import {gzipSync} from 'node:zlib'
-import {card} from './cards.js'
+import {card,ids} from './cards.js'
 // Same output from a checkout with Windows line endings.
 const read=f=>readFileSync(f,'utf8').replaceAll('\r\n','\n')
 if(!process.argv.includes('--ui')){
  const db={},scripts={}
- const source=new DatabaseSync('data/db/cards.cdb',{readOnly:true})
- for(const {id} of source.prepare('SELECT id FROM datas').iterate()){
+ for(const id of ids()){
    const c=card(id)
    if(c)db[id]={...c,race:String(c.race)}
  }
- for(const dir of ['','official/'])for(const f of readdirSync('data/scripts/'+dir)){
+ // Wydane skrypty mają pierwszeństwo przed zapowiedziami o tej samej nazwie pliku.
+ for(const dir of ['','pre-release/','official/'])if(existsSync('data/scripts/'+dir))for(const f of readdirSync('data/scripts/'+dir)){
    if(f.endsWith('.lua'))scripts[f]=read('data/scripts/'+dir+f)
  }
+ for(const c of Object.values(db))if(c.script&&scripts['c'+c.script+'.lua'])scripts['c'+c.code+'.lua']??=scripts['c'+c.script+'.lua']
  const list=read('data/lists/0TCG.lflist.conf')
  const payload=gzipSync(JSON.stringify({db,scripts}),{level:8}).toString('base64')
  writeFileSync('studio.payload',payload)

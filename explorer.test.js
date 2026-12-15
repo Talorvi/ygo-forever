@@ -491,3 +491,35 @@ test('Metoda 1.3 na Fraktallu: budżet 24 daje trzy interakcje, a wzorzec ma 69 
  assert.ok(deep.lines.slice(0,8).every(l=>replay(deck,opening,l)))
  assert.ok(fraktallProbe(deck,opening,deep.lines).matched>=38)
 })
+
+test('Talie z dodatku BETB importują się z baz wydanych dodatków i listy wydań TCG',async()=>{
+  const {card}=await import('./cards.js')
+  const ars=parse(readFileSync('ars-magna.ydk','utf8')),hero=parse(readFileSync('destiny-hero.ydk','utf8'))
+  assert.deepEqual([ars.main.length,ars.extra.length,ars.side.length],[60,15,15])
+  assert.deepEqual([hero.main.length,hero.extra.length,hero.side.length],[41,15,15])
+  // release-betb.cdb, flaga OCG w Project Ignis, wydanie TCG 2026-10-08
+  assert.equal(card(62542673).name,'Destiny HERO - Doom Overlord')
+  assert.ok(card(62542673).ot&2)
+  // karta tylko TCG: oficjalny kod wskazuje wiersz i skrypt zapowiedzi
+  const saw=card(51307986)
+  assert.equal(saw.name,'Skyborne Blue Cularsaw')
+  assert.equal(saw.script,101402087)
+  assert.equal(saw.ot&0x102,2)
+  // silnik wczytuje skrypty wszystkich kart obu talii, także skrypt spod kodu zapowiedzi
+  for(const [d,hand] of [[ars,[90875418]],[hero,[62542673]]]){
+    const r=search(d,hand,{budget:1})
+    assert.deepEqual(r.issues,[])
+  }
+})
+test('Błąd importu wymienia wszystkie karty z nazwą i kodem',()=>{
+  const bad=raw.replace('84013237','101403081').replace('98978921','999999999')+'85138717\n'
+  assert.throws(()=>parse(bad),e=>{
+    assert.match(e.message,/Brak karty w bazie kart: kod 999999999/)
+    assert.match(e.message,/Poza pulą TCG \(zapowiedź, jeszcze niewydana\): Nahar-Dex, Driver of the Seven Swords \(101403081\)/)
+    assert.match(e.message,/Limit kopii: .+ \(8513871[67]\)/)
+    return true
+  })
+  // kod zapowiedzi karty już wydanej nie wchodzi do puli; wchodzi jej oficjalny kod
+  assert.throws(()=>parse(raw.replace('84013237','101402087')),/zapowiedź/)
+  assert.throws(()=>parse(raw.replace('84013237','x1')),/nieczytelny wiersz/)
+})
