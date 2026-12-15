@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,card} from './cards.js'
 import {manualState} from './manual.js'
-import {motionSolo,motionPlan,motionPublic,motionTiming,motionLinks} from './board-motion.js'
+import {motionSolo,motionPlan,motionPublic,motionTiming,motionLinks,boardPose} from './board-motion.js'
 
 const toon=parse(readFileSync('toon.ydk','utf8')),RABBIT=45536531
 const kinds=plan=>plan.beats.flatMap(b=>b.steps.map(s=>s.k+(s.how?':'+s.how:'')))
@@ -83,4 +83,16 @@ test('Animacje: limit czasu skraca i łączy takty, strzałki Link wskazują str
  assert.ok(groups.reduce((n,g)=>n+g.ms,0)<=2000+groups.length)
  assert.deepEqual(motionLinks(0,5,1|4),[{d:'BL',to:{p:0,loc:4,seq:0}},{d:'BR',to:{p:0,loc:4,seq:2}}])
  assert.deepEqual(motionLinks(0,0,8),[{d:'L',to:null}])
+})
+test('Plansza: bity pozycji silnika dają widok karty, poziomo leży tylko potwór w obronie',()=>{
+ // Strefa potworów (4): ATK pionowo, DEF poziomo, zakryty potwór poziomo jako rewers.
+ assert.deepEqual(boardPose(1,4),{down:false,def:false,cls:'',word:''})
+ assert.deepEqual(boardPose(4,4),{down:false,def:true,cls:' def',word:' · w obronie'})
+ assert.deepEqual(boardPose(8,4),{down:true,def:true,cls:' hiddenCard def',word:' · zakryta · w obronie'})
+ assert.deepEqual(boardPose(2,4),{down:true,def:false,cls:' hiddenCard',word:' · zakryta'})
+ // Zakryta karta S/T (silnik podaje 8 albo 10) i karta w ręce zostają pionowo.
+ for(const pos of [8,10])assert.deepEqual(boardPose(pos,8),{down:true,def:false,cls:' hiddenCard',word:' · zakryta'})
+ assert.equal(boardPose(1,8).cls,'')
+ assert.equal(boardPose(4,2).def,false)
+ assert.equal(boardPose().cls,'')
 })

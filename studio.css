@@ -122,6 +122,10 @@ aside .row #deckinfo{flex:1;min-width:0}
 .tile.art::before{display:none}.tile.art strong{opacity:0;transition:opacity .15s}.tile.art:hover strong,.tile.art:focus-visible strong{opacity:1}
 .tile.art i{display:none}.tile.art.hiddenCard i{display:block;background:#09121bd9;color:#fff;padding:1px 4px;border-radius:3px}.tile.art.hiddenCard img{filter:brightness(.5)}
 .tile.sel{box-shadow:0 0 0 2px var(--hi),0 0 14px #82e8cd66}
+/* Potwór w obronie leży poziomo: obrót wokół środka i pomniejszenie do szerokości strefy, więc strefa i sąsiedzi stoją w miejscu (studio-motion.js: MOTION_FLAT) */
+.tile.def,.slot.trainback.def{rotate:-90deg;scale:.686}
+/* Zakryta karta, którą widz zna: rewers w paski z przyciemnioną kartą pod spodem */
+.tile.hiddenCard::after{content:'';position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--focus) 70%,transparent) 6px 12px)}
 .cardtop{display:grid;grid-template-columns:minmax(96px,40%) minmax(0,1fr);gap:12px;margin:10px 0;align-items:start}.cardtop.roomy{grid-template-columns:minmax(120px,46%) minmax(0,1fr)}
 .cardface{cursor:default;container-type:inline-size;border-radius:8px}.cardface.art{aspect-ratio:auto;border:0;background:none;display:block}
 .cardface.art img{position:static;height:auto;display:block;border-radius:6px}.cardface:not(.art){max-width:150px}

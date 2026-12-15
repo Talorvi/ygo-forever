@@ -117,7 +117,7 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark){
  el(top,'span','MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
  const grid=el(area,'div',null,'boardgrid')
  const slot=(col,row,data,label,loc,seq)=>{
-   const n=data?tile(grid,...data):el(grid,'div',label,'slot')
+   const n=data?tile(grid,data[0],data[1],loc):el(grid,'div',label,'slot')
    n.style.gridColumn=col;n.style.gridRow=row
    // Kotwice stref dla warstwy animacji (studio-motion.js): strona:strefa[:numer].
    n.dataset.zone='0:'+loc+':'+seq

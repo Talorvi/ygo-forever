@@ -6,6 +6,12 @@ import {stepLabels} from './step-notes.js'
 const MOTION_EXTRA=0x4802040
 const MOTION_PHASES=new Set([8,256,512])
 const MOTION_DIRS=[['BL',1],['B',2],['BR',4],['L',8],['R',32],['TL',64],['T',128],['TR',256]]
+// Widok karty z bitów pozycji silnika (1 ATK odkryta, 2 ATK zakryta, 4 DEF odkryta, 8 DEF zakryta) i strefy.
+// Poziomo leży tylko potwór w obronie; zakryta karta S/T ma w silniku bity obrony, ale zostaje pionowo.
+export function boardPose(pos=0,loc=0){
+ const down=!!(pos&10),def=(loc&0x8c)===4&&!!(pos&12)
+ return {down,def,cls:(down?' hiddenCard':'')+(def?' def':''),word:(down?' · zakryta':'')+(def?' · w obronie':'')}
+}
 // Stan jednej strony: m i s to pola [karta,pozycja] albo null, hand/grave/banished/extra to listy kart (0 = karta ukryta),
 // deck to liczba kart. Solo: jedna strona z zapisu etapu. Pojedynek: strona 0 to AI, strona 1 to gracz.
 export function motionSolo(f){

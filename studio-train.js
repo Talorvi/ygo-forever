@@ -217,10 +217,11 @@ function trainSide(parent,side,mine,spots,onSpot){
      n.title='Wolna strefa '+label+(mine?'':' na polu AI')+' · kliknij, aby położyć tu kartę'
      n.setAttribute('aria-label',n.title)
    }else if(!data)n=el(grid,'div',label,'slot')
-   else if(data[0])n=tile(grid,data[0],data[1])
+   else if(data[0])n=tile(grid,data[0],data[1],loc)
    else{
      const live=spots?.has('0:'+loc+':'+seq)
-     n=el(grid,live?'button':'div','SET','slot trainback');n.title='Zakryta karta AI'
+     const flat=boardPose(data[1],loc).def
+     n=el(grid,live?'button':'div','SET','slot trainback'+(flat?' def':''));n.title='Zakryta karta AI'+(flat?' · w obronie':'')
      if(!live)n.setAttribute('role','img')
      n.setAttribute('aria-label',n.title)
    }

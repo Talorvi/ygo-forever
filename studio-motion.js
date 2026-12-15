@@ -7,6 +7,8 @@ const MOTION_KEY='tcg13.motion'
 const MOTION_SPEEDS=[['off','wyłączone'],['fast','szybko'],['normal','normalnie'],['slow','wolno']]
 const MOTION_FACTOR={calm:.6,fast:.5,normal:1,slow:1.9}
 const MOTION_TURN={T:0,TR:45,R:90,BR:135,B:180,BL:225,L:270,TL:315}
+// Karta w obronie: obrót o 90° i pomniejszenie do szerokości strefy (to samo w studio.css: .def).
+const MOTION_FLAT=.686
 let motionPick=null,motionAsk=null,motionOld=null,motionRun=null,motionOpen=null,motionMarkers=null
 // Ustawienie z localStorage; bez zapisu „normalnie”, a przy prefers-reduced-motion „wyłączone”.
 function motionSetting(){
@@ -41,6 +43,12 @@ function motionRects(box){
  const base=box.getBoundingClientRect(),map=new Map()
  for(const n of box.querySelectorAll('[data-zone]')){
    const r=n.getBoundingClientRect()
+   // Karta w obronie jest obrócona transformacją: kotwicą zostaje jej strefa (ten sam środek, wymiary sprzed obrotu).
+   if(n.classList.contains('def')){
+     const w=r.height/MOTION_FLAT,h=r.width/MOTION_FLAT
+     map.set(n.dataset.zone,{x:r.left+r.width/2-w/2-base.left,y:r.top+r.height/2-h/2-base.top,w,h})
+     continue
+   }
    map.set(n.dataset.zone,{x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height})
  }
  return map
@@ -118,9 +126,15 @@ function motionStage(box,plan,before,old,hooks,carry){
  // Kotwica tekstowa (licznik ręki, talii albo Extra Decku AI) jest płaska: karta w połowie wielkości na jej środku.
  const fit=r=>r.h>0&&r.h<unit.h*.6?{x:r.x+r.w/2-unit.w*.25,y:r.y+r.h/2-unit.h*.25,k:.5}:{x:r.x,y:r.y,k:r.w/unit.w}
  const T=s=>'translate('+s.x.toFixed(1)+'px,'+s.y.toFixed(1)+'px) scale('+s.k.toFixed(3)+')'
+ // Położenie ducha z obrotem wokół środka karty: deg to kąt (obrona ±90°, wtedy karta mieści się w szerokości strefy), fx zwęża kartę przy odkrywaniu.
+ const P=(s,deg=0,fx=1)=>{
+   const q=1-(1-MOTION_FLAT)*Math.min(1,Math.abs(deg)/90)
+   return T(s)+' translate('+unit.w/2+'px,'+unit.h/2+'px) rotate('+deg+'deg) scale('+(q*fx).toFixed(3)+','+q.toFixed(3)+') translate('+(-unit.w/2)+'px,'+(-unit.h/2)+'px)'
+ }
+ const lean=(pos,loc)=>boardPose(pos,loc).def?-90:0
  const hide=node=>{node.classList.add('mo-hold');held.push(node)}
  // Duch karty: kafelek jak na planszy albo rewers, gdy karta jest ukryta (c = 0).
- function ghost(c,pos,r){
+ function ghost(c,pos,r,loc=0){
    const g=document.createElement('div')
    if(c){
      const [kind,color]=tileKind(cardOf(c))
@@ -134,8 +148,8 @@ function motionStage(box,plan,before,old,hooks,carry){
      g.textContent=pos&10?'SET':''
    }
    g.style.width=unit.w+'px';g.style.height=unit.h+'px'
-   g._s=fit(r);g._c=c;g._pos=pos
-   g.style.transform=T(g._s)
+   g._s=fit(r);g._c=c;g._pos=pos;g._deg=lean(pos,loc)
+   g.style.transform=P(g._s,g._deg)
    layer.append(g)
    return g
  }
@@ -151,18 +165,18 @@ function motionStage(box,plan,before,old,hooks,carry){
  const fade=(g,ms=160)=>{play(g,[{opacity:1},{opacity:0}],{duration:ms,easing:'linear'});after(ms,()=>g.remove())}
  // Przelot ducha do prostokąta r. Tor zależy od rodzaju ruchu: łuk, prosta linia (wygnanie, odrzucenie) albo wstrząs przed zniszczeniem.
  function fly(g,r,ms,o={}){
-   const a=g._s,b=fit(r)
-   g._s=b
+   const a=g._s,b=fit(r),d0=g._deg||0,d1=o.deg??0
+   g._s=b;g._deg=d1
    const from=o.from??1,to=o.to??1
    if(calm){
-     play(g,[{transform:T(a),opacity:from},{transform:T(a),opacity:0,offset:.45},{transform:T(b),opacity:0,offset:.55},{transform:T(b),opacity:to}],{duration:ms,delay:o.delay||0,easing:'linear'})
+     play(g,[{transform:P(a,d0),opacity:from},{transform:P(a,d0),opacity:0,offset:.45},{transform:P(b,d1),opacity:0,offset:.55},{transform:P(b,d1),opacity:to}],{duration:ms,delay:o.delay||0,easing:'linear'})
      return
    }
    const dist=Math.hypot(b.x-a.x,b.y-a.y),lift=o.straight?0:Math.min(46,dist*.16)
    const mid={x:(a.x+b.x)/2-(o.grow?unit.w*(o.grow-1)/2:0),y:(a.y+b.y)/2-lift,k:Math.max(a.k,b.k)*(o.grow||(o.straight?1:1.08))}
-   const frames=[{transform:T(a),opacity:from}]
-   if(o.shake)for(const [at,dx] of [[.07,5],[.14,-5],[.21,4],[.28,0]])frames.push({transform:T({...a,x:a.x+dx}),opacity:1,offset:at})
-   frames.push({transform:T(o.shrink?{...mid,k:mid.k*o.shrink}:mid),opacity:o.mid??1,offset:o.shake?.66:.5},{transform:T(o.end?{...b,x:b.x+unit.w*b.k*(1-o.end)/2,y:b.y+unit.h*b.k*(1-o.end)/2,k:b.k*o.end}:b),opacity:to})
+   const frames=[{transform:P(a,d0),opacity:from}]
+   if(o.shake)for(const [at,dx] of [[.07,5],[.14,-5],[.21,4],[.28,0]])frames.push({transform:P({...a,x:a.x+dx},d0),opacity:1,offset:at})
+   frames.push({transform:P(o.shrink?{...mid,k:mid.k*o.shrink}:mid,(d0+d1)/2),opacity:o.mid??1,offset:o.shake?.66:.5},{transform:P(o.end?{...b,x:b.x+unit.w*b.k*(1-o.end)/2,y:b.y+unit.h*b.k*(1-o.end)/2,k:b.k*o.end}:b,d1),opacity:to})
    play(g,frames,{duration:ms,delay:o.delay||0,...(o.ease?{easing:o.ease}:{})})
  }
  const FLY={destroy:{shake:true,mid:.9},banish:{straight:true,mid:.45,shrink:.8},discard:{straight:true,ease:'cubic-bezier(.5,0,.9,.5)'},tribute:{shrink:.8},summon:{grow:1.22}}
@@ -231,7 +245,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      mark('mo-slot',r,0)
    }
    const was=before.sides[a.p]?.[a.loc===4?'m':'s'][a.seq]
-   if(was)occ.set(k,ghost(was[0],was[1],r))
+   if(was)occ.set(k,ghost(was[0],was[1],r,a.loc))
  }
  // Liczniki stosów i punkty życia wracają na czas animacji do wartości sprzed ruchu.
  for(const zone of Object.keys(counts)){
@@ -285,7 +299,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      let g=occ.get(k)
      occ.delete(k)
      if(g&&s.c&&g._c!==s.c){g.remove();g=null}
-     return g||(r?ghost(s.c,s.pos,r):null)
+     return g||(r?ghost(s.c,s.pos,r,a.loc):null)
    }
    if(a.loc===2){
      const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
@@ -326,7 +340,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      const tag=g.querySelector('i')
      if(tag&&s.c)tag.textContent=s.pos&10?'SET':tileKind(cardOf(s.c))[0]
      if(!s.c)g.textContent=s.pos&10?'SET':''
-     fly(g,r,ms,o)
+     fly(g,r,ms,{...o,deg:lean(s.pos,a.loc)})
      return
    }
    if(a.loc===2){
@@ -352,14 +366,14 @@ function motionStage(box,plan,before,old,hooks,carry){
      if(!g){
        // Źródła nie ma na planszy (np. strefa bez kotwicy): karta pojawia się u celu.
        const r=spot(s.to)
-       if(r&&s.to.loc&12&&s.to.loc!==128){const n=ghost(s.c,s.pos,r);occ.get(key(s.to))?.remove();occ.set(key(s.to),n);play(n,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})}
+       if(r&&s.to.loc&12&&s.to.loc!==128){const n=ghost(s.c,s.pos,r,s.to.loc);occ.get(key(s.to))?.remove();occ.set(key(s.to),n);play(n,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})}
        else if(r){bump(s.to.p+':'+s.to.loc,1);pulse(s.to.p+':'+s.to.loc,s.tint,460*factor)}
        return
      }
      if(s.tint!=='go'&&s.tint!=='summon')g.classList.add('t-'+s.tint)
      const via=s.via&&hop?spot(s.via):null
      if(via){
-       const o=g._fresh?{from:0}:{}
+       const o={deg:g._deg,...(g._fresh?{from:0}:{})}
        g._fresh=false
        fly(g,{x:via.x+via.w*.15,y:via.y+via.h*.15,w:via.w*.7,h:via.h*.7},hop,o)
        after(hop,()=>land(g,s,ms-hop))
@@ -382,30 +396,30 @@ function motionStage(box,plan,before,old,hooks,carry){
      if(zone)mark('mo-zone',zone,ms).style.setProperty('--tile',color)
    }
  }
- const turnAt=(g,deg,fx=1)=>T(g._s)+' translate('+unit.w/2+'px,'+unit.h/2+'px) rotate('+deg+'deg) scaleX('+fx+') translate('+(-unit.w/2)+'px,'+(-unit.h/2)+'px)'
  function position(s,ms){
    const k=key(s.at),r=now.get(k),g=occ.get(k)
    if(!r)return
    if(!g){pulse(k,'go',ms);return}
    if(calm){
-     const fresh=ghost(s.c,s.pos,r)
+     const fresh=ghost(s.c,s.pos,r,s.at.loc)
      occ.set(k,fresh);fade(g,ms*.4)
      play(fresh,[{opacity:0},{opacity:1}],{duration:ms*.5,easing:'linear'})
      return
    }
    if(s.flip||!!(s.prev&10)!==!!(s.pos&10)){
      // Odkrycie albo zakrycie: karta obraca się wokół pionowej osi i wraca drugą stroną.
-     play(g,[{transform:turnAt(g,0,1)},{transform:turnAt(g,0,.02)}],{duration:ms*.3,easing:'ease-in'})
+     play(g,[{transform:P(g._s,g._deg,1)},{transform:P(g._s,g._deg,.02)}],{duration:ms*.3,easing:'ease-in'})
      after(ms*.3,()=>{
-       const fresh=ghost(s.c,s.pos,r)
+       const fresh=ghost(s.c,s.pos,r,s.at.loc)
        g.remove();occ.set(k,fresh)
-       play(fresh,[{transform:turnAt(fresh,0,.02)},{transform:turnAt(fresh,0,1)}],{duration:ms*.35,easing:'ease-out'})
+       play(fresh,[{transform:P(fresh._s,fresh._deg,.02)},{transform:P(fresh._s,fresh._deg,1)}],{duration:ms*.35,easing:'ease-out'})
      })
      return
    }
-   // Zmiana ATK/DEF: ćwierć obrotu i powrót (plansza nie pokazuje pozycji obrotem na stałe).
-   const deg=s.pos&12?-90:90
-   play(g,[{transform:turnAt(g,0)},{transform:turnAt(g,deg),offset:.35},{transform:turnAt(g,deg),offset:.7},{transform:turnAt(g,0)}],{duration:ms})
+   // Zmiana ATK/DEF: karta obraca się do nowej pozycji i w niej zostaje, jak na planszy pod warstwą.
+   const d0=g._deg||0,d1=lean(s.pos,s.at.loc)
+   g._deg=d1
+   play(g,[{transform:P(g._s,d0)},{transform:P(g._s,d1)}],{duration:ms*.6})
  }
  function attack(s,ms){
    const g=occ.get(key(s.from)),a=now.get(key(s.from))
@@ -421,7 +435,8 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(!g||calm)return
    const here=g._s,cx=r.x+r.w/2-unit.w*here.k/2,cy=r.y+r.h/2-unit.h*here.k/2
    const hit={x:here.x+(cx-here.x)*.72,y:here.y+(cy-here.y)*.72,k:here.k},back={x:here.x-(cx-here.x)*.06,y:here.y-(cy-here.y)*.06,k:here.k}
-   play(g,[{transform:T(here)},{transform:T(back),offset:.2},{transform:T(hit),offset:.5},{transform:T(here)}],{duration:ms*.9,easing:'cubic-bezier(.5,0,.3,1)'})
+   const d=g._deg||0
+   play(g,[{transform:P(here,d)},{transform:P(back,d),offset:.2},{transform:P(hit,d),offset:.5},{transform:P(here,d)}],{duration:ms*.9,easing:'cubic-bezier(.5,0,.3,1)'})
  }
  function life(s,ms){
    const n=lpNode(s.p)
@@ -485,7 +500,7 @@ function motionStage(box,plan,before,old,hooks,carry){
        const r=spot(s.at)
        if(!r)continue
        if(s.at.loc&12){
-         const g=ghost(s.c,s.pos,r),k=key(s.at)
+         const g=ghost(s.c,s.pos,r,s.at.loc),k=key(s.at)
          occ.get(k)?.remove();occ.set(k,g)
          play(g,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})
        }else if(s.at.loc===2&&hands.get(s.at.p)?.ent.get(s.at.e)){

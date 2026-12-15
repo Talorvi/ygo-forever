@@ -131,12 +131,13 @@ function tileFace(node,id,full){
    node.classList.add('art')
  }else el(node,'em',initials(id))
 }
-function tile(parent,id,pos=0){
- const [t,color]=tileKind(deck.cards[id])
- const b=button(parent,'',()=>cardInfo(id),'tile'+(pos&10?' hiddenCard':'')+(id===picked?' sel':''))
+// loc: strefa karty (4 potwory, 8 S/T); bez niej kafelek jest zawsze pionowy (ręka, listy).
+function tile(parent,id,pos=0,loc=0){
+ const [t,color]=tileKind(deck.cards[id]),pose=boardPose(pos,loc)
+ const b=button(parent,'',()=>cardInfo(id),'tile'+pose.cls+(id===picked?' sel':''))
  b.style.setProperty('--tile',color)
  b.dataset.id=id
- b.title=nm(id)+(pos&10?' · zakryta':'')
+ b.title=nm(id)+pose.word
  b.setAttribute('aria-label',b.title)
  tileFace(b,id)
  el(b,'i',pos&10?'SET':t)
