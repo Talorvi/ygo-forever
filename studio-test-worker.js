@@ -119,28 +119,48 @@ assert.equal(ranked.type,'insight')
 assert.deepEqual([ranked.coverage.manual,ranked.lines[0].key,ranked.study[0].key],[true,kept.line.key,kept.line.key])
 assert.equal(ranked.study[0].routes[0].traps.length,3)
 console.log('Własne combo OK',around.report.found.map(f=>f.why+' '+f.value))
-// Trening z AI: tura 1 z linii biblioteki, raz z samymi pasami, raz z pierwszą legalną odpowiedzią gracza, potem tura gracza do End Phase.
+// Trening z AI: pełny pojedynek przez worker. Tura 1 z linii biblioteki (raz z samymi pasami, raz z pierwszą legalną odpowiedzią gracza),
+// potem tury na zmianę do wyniku albo limitu tur; na koniec osobna gra zakończona poddaniem.
 await send({type:'parse',ydk:read('toon.ydk')})
 const trainLines=seed.lines.filter(l=>l.picks?.length).map(l=>({key:l.key,opening:l.opening,picks:l.picks}))
+const trainOver=t=>['handed','unsupported'].includes(t.state.status)
 for(const react of [false,true]){
   await send({type:'train',op:'start',seed:7,player:read('toon.ydk'),library:trainLines})
-  let turn=results.at(-1),reacted=0,acts=0
+  let turn=results.at(-1),reacted=0,acts=0,at=0,zones=0
   assert.deepEqual([turn.type,turn.state.status,turn.view.ai.hand,turn.view.you.cards.length,turn.log.length],['train','ready',5,5,0])
-  for(let n=0;n<600&&!['handed','unsupported'].includes(turn.state.status);n++){
+  for(let n=0;n<6000&&!trainOver(turn);n++){
+    if(turn.info.turn!==at){at=turn.info.turn;acts=0}
     if(turn.state.status==='reaction'){
-      const list=turn.state.options,mine=turn.info.turn>=2,idle=turn.state.prompt==='SELECT_IDLECMD'
-      const o=mine?(idle&&acts++<6&&list.find(o=>/^(Normal Summon|Ustaw)/.test(o.label)))||list.find(o=>/Battle Phase|^Atak/.test(o.label))||list.find(o=>/Zakończ/.test(o.label))||list.find(o=>o.pass)||list[0]
-        :react&&!reacted&&list.find(o=>!o.pass)||list.find(o=>o.pass)
-      if(!mine&&!o.pass)reacted++
-      await send({type:'train',op:'answer',id:o.id,single:true})
+      const list=turn.state.options,mine=turn.info.turn%2===0,idle=turn.state.prompt==='SELECT_IDLECMD'
+      if(turn.state.prompt==='SELECT_PLACE'){
+        // Strefę wybiera gracz: każda opcja to jedna wolna strefa z miejscem na planszy.
+        assert.ok(list.length>1&&list.every(o=>o.zone&&o.at.length===3&&/^Strefa · /.test(o.label)))
+        zones++
+      }
+      const o=mine?(idle&&acts++<6&&list.find(o=>/^(Normal Summon|Ustaw)/.test(o.label)))||list.find(o=>/Battle Phase|^Atak/.test(o.label))||list.find(o=>/Zakończ/.test(o.label))||list.find(o=>o.pass)||list.at(-1)
+        :react&&!reacted&&turn.info.turn===1&&list.find(o=>!o.pass)||list.find(o=>o.pass)||list[0]
+      if(!mine&&turn.state.prompt==='SELECT_CHAIN'&&!o.pass)reacted++
+      await send({type:'train',op:'answer',id:o.id,single:n%2===0})
     }else await send({type:'train',op:'step',single:true})
     turn=results.at(-1)
     assert.ok(!('hand' in turn.view.ai&&Array.isArray(turn.view.ai.hand)))
+    assert.ok([...turn.view.ai.m,...turn.view.ai.s].every(c=>!c||!(c[1]&10)||c[0]===0))
   }
   assert.deepEqual([turn.state.status,turn.state.issue],['handed',null])
-  assert.ok(turn.lines.length&&turn.lines[0].executed>0&&Number.isInteger(turn.summary.interactions))
+  assert.ok(['win','turn-limit'].includes(turn.info.end)&&turn.info.turn>2&&turn.info.turns===40)
+  assert.ok(turn.lines.length&&turn.lines[0].executed>0&&turn.lines.every(l=>l.turn%2===1)&&Number.isInteger(turn.summary.interactions))
   assert.equal(turn.stops.length,reacted)
-  assert.ok(turn.log.some(e=>e.label==='Koniec tury'&&e.turn===1)&&turn.log.some(e=>e.rival&&e.turn===2&&/^Zakończ turę/.test(e.label)))
-  assert.deepEqual([turn.info.turn,turn.info.winner,Object.keys(turn.outcome.survival)],[3,null,['start','kept']])
-  console.log('Trening z AI',react?'z reakcją':'pas',turn.lines.map(l=>l.executed+'/'+l.total+' '+l.end).join(', '),'kroki',turn.log.length,'interakcje',turn.summary.interactions,'przerwania',turn.stops.length,'LP',turn.info.lp.join('/'),'reakcje AI',turn.replies.length,'pole',turn.outcome.survival.kept+'/'+turn.outcome.survival.start)
+  assert.ok(turn.stops.every(x=>x.turn===1))
+  assert.ok(turn.log.some(e=>e.label==='Koniec tury'&&e.turn===1)&&turn.log.some(e=>e.rival&&e.turn===2&&/^Zakończ turę/.test(e.label))&&turn.log.some(e=>!e.rival&&e.turn===3))
+  assert.ok(zones>0)
+  assert.deepEqual(Object.keys(turn.outcome),['survival','unhandled'])
+  console.log('Trening z AI',react?'z reakcją':'pas','•',turn.info.end,'tura',turn.info.turn,'zwycięzca',turn.info.winner,'LP',turn.info.lp.join('/'),'• linie',turn.lines.map(l=>'T'+l.turn+' '+l.executed+'/'+l.total).join(', '),
+    '• kroki',turn.log.length,'interakcje po turze 1',turn.summary.interactions,'przerwania',turn.stops.length,'reakcje AI',turn.replies.length,'wybory strefy',zones)
 }
+await send({type:'train',op:'start',seed:7,player:read('demo.ydk'),library:trainLines})
+await send({type:'train',op:'step',single:false})
+await send({type:'train',op:'surrender'})
+const gave=results.at(-1)
+assert.deepEqual([gave.state.status,gave.state.issue,gave.info.end,gave.info.winner],['handed',null,'surrender',0])
+assert.ok(gave.view&&gave.outcome)
+console.log('Trening z AI poddanie OK, tura',gave.info.turn)

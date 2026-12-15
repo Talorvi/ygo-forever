@@ -7,7 +7,8 @@ import {lesson} from './studio-engine.js'
 import {drive} from './fraktall-path.js'
 import {manualLine} from './manual.js'
 import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
-import {createTraining,selectLine,defaultResponse} from './simulator.js'
+import {createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
+import {playGame,playSet,careful,decks} from './sim-duel.js'
 
 const ai=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),player=parse(readFileSync('toon.ydk','utf8'))
 const opening=[87209160],ash=14558127
@@ -181,4 +182,159 @@ test('Nieobsłużony komunikat dostaje domyślną odpowiedź albo jawnie zatrzym
   assert.deepEqual(defaultResponse({type:M.SELECT_DISFIELD,player:1,count:1,field_mask:~2}).places,[{player:1,location:4,sequence:1}])
   assert.equal(defaultResponse({type:M.SELECT_COUNTER,player:1,count:9,cards:[{count:2}]}),null)
   assert.equal(defaultResponse({type:M.TOSS_COIN,player:1}),null)
+})
+// Pętla tur do końca gry. Najpierw nowa logika na samych komunikatach, potem pełne pojedynki „skrypt kontra AI” (sim-duel.js).
+const from=(code,location,sequence)=>({code,controller:0,location,sequence,description:0n})
+const idleMsg=o=>({type:M.SELECT_IDLECMD,player:0,activates:[],summons:[],special_summons:[],spell_sets:[],monster_sets:[],pos_changes:[],to_bp:true,to_ep:true,...o})
+test('Polityka zapasowa AI: ranking solvera, tylko pułapki i quick-play do zakrycia, limit powtórzeń, Set słabszego potwora',()=>{
+  const rabbit=45536531,terra=73628505,imperm=10045474
+  const m=idleMsg({activates:[from(terra,2,1)],summons:[from(rabbit,2,0)],monster_sets:[from(rabbit,2,0)],spell_sets:[from(terra,2,1),from(imperm,2,2)]})
+  const first=developChoice(m,player)
+  assert.deepEqual([first.label,first.response,first.id],['Aktywuj · Terraforming',{type:R.SELECT_IDLECMD,action:5,index:0},'5:73628505:2:0'])
+  // Ta sama aktywacja najwyżej dwa razy na turę, potem następna czynność z rankingu.
+  const used=new Map([[first.id,2]])
+  assert.equal(developChoice(m,player,used).label,'Normal Summon · Funny Dark Rabbit')
+  // Potwór słabszy od odkrytego potwora gracza i z DEF wyższym niż ATK idzie na pole zakryty.
+  assert.deepEqual(developChoice(m,player,used,2000).response,{type:R.SELECT_IDLECMD,action:3,index:0})
+  const sets=idleMsg({spell_sets:[from(terra,2,1),from(imperm,2,2)]})
+  assert.deepEqual([developChoice(sets,player).label,developChoice(sets,player).response.index],['Ustaw · Infinite Impermanence',1])
+  assert.equal(developChoice(idleMsg({spell_sets:[from(terra,2,1)]}),player),null)
+  assert.equal(developChoice(idleMsg({}),player),null)
+  // Negacje zostają na turę gracza: wstrzymana aktywacja ustępuje następnej czynności.
+  assert.equal(developChoice(m,player,new Map(),0,c=>c.code===terra).label,'Normal Summon · Funny Dark Rabbit')
+})
+test('Atak AI: tylko gdy ATK przewyższa ATK/DEF celu albo pole gracza jest puste',()=>{
+  const attacker=sequence=>({code:1,controller:0,location:4,sequence,can_direct:false})
+  const m={type:M.SELECT_BATTLECMD,player:0,chains:[],attacks:[attacker(0),attacker(2)],to_m2:true,to_ep:true}
+  const own=[{sequence:0,attack:1400},{sequence:2,attack:2500}]
+  assert.deepEqual(attackChoice(m,own,[]),{index:1,direct:true})
+  // Najsilniejszy atakujący bierze najmocniejszego potwora, którego pokonuje: ATK w ataku, DEF w obronie.
+  assert.deepEqual(attackChoice(m,own,[{sequence:1,position:1,attack:2000,defense:0},{sequence:3,position:4,attack:3000,defense:1000}]),{index:1,target:1})
+  assert.deepEqual(attackChoice(m,own,[{sequence:1,position:1,attack:2600,defense:0},{sequence:3,position:4,attack:0,defense:1300}]),{index:1,target:3})
+  assert.equal(attackChoice(m,own,[{sequence:0,position:1,attack:2500,defense:0}]),null)
+  // Zakryty potwór gracza: AI nie zna DEF, atakuje dopiero potworem z ATK co najmniej 1500.
+  assert.deepEqual(attackChoice(m,own,[{sequence:4,position:8}]),{index:1,target:4})
+  assert.equal(attackChoice({...m,attacks:[attacker(0)]},own,[{sequence:4,position:8}]),null)
+  assert.deepEqual(attackChoice({...m,attacks:[{...attacker(0),can_direct:true}]},own,[{sequence:0,position:1,attack:3000,defense:0}]),{index:0,direct:true})
+  assert.equal(attackChoice({...m,attacks:[]},own,[]),null)
+})
+test('Reakcja AI na atak: tylko atak bezpośredni albo niszczący potwora, usuwanie przed negacją',()=>{
+  assert.equal(attackThreat({attack:1800},null),'atak bezpośredni')
+  assert.equal(attackThreat({attack:1800},{position:1,attack:1500,defense:0}),'atak niszczący potwora')
+  assert.equal(attackThreat({attack:1800},{position:1,attack:1800,defense:0}),'atak niszczący potwora')
+  assert.equal(attackThreat({attack:1800},{position:1,attack:2000,defense:0}),null)
+  assert.equal(attackThreat({attack:1800},{position:4,attack:0,defense:1800}),null)
+  assert.equal(attackThreat({attack:1801},{position:8,attack:0,defense:1800}),'atak niszczący potwora')
+  assert.equal(attackThreat(null,null),null)
+  assert.deepEqual(replyChoice(['negacja',null,'usuwanie'],true),{kind:'usuwanie',index:2})
+  assert.deepEqual(replyChoice(['usuwanie',null,'negacja'],false),{kind:'negacja',index:2})
+  assert.deepEqual(replyChoice([null,'negacja'],true),{kind:'negacja',index:1})
+  assert.equal(replyChoice([null,null],true),null)
+})
+test('Wybór strefy: gracz dostaje każdą wolną strefę osobno, także Extra Monster Zone i pole rywala',()=>{
+  const m={type:M.SELECT_PLACE,player:1,count:1,field_mask:~((1<<1)|(1<<5)|(1<<10)|(1<<18))}
+  const list=placeChoices(m)
+  assert.deepEqual(list.map(c=>c.label),['Strefa · potwory M2','Strefa · Extra Monster Zone 1','Strefa · S/T 3','Strefa · pole rywala · potwory M3'])
+  assert.deepEqual(list.map(c=>c.response.places),[[{player:1,location:4,sequence:1}],[{player:1,location:4,sequence:5}],[{player:1,location:8,sequence:2}],[{player:0,location:4,sequence:2}]])
+  assert.deepEqual(playerChoices(m,demo),list)
+  // Maska z silnika jest liczbą bez znaku: pięć wolnych stref potworów.
+  assert.equal(placeChoices({...m,field_mask:4294967264}).length,5)
+  // Kilka stref naraz: jeden gotowy zestaw.
+  assert.deepEqual(placeChoices({...m,count:2}).map(c=>c.response.places.length),[2])
+})
+const passive=state=>state.options.find(x=>x.pass)??state.options.find(x=>/Zakończ/.test(x.label))??state.options[0]
+test('Pełne gry: sześć pojedynków kończy się wynikiem, AI gra linie z biblioteki także po turze 1',()=>{
+  const t=playSet([1,2,5])
+  assert.deepEqual([t.games,t.stopped,t.result,t.limit,t.unhandled,t.issues],[6,0,6,0,{},[]])
+  assert.ok(t.lateLines>0&&t.turns>12)
+  // To samo ziarno i ta sama polityka gracza dają ten sam przebieg.
+  const run=()=>{const r=playGame({ai:'toon',player:'demo',seed:5});return [r.info,r.log,r.lines.map(l=>[l.turn,l.executed,l.end]),r.replies]}
+  assert.deepEqual(run(),run())
+})
+test('Pełna gra: gracz nie dostaje kart, które AI trzyma w ręce albo zakryte, przez wszystkie tury',()=>{
+  const open=new Set([...decks.demo.main,...decks.demo.extra])
+  let checked=0,states=0
+  const r=playGame({ai:'toon',player:'demo',seed:2,policy:careful,onState(state,game){
+    const hidden=game.peek(),view=game.view()
+    if(!hidden||!view)return
+    states++
+    assert.equal(typeof view.ai.hand,'number')
+    assert.equal(view.ai.hand,hidden.hand.length)
+    for(const c of [...view.ai.m,...view.ai.s])if(c&&c[1]&10)assert.equal(c[0],0)
+    const log=game.log()
+    // Jawne: odkryte karty na polu AI, cmentarz, wygnane, ogniwa łańcucha oraz karty dodane z talii do ręki; jawna karta zostaje znana.
+    for(const c of [...view.ai.m,...view.ai.s])if(c?.[0])open.add(c[0])
+    for(const id of [...view.ai.grave,...view.ai.banished,...(state.chain||[]).map(c=>c.code)])open.add(id)
+    for(const e of log)for(const x of e.note?.mv||[])if(x[1]===1&&x[2]===2)open.add(x[0])
+    const secret=[...hidden.hand,...hidden.facedown].filter(id=>!open.has(id))
+    checked+=secret.length
+    const text=JSON.stringify([state,view,log,game.replies(),game.stops(),game.info()])
+    for(const id of secret)assert.ok(!text.includes(String(id)),'tura '+game.info().turn+' karta '+id)
+  }})
+  assert.deepEqual([r.state,r.info.end],[{status:'handed',issue:null},'win'])
+  assert.ok(r.info.turn>6&&states>30&&checked>50)
+})
+test('Limit tur kończy grę bez rozstrzygnięcia, a poddanie oddaje zwycięstwo AI',()=>{
+  const r=playGame({ai:'demo',player:'toon',seed:1,turns:4,policy:passive})
+  assert.deepEqual([r.state,r.info.end,r.info.winner,r.info.turn,r.info.turns],[{status:'handed',issue:null},'turn-limit',null,5,4])
+  assert.ok(r.log.some(e=>!e.rival&&e.turn===3))
+  const game=createTraining({ai:demo,player,seed:3,library:[],turns:40})
+  try{
+    assert.throws(()=>game.surrender(),/not-ready/)
+    let state=game.begin()
+    state=game.step()
+    while(game.info().turn<2)state=game.answer(passive(state).id)
+    assert.equal(state.status,'reaction')
+    assert.deepEqual(game.surrender(),{status:'handed',issue:null})
+    assert.deepEqual([game.info().end,game.info().winner,game.info().turn],['surrender',0,2])
+    assert.ok(game.view().you.cards.length>=5)
+    assert.throws(()=>game.surrender(),/not-ready/)
+    assert.throws(()=>game.answer(state.options[0].id),/invalid-answer/)
+  }finally{game.close()}
+})
+test('Deck-out kończy grę z wynikiem po obu stronach, a gracz odrzuca do limitu ręki',()=>{
+  const six={main:Array(6).fill(91152256),extra:[]}
+  // AI z sześcioma kartami nie ma czego dobrać w turze 5. Gracz tylko pasuje, więc w turze 4 odrzuca siódmą kartę.
+  const a=playGame({ai:six,player:'demo',seed:1,lines:[],policy:passive})
+  assert.deepEqual([a.state,a.info.end,a.info.winner,a.info.turn,a.view.ai.deck],[{status:'handed',issue:null},'win',1,5,0])
+  assert.ok(a.info.lp[0]>0&&a.info.lp[1]>0&&a.info.lp[1]<8000)
+  assert.ok(a.log.some(e=>e.rival&&e.turn===4&&/^Wybierz · /.test(e.label)))
+  assert.equal(a.view.you.cards.length,6)
+  // AI atakuje bezpośrednio w turze 3, bo pole gracza jest puste.
+  assert.ok(a.log.some(e=>!e.rival&&e.turn===3&&/^Atak · /.test(e.label)))
+  const b=playGame({ai:'demo',player:six,seed:1,lines:[],policy:passive})
+  assert.deepEqual([b.state,b.info.end,b.info.winner,b.info.turn,b.view.you.deck],[{status:'handed',issue:null},'win',0,4,0])
+  assert.ok(b.info.lp[1]>0)
+})
+test('Gracz w prawdziwej grze: Set potwora, zmiana pozycji, ataki bezpośrednie do LP 0, AI odrzuca do limitu ręki',()=>{
+  // AI ma same karty, których nie może zagrać (brak potworów i Field Spelli w talii), więc jego pole zostaje puste.
+  const idleDeck={main:[...Array(10).fill(73628505),...Array(10).fill(81439173)],extra:[]}
+  const memory={}
+  const policy=(state,info)=>{
+    const o=state.options,pick=re=>o.find(x=>re.test(x.label))
+    if(info.turn%2)return o.find(x=>x.pass)??o[0]
+    if(memory.turn!==info.turn){memory.turn=info.turn;memory.done=false}
+    if(state.prompt==='SELECT_IDLECMD'){
+      const play=memory.done?null:info.turn===2?pick(/^Set potwora/):pick(/^Zmień pozycję/)||pick(/^Normal Summon · (?!Rescue)/)
+      if(play){if(!/^Zmień/.test(play.label))memory.done=true;return play}
+      return pick(/Battle Phase/)||pick(/Zakończ/)
+    }
+    if(state.prompt==='SELECT_BATTLECMD')return pick(/^Atak/)||pick(/Zakończ/)
+    if(state.prompt==='SELECT_CHAIN')return o.find(x=>x.pass)??o[0]
+    return o[0]
+  }
+  const seen=[]
+  const r=playGame({ai:idleDeck,player:'demo',seed:3,lines:[],policy,onState(state,game){seen.push([game.info().turn,game.info().lp[0],game.view()?.ai.hand])}})
+  assert.deepEqual([r.state,r.info.end,r.info.winner,r.info.lp[0]],[{status:'handed',issue:null},'win',1,0])
+  const mine=r.log.filter(e=>e.rival).map(e=>e.turn+' '+e.label)
+  assert.ok(mine.some(l=>/^2 Set potwora · /.test(l)),'set')
+  assert.ok(mine.some(l=>/^4 Zmień pozycję · /.test(l)),'pozycja')
+  assert.ok(mine.filter(l=>/^\d+ Atak · /.test(l)).length>=3,'ataki')
+  // Każdy atak szedł w puste pole, więc LP AI spadały bez wyboru celu.
+  assert.ok(!mine.some(l=>/Wybierz/.test(l)))
+  assert.ok(seen.some(([turn,lp])=>turn===4&&lp<8000&&lp>0))
+  // AI dobiera i nic nie zagrywa: w End Phase tury 5 odrzuca siódmą kartę (jawnie, na cmentarz) i wraca do 6 kart w ręce.
+  assert.ok(r.log.some(e=>!e.rival&&e.turn===5&&/^Wybierz · /.test(e.label)))
+  assert.ok(r.info.turn>=6&&seen.filter(([turn])=>turn>=6).every(([,,hand])=>hand===6))
+  assert.deepEqual(r.unhandled,{})
 })

@@ -7,10 +7,13 @@ import {shuffle} from './trials.js'
 import {stepTracker,stepEffect,stepDesc} from './step-notes.js'
 import {parsePsct} from './psct.js'
 import {card,name} from './cards.js'
+import {priority} from './discovery.js'
 
 // Trening z AI. Tura 1: AI prowadzi linię z biblioteki, gracz odpowiada w oknach reakcji.
-// Tura 2 (turns: 2): gracz prowadzi swoją turę przez legalne opcje silnika, a AI odpowiada interakcjami.
-// Nic tutaj nie zna kart ani talii: linia to zapis decyzji, a wybór poza linią to pierwsza legalna opcja.
+// Tury parzyste: gracz prowadzi swoją turę przez legalne opcje silnika, a AI odpowiada interakcjami.
+// Kolejne tury AI: linia z biblioteki, gdy pasuje do ręki i jej pierwsza czynność jest legalna, inaczej polityka zapasowa.
+// Nic tutaj nie zna kart ani talii: linia to zapis decyzji, a polityka zapasowa korzysta z rankingu opcji solvera.
+const AI_DECISIONS=160,AI_ACTIONS=16,AI_ATTACKS=12,AI_MS=4000,BLIND_ATK=1500
 function fits(hand,opening){
   if(!Array.isArray(opening)||opening.length<1||opening.length>5)return false
   const left=hand.slice()
@@ -67,10 +70,70 @@ function picked(m,r){
 // Karta, której druga strona nie widzi: ręka, talia, Extra Deck albo zakryta na polu lub wśród wygnanych.
 const concealed=c=>!!(c.location&67)||!!(c.location&44&&c.position&10)
 // Opcje gracza w jego turze: to, co daje warstwa decyzji „Własnego combo”, plus fazy, Set potwora, zmiana pozycji, Battle Phase i wybór pozycji.
-function playerChoices(m,deck){
+const idle=(action,index)=>({type:R.SELECT_IDLECMD,action,index})
+const battle=(action,index)=>({type:R.SELECT_BATTLECMD,action,index})
+// Wolne strefy z maski silnika. Maska jest liczona od strony pytanego (who), a odpowiedź podaje właściciela strefy.
+function freePlaces(m,who){
+  const out=[]
+  for(let i=0;i<32;i++)if(!(m.field_mask&(1<<i)))out.push({player:i>>4?1-who:who,location:(i&8)?8:4,sequence:i%8})
+  return out
+}
+const placeName=(p,who)=>(p.player===who?'':'pole rywala · ')+(p.location===4?p.sequence>4?'Extra Monster Zone '+(p.sequence-4):'potwory M'+(p.sequence+1):
+  p.sequence===5?'Field':p.sequence>5?'Pendulum '+(p.sequence-5):'S/T '+(p.sequence+1))
+// Gracz wybiera jedną z wolnych stref; przy kilku strefach naraz zostaje pierwszy legalny zestaw.
+export function placeChoices(m,who=1){
+  const free=freePlaces(m,who),type=R.SELECT_PLACE
+  if(m.count!==1)return [{label:'Strefa '+free.slice(0,m.count).map(x=>x.sequence+1).join(', '),response:{type,places:free.slice(0,m.count)}}]
+  return free.map(place=>({label:'Strefa · '+placeName(place,who),response:{type,places:[place]},place}))
+}
+// Polityka zapasowa AI w Main Phase: najwyżej oceniona czynność rozwijająca z rankingu solvera. Zakrywa tylko pułapki i quick-play,
+// tę samą aktywację powtarza najwyżej dwa razy na turę, a potwora słabszego od pola rywala i z DEF wyższym niż ATK zakrywa.
+// hold: aktywacje, które AI zostawia na turę gracza (negacje).
+export function developChoice(m,deck,used=new Map(),rivalAtk=0,hold){
+  let best=null
+  for(const c of choices({...m,player:0},deck)){
+    const r=c.response,src=picked(m,r)[0],d=card(src.code)||{}
+    const id=[r.action,src.code,src.location,String(src.description??'')].join(':')
+    if((used.get(id)||0)>=(r.action===5?2:5))continue
+    if(r.action===4&&!(d.type&4||d.type&0x10000))continue
+    if(r.action===5&&hold?.(src))continue
+    const rank=priority(m,c)
+    if(best&&rank<=best.rank)continue
+    best={...c,id,rank}
+    if(r.action===0&&d.attack<rivalAtk&&d.defense>d.attack){
+      const i=m.monster_sets.findIndex(x=>x.code===src.code&&x.sequence===src.sequence)
+      if(i>=0)best={label:'Set potwora · '+name(src.code),response:idle(Idle.SELECT_MONSTER_SET,i),id,rank}
+    }
+  }
+  return best
+}
+// Atak AI: najsilniejszy atakujący bije najmocniejszego potwora, którego ATK/DEF przewyższa; puste pole to atak bezpośredni.
+// own: [{sequence,attack}], theirs: [{sequence,position,attack?,defense?}] (zakryty potwór gracza bez statystyk).
+export function attackChoice(m,own,theirs){
+  const guard=t=>t.attack==null?null:t.position&1?t.attack:t.defense
+  const order=m.attacks.map((c,index)=>({index,c,atk:own.find(o=>o.sequence===c.sequence)?.attack??0})).sort((a,b)=>b.atk-a.atk||a.index-b.index)
+  for(const a of order){
+    if(a.atk<=0)continue
+    if(!theirs.length||a.c.can_direct)return {index:a.index,direct:true}
+    const beat=theirs.filter(t=>guard(t)==null?a.atk>=BLIND_ATK:a.atk>guard(t)).sort((x,y)=>(guard(y)??-1)-(guard(x)??-1)||x.sequence-y.sequence)[0]
+    if(beat)return {index:a.index,target:beat.sequence}
+  }
+  return null
+}
+// Czy zadeklarowany atak gracza szkodzi AI: obrażenia bezpośrednie albo zniszczenie potwora AI.
+export function attackThreat(attacker,target){
+  if(!attacker)return null
+  if(!target)return 'atak bezpośredni'
+  return attacker.attack>=(target.position&1?target.attack:target.defense+1)?'atak niszczący potwora':null
+}
+// Kolejność odpowiedzi AI: na atak najpierw usuwanie, na efekt najpierw negacja.
+export function replyChoice(kinds,attack){
+  const prefer=attack?'usuwanie':'negacja'
+  return kinds.map((kind,index)=>({kind,index})).filter(x=>x.kind).sort((a,b)=>Number(b.kind===prefer)-Number(a.kind===prefer))[0]??null
+}
+export function playerChoices(m,deck){
   const as={...m,player:0},make=(label,response)=>({label,response})
   if(m.type===M.SELECT_IDLECMD){
-    const idle=(action,index)=>({type:R.SELECT_IDLECMD,action,index})
     return [...choices(as,deck),
       ...m.monster_sets.map((c,i)=>make('Set potwora · '+name(c.code),idle(Idle.SELECT_MONSTER_SET,i))),
       ...m.pos_changes.map((c,i)=>make('Zmień pozycję · '+name(c.code),idle(Idle.SELECT_POS_CHANGE,i))),
@@ -78,15 +141,13 @@ function playerChoices(m,deck){
       ...(m.to_ep?[make('Zakończ turę (End Phase)',idle(Idle.TO_EP,null))]:[])]
   }
   if(m.type===M.SELECT_BATTLECMD){
-    const battle=(action,index)=>({type:R.SELECT_BATTLECMD,action,index})
     return [...m.attacks.map((c,i)=>make('Atak · '+name(c.code),battle(1,i))),
       ...m.chains.map((c,i)=>make('Aktywuj · '+name(c.code),battle(0,i))),
       ...(m.to_m2?[make('Przejdź do Main Phase 2',battle(2,null))]:[]),
       ...(m.to_ep?[make('Zakończ turę (End Phase)',battle(3,null))]:[])]
   }
   if(m.type===M.SELECT_POSITION)return [1,4,8,2].filter(x=>x&m.positions).map(position=>make('Pozycja '+POSITION[position],{type:R.SELECT_POSITION,position}))
-  // Maska stref jest liczona od strony pytanego: własne strefy gracza to w odpowiedzi gracz 1.
-  if(m.type===M.SELECT_PLACE)return choices(as,deck).map(c=>({...c,response:{...c.response,places:c.response.places.map(x=>({...x,player:1-x.player}))}}))
+  if(m.type===M.SELECT_PLACE)return placeChoices(m,1)
   return choices(as,deck)
 }
 // Komunikaty bez obsługi w warstwie decyzji: najprostsza poprawna odpowiedź, zawsze z wpisem „nieobsłużone” w przebiegu.
@@ -175,6 +236,8 @@ function fallback(m,legal){
 }
 // Krok AI bez kart, których gracz nie widzi. Ruch kart (mv) dopisuje się po decyzji, więc maskujemy przy odczycie.
 function publicEntry(e){
+  // Atak, zmiana pozycji i fazy dotyczą kart odkrytych albo właśnie odkrywanych.
+  if(e.meta.open)return {...e.meta,label:e.label,note:null}
   if(!e.note||e.note.k==='x')return {...e.meta,label:e.label.split(' · ')[0],note:null}
   const note=structuredClone(e.note)
   let label=e.label
@@ -197,7 +260,7 @@ function publicEntry(e){
 }
 
 export function createTraining({ai,player,seed,library,turns=1}){
-  if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||![1,2].includes(turns))throw Error('invalid-settings')
+  if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200)throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
   const main=ai.main.slice(),opponentDeck=player.main.slice()
   shuffle(main,seed)
@@ -205,19 +268,30 @@ export function createTraining({ai,player,seed,library,turns=1}){
   const chain=[],links=[],track=stepTracker(),mine=stepTracker(),log=[],lines=[],tried=new Set(),plans=new Map(),stops=[],replies=[],unhandled=new Map(),lp=[8000,8000]
   let ended=false,waiting=null,asked=null,serial=0,phase=null,started=false,current=null,resume=null,reason=null,issue=null,last=null,final=null
   let fault=null,turn=0,winner=null,summoned=null,answered=0,linkSerial=0,built=null,extra=0,made=0
+  let acts=0,swings=0,clock=0,aim=null,strike=null,focus=null,gave=false
+  const used=new Map()
   const duel=duelSteps({...ai,main},[],{startingDrawCount:5,...(turns>1?{turns}:{stopOnTurn:1}),opponentDeck,opponentExtra:player.extra,
     seed:[BigInt(seed)+1n,3n,13n,91n],onMessages(messages){
       track.feed(messages)
       // Drugi opis kroków liczony od strony gracza: jego podpowiedzi i jego ogniwa łańcucha.
       mine.feed(messages.map(m=>m.type===M.HINT?{...m,player:1-m.player}:m.type===M.CHAINING?{...m,triggering_controller:1-m.triggering_controller}:m))
       for(const m of messages){
-        if(m.type===M.NEW_TURN)turn++
+        if(m.type===M.NEW_TURN){
+          turn++
+          // Nowa tura: linia z poprzedniej tury jest zamknięta, a limity i próby linii liczą się od zera.
+          if(current)leave('turn-end')
+          if(turn>1){tried.clear();extra=made=acts=swings=0;used.clear()}
+          aim=strike=focus=null
+          clock=Date.now()
+        }
+        if(m.type===M.ATTACK)strike=m.card.controller===1?{card:m.card,target:m.target}:null
+        if(m.type===M.BATTLE||m.type===M.ATTACK_DISABLED||m.type===M.DAMAGE_STEP_START)strike=null
         if(m.type===M.NEW_PHASE){phase=m.phase;summoned=null}
         if(m.type===M.CHAINING){
           chain.push({player:m.triggering_controller,code:m.code})
           links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description})
         }
-        if(m.type===M.CHAIN_END)chain.length=links.length=0
+        if(m.type===M.CHAIN_END){chain.length=links.length=0;focus=null}
         if(m.type===M.DAMAGE||m.type===M.PAY_LPCOST)lp[m.player]=Math.max(0,lp[m.player]-m.amount)
         if(m.type===M.RECOVER)lp[m.player]+=m.amount
         if(m.type===M.LPUPDATE&&Number.isFinite(m.lp))lp[m.player]=m.lp
@@ -267,7 +341,7 @@ export function createTraining({ai,player,seed,library,turns=1}){
       }
       const at=first?0:p.findIndex(g=>!g.pass)
       if(!first&&!legal.some(c=>key(m,c)===p[at]?.id)){tried.delete(line);continue}
-      current={line,plan:p,offset:at,executed:0,end:null}
+      current={line,plan:p,offset:at,executed:0,end:null,turn}
       lines.push(current)
       reason=null
       return true
@@ -291,14 +365,92 @@ export function createTraining({ai,player,seed,library,turns=1}){
     log.push({label:'nieobsłużone: '+type+' • odpowiedź domyślna',note:null,cards:[],meta:rival?{rival:true,codes:[],phase,turn,system:true}:{line:null,phase,turn,system:true}})
     return response
   }
-  function decide(m,hand){
-    const legal=choices(m,ai),idle=m.type===M.SELECT_IDLECMD
-    for(let n=0;n<64;n++){
+  // Potwory na polu ze statystykami. U gracza zakryte potwory zostają bez kodu i statystyk: AI ich nie zna.
+  function monsters(query,p){
+    return query(p,4,0x303).map((c,sequence)=>c&&{sequence,position:c.position,...(p===1&&c.position&10?{}:{code:c.code,attack:c.attack,defense:c.defense})}).filter(Boolean)
+  }
+  // Polityka zapasowa AI w jego turach po turze 1: rozwijaj według rankingu solvera, atakuj, gdy to się opłaca, zakończ turę.
+  // tired: limit decyzji albo czasu na turę minął, więc zostaje tylko najkrótsza droga do końca tury.
+  function policy(m,legal,value,tired,online){
+    const {query,snapshot}=value,move=(step,open)=>step&&{step,off:true,...(open?{open:true}:{})}
+    if(m.type===M.SELECT_BATTLECMD){
+      const end=m.to_ep||m.to_m2?{label:'Koniec Battle Phase',response:battle(m.to_ep?3:2,null)}:null
+      const hit=tired||swings>=AI_ATTACKS?null:attackChoice(m,monsters(query,0),monsters(query,1))
+      if(!hit&&(end||!m.attacks.length))return move(end,true)
+      swings++
+      aim=hit??{index:0,direct:true}
+      return move({label:'Atak · '+name(m.attacks[aim.index].code),response:battle(1,aim.index)},true)
+    }
+    if(m.type===M.SELECT_IDLECMD){
+      if(!tired&&phase===4){
+        const mine=monsters(query,0),rivalAtk=Math.max(0,...monsters(query,1).filter(c=>c.position&1).map(c=>c.attack))
+        const step=acts<AI_ACTIONS?developChoice(m,ai,used,rivalAtk,c=>kindOf(c)==='negacja'):null
+        if(step){acts++;used.set(step.id,(used.get(step.id)||0)+1);return move(step)}
+        // Potwór w obronie przechodzi do ataku, gdy jest silniejszy od odkrytych potworów gracza.
+        const turnable=m.pos_changes.findIndex(c=>{const o=mine.find(x=>x.sequence===c.sequence);return o&&o.position&12&&o.attack>rivalAtk&&!used.has('pos:'+c.sequence)})
+        if(turnable>=0){
+          const c=m.pos_changes[turnable]
+          used.set('pos:'+c.sequence,1)
+          return move({label:'Zmień pozycję · '+name(c.code),response:idle(Idle.SELECT_POS_CHANGE,turnable)},true)
+        }
+        if(m.to_bp&&mine.some(c=>c.position&1&&c.attack>0))return move({label:'Battle Phase',response:idle(Idle.TO_BP,null)},true)
+      }
+      return move(fallback(m,legal)??(m.to_bp?{label:'Battle Phase',response:idle(Idle.TO_BP,null)}:legal[0]),true)
+    }
+    if(m.type===M.SELECT_CHAIN){
+      if(online&&pass(m))return move(legal.find(c=>c.response.index===null))
+      const hit=counter(m,legal,value)
+      if(hit)return hit
+      if(!tired&&links.at(-1)?.player!==1){
+        // Własne efekty opcjonalne (bez negacji i usuwania, które czekają na turę gracza), według rankingu solvera.
+        let best=null
+        for(const c of legal){
+          const src=m.selects[c.response.index]
+          if(!src)continue
+          const id='chain:'+src.code+':'+String(src.description??''),rank=priority(m,c)
+          if(rank<=5||(used.get(id)||0)>=2||replyKind(effectText(src.code,src.location,src.description)))continue
+          if(!best||rank>best.rank)best={c,id,rank}
+        }
+        if(best){used.set(best.id,(used.get(best.id)||0)+1);return move(best.c)}
+      }
+      return move(m.forced?legal[0]:legal.find(c=>c.response.index===null))
+    }
+    if(m.type===M.SELECT_YESNO&&Number(m.description)===31){
+      const yes=!!aim?.direct
+      if(yes)aim=null
+      return move(legal.find(c=>c.response.yes===yes),true)
+    }
+    if(tired)return move(fallback(m,legal))
+    if(m.type===M.SELECT_EFFECTYN||m.type===M.SELECT_OPTION||m.type===M.SELECT_YESNO)return move(legal.map(c=>[priority(m,c),c]).sort((a,b)=>b[0]-a[0])[0]?.[1])
+    if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE){
+      if(aim&&m.type===M.SELECT_CARD&&phase&0xf8){
+        const want=aim.target
+        aim=null
+        const step=legal.find(c=>{const x=picked(m,c.response);return x.length===1&&x[0].controller===1&&x[0].location===4&&x[0].sequence===want})
+        if(step)return move(step,true)
+      }
+      // Karty z pola i karty gracza: wartość celu. Karty z talii, ręki i Extra Decku: ranking solvera.
+      const field=legal.some(c=>picked(m,c.response).some(x=>x.controller===1||x.location&12))
+      if(field||m.type===M.SELECT_TRIBUTE)return aimed(m,legal)
+      const b=snapshot()
+      return move(legal.map(c=>[priority(m,c,b),c]).sort((a,b)=>b[0]-a[0])[0]?.[1])
+    }
+    if(legal[0])return move(legal[0])
+    const response=unknown(m,false)
+    return response&&{step:{label:'Pas',response},off:true,silent:true}
+  }
+  function decide(m,value){
+    const {hand}=value
+    const legal=choices(m,ai),idle=m.type===M.SELECT_IDLECMD,late=turn>1
+    const tired=late&&(made>=AI_DECISIONS||Date.now()-clock>AI_MS)
+    if(tired&&current)leave('limit')
+    for(let n=0;n<64&&!tired;n++){
       if(!current){
         // Po zejściu z linii albo po jej ukończeniu szukamy w swobodnej decyzji kolejnej linii pasującej do reszty ręki (z limitem).
+        // W późniejszych turach każda próba się liczy, a linia zaczyna się tylko w Main Phase 1.
         const more=reason==='complete'&&extra<3&&made<600
-        if(idle&&(reason?.startsWith('diverged')||more)){
-          if(more)extra++
+        if(idle&&(late?phase===4&&extra<3:reason?.startsWith('diverged')||more)){
+          if(more||late)extra++
           adopt(m,hand(0),legal,false)
         }
         if(current)continue
@@ -317,32 +469,54 @@ export function createTraining({ai,player,seed,library,turns=1}){
       if(pass(m))break
       leave('diverged:'+M[m.type])
     }
+    if(late)return policy(m,legal,value,tired,!!current)
     const step=fallback(m,legal)
     return step&&{step,off:true}
   }
   // Tura gracza: AI używa negacji albo usuwania na aktywację, która wyszukuje, przywołuje lub usuwa, oraz po przywołaniu potwora.
   // Zna tylko to, co jawne: kartę i efekt na łańcuchu oraz odkryte karty gracza.
-  function react(m){
+  const kindOf=c=>replyKind(effectText(c.code,c.location,c.description))
+  // Na co AI może teraz odpowiedzieć: ogniwo gracza na łańcuchu, zadeklarowany atak, który szkodzi AI, albo przywołanie.
+  function opening({query}){
+    const top=links.at(-1)
+    if(top)return top.player===1&&top.id!==answered?{why:threat(effectText(top.code,top.location,top.description)),code:top.code,top}:null
+    if(strike){
+      const from=query(1,4,0x303)[strike.card.sequence],to=strike.target&&query(0,4,0x303)[strike.target.sequence]
+      const why=attackThreat(from,strike.target?to??{position:1,attack:0}:null)
+      if(why)return {why,code:from.code,attack:strike.card}
+    }
+    return summoned&&phase&0x104?{why:'przywołanie',code:summoned.code}:null
+  }
+  function use(c,kind,on){
+    if(on.top)answered=on.top.id
+    if(on.attack){focus=on.attack.sequence;strike=null}
+    summoned=null
+    replies.push({code:c.code,kind,against:on.code,why:on.why,turn})
+  }
+  // Okno łańcucha: negacja albo usuwanie z legalnych opcji, jeśli jest na co odpowiedzieć.
+  function counter(m,legal,value){
+    const on=opening(value)
+    if(!on?.why)return null
+    const best=replyChoice(m.selects.map(kindOf),!!on.attack)
+    const step=best&&legal.find(c=>c.response.index===best.index)
+    if(!step)return null
+    use(m.selects[best.index],best.kind,on)
+    return {step,off:true,against:on.code,why:on.why}
+  }
+  // Cele: najcenniejsza jawna karta gracza (przy odpowiedzi na atak sam atakujący); z własnych kart (koszt) najmniej cenna.
+  function aimed(m,legal){
+    const done=legal.find(c=>m.type===M.SELECT_UNSELECT_CARD&&c.response.index===null)
+    const value=step=>picked(m,step.response).reduce((sum,c)=>sum+(c.controller===1?worth(c)+(c.location===4&&c.sequence===focus?1e6:0):-worth(c)),0)
+    const step=done??legal.map(s=>[value(s),s]).sort((a,b)=>b[0]-a[0])[0]?.[1]
+    return step?{step,off:true}:null
+  }
+  function react(m,value){
     if(current)leave('turn-end')
     const legal=choices(m,ai)
-    const kindOf=c=>replyKind(effectText(c.code,c.location,c.description))
-    const open=()=>{
-      const top=links.at(-1)
-      if(top)return top.player===1&&top.id!==answered?{why:threat(effectText(top.code,top.location,top.description)),code:top.code,top}:null
-      return summoned&&phase&0x104?{why:'przywołanie',code:summoned.code}:null
-    }
-    const use=(c,kind,on)=>{
-      if(on.top)answered=on.top.id
-      summoned=null
-      replies.push({code:c.code,kind,against:on.code,why:on.why,turn})
-    }
+    const open=()=>opening(value)
     if(m.type===M.SELECT_CHAIN){
-      const on=open()
-      if(on?.why){
-        const best=m.selects.map((c,index)=>({c,index,kind:kindOf(c)})).filter(x=>x.kind).sort((a,b)=>Number(b.kind==='negacja')-Number(a.kind==='negacja'))[0]
-        const step=best&&legal.find(c=>c.response.index===best.index)
-        if(step){use(best.c,best.kind,on);return {step,off:true,against:on.code,why:on.why}}
-      }
+      const hit=counter(m,legal,value)
+      if(hit)return hit
       if(!links.length)summoned=null
       const step=m.forced?legal[0]:legal.find(c=>c.response.index===null)
       return step&&{step,off:true}
@@ -355,11 +529,8 @@ export function createTraining({ai,player,seed,library,turns=1}){
     }
     if(m.type===M.SELECT_YESNO){const step=legal.find(c=>c.response.yes===false);return step&&{step,off:true}}
     if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE){
-      // Cele: najcenniejsza jawna karta gracza; z własnych kart (koszt) najmniej cenna.
-      const done=legal.find(c=>m.type===M.SELECT_UNSELECT_CARD&&c.response.index===null)
-      const value=step=>picked(m,step.response).reduce((sum,c)=>sum+(c.controller===1?worth(c):-worth(c)),0)
-      const step=done??legal.map(s=>[value(s),s]).sort((a,b)=>b[0]-a[0])[0]?.[1]
-      if(step)return {step,off:true}
+      const hit=aimed(m,legal)
+      if(hit)return hit
     }
     if(legal[0])return {step:legal[0],off:true}
     const response=unknown(m,false)
@@ -374,8 +545,8 @@ export function createTraining({ai,player,seed,library,turns=1}){
     waiting=legal.map(c=>{
       const cards=picked(m,c.response),hidden=cards.some(x=>x.controller===0&&concealed(x))
       const isPass=m.type===M.SELECT_CHAIN&&c.response.index===null
-      const at=cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:null
-      return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,note:hidden||direct?null:mine.preview({...m,player:0},c),
+      const at=c.place?[c.place.player,c.place.location,c.place.sequence]:cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:null
+      return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,note:hidden||direct||c.place?null:mine.preview({...m,player:0},c),...(c.place?{zone:true}:{}),
         label:hidden?c.label.split(' · ')[0]+' · zakryta karta rywala':isPass?'Pas':direct?'Atak bezpośredni • '+(c.response.yes?'tak':'nie, wybierz cel'):c.label,
         codes:hidden?[]:cards.map(x=>x.code),...(!hidden&&cards[0]?{code:cards[0].code}:{}),...(at?{at}:{}),
         ...(m.type===M.SELECT_CHAIN&&cards[0]?{effect:String(cards[0].description)}:{})}
@@ -418,14 +589,15 @@ export function createTraining({ai,player,seed,library,turns=1}){
         if(m.player!==0)return finish('unknown-player',last)
         // Krok kończy się przed następną decyzją AI; strefę i pozycję przywołania dogrywamy od razu.
         if(paused&&m.type!==M.SELECT_PLACE&&m.type!==M.SELECT_POSITION){resume=last;return {status:'step'}}
-        const move=turn>=2?react(m):decide(m,hand)
+        const move=turn%2?decide(m,last):react(m,last)
         if(!move)return finish(M[m.type]??'ai-prompt',last)
         made++
         response=move.step.response
         if(move.silent)continue
         const shown=note(m,move.step,move.off)
         if(shown&&move.against!=null)Object.assign(log.at(-1).meta,{against:move.against,why:move.why})
-        if(shown&&single&&turn<2)paused=true
+        if(shown&&move.open)log.at(-1).meta.open=true
+        if(shown&&single&&turn%2)paused=true
       }
       return finish('step-limit',last)
     }catch(e){fault=String(e?.stack||e);return finish('engine')}
@@ -451,19 +623,26 @@ export function createTraining({ai,player,seed,library,turns=1}){
       if(!option)throw Error('invalid-answer')
       waiting=null
       const top=chain.at(-1),m=asked
-      if(m.type===M.SELECT_CHAIN&&!option.pass&&turn<2)stops.push({code:option.code,against:top?.player===0?top.code:null,step:log.length,line:lines.indexOf(current),executed:current?.executed??null})
+      if(m.type===M.SELECT_CHAIN&&!option.pass&&turn%2)stops.push({turn,code:option.code,against:top?.player===0?top.code:null,step:log.length,line:lines.indexOf(current),executed:current?.executed??null})
       const n=mine.decide({...m,player:0},{label:option.raw,response:option.response})
       if(!option.pass&&!QUIET.test(option.raw))log.push({label:option.label,note:option.hidden||option.note===null?null:n,cards:[],meta:{rival:true,codes:option.codes,phase,turn}})
       return advance(option.response,single)
+    },
+    // Poddanie gry przez gracza: wygrywa AI, a podsumowanie pokazuje stan z tej chwili.
+    surrender(){
+      if(ended||!last||last.over)throw Error('not-ready')
+      winner=0;gave=true
+      return finish(null,last)
     },
     close,
     // Dane dla gracza: bez ręki, talii i zakrytych kart AI.
     view:()=>ended?final?.view??null:last&&!last.over?look(last):null,
     log:()=>log.map(e=>e.meta.rival?{...e.meta,label:e.label,note:e.note}:publicEntry(e)),
-    lines:()=>lines.map(l=>({line:l.line,executed:l.executed,total:l.plan.length,end:l.end})),
+    lines:()=>lines.map(l=>({line:l.line,executed:l.executed,total:l.plan.length,end:l.end,turn:l.turn})),
     stops:()=>stops.map(s=>({...s})),
     // Tura, faza i punkty życia [AI, gracz]; winner: 0 AI, 1 gracz, 2 remis, null bez rozstrzygnięcia.
-    info:()=>({turn,phase,lp:lp.slice(),winner,turns}),
+    // end: surrender (poddanie), win (wynik z silnika), turn-limit (limit tur bez rozstrzygnięcia), null w trakcie gry.
+    info:()=>({turn,phase,lp:lp.slice(),winner,turns,end:gave?'surrender':winner!=null?'win':ended&&!issue?'turn-limit':null}),
     // Reakcje AI w turze gracza: karta, rodzaj (negacja/usuwanie), na co i dlaczego. Wszystko to jawne aktywacje.
     replies:()=>replies.map(r=>({...r})),
     unhandled:()=>Object.fromEntries(unhandled),
@@ -479,6 +658,8 @@ export function createTraining({ai,player,seed,library,turns=1}){
     board:()=>final?.board??null,
     // Pełne pole AI na początku tury gracza (koniec tury 1 AI).
     built:()=>built,
+    // Tylko do testów: karty AI ukryte w tej chwili (ręka i zakryte na polu). Nie do postMessage.
+    peek:()=>last&&!ended&&!last.over?{hand:last.hand(0),facedown:last.snapshot().facedown}:null,
     // Tylko do testów w workerze, nie do postMessage.
     diagnostics:()=>({executed:lines[0]?.executed??0,total:lines[0]?.plan.length??0,reason:lines[0]?.end??reason,handed:ended&&!issue,issue}),
     fault:()=>fault

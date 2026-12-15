@@ -190,5 +190,5 @@ aside .row #deckinfo{flex:1;min-width:0}
 .trainform label{display:block;margin-top:12px}.trainform select{display:block;width:min(100%,360px);margin:6px 0}.trainline{margin:8px 0}
 .trainbar{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--well);color:var(--fg);font-size:13px}
 .slot.pick{box-shadow:0 0 0 2px var(--c-hopt);cursor:pointer}.slot.pick.focus{box-shadow:0 0 0 3px var(--c-hopt),0 0 0 6px var(--hi)}
-.trainrival .step{border-left-color:var(--hi)}.trainseed{display:block;width:min(100%,230px);margin:6px 0}
+.trainrival .step{border-left-color:var(--hi)}button.slot.trainzone{background:var(--well);color:var(--fg);padding:0}.trainyield{border-color:var(--l-cost);color:var(--l-cost);background:var(--well)}.rankcard h3{margin:12px 0 4px;font-size:13px;color:var(--dim)}.trainseed{display:block;width:min(100%,230px);margin:6px 0}
 .rankcard.fresh{border-color:var(--hi)}.ownbadge{display:block}.lineorigin{margin-top:6px;gap:4px 10px}

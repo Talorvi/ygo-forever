@@ -6,6 +6,7 @@
     "test": "node --test --test-isolation=none explorer.test.js insight.test.js psct.test.js endboard.test.js step-notes.test.js eta.test.js manual.test.js simulator.test.js",
     "studio": "node studio-seed.js && node build05.js && node studio-build.js",
     "test:worker": "node studio-test-worker.js",
+    "test:duel": "node sim-duel.js",
     "desktop": "node desktop.js",
     "test:desktop": "node --test --test-isolation=none desktop.test.js desktop-recovery.test.js desktop-insight.test.js desktop-images.test.js desktop-progress.test.js",
     "build:desktop": "node build05.js && node studio-build.js"

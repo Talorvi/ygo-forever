@@ -60,10 +60,10 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
         .map(c=>c?[c.code,c.position]:null)
       return {m:slots(4),s:slots(8),x:zone(64).map(c=>c.code),d:zone(1).length}
     }
-    const query=(controller,location)=>lib.duelQueryLocation(h,{controller,location,flags:3})
+    const query=(controller,location,flags=3)=>lib.duelQueryLocation(h,{controller,location,flags})
     const hand=controller=>query(controller,2).filter(Boolean).map(c=>c.code)
     let turn=0
-    for(let i=0;i<(turns?50000:5000);i++){
+    for(let i=0;i<(turns?200000:5000);i++){
       const state=lib.duelProcess(h)
       const messages=lib.duelGetMessage(h)
       onMessages?.(messages)
@@ -72,10 +72,10 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
       if(messages.some(m=>m.type===M.RETRY)) throw Error('RETRY')
       // Tura przeszła na wskazanego gracza: ostatni odczyt pola przed zamknięciem pojedynku.
       if(stopOnTurn!=null&&messages.some(m=>m.type===M.NEW_TURN&&m.player===stopOnTurn)){yield {over:true,snapshot,hand,query};return}
-      // Trening: pojedynek trwa wskazaną liczbę tur albo do rozstrzygnięcia; ostatni odczyt pola przed zamknięciem.
+      // Trening: pojedynek trwa wskazaną liczbę tur albo do rozstrzygnięcia (komunikat WIN); ostatni odczyt pola przed zamknięciem.
       if(turns){
         turn+=messages.filter(m=>m.type===M.NEW_TURN).length
-        if(turn>turns||state===P.END){yield {over:true,snapshot,hand,query};return}
+        if(turn>turns||state===P.END||messages.some(m=>m.type===M.WIN)){yield {over:true,snapshot,hand,query};return}
       }
       if(state===P.END) return
       if(state===P.CONTINUE) continue

@@ -19,6 +19,8 @@ const send=message=>self.postMessage(message)
 // Wspólny komunikat postępu: {stage,done,total,early,detail}.
 const progress=m=>send({type:'progress',...m})
 let session,training=null
+// Trening z AI: limit tur jednej gry. Po nim gra kończy się bez rozstrzygnięcia, z wyraźnym komunikatem.
+const TRAIN_TURNS=40
 // Trening z AI: do strony trafia tylko widok gracza. Interakcje pola liczymy tutaj z pełnego pola AI i wysyłamy samą liczbę.
 function trainReport(state){
  const game=training,view=game.view(),log=game.log(),ids=new Set(),over=state.status==='handed'||state.status==='unsupported'
@@ -31,7 +33,7 @@ function trainReport(state){
  for(const o of state.options||[])for(const id of [...o.codes,...noted(o.note)])ids.add(id)
  // Interakcje liczymy z pola, z którym gracz zaczyna swoją turę; gdy do niej nie doszło, z pola końcowego.
  const board=over?game.built()??game.board():null,fx=board&&boardEffects(board,card)
- return {type:'train',state,view,log,lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,total:l.total,end:l.end})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
+ return {type:'train',state,view,log,lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,total:l.total,end:l.end,turn:l.turn})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
    summary:fx?{interactions:fx.interactions.length,towers:fx.towers.length}:null,cards:lookup([...ids].filter(Boolean))}
 }
 async function init(data){
@@ -125,10 +127,11 @@ self.onmessage=async({data})=>{
       if(!Number.isSafeInteger(data.seed)||data.seed<0||data.seed>999999999)throw Error('Nieprawidłowe ziarno.')
       const player=parse(String(data.player))
       if(player.main.length<5)throw Error('Twoja talia ma mniej niż 5 kart w Main Decku.')
-      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:2})
+      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')
+    if(data.op==='surrender')return send(trainReport(training.surrender()))
     return send(trainReport(data.op==='answer'?training.answer(data.id,data.single===true):training.step(data.single===true)))
   }
   if(data.type==='variants'){
