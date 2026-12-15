@@ -171,7 +171,7 @@ function trainHome(){
    'Tura AI: linia z biblioteki dopasowana elastycznie (pomija kroki, których nie da się już wykonać, może zacząć od środka, najwyżej 3 linie na turę), potem przeszukiwanie od bieżącego stanu z oceną pojedynku (pole, LP obu stron, Twoje odkryte karty, przewaga kart, zabójstwo i obrona), na końcu Battle Phase według przeliczonego planu ataków. Przeszukiwanie odtwarza pojedynek od początku dla każdej rozgrywki, więc ma limit rozgrywek i czasu zależny od poziomu.',
    'Strategia AI (Combo, Kontrola, Agresja / OTK, Midrange, Stun / floodgate) to zestaw wag i progów, bez reguł pod konkretne karty. Jest rozpoznawana z profilu talii i biblioteki linii albo wybierana ręcznie. Decyduje między innymi, kiedy AI atakuje, ile jest warta karta w ręce i od jakiej wartości Twojej aktywacji zużywa negację.',
    'W Twojej turze AI wycenia Twoją aktywację, przywołanie albo atak z tekstu karty i odpowiada dopiero powyżej progu strategii. Efekt musi pasować do sytuacji (na atak tylko taki, który go zatrzymuje), a do czterech razy na turę kopia pojedynku w silniku sprawdza, czy odpowiedź coś zmienia. Wycena pochodzi z tekstu, więc bywa błędna.',
-   'Nie widzisz ręki, talii ani zakrytych kart AI, a AI nie zna Twojej ręki ani Twoich zakrytych kart. W symulacjach AI zakłada, że pasujesz.'])el(note,'p',t)
+   'Nie widzisz ręki, talii ani zakrytych kart AI, a AI nie zna Twojej ręki ani Twoich zakrytych kart. W symulacjach własnej tury AI zakłada, że użyjesz odkrytych kart (na polu, w cmentarzu, wśród wygnanych) w najgorszym dla niego momencie, a poza tym pasujesz; gdy to zmienia jego decyzję, w przebiegu pojawia się wpis „AI wabi negację…” albo „AI zmienia linię…”.'])el(note,'p',t)
 }
 // Jedna strona stołu. Zakryte karty AI przychodzą z silnika bez kodu (0). spots: opcje gracza według miejsca karty.
 function trainSide(parent,side,mine,spots,onSpot){
@@ -265,7 +265,8 @@ function trainRow(parent,e,i){
    if(e.why)text.append(' ('+e.why+')')
  }
  if(x.why)el(line,'small',x.why,'stepwhy')
- if(e.system)el(row,'span','domyślna odpowiedź','chip').title='Trening nie obsługuje jeszcze tego pytania silnika, więc odpowiedział najprostszą legalną odpowiedzią'
+ if(e.thought)el(row,'span','jawne karty','chip').title='AI zmieniło decyzję, bo w symulacji założyło, że użyjesz odkrytej karty w najgorszym dla niego momencie. Nie zna Twojej ręki ani zakrytych kart'
+ else if(e.system)el(row,'span','domyślna odpowiedź','chip').title='Trening nie obsługuje jeszcze tego pytania silnika, więc odpowiedział najprostszą legalną odpowiedzią'
  else if(!e.rival&&e.search)el(row,'span','przeszukiwanie','chip').title='Decyzja z sekwencji znalezionej przeszukiwaniem od bieżącego stanu gry'
  else if(!e.rival&&e.line==null&&!trainMine(e.turn))el(row,'span','polityka','chip').title='Decyzja polityki AI poza linią i przeszukiwaniem: obrona, atak, zakrycie pułapki, koniec tury'
  return row
@@ -371,9 +372,9 @@ function trainTable(){
  g.log.forEach((e,i)=>{
    if(e.turn>stage0){stage0=e.turn;shown=-1;mode='';el(trail,'small','TURA '+e.turn+'  ·  '+(trainMine(e.turn)?'TWOJA':'AI'),'manualstage')}
    // W turze AI osobny nagłówek dla linii z biblioteki, sekwencji z przeszukiwania i decyzji polityki.
-   if(!e.rival&&!trainMine(e.turn)){
+   if(!e.rival&&!e.thought&&!trainMine(e.turn)){
      // Pojedyncza odpowiedź polityki w środku linii albo sekwencji (inny cel, odmowa efektu) nie dostaje własnego nagłówka.
-     const next=g.log.slice(i+1).find(x=>!x.rival&&x.turn===e.turn)
+     const next=g.log.slice(i+1).find(x=>!x.rival&&!x.thought&&x.turn===e.turn)
      const kind=x=>x.line!=null?'line'+x.line:x.search?'search':'policy'
      const now=kind(e)==='policy'&&next&&kind(next)===mode?mode:kind(e)
      if(now!==mode&&(mode||now!=='policy')){
