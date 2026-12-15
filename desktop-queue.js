@@ -1,3 +1,4 @@
+import {name} from './cards.js'
 import {Worker} from 'node:worker_threads'
 import {DatabaseSync} from 'node:sqlite'
 import {plan,rank,reopen,reopenInsight,insightSummary,optimizeReport,machine,unitGroups} from './desktop-plan.js'
@@ -81,8 +82,8 @@ export class Queue{
      wait=wait===null||row.progress.eta===null?null:wait+row.progress.eta
    }
    return rows.reverse().map(({config,eta,worked,plan,...row})=>{
-     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold,traps,routes}=plan
-     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,traps,routes,
+     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold,traps,routes,target}=plan
+     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,traps,routes,target:target?name(target):undefined,
        summary:kind==='insight'&&row.state==='done'?this.summary(row.id):undefined,
        active:this.live?.id===row.id?this.live.pool.length:0}
    })

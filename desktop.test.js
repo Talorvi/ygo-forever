@@ -74,3 +74,25 @@ test('Pauza, kolejka, ponowne otwarcie SQLite i wznowienie bez powtórzeń',asyn
    assert.equal(q.db.prepare('select count(*) as n from steps where job=?').get(a).n,0)
  }finally{q.close()}
 })
+test('Kolejka: zadanie „Przeszukaj otwarcia” z filtrem wymaganej karty zapisuje tylko pola z tą kartą',async()=>{
+ const UTOPIA=84013237
+ assert.equal(plan({...scan,target:UTOPIA}).target,UTOPIA)
+ assert.equal('target' in plan(scan),false)
+ assert.equal('target' in plan({...scan,target:0}),false)
+ assert.throws(()=>plan({...scan,target:666}),/Wymagana karta spoza talii/)
+ assert.throws(()=>plan({...scan,target:'84013237'}),/Wymagana karta spoza talii/)
+ const q=new Queue(file())
+ try{
+   const free=q.add({...scan,scope:'solo'}),only=q.add({...scan,scope:'solo',target:UTOPIA})
+   assert.equal(q.list().find(j=>j.id===only).target,'Number 39: Utopia')
+   assert.equal(q.list().find(j=>j.id===free).target,undefined)
+   await until(q,only,j=>j.state==='done')
+   const all=q.result(free).data,filtered=q.result(only).data
+   assert.equal(filtered.target,UTOPIA)
+   assert.equal(all.target,undefined)
+   assert.equal(filtered.coverage.length,all.coverage.length)
+   assert.ok(filtered.lines.length>0&&filtered.lines.length<all.lines.length)
+   assert.ok(filtered.lines.every(l=>[...l.frames.at(-1).monsters,...l.frames.at(-1).spells].includes(UTOPIA)))
+   assert.ok(all.lines.some(l=>!l.frames.at(-1).monsters.includes(UTOPIA)))
+ }finally{q.close()}
+})

@@ -66,7 +66,7 @@ async function desktopHome(){
        el(title,'strong',job.title)
        el(title,'span',({running:'W TOKU',paused:'PAUZA',failed:'BŁĄD',done:'GOTOWE',queued:'OCZEKUJE'})[job.state],job.state==='failed'?'err':'tag')
        const opt=job.kind==='opt',ins=job.kind==='insight'
-       const label=ins?'Ranking linii · '+({all:'solo i pary',solo:'solo'})[job.scope]+' · '+(job.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+job.routes+' dodatkowych dróg':opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]
+       const label=ins?'Ranking linii · '+({all:'solo i pary',solo:'solo'})[job.scope]+' · '+(job.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+job.routes+' dodatkowych dróg':opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]+(job.target?' · wymagana karta na polu: '+job.target:'')
        el(card,'p',label+' · budżet '+job.budget+' · '+new Date(job.created).toLocaleString('pl-PL'))
        const bar=progressBar(card,'Postęp zadania '+job.title)
        bar.show(job.progress)
@@ -156,8 +156,10 @@ function jobForm(kind,machine){
    const scope=menu('Zakres',[['all','Solo i pary'],['solo','Tylko solo'],['pairs','Pary z kontrolą solo']])
    const mode=menu('Metoda',[[0,'0.8'],[1,'0.8 + 0.7'],[2,'1.3 • pogłębianie']])
    const future=menu('Symuluj turę 3',[[1,'Tak'],[0,'Nie']])
-   config=()=>({scope:scope.value,dual:+mode.value===1,deep:+mode.value===2,simulate:!!+future.value})
-   el(c,'p','Zapisz do pięciu zweryfikowanych pól na otwarcie: trzy z rankingu i do dwóch z najcięższym przywołaniem (na przykład potwór rytualny), których ranking nie pokazał. Wyniki otworzysz w odtwarzaczu i treningu. Połączenie metod przydziela osobny budżet każdej z nich. Metoda 1.3 wykonuje 8 pełnych rozgrywek na jednostkę budżetu, do 512 decyzji, i wybiera pola według interakcji. Liczy się kilka razy dłużej.')
+   el(c,'label','Filtr wyników')
+   const target=select(c,[[0,'Dowolny układ pola'],...[...new Set([...deck.deck.extra,...deck.deck.main])].map(id=>[id,nm(id)])],'Wymagana karta na polu')
+   config=()=>({scope:scope.value,dual:+mode.value===1,deep:+mode.value===2,simulate:!!+future.value,target:+target.value})
+   el(c,'p','Zapisz do pięciu zweryfikowanych pól na otwarcie: trzy z rankingu i do dwóch z najcięższym przywołaniem (na przykład potwór rytualny), których ranking nie pokazał. Filtr zostawia tylko pola z wybraną kartą i uwzględnia karty zakryte. Wyniki otworzysz w odtwarzaczu i treningu. Połączenie metod przydziela osobny budżet każdej z nich. Metoda 1.3 wykonuje 8 pełnych rozgrywek na jednostkę budżetu, do 512 decyzji, i wybiera pola według interakcji. Liczy się kilka razy dłużej.')
  }
  const msg=el(c,'p','','err')
  const start=button(c,'Dodaj do kolejki',async()=>{
