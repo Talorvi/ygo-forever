@@ -93,7 +93,7 @@ function showList(){
   el(b,'b',(fav(l)?'★  ':'')+names(l.opening))
   const t=goal(l)
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
-  if(l.boss)el(b,'small','Pole z bossem • '+nm(l.boss),'ok')
+  if(l.boss)el(b,'small','Pole z bossem • '+nm(l.boss),'ok ownbadge')
   if(l.source)el(b,'small',l.source.kind==='variant'?'Wariant linii ręcznej':'Linia ręczna','ok ownbadge')
   el(b,'span',(l.frames.length-1)+' et.  ·  '+(t.length>39?t.slice(0,38)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')

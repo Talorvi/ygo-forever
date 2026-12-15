@@ -41,7 +41,7 @@ export function traits(id){
   return result
 }
 import {boardEffects} from './board-effects.js'
-import {bossWeight} from './studio-analysis.js'
+import {bossWeight} from './field-pick.js'
 export function interactions(b){
   return boardEffects(b,card).interactions
 }

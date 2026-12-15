@@ -655,7 +655,7 @@ test('Rytuał Ars Magna: metoda 1.3 z budżetem 6 daje linię z potworem rytualn
   assert.ok(replay(ars,[RAGGED,TRUNADE],top))
 })
 // Pola z bossem: wybór zapisywanych układów gwarantuje miejsce najcięższemu przywołaniu, którego ranking nie pokazał.
-import {pickFields as bossFields,bossWeight,FIELDS as RANKED_FIELDS,FIELD_LIMIT} from './studio-analysis.js'
+import {pickFields as bossFields,bossWeight,FIELDS as RANKED_FIELDS,FIELD_LIMIT} from './field-pick.js'
 test('Wybór układów: pole z potworem rytualnym jest zapisywane bez filtra, trzy pierwsze układy zostają, wybór jest deterministyczny',()=>{
   const ars=parse(readFileSync('ars-magna.ydk','utf8')),MAGICIAN=44001993,CHAOS=98684220,RAGGED=24461358,DHARC=8264361
   assert.deepEqual(bossWeight(MAGICIAN,ritualCard),{kind:'ritual',w:[8,2800]})
@@ -731,4 +731,13 @@ test('Rytuał z materiałem z cmentarza opisany jako wygnanie, a Dark Magical Cu
   assert.ok(witch.actions>=1)
   assert.ok(replay(ars,[CURTAIN],witch))
   assert.ok(bossLesson(ars,[CURTAIN],witch).frames.length>=1)
+})
+// Strona studio skleja pliki aplikacji w jeden zwykły skrypt: import albo export const w którymś z nich zatrzymuje całą stronę.
+import {Script as PageScript} from 'node:vm'
+test('Strona studio: skrypt aplikacji w studio.html kompiluje się jako zwykły skrypt',()=>{
+  const html=readFileSync('studio.html','utf8'),at=html.lastIndexOf('<script>')
+  assert.ok(at>0)
+  const js=html.slice(at+8,html.indexOf('</script>',at))
+  assert.match(js,/function fieldKeys\(/)
+  assert.doesNotThrow(()=>new PageScript(js))
 })
