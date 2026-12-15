@@ -22,8 +22,9 @@ export const STRATEGIES={
   stun:{name:'Stun / floodgate',note:'ograniczenia i pułapki na polu ważniejsze niż potwory, atak małymi krokami, negacje na usuwanie własnych kart',
     board:1.5,hand:0.5,damage:0.6,kill:0.9,loss:1.8,safety:1.2,edge:0.5,blind:1900,negate:2.5,remove:2,guard:1.5,rival:1}
 }
-// Poziom trudności to wyłącznie budżet przeszukiwania na turę: liczba rozgrywek i twardy limit czasu.
-export const LEVELS={fast:{name:'Szybki',runs:4,ms:1200},normal:{name:'Normalny',runs:8,ms:2500},deep:{name:'Głęboki',runs:16,ms:5000}}
+// Poziom trudności to wyłącznie budżet przeszukiwania: build = liczba rozgrywek jednego przeszukiwania przy budowaniu pola, ms = limit czasu
+// jednego przeszukiwania (tura: 4 s + ms czasu myślenia). runs: liczba rozgrywek w wersjach odniesienia (pomiary).
+export const LEVELS={fast:{name:'Szybki',runs:4,build:12,ms:1200},normal:{name:'Normalny',runs:8,build:32,ms:2500},deep:{name:'Głęboki',runs:16,build:64,ms:5000}}
 
 const TYPE={MONSTER:1,SPELL:2,TRAP:4,QUICK:0x10000,CONT:0x20000,FIELD:0x80000,EXTRA:0x4802040}
 const RE={

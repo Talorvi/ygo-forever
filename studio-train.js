@@ -267,6 +267,7 @@ function trainRow(parent,e,i){
  if(x.why)el(line,'small',x.why,'stepwhy')
  if(e.thought)el(row,'span','jawne karty','chip').title='AI zmieniło decyzję, bo w symulacji założyło, że użyjesz odkrytej karty w najgorszym dla niego momencie. Nie zna Twojej ręki ani zakrytych kart'
  else if(e.system)el(row,'span','domyślna odpowiedź','chip').title='Trening nie obsługuje jeszcze tego pytania silnika, więc odpowiedział najprostszą legalną odpowiedzią'
+ else if(e.recap)el(row,'span','podsumowanie tury','chip').title='Liczba interakcji pochodzi z pełnego pola AI, także z kart zakrytych i z ręki; same karty pozostają ukryte. Druga liczba to pole końcowe najlepszej linii z biblioteki pasującej do ręki AI na początku tury'
  else if(!e.rival&&e.search)el(row,'span','przeszukiwanie','chip').title='Decyzja z sekwencji znalezionej przeszukiwaniem od bieżącego stanu gry'
  else if(!e.rival&&e.line==null&&!trainMine(e.turn))el(row,'span','polityka','chip').title='Decyzja polityki AI poza linią i przeszukiwaniem: obrona, atak, zakrycie pułapki, koniec tury'
  return row
@@ -377,9 +378,9 @@ function trainTable(){
  g.log.forEach((e,i)=>{
    if(e.turn>stage0){stage0=e.turn;shown=-1;mode='';el(trail,'small','TURA '+e.turn+'  ·  '+(trainMine(e.turn)?'TWOJA':'AI'),'manualstage')}
    // W turze AI osobny nagłówek dla linii z biblioteki, sekwencji z przeszukiwania i decyzji polityki.
-   if(!e.rival&&!e.thought&&!trainMine(e.turn)){
+   if(!e.rival&&!e.thought&&!e.recap&&!trainMine(e.turn)){
      // Pojedyncza odpowiedź polityki w środku linii albo sekwencji (inny cel, odmowa efektu) nie dostaje własnego nagłówka.
-     const next=g.log.slice(i+1).find(x=>!x.rival&&!x.thought&&x.turn===e.turn)
+     const next=g.log.slice(i+1).find(x=>!x.rival&&!x.thought&&!x.recap&&x.turn===e.turn)
      const kind=x=>x.line!=null?'line'+x.line:x.search?'search':'policy'
      const now=kind(e)==='policy'&&next&&kind(next)===mode?mode:kind(e)
      if(now!==mode&&(mode||now!=='policy')){

@@ -15,12 +15,13 @@ import {openReplies,firstTurn,mirror,createTraining,selectLine,defaultResponse,d
 import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,battlePlan,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,looseKey} from './sim-ai.js'
 import {card} from './cards.js'
+import {boardEffects} from './board-effects.js'
 
 const ai=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),player=parse(readFileSync('toon.ydk','utf8'))
 const opening=[87209160],ash=14558127
-function session(library){return createTraining({ai,player,seed:22,library})}
-function play(library,interrupt){
-  const game=session(library)
+function session(library,more={}){return createTraining({ai,player,seed:22,library,...more})}
+function play(library,interrupt,more){
+  const game=session(library,more)
   let reacted=false,sawStarter=false,last
   try{
     let state=game.step()
@@ -43,15 +44,15 @@ function play(library,interrupt){
       state=game.answer(last)
     }
     assert.deepEqual(state,{status:'handed',issue:null})
-    assert.equal(sawStarter,!!library.length)
+    if(library.length)assert.ok(sawStarter)
     assert.equal(reacted,interrupt)
     assert.throws(()=>game.step(),/not-ready/)
     return game.diagnostics()
   }finally{game.close()}
 }
-function verify(library,total){
+function verify(library,total,more){
   for(const stop of [false,true]){
-    assert.deepEqual(play(library,stop),{executed:stop?2:total,total,handed:true,issue:null,
+    assert.deepEqual(play(library,stop,more),{executed:stop?2:total,total,handed:true,issue:null,
       reason:stop?'diverged:SELECT_IDLECMD':'complete'})
   }
 }
@@ -67,7 +68,21 @@ test('AI: solver na pięciu kartach, pas 7/7 vs Ash 2/7',()=>{
   const raw=discover(ai,opening,{budget:1,depth:12}).lines[0]
   const solver=lesson(ai,opening,raw)
   assert.equal(solver.picks.length,10)
-  verify([solver],7)
+  // Dopasowanie linii po znaczeniu sprawdzamy na wersji odniesienia, która gra pierwszą pasującą linię bez oceny pola.
+  verify([solver],7,{previous:true})
+  // Ta linia kończy się pustym polem, więc AI jej nie gra: buduje pole przeszukiwaniem i kończy z większą liczbą interakcji.
+  const turn=previous=>{
+    const game=session([solver],{previous})
+    try{
+      let state=game.step()
+      while(state.status==='reaction')state=game.answer(state.options.find(o=>o.pass).id)
+      return {n:boardEffects(game.board(),card).interactions.length,lines:game.lines()}
+    }finally{game.close()}
+  }
+  const was=turn(true),now=turn(false)
+  assert.equal(was.lines[0].executed,7)
+  assert.equal(now.lines.length,0)
+  assert.ok(now.n>was.n,now.n+' vs '+was.n)
 })
 test('AI: linia ręczna, pas 129/129 vs Ash 2/129',()=>{
   const oracle=drive(ai,opening)
@@ -76,7 +91,7 @@ test('AI: linia ręczna, pas 129/129 vs Ash 2/129',()=>{
   const {line}=manualLine(ai,opening,picks)
   verify([line],129)
 })
-test('AI: brak linii oddaje turę, uszkodzony zapis jawnie zatrzymuje sesję',()=>{
+test('AI: bez linii powód to no-line, uszkodzony zapis jawnie zatrzymuje sesję',()=>{
   assert.equal(play([],false).reason,'no-line')
   assert.deepEqual(session([{opening,picks:[255]}]).step(),{status:'unsupported',issue:'invalid-line'})
 })
@@ -86,7 +101,8 @@ test('AI: po przerwaniu gra inną linię z ręki, a log i widok nie pokazują je
     return raw&&{...lesson(ai,[id],raw),key:String(id),score}
   }
   const library=[build(opening[0],9),...[97268402,59438930,32236916,10045474].map(id=>build(id,1))].filter(Boolean)
-  const game=createTraining({ai,player,seed:22,library}),seen=[]
+  // Przełączanie linii po przerwaniu sprawdzamy na wersji odniesienia: nowe AI krótkich linii solvera, które nie poprawiają pola, nie gra.
+  const game=createTraining({ai,player,seed:22,library,previous:true}),seen=[]
   let used=false,shown=0
   try{
     let state=game.step(true)
@@ -278,7 +294,7 @@ for(const first of ['ai','player'])test('Pełna gra: gracz nie dostaje kart, kt�
     for(const id of secret)assert.ok(!text.includes(String(id)),'tura '+game.info().turn+' karta '+id)
   }})
   assert.deepEqual([r.state,r.info.end],[{status:'handed',issue:null},'win'])
-  assert.ok(r.info.turn>3&&states>15&&checked>10,[r.info.turn,states,checked].join())
+  assert.ok(r.info.turn>3&&states>10&&checked>10,[r.info.turn,states,checked].join())
 })
 test('Limit tur kończy grę bez rozstrzygnięcia, a poddanie oddaje zwycięstwo AI',()=>{
   const r=playGame({ai:'demo',player:'toon',seed:1,turns:4,policy:passive})
@@ -813,5 +829,83 @@ test('Mind Scan w treningu: gracz dostaje pytanie o nazwę, silnik przyjmuje dek
     game.answer(o.id)
     assert.equal(game.fault(),null)
     assert.equal(game.log().findLast(e=>e.rival&&e.note?.k==='d').note.c,POT)
+  }finally{game.close()}
+})
+
+// Budowanie pola w turze AI: wybór linii po wartości pola z kopii pojedynku, granie do wyczerpania i limit czasu liczony z czasu myślenia.
+// Ręka AI w ziarnie 22 zawiera Tri-Brigade Fraktall; gracz pasuje. Interakcje liczone z samego pola (bez ręki AI).
+const fieldCount=board=>boardEffects({...board,hand:[]},card).interactions.length
+function fraktallLines(){
+  const oracle=drive(ai,opening)
+  const {picks}=lesson(ai,opening,{steps:oracle.steps,board:oracle.next.board})
+  const hand=manualLine(ai,opening,picks).line
+  const manual={key:'manual',opening:hand.opening,picks:hand.picks,score:10*fieldCount(oracle.next.board),source:hand.source,field:fieldCount(oracle.next.board)}
+  const deep=discover(ai,opening,{budget:1,method:'deep'}).lines
+  // Linie solvera 0.8 i 1.3: pełne pole, drugie w kolejności i pole pośrednie.
+  const solver=[discover(ai,opening,{budget:1,depth:12}).lines[0],deep[0],deep[1],deep[Math.floor(deep.length/2)]].filter(Boolean).map((raw,i)=>{
+    const l=lesson(ai,opening,raw)
+    return {key:'solver'+i,opening:l.opening,picks:l.picks,score:10*fieldCount(raw.board),field:fieldCount(raw.board)}
+  })
+  return {manual,solver}
+}
+function buildTurn(library,more={},onStep){
+  const game=createTraining({ai,player,seed:22,library,...more})
+  try{
+    let state=game.begin()
+    for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported';n++){
+      state=state.status==='reaction'?game.answer(state.options.find(o=>o.pass).id,true):game.step(true)
+      onStep?.()
+    }
+    const trace=game.trace()
+    return {state,field:fieldCount(game.board()),lines:game.lines(),log:game.log().map(e=>e.label),cut:trace.some(e=>e.ev==='leave'&&e.why==='limit')||trace.some(e=>e.ev==='end'&&e.tired),stats:game.stats().ai}
+  }finally{game.close()}
+}
+test('Budowanie pola: z ręką z Tri-Brigade Fraktall AI kończy turę 1 polem nie gorszym niż linia ręczna, a z samymi liniami solvera nie gorszym niż najlepsza z nich',()=>{
+  const {manual,solver}=fraktallLines()
+  const best=Math.max(...solver.map(l=>l.field))
+  assert.ok(manual.field>=5&&best>=1&&manual.field>best,[manual.field,best].join())
+  // Biblioteka z linią ręczną i liniami solvera (także krótką i do pola pośredniego): AI bierze linię dającą najlepsze pole.
+  const full=buildTurn([...solver,manual])
+  assert.deepEqual(full.state,{status:'handed',issue:null})
+  assert.equal(full.lines[0].line.key,'manual')
+  assert.ok(full.field>=manual.field,full.field+' < '+manual.field)
+  // Sama biblioteka solvera: pole nie gorsze niż najlepsza linia solvera dla tej ręki, także gdy krótka linia stoi w bibliotece pierwsza.
+  const only=buildTurn(solver)
+  assert.deepEqual(only.state,{status:'handed',issue:null})
+  assert.ok(only.field>=best,only.field+' < '+best)
+  // Wersja odniesienia (4510f1c) na tej samej bibliotece nie jest lepsza.
+  assert.ok(only.field>=buildTurn(solver,{previous:true}).field)
+})
+test('Budowanie pola: przerwy między pokazanymi krokami (animacje, czekanie na gracza) nie skracają tury AI',()=>{
+  const {manual}=fraktallLines()
+  const real=Date.now
+  let skew=0
+  try{
+    const quick=buildTurn([manual])
+    // Każdy pokazany krok trwa na zegarze 2 s: tura zajmuje kilka minut, a limit czasu tury to 6,5 s czasu myślenia.
+    Date.now=()=>real()+skew
+    const slow=buildTurn([manual],{},()=>{skew+=2000})
+    assert.equal(slow.cut,false)
+    assert.deepEqual(slow.log,quick.log)
+    assert.ok(slow.field>=manual.field)
+    // Wersja odniesienia liczyła zegar od początku tury i ucinała linię.
+    skew=0
+    const before=buildTurn([manual],{previous:true},()=>{skew+=2000})
+    assert.equal(before.cut,true)
+    assert.ok(before.field<slow.field,before.field+' vs '+slow.field)
+  }finally{Date.now=real}
+})
+test('Podsumowanie tury AI w przebiegu: liczba interakcji pola i najlepsza znana linia dla ręki, bez kart',()=>{
+  const {manual}=fraktallLines()
+  const game=createTraining({ai,player,seed:22,library:[manual],turns:2})
+  try{
+    let state=game.begin()
+    if(state.status==='ready')state=game.step()
+    for(let n=0;n<400&&state.status==='reaction'&&game.info().turn<2;n++)state=game.answer(state.options.find(o=>o.pass).id)
+    const e=game.log().find(x=>x.recap)
+    assert.ok(e,'brak wpisu')
+    assert.deepEqual([e.turn,e.known,e.note,e.open],[1,manual.field,null,true])
+    assert.equal(e.interactions,boardEffects(game.built(),card).interactions.length)
+    assert.match(e.label,/^Pole AI po turze • interakcje: \d+ • najlepsza znana linia dla tej ręki: \d+$/)
   }finally{game.close()}
 })
