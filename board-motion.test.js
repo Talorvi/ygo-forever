@@ -61,6 +61,20 @@ test('Animacje: widz nie dostaje nazw ukrytych kart drugiej strony ani ich miejs
  assert.deepEqual(seen[7].cards,[666])
  assert.ok(!JSON.stringify(seen).match(/111|222|444/))
 })
+test('Animacje: Link Summon po osobnym wyborze strefy i odkrycie zakrytej karty S/T mają własne podpisy',()=>{
+ const ALMIRAJ=60303245,side=(m,s,extra)=>({m,s,hand:[],grave:[],banished:[],extra,deck:30})
+ const empty=[null,null,null,null,null,null,null]
+ const before={sides:[side(empty,[[RABBIT,10],null,null,null,null,null],[ALMIRAJ])]}
+ const m=empty.slice();m[5]=[ALMIRAJ,1]
+ const after={sides:[side(m,[[RABBIT,1],null,null,null,null,null],[])]}
+ // Materiał odszedł w poprzedniej porcji zdarzeń, tu jest już tylko wejście potwora z Extra Decku.
+ const plan=motionPlan(before,after,{lookup:card,events:[
+  {t:'move',c:ALMIRAJ,f:[0,64,0,10],to:[0,4,5,1],r:0},{t:'summon',k:'p',c:ALMIRAJ,at:[0,4,5,1]},
+  {t:'pos',c:RABBIT,at:[0,8,0,1],prev:10}]})
+ assert.equal(plan.source,'events')
+ assert.deepEqual(plan.beats.map(b=>b.label),['Link Summon','Odkryj kartę'])
+ assert.ok(kinds(plan).includes('summon:link'))
+})
 test('Animacje: limit czasu skraca i łączy takty, strzałki Link wskazują strefy tej samej strony',()=>{
  const beats=Array.from({length:60},()=>({steps:[{k:'move'}]}))
  const groups=motionTiming(beats,1,2000)

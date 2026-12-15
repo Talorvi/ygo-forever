@@ -250,9 +250,10 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
    let how=e.k==='n'?'normal':'special'
    if(e.k==='p'){
     const kind=host.main.from.loc===64?motionExtraKind(card?.type):null
-    if(bits&0x10000000||kind==='link'&&mats.length)how='link'
-    else if(bits&0x80000||kind==='synchro'&&mats.length)how='synchro'
-    else if(bits&0x200000||kind==='xyz'&&mats.length)how='xyz'
+    // Wybór strefy bywa osobną decyzją, więc materiały mogły odejść w poprzedniej porcji zdarzeń: wtedy rodzaj wynika z typu karty.
+    if(bits&0x10000000||kind==='link')how='link'
+    else if(bits&0x80000||kind==='synchro')how='synchro'
+    else if(bits&0x200000||kind==='xyz')how='xyz'
     else if(bits&0x40000)how='fusion'
     else if(bits&0x100000)how='ritual'
    }
@@ -271,7 +272,8 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
   if(e.t==='pos'){
    const at=motionAt(e.at),flip=!!(e.prev&10)&&!(e.at[3]&10)
    if(motionField(e.at[1])&&field[e.at[0]]&&flip)field[e.at[0]][e.at[1]&12][e.at[2]]=e.c
-   fresh('pos',{label:stepLabels().hint[528][0]+' · '+(e.at[3]&1?'ATK':e.at[3]&4?'DEF':'zakryta'),at}).steps.push({k:'pos',c:e.c,at,prev:e.prev,pos:e.at[3],...(flip?{flip:true}:{})})
+   // Zakryta karta S/T nie zmienia pozycji bitewnej: zostaje odkryta.
+   fresh('pos',{label:e.at[1]&8?(flip?'Odkryj kartę':'Zakryj kartę'):stepLabels().hint[528][0]+' · '+(e.at[3]&1?'ATK':e.at[3]&4?'DEF':'zakryta'),at}).steps.push({k:'pos',c:e.c,at,prev:e.prev,pos:e.at[3],...(flip?{flip:true}:{})})
    beat=null;continue
   }
   if(e.t==='chain'){

@@ -97,6 +97,14 @@ Ograniczenia:
 - Ranking w zakładce „Nauka” powstaje w kolejce. Zadanie „Ranking linii” dołącza automatycznie do 12 linii ręcznych wybranej talii; do istniejącego rankingu linia nie jest dopisywana. Dla rąk 3–5 kart ranking liczy szansę na całą rękę, a filtry „Solo” i „Pary” ich nie obejmują. Porównanie z polami solo dotyczy tylko par.
 - „Szukaj wariantów” działa w przeglądarce (także w aplikacji z kolejką), nie jako zadanie kolejki. Ocena pola to szacunek z tekstu kart, a mały budżet sprawdza tylko decyzje najbliżej końca linii.
 
+### Animacje ruchu kart
+
+We „Własnym combo” i w „Treningu z AI” karta przelatuje po planszy ze strefy źródłowej do docelowej: przywołanie, wyszukanie, wysłanie na cmentarz, wygnanie, poświęcenie, odrzucenie, zakrycie karty. Miejsce lądowania dostaje krótki akcent w kolorze czynności, aktywowana karta podświetlenie, a obok pojawia się podpis tymi samymi słowami co w przebiegu. Ruchy pochodzą ze zdarzeń silnika, a plansza po animacji zawsze pokazuje stan z danych. Kliknięcie kolejnej opcji, „Krok” albo zmiana rozmiaru okna od razu kończy trwającą animację; „Odtwarzaj do następnego okna” czeka na koniec animacji kroku. Ukryte karty AI lecą jako rewers, bez nazwy.
+
+Prędkość ustawia lista „ANIMACJE” pod planszą: wyłączone, szybko, normalnie, wolno. Wybór jest zapamiętany w przeglądarce. Przy systemowym ustawieniu ograniczenia ruchu domyślnie jest „wyłączone”.
+
+Ograniczenia: odtwarzacz linii i pozostałe widoki nie mają jeszcze animacji. Przy przywołaniu z Extra Decku materiały odchodzą osobnym ruchem przed wejściem potwora (nie zbiegają się w jego miejsce), bez strzałek Link.
+
 
 ## Trening z AI (wersja wstępna)
 

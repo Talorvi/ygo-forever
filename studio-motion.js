@@ -112,6 +112,8 @@ function motionStage(box,plan,before,old,hooks,carry){
    return a
  }
  const unit=[...now].find(([k])=>/^\d:4:\d$/.test(k))?.[1]||{w:60,h:87}
+ // Napisy na duchach skalują się z szerokością strefy, jak na kafelkach planszy (tam przez cqw).
+ layer.style.setProperty('--mo-w',unit.w.toFixed(1)+'px')
  const key=a=>a.p+':'+a.loc+':'+a.seq
  // Kotwica tekstowa (licznik ręki, talii albo Extra Decku AI) jest płaska: karta w połowie wielkości na jej środku.
  const fit=r=>r.h>0&&r.h<unit.h*.6?{x:r.x+r.w/2-unit.w*.25,y:r.y+r.h/2-unit.h*.25,k:.5}:{x:r.x,y:r.y,k:r.w/unit.w}

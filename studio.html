@@ -197,7 +197,7 @@ aside .row #deckinfo{flex:1;min-width:0}
 .boardcol{position:relative}.motion{position:absolute;inset:0;z-index:3;pointer-events:none}.mo-hold{visibility:hidden}
 .t-go{--mo:var(--c-continuous)}.t-summon{--mo:var(--c-hopt)}.t-destroy{--mo:var(--l-cost)}.t-tribute{--mo:var(--c-sopt)}.t-discard{--mo:var(--c-timing)}.t-banish{--mo:var(--c-summon)}.t-search{--mo:var(--hi)}.t-chain{--mo:var(--c-quick)}.t-target{--mo:var(--c-target)}.t-negate{--mo:var(--c-restrict)}
 .mo-card{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;will-change:transform,opacity;box-shadow:0 6px 16px var(--ink)}
-.mo-card[class*=" t-"]{box-shadow:0 0 0 2px var(--mo),0 6px 16px var(--ink)}.mo-card strong{font-size:10px}.mo-card em{font-size:16px}.mo-card i,.mo-back{font-size:9px}
+.mo-card[class*=" t-"]{box-shadow:0 0 0 2px var(--mo),0 6px 16px var(--ink)}.mo-card strong{font-size:clamp(8px,calc(var(--mo-w,60px)*.125),12px)}.mo-card em{font-size:clamp(10px,calc(var(--mo-w,60px)*.21),22px)}.mo-card i,.mo-back{font-size:clamp(7px,calc(var(--mo-w,60px)*.11),10px)}
 .mo-slot{position:absolute;border:1px dashed var(--line);border-radius:6px}
 .mo-ring,.mo-burst,.mo-zone,.mo-negate,.mo-arrow{position:absolute;border-radius:8px;animation:mo-fade var(--mo-ms,500ms) linear both}
 .mo-ring{border:2px solid var(--mo);box-shadow:0 0 14px var(--mo),inset 0 0 10px var(--mo);animation-name:mo-ring;animation-timing-function:ease-out}
@@ -3989,9 +3989,10 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
    let how=e.k==='n'?'normal':'special'
    if(e.k==='p'){
     const kind=host.main.from.loc===64?motionExtraKind(card?.type):null
-    if(bits&0x10000000||kind==='link'&&mats.length)how='link'
-    else if(bits&0x80000||kind==='synchro'&&mats.length)how='synchro'
-    else if(bits&0x200000||kind==='xyz'&&mats.length)how='xyz'
+    // Wybór strefy bywa osobną decyzją, więc materiały mogły odejść w poprzedniej porcji zdarzeń: wtedy rodzaj wynika z typu karty.
+    if(bits&0x10000000||kind==='link')how='link'
+    else if(bits&0x80000||kind==='synchro')how='synchro'
+    else if(bits&0x200000||kind==='xyz')how='xyz'
     else if(bits&0x40000)how='fusion'
     else if(bits&0x100000)how='ritual'
    }
@@ -4010,7 +4011,8 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
   if(e.t==='pos'){
    const at=motionAt(e.at),flip=!!(e.prev&10)&&!(e.at[3]&10)
    if(motionField(e.at[1])&&field[e.at[0]]&&flip)field[e.at[0]][e.at[1]&12][e.at[2]]=e.c
-   fresh('pos',{label:stepLabels().hint[528][0]+' · '+(e.at[3]&1?'ATK':e.at[3]&4?'DEF':'zakryta'),at}).steps.push({k:'pos',c:e.c,at,prev:e.prev,pos:e.at[3],...(flip?{flip:true}:{})})
+   // Zakryta karta S/T nie zmienia pozycji bitewnej: zostaje odkryta.
+   fresh('pos',{label:e.at[1]&8?(flip?'Odkryj kartę':'Zakryj kartę'):stepLabels().hint[528][0]+' · '+(e.at[3]&1?'ATK':e.at[3]&4?'DEF':'zakryta'),at}).steps.push({k:'pos',c:e.c,at,prev:e.prev,pos:e.at[3],...(flip?{flip:true}:{})})
    beat=null;continue
   }
   if(e.t==='chain'){
@@ -4488,6 +4490,8 @@ function motionStage(box,plan,before,old,hooks,carry){
    return a
  }
  const unit=[...now].find(([k])=>/^\d:4:\d$/.test(k))?.[1]||{w:60,h:87}
+ // Napisy na duchach skalują się z szerokością strefy, jak na kafelkach planszy (tam przez cqw).
+ layer.style.setProperty('--mo-w',unit.w.toFixed(1)+'px')
  const key=a=>a.p+':'+a.loc+':'+a.seq
  // Kotwica tekstowa (licznik ręki, talii albo Extra Decku AI) jest płaska: karta w połowie wielkości na jej środku.
  const fit=r=>r.h>0&&r.h<unit.h*.6?{x:r.x+r.w/2-unit.w*.25,y:r.y+r.h/2-unit.h*.25,k:.5}:{x:r.x,y:r.y,k:r.w/unit.w}

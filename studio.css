@@ -196,7 +196,7 @@ aside .row #deckinfo{flex:1;min-width:0}
 .boardcol{position:relative}.motion{position:absolute;inset:0;z-index:3;pointer-events:none}.mo-hold{visibility:hidden}
 .t-go{--mo:var(--c-continuous)}.t-summon{--mo:var(--c-hopt)}.t-destroy{--mo:var(--l-cost)}.t-tribute{--mo:var(--c-sopt)}.t-discard{--mo:var(--c-timing)}.t-banish{--mo:var(--c-summon)}.t-search{--mo:var(--hi)}.t-chain{--mo:var(--c-quick)}.t-target{--mo:var(--c-target)}.t-negate{--mo:var(--c-restrict)}
 .mo-card{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;will-change:transform,opacity;box-shadow:0 6px 16px var(--ink)}
-.mo-card[class*=" t-"]{box-shadow:0 0 0 2px var(--mo),0 6px 16px var(--ink)}.mo-card strong{font-size:10px}.mo-card em{font-size:16px}.mo-card i,.mo-back{font-size:9px}
+.mo-card[class*=" t-"]{box-shadow:0 0 0 2px var(--mo),0 6px 16px var(--ink)}.mo-card strong{font-size:clamp(8px,calc(var(--mo-w,60px)*.125),12px)}.mo-card em{font-size:clamp(10px,calc(var(--mo-w,60px)*.21),22px)}.mo-card i,.mo-back{font-size:clamp(7px,calc(var(--mo-w,60px)*.11),10px)}
 .mo-slot{position:absolute;border:1px dashed var(--line);border-radius:6px}
 .mo-ring,.mo-burst,.mo-zone,.mo-negate,.mo-arrow{position:absolute;border-radius:8px;animation:mo-fade var(--mo-ms,500ms) linear both}
 .mo-ring{border:2px solid var(--mo);box-shadow:0 0 14px var(--mo),inset 0 0 10px var(--mo);animation-name:mo-ring;animation-timing-function:ease-out}
