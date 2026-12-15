@@ -197,6 +197,12 @@ export function activationValue(text,ctx={}){
   if(ctx.extra&&value<2.5)put(2.5,'efekt potwora z Extra Decku')
   return {value,kind}
 }
+// Czy tekst karty pozwala odpowiadać w turze rywala (Quick Effect, pułapka, „gdy rywal…”, „gdy karta lub efekt jest aktywowany”).
+// Tani filtr przed symulacją jawnych interakcji: o legalności konkretnej odpowiedzi decyduje silnik.
+export function respondsFast(c){
+  const t=String(c?.text||'')
+  return !!(c?.type&TYPE.TRAP)||RE.fast.test(t)||/\bwhen (?:a|an|this|that|your)\b[^.:]*\b(?:is|are|would be) (?:activated|Summoned|Normal Summoned|Special Summoned|declared)/i.test(t)
+}
 // Co odpowiedź AI faktycznie robi, z tekstu efektu: neguje aktywację (jakiego rodzaju kart), neguje atak, usuwa kartę z pola,
 // zmienia pozycję albo tylko wyłącza efekty potwora. stopsAttack: czy potrafi zatrzymać zadeklarowany atak.
 export function replyProfile(text){

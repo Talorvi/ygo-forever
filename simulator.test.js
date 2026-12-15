@@ -7,7 +7,7 @@ import {lesson} from './studio-engine.js'
 import {drive} from './fraktall-path.js'
 import {manualLine} from './manual.js'
 import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
-import {firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
+import {openReplies,firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
 import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,battlePlan,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,looseKey} from './sim-ai.js'
 import {card} from './cards.js'
@@ -550,4 +550,86 @@ test('Nowe AI w silniku: w turze 1 bez linii rozwija pole przeszukiwaniem, po tu
     assert.ok(r.stats.ai.turns>0&&r.stats.rival.searches===0)
   }
   assert.ok(mine>theirs,mine+' vs '+theirs)
+})
+
+// Jawne interakcje gracza w symulacjach AI (wary). Scenariusz na prawdziwych kartach z bazy: gracz ma na polu odkrytą Baronne de Fleur
+// (jawna negacja, raz na turę), AI ma w ręce Dark Hole (usuwanie) i Pot of Greed (dobieranie). Karty stoją na polu od rozdania (placed).
+const BARONNE=84815190,DARK_HOLE=53129443,POT=55144522,CELTIC=91152256,SOLEMN=41420027,JAMMER=77414722,REBORN=83764718
+const waryAi={main:[DARK_HOLE,POT,CELTIC,CELTIC,CELTIC,CELTIC,CELTIC],extra:[]}
+const openNegate={code:BARONNE,player:1,location:4,sequence:2,position:1}
+// Tura 1 AI. answer: którą opcję wybiera gracz w oknie reakcji (domyślnie pas).
+function waryTurn({wary,placed=[openNegate],deck=Array(20).fill(CELTIC),seed=7,answer=()=>null}){
+  const game=createTraining({ai:waryAi,player:{main:deck,extra:[]},seed,library:[],turns:1,wary,placed})
+  try{
+    game.begin()
+    const hand=game.peek().hand,offered=new Set()
+    let state=game.step()
+    for(let n=0;n<40&&state.status==='reaction';n++){
+      for(const o of state.options)if(o.code)offered.add(o.code)
+      state=game.answer((answer(state)??state.options.find(o=>o.pass)).id)
+    }
+    return {state,hand,offered,log:game.log(),labels:game.log().filter(e=>!e.rival).map(e=>e.label),stats:game.stats().ai,view:game.view(),fault:game.fault()}
+  }finally{game.close()}
+}
+test('Jawne interakcje: z opcji łańcucha rywala zostają tylko karty, które AI widzi',()=>{
+  const at=(code,location,position,controller=1)=>({code,controller,location,sequence:0,position,description:0n})
+  const m={type:M.SELECT_CHAIN,player:1,forced:false,selects:[at(14558127,2,0),at(SOLEMN,8,8),at(BARONNE,4,1),at(JAMMER,8,10),at(CELTIC,16,1),at(CELTIC,32,5),at(CELTIC,32,10),at(POT,1,8),at(BARONNE,64,8),at(BARONNE,4,8),at(CELTIC,4,1,0)]}
+  assert.deepEqual(openReplies(m).map(x=>[x.c.code,x.c.location,x.index]),[[BARONNE,4,2],[CELTIC,16,4],[CELTIC,32,5]])
+  assert.deepEqual(openReplies({type:M.SELECT_CHAIN,player:1,selects:[]}),[])
+})
+test('Jawne interakcje: przy tej samej informacji jawnej AI decyduje tak samo dla różnych rąk i zakrytych kart gracza',()=>{
+  const set=code=>({code,player:1,location:8,sequence:1,position:8})
+  // Ta sama jawna Baronne, jedna zakryta karta i pięć kart w ręce; różni się tylko to, czego AI nie widzi.
+  const variants=[
+    {deck:Array(20).fill(CELTIC),placed:[openNegate,set(SOLEMN)]},
+    {deck:Array(20).fill(14558127),placed:[openNegate,set(JAMMER)]},
+    {deck:Array(20).fill(97268402),placed:[openNegate,set(REBORN)]}]
+  const runs=variants.map(v=>waryTurn({wary:true,...v}))
+  for(const r of runs){
+    assert.deepEqual([r.state,r.fault],[{status:'handed',issue:null},null])
+    assert.ok(r.stats.waryChecks>0&&r.stats.warySims>2)
+    assert.deepEqual(r.labels,runs[0].labels)
+    assert.equal(r.view.you.hand,runs[0].view.you.hand)
+  }
+  assert.deepEqual(runs[0].hand,runs[1].hand)
+  // Sprawdzian samego scenariusza: silnik naprawdę oferuje graczowi zakrytą kontrę, więc w kopii pojedynku jest co odfiltrować.
+  assert.ok(runs[0].offered.has(SOLEMN)&&runs[0].offered.has(BARONNE)&&runs[1].offered.has(JAMMER))
+  assert.ok(!runs[2].offered.has(REBORN))
+  // Wpisy AI o tym rozumowaniu wymieniają wyłącznie jawne karty: żadnej z ręki ani zakrytych kart gracza.
+  for(const r of runs)for(const e of r.log.filter(e=>e.thought))for(const hidden of ['Solemn','Magic Jammer','Ash Blossom','Effect Veiler','Monster Reborn'])assert.ok(!e.label.includes(hidden),e.label)
+})
+test('Jawne interakcje: AI wabi jawną negację tańszą aktywacją, a bez przełącznika gra jak dotąd',()=>{
+  const old=waryTurn({wary:false}),fresh=waryTurn({wary:true})
+  assert.deepEqual(old.hand.slice().sort(),fresh.hand.slice().sort())
+  assert.ok(old.hand.includes(DARK_HOLE)&&old.hand.includes(POT))
+  // Bez przełącznika: najpierw cenniejsza aktywacja (usuwanie), potem dobieranie; żadnych kopii pojedynku na najgorszy przypadek.
+  assert.deepEqual(old.labels,['Aktywuj · Dark Hole','Aktywuj · Pot of Greed','Koniec tury'])
+  assert.deepEqual([old.stats.waryChecks,old.stats.warySims,old.stats.waryBaits],[0,0,0])
+  // Z przełącznikiem: najpierw tańsza aktywacja, potem usuwanie; wpis w przebiegu pojawia się po aktywacji przynęty i wymienia jawną kartę gracza.
+  const acts=fresh.labels.filter(l=>l.startsWith('Aktywuj'))
+  assert.deepEqual(acts,['Aktywuj · Pot of Greed','Aktywuj · Dark Hole'])
+  const said=fresh.log.findIndex(e=>e.thought&&e.label.startsWith('AI wabi negację'))
+  assert.equal(fresh.log[said].label,'AI wabi negację: najpierw Pot of Greed (spodziewa się odpowiedzi: Baronne de Fleur)')
+  assert.ok(said>fresh.log.findIndex(e=>e.label==='Aktywuj · Pot of Greed'))
+  assert.ok(fresh.stats.waryBaits===1&&fresh.stats.warySims>2)
+  // Ten sam stan i to samo ziarno dają ten sam przebieg.
+  assert.deepEqual(waryTurn({wary:true}).log,fresh.log)
+  // Gracz, który neguje pierwszą aktywację: bez przełącznika traci na tym AI (Dark Hole zanegowany, Baronne zostaje),
+  // z przełącznikiem negacja schodzi na przynętę i Dark Hole czyści pole gracza.
+  const negate=state=>state.options.find(o=>o.code===BARONNE)
+  const hit=waryTurn({wary:false,answer:negate}),lured=waryTurn({wary:true,answer:negate})
+  assert.deepEqual([hit.state,lured.state],[{status:'handed',issue:null},{status:'handed',issue:null}])
+  assert.equal(hit.view.you.m[2]?.[0],BARONNE)
+  assert.ok(lured.view.you.m.every(c=>!c)&&lured.view.you.grave.includes(BARONNE))
+})
+test('Jawne interakcje: bez jawnych kart gracza przełącznik nie zmienia przebiegu ani kosztu',()=>{
+  const old=waryTurn({wary:false,placed:[]}),fresh=waryTurn({wary:true,placed:[]})
+  assert.deepEqual(fresh.log,old.log)
+  assert.deepEqual([fresh.stats.waryChecks,fresh.stats.warySims,fresh.stats.waryMs],[0,0,0])
+  assert.equal(fresh.stats.runs,old.stats.runs)
+  // Zakryta karta gracza nie jest jawną interakcją: nadal bez zmian.
+  const back=[{code:SOLEMN,player:1,location:8,sequence:1,position:8}]
+  const a=waryTurn({wary:false,placed:back}),b=waryTurn({wary:true,placed:back})
+  assert.deepEqual(b.labels,a.labels)
+  assert.equal(b.stats.warySims,0)
 })

@@ -23,7 +23,7 @@ export function run(deck,opening,visit,settings){
     }
   }finally{duel.return()}
 }
-export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck}={}){
+export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed}={}){
   const errors=[]
   const h=lib.createDuel({team1:{...team,startingDrawCount},team2:{...team,startingDrawCount:5},
     flags:D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER,
@@ -47,6 +47,8 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     ;(opponentDeck??deck.main).forEach(id=>add(id,1,1))
     opponentExtra.forEach(id=>add(id,64,1))
     if(opponentSpell)add(opponentSpell,1,1)
+    // Scenariusz startowy treningu: karty położone od razu w strefie (odkryty potwór, zakryta pułapka).
+    for(const c of placed??[])lib.duelNewCard(h,{code:c.code,location:c.location,team:c.player,duelist:0,controller:c.player,sequence:c.sequence??0,position:c.position??1})
     lib.startDuel(h)
     // p: strona, której pole czytamy (domyślnie pierwsza); trening sadza AI także na drugim miejscu.
     const zone=(location,flags=1,p=0)=>lib.duelQueryLocation(h,{controller:p,location,flags}).filter(Boolean)
