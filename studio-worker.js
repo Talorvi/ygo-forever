@@ -133,7 +133,7 @@ self.onmessage=async({data})=>{
     if(data.op==='profile'){
       if(!Array.isArray(data.library)||data.library.length>5000)throw Error('Nieprawidłowa biblioteka linii.')
       const profile=deckProfile(deck,data.library)
-      return send({type:'trainProfile',profile,pick:pickStrategy(profile),strategies:Object.entries(STRATEGIES).map(([id,s])=>[id,s.name,s.note]),levels:Object.entries(LEVELS).map(([id,l])=>[id,l.name,l.runs,l.ms])})
+      return send({type:'trainProfile',profile,pick:pickStrategy(profile),strategies:Object.entries(STRATEGIES).map(([id,s])=>[id,s.name,s.note]),levels:Object.entries(LEVELS).map(([id,l])=>[id,l.name,l.build,l.ms])})
     }
     if(data.op==='start'){
       training?.close();training=null

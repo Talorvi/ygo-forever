@@ -4,7 +4,7 @@
 // ui-design: keep middot-join, arrow-link — „·”, „•” i strzałki to dotychczasowy ton aplikacji.
 const TRAIN_TAB='Trening z AI'
 const TRAIN_FILE='__ydk__'
-const TRAIN_END={complete:'ukończona','turn-end':'tura skończyła się przed końcem linii',stopped:'zatrzymana razem z turą',limit:'przerwana limitem decyzji albo czasu na turę AI'}
+const TRAIN_END={complete:'ukończona','turn-end':'tura skończyła się przed końcem linii',stopped:'zatrzymana razem z turą',limit:'przerwana limitem decyzji albo czasu myślenia na turę AI'}
 const TRAIN_ISSUE={'invalid-line':'Zapis wybranej linii nie odtwarza się na tej talii.',opening:'Silnik nie rozdał AI pięciu kart.','duel-ended':'Pojedynek skończył się przed końcem tury.',
  'step-limit':'Tura przekroczyła limit decyzji.',engine:'Silnik zgłosił błąd w trakcie tury.','unknown-player':'Silnik zapytał nieznanego gracza.'}
 const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle Phase',16:'Battle Phase',32:'Battle Phase • Damage Step',64:'Battle Phase • Damage Step',128:'Battle Phase',256:'Main Phase 2',512:'End Phase'}
@@ -56,6 +56,8 @@ async function trainSend(message,follow){
  const owner=deck,was=trainGame
  motionStop()
  trainBusy=true;trainIssue='';trainYield=false;trainPaint()
+ // Podczas odtwarzania wskaźnik pojawia się dopiero, gdy AI faktycznie liczy dłużej (wybór linii, przeszukiwanie), a nie przy każdym kroku.
+ const slow=trainAuto&&setTimeout(()=>{const s=v.querySelector('.trainstatus');if(s&&trainBusy&&tab===TRAIN_TAB)s.textContent=trainThinking()},300)
  try{
    const m=await ownCall({type:'train',...message})
    if(deck!==owner)return
@@ -68,6 +70,7 @@ async function trainSend(message,follow){
  }catch(e){
    if(deck===owner){trainIssue=e.message;trainAuto=false}
  }
+ clearTimeout(slow)
  if(deck!==owner)return
  trainBusy=false
  if(tab!==TRAIN_TAB){trainAuto=false;return}
@@ -78,11 +81,12 @@ async function trainSend(message,follow){
    motionIdle().then(()=>{if(trainAuto&&trainGame===g&&!trainBusy)trainTimer=setTimeout(()=>trainSend({op:'step',single:true}),260)})
  }else if(follow)v.querySelector('.trainfocus')?.focus()
 }
+const trainThinking=()=>'AI myśli… • limit '+trainLimit()+' s myślenia na turę AI'
 function trainPaint(){
  if(tab!==TRAIN_TAB)return
  for(const b of v.querySelectorAll('.trainlock button:not(.trainstop)'))b.disabled=true
  const s=v.querySelector('.trainstatus')
- if(s&&!trainAuto)s.textContent=!ownEngine?.ready?'Wczytywanie silnika i bazy kart…':trainGame?.state&&!trainGame.over?'AI myśli… • limit '+trainLimit()+' s na turę AI':'Silnik liczy…'
+ if(s&&!trainAuto)s.textContent=!ownEngine?.ready?'Wczytywanie silnika i bazy kart…':trainGame?.state&&!trainGame.over?trainThinking():'Silnik liczy…'
 }
 function trainStart(seed){
  const s=trainSetup,other=s.rival===TRAIN_FILE?null:library.get(s.rival)||deck
@@ -148,7 +152,7 @@ function trainHome(){
  if(p?.pick)el(box,'p',(s.strategy==='auto'?'Rozpoznano z profilu talii • '+p.pick.reason+'. ':'Wybór ręczny. Profil talii wskazuje: '+p.pick.name+'. ')+(chosen?chosen[1]+' • '+chosen[2]+'.':''),'muted')
  else el(box,'p',p?.failed?'Nie udało się rozpoznać strategii ('+p.failed+'). AI rozpozna ją przy starcie gry.':'Strategia to zestaw wag i progów dobierany z profilu talii i jej biblioteki linii, bez reguł pod konkretne karty.','muted')
  el(box,'label','POZIOM PRZESZUKIWANIA')
- const level=select(box,TRAIN_LEVELS.map(([id,name])=>{const l=p?.levels?.find(x=>x[0]===id);return [id,name+(l?' • do '+l[2]+' rozgrywek, limit '+((4000+l[3])/1000).toLocaleString('pl-PL')+' s na turę AI':'')]}),'Poziom przeszukiwania AI')
+ const level=select(box,TRAIN_LEVELS.map(([id,name])=>{const l=p?.levels?.find(x=>x[0]===id);return [id,name+(l?' • do '+l[2]+' rozgrywek na przeszukiwanie, limit '+((4000+l[3])/1000).toLocaleString('pl-PL')+' s myślenia na turę AI':'')]}),'Poziom przeszukiwania AI')
  level.value=s.level
  level.onchange=()=>{s.level=level.value}
  el(box,'label','ZIARNO ROZDANIA')
@@ -168,7 +172,7 @@ function trainHome(){
  for(const t of ['To wersja wstępna i narzędzie treningowe. AI nie jest silnym przeciwnikiem, a zgodność z rulingami zależy od silnika i od tego, które jego pytania trening obsługuje. Pytanie bez obsługi dostaje najprostszą legalną odpowiedź z wpisem w przebiegu albo zatrzymuje grę z komunikatem.',
    'Gra toczy się do końca: LP 0, brak kart do dobrania, poddanie przyciskiem „Poddaj się” albo limit 40 tur, po którym gra kończy się bez rozstrzygnięcia. Kto zaczyna, gra turę 1 bez dobierania i bez Battle Phase.',
    'W swojej turze wybierasz z listy legalnych opcji silnika albo klikasz kartę na planszy. Gdy silnik pyta o strefę, wybierasz ją z listy albo klikasz wolną strefę z żółtą ramką. Wybór kilku kart naraz pokazuje najwyżej 48 kombinacji.',
-   'Tura AI: linia z biblioteki dopasowana elastycznie (pomija kroki, których nie da się już wykonać, może zacząć od środka, najwyżej 3 linie na turę), potem przeszukiwanie od bieżącego stanu z oceną pojedynku (pole, LP obu stron, Twoje odkryte karty, przewaga kart, zabójstwo i obrona), na końcu Battle Phase według przeliczonego planu ataków. Przeszukiwanie odtwarza pojedynek od początku dla każdej rozgrywki, więc ma limit rozgrywek i czasu zależny od poziomu.',
+   'Tura AI: linie z biblioteki dopasowane elastycznie (pomijają kroki, których nie da się już wykonać, mogą zacząć od środka) i sprawdzone w kopii pojedynku, potem przeszukiwanie od bieżącego stanu z oceną pojedynku (pole, LP obu stron, Twoje odkryte karty, przewaga kart, zabójstwo i obrona). AI powtarza oba kroki, dopóki coś poprawia ocenę, a na końcu gra Battle Phase według przeliczonego planu ataków. Limit czasu tury AI dotyczy czasu jego myślenia: animacje i czekanie na Twoją odpowiedź się do niego nie liczą.',
    'Strategia AI (Combo, Kontrola, Agresja / OTK, Midrange, Stun / floodgate) to zestaw wag i progów, bez reguł pod konkretne karty. Jest rozpoznawana z profilu talii i biblioteki linii albo wybierana ręcznie. Decyduje między innymi, kiedy AI atakuje, ile jest warta karta w ręce i od jakiej wartości Twojej aktywacji zużywa negację.',
    'W Twojej turze AI wycenia Twoją aktywację, przywołanie albo atak z tekstu karty i odpowiada dopiero powyżej progu strategii. Efekt musi pasować do sytuacji (na atak tylko taki, który go zatrzymuje), a do czterech razy na turę kopia pojedynku w silniku sprawdza, czy odpowiedź coś zmienia. Wycena pochodzi z tekstu, więc bywa błędna.',
    'Nie widzisz ręki, talii ani zakrytych kart AI, a AI nie zna Twojej ręki ani Twoich zakrytych kart. W symulacjach własnej tury AI zakłada, że użyjesz odkrytych kart (na polu, w cmentarzu, wśród wygnanych) w najgorszym dla niego momencie, a poza tym pasujesz; gdy to zmienia jego decyzję, w przebiegu pojawia się wpis „AI wabi negację…” albo „AI zmienia linię…”.'])el(note,'p',t)
