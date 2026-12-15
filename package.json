@@ -3,7 +3,7 @@
   "type": "module",
   "name": "tcg-explorer",
   "scripts": {
-    "test": "node --test --test-isolation=none explorer.test.js insight.test.js psct.test.js endboard.test.js step-notes.test.js eta.test.js manual.test.js simulator.test.js",
+    "test": "node --test --test-isolation=none explorer.test.js insight.test.js psct.test.js endboard.test.js step-notes.test.js eta.test.js manual.test.js simulator.test.js board-motion.test.js",
     "studio": "node studio-seed.js && node build05.js && node studio-build.js",
     "test:worker": "node studio-test-worker.js",
     "test:duel": "node sim-duel.js",

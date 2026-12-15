@@ -1,0 +1,72 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {parse,card} from './cards.js'
+import {manualState} from './manual.js'
+import {motionSolo,motionPlan,motionPublic,motionTiming,motionLinks} from './board-motion.js'
+
+const toon=parse(readFileSync('toon.ydk','utf8')),RABBIT=45536531
+const kinds=plan=>plan.beats.flatMap(b=>b.steps.map(s=>s.k+(s.how?':'+s.how:'')))
+test('Animacje: zdarzenia silnika z „Własnego combo” prowadzą od stanu przed do stanu po w każdym kroku linii',()=>{
+ let s=manualState(toon,[RABBIT],[])
+ assert.deepEqual(s.events,[])
+ const seen=new Set()
+ for(let i=0;i<12&&s.prompt.options.length;i++){
+   const next=manualState(toon,[RABBIT],[...s.picks,s.prompt.options[0].index])
+   // Ten sam stan z pełnego zapisu daje te same zdarzenia.
+   assert.deepEqual(manualState(toon,[RABBIT],next.picks).events,next.events)
+   const plan=motionPlan(motionSolo(s.frame),motionSolo(next.frame),{events:next.events,lookup:card})
+   // source 'events': plan przeszedł kontrolę zgodności pola i ręki ze stanem po.
+   assert.equal(plan.source,'events','krok '+i)
+   for(const k of kinds(plan))seen.add(k)
+   for(const g of motionTiming(plan.beats,1))assert.ok(g.ms>=170)
+   s=next
+ }
+ for(const k of ['move:normal','summon:normal','move:search','move:banish','move:tribute','move:special','summon:special','chain'])assert.ok(seen.has(k),k)
+})
+test('Animacje: zdarzenia niezgodne ze stanem po ustępują różnicy stanów, a plan nadal opisuje ruch',()=>{
+ const start=manualState(toon,[RABBIT],[])
+ const next=manualState(toon,[RABBIT],[start.prompt.options.find(o=>o.label.startsWith('Normal Summon')).index])
+ const before=motionSolo(start.frame),after=motionSolo(next.frame)
+ const broken=next.events.filter(e=>e.t!=='move')
+ const plan=motionPlan(before,after,{events:broken,notes:next.trail.map(t=>t.note),lookup:card})
+ assert.equal(plan.source,'notes')
+ assert.ok(kinds(plan).includes('move:normal'))
+ const bare=motionPlan(before,after,{lookup:card})
+ assert.equal(bare.source,'diff')
+ assert.ok(bare.beats.some(b=>b.steps.some(x=>x.k==='move'&&x.c===RABBIT&&x.from.loc===2&&x.to.loc===4)))
+})
+test('Animacje: widz nie dostaje nazw ukrytych kart drugiej strony ani ich miejsc w ręce',()=>{
+ const events=[
+  {t:'move',c:111,f:[0,1,0,0],to:[0,2,3,0],r:0},
+  {t:'move',c:222,f:[0,2,3,0],to:[0,8,1,10],r:0},
+  {t:'set',c:222,at:[0,8,1,10]},
+  {t:'move',c:333,f:[0,2,1,0],to:[0,4,2,1],r:0},
+  {t:'summon',k:'n',c:333,at:[0,4,2,1]},
+  {t:'draw',p:0,cards:[444]},
+  {t:'move',c:555,f:[1,1,0,0],to:[1,2,0,0],r:0},
+  {t:'draw',p:1,cards:[666]}
+ ]
+ const seen=motionPublic(events,1)
+ assert.equal(seen[0].c,0)
+ assert.deepEqual(seen[0].to,[0,2,-1,0])
+ assert.equal(seen[1].c,0)
+ assert.equal(seen[2].c,0)
+ // Odkryty potwór na polu jest jawny, ale miejsce, z którego wyszedł z ręki, już nie.
+ assert.equal(seen[3].c,333)
+ assert.deepEqual(seen[3].f,[0,2,-1,0])
+ assert.equal(seen[4].c,333)
+ assert.deepEqual(seen[5].cards,[0])
+ assert.equal(seen[6].c,555)
+ assert.deepEqual(seen[7].cards,[666])
+ assert.ok(!JSON.stringify(seen).match(/111|222|444/))
+})
+test('Animacje: limit czasu skraca i łączy takty, strzałki Link wskazują strefy tej samej strony',()=>{
+ const beats=Array.from({length:60},()=>({steps:[{k:'move'}]}))
+ const groups=motionTiming(beats,1,2000)
+ assert.ok(groups.length<60)
+ assert.equal(groups.reduce((n,g)=>n+g.beats.length,0),60)
+ assert.ok(groups.reduce((n,g)=>n+g.ms,0)<=2000+groups.length)
+ assert.deepEqual(motionLinks(0,5,1|4),[{d:'BL',to:{p:0,loc:4,seq:0}},{d:'BR',to:{p:0,loc:4,seq:2}}])
+ assert.deepEqual(motionLinks(0,0,8),[{d:'L',to:null}])
+})

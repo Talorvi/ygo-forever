@@ -4935,6 +4935,98 @@ function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, de
   }) };
 }
 
+// board-motion.js
+function motionRecorder(M2) {
+  let list2 = [];
+  const at2 = (x2) => [x2.controller, x2.location, x2.sequence, x2.position ?? 0];
+  function feed(messages) {
+    for (const m2 of messages) {
+      switch (m2.type) {
+        case M2.MOVE:
+          list2.push({ t: "move", c: m2.card, f: at2(m2.from), to: at2(m2.to), r: m2.reason });
+          break;
+        case M2.SUMMONING:
+          list2.push({ t: "summon", k: "n", c: m2.code, at: at2(m2) });
+          break;
+        case M2.SPSUMMONING:
+          list2.push({ t: "summon", k: "p", c: m2.code, at: at2(m2) });
+          break;
+        case M2.FLIPSUMMONING:
+          list2.push({ t: "summon", k: "f", c: m2.code, at: at2(m2) });
+          break;
+        case M2.SET:
+          list2.push({ t: "set", c: m2.code, at: at2(m2) });
+          break;
+        case M2.POS_CHANGE:
+          list2.push({ t: "pos", c: m2.code, at: at2(m2), prev: m2.prev_position });
+          break;
+        case M2.CHAINING:
+          list2.push({ t: "chain", c: m2.code, at: at2(m2), cl: m2.chain_size, p: m2.triggering_controller });
+          break;
+        case M2.CHAIN_SOLVING:
+          list2.push({ t: "solve", cl: m2.chain_size });
+          break;
+        case M2.CHAIN_NEGATED:
+        case M2.CHAIN_DISABLED:
+          list2.push({ t: "negate", cl: m2.chain_size });
+          break;
+        case M2.CHAIN_END:
+          list2.push({ t: "chainend" });
+          break;
+        case M2.BECOME_TARGET:
+          list2.push({ t: "target", cards: m2.cards.map(at2) });
+          break;
+        case M2.DRAW:
+          list2.push({ t: "draw", p: m2.player, cards: m2.drawn.map((c) => c.code) });
+          break;
+        case M2.DAMAGE:
+        case M2.PAY_LPCOST:
+          list2.push({ t: "lp", p: m2.player, d: -m2.amount });
+          break;
+        case M2.RECOVER:
+          list2.push({ t: "lp", p: m2.player, d: m2.amount });
+          break;
+        case M2.LPUPDATE:
+          if (Number.isFinite(m2.lp)) list2.push({ t: "lp", p: m2.player, set: m2.lp });
+          break;
+        case M2.ATTACK:
+          list2.push({ t: "attack", f: at2(m2.card), to: m2.target && m2.target.location ? at2(m2.target) : null });
+          break;
+        case M2.ATTACK_DISABLED:
+          list2.push({ t: "noattack" });
+          break;
+        case M2.NEW_TURN:
+          list2.push({ t: "turn", p: m2.player });
+          break;
+        case M2.NEW_PHASE:
+          list2.push({ t: "phase", ph: m2.phase });
+          break;
+      }
+    }
+  }
+  return { feed, mark: (row) => list2.push({ t: "mark", row }), take() {
+    const out = list2;
+    list2 = [];
+    return out;
+  }, reset() {
+    list2 = [];
+  } };
+}
+function motionPublic(events, viewer) {
+  const secret = (a) => a[0] !== viewer && !(a[1] & 128) && (!!(a[1] & 67) || !!(a[1] & 44) && !!(a[3] & 10));
+  const blur = (a) => a[0] !== viewer && a[1] & 67 ? [a[0], a[1], -1, a[3]] : a;
+  return events.map((e2) => {
+    if (e2.t === "move") {
+      const c = secret(e2.f) && secret(e2.to) ? 0 : e2.c;
+      return { ...e2, c, f: blur(e2.f), to: blur(e2.to) };
+    }
+    if (e2.t === "set") return e2.at[0] !== viewer ? { ...e2, c: 0 } : e2;
+    if (e2.t === "summon" || e2.t === "pos") return secret(e2.at) ? { ...e2, c: 0 } : e2;
+    if (e2.t === "draw") return e2.p !== viewer ? { ...e2, cards: e2.cards.map(() => 0) } : e2;
+    return e2;
+  });
+}
+
 // manual-data.js
 function isOwn(l3) {
   return !!(l3?.source && l3.picks);
@@ -5200,7 +5292,7 @@ function optionCards(m2, r) {
 function manualState(deck, hand, picks = []) {
   const opening = manualHand(deck, hand);
   checkPicks(picks);
-  const track = stepTracker(), done = [], trail = [], ids = /* @__PURE__ */ new Set();
+  const track = stepTracker(), motion = motionRecorder(z), done = [], trail = [], ids = /* @__PURE__ */ new Set();
   let frame = null, prompt = null, issue = null, stages = 0;
   run(deck, opening, (m2, snapshot, extra, layout) => {
     const options = choices(m2, deck), idle2 = m2.type === z.SELECT_IDLECMD;
@@ -5212,6 +5304,8 @@ function manualState(deck, hand, picks = []) {
       if (!step) throw Error("Decyzja " + (n2 + 1) + " nie ma opcji nr " + (index + 1) + ".");
       trail.push({ label: step.label, note: track.decide(m2, step), forced: !idle2 && options.length === 1, idle: idle2, stage: stages, ...m2.player ? { rival: true } : {} });
       if (idle2) stages++;
+      if (idle2 || options.length !== 1) motion.reset();
+      motion.mark(n2);
       done.push(index);
       return step.response;
     }
@@ -5226,7 +5320,10 @@ function manualState(deck, hand, picks = []) {
       max: m2.max ?? null,
       options: issue ? [] : options.map((c, index2) => ({ index: index2, label: c.label, note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
     };
-  }, { onMessages: (ms) => track.feed(ms) });
+  }, { onMessages: (ms) => {
+    track.feed(ms);
+    motion.feed(ms);
+  } });
   if (!frame) throw Error("Silnik zako\u0144czy\u0142 rozgrywk\u0119 przed kolejn\u0105 decyzj\u0105.");
   for (const key3 of ["monsters", "spells", "hand", "grave", "banished", "x"]) for (const id of frame[key3]) ids.add(id);
   for (const t of trail) for (const id of [t.note?.c, ...t.note?.ids || [], t.note?.e?.[0], t.note?.q?.[0]]) if (id) ids.add(id);
@@ -5240,6 +5337,7 @@ function manualState(deck, hand, picks = []) {
     prompt,
     issue,
     stages,
+    events: done.length ? motion.take() : [],
     // Zakończyć można tylko w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji.
     canEnd: prompt.idle && stages > 0,
     value: value(frame),
@@ -6852,7 +6950,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   shuffle(main, seed);
   shuffle(opponentDeck, seed ^ 305419896);
   const starter = firstTurn(first, seed), swap = starter === "player";
-  const chain = [], track = stepTracker(), mine = stepTracker(), log = [], stops = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], history = [];
+  const chain = [], track = stepTracker(), mine = stepTracker(), motion = motionRecorder(z), log = [], stops = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], history = [];
   let ended = false, waiting = null, asked = null, serial = 0, phase = null, started = false, resume = null, issue = null, last = null, final = null;
   let fault = null, turn = 0, active = null, winner = null, built = null, gave = false, played = false;
   function unknown(m2, rival2) {
@@ -6893,6 +6991,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true), baseline: !!rival.baseline, strategy: rivalPlan.id, level: rival.level ?? level, fork: flipFork });
   const table = openTable(setup, (messages) => {
     track.feed(messages);
+    motion.feed(messages);
     mine.feed(messages.map((m2) => m2.type === z.HINT ? { ...m2, player: 1 - m2.player } : m2.type === z.CHAINING ? { ...m2, triggering_controller: 1 - m2.triggering_controller } : m2));
     brain.feed(messages);
     other?.feed(mirror(messages));
@@ -6949,6 +7048,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     if (QUIET.test(step.label)) return false;
     if (n2?.k === "y" && !n2.a && n2.c && m2.location & 67) return false;
     log.push({ label: step.label, note: n2, cards: picked(m2, step.response), meta: { line: move.off ? null : move.line, phase, turn, ...move.search ? { search: true } : {} } });
+    motion.mark(log.length - 1);
     return true;
   }
   function ask(m2, hand) {
@@ -7070,7 +7170,10 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         stops.push({ turn, code: option.code, against: top?.player === 0 ? top.code : null, step: log.length, line: at2.line, executed: at2.executed });
       }
       const n2 = mine.decide({ ...m2, player: 0 }, { label: option.raw, response: option.response });
-      if (!option.pass && !QUIET.test(option.raw)) log.push({ label: option.label, note: option.hidden || option.note === null ? null : n2, cards: [], meta: { rival: true, codes: option.codes, phase, turn } });
+      if (!option.pass && !QUIET.test(option.raw)) {
+        log.push({ label: option.label, note: option.hidden || option.note === null ? null : n2, cards: [], meta: { rival: true, codes: option.codes, phase, turn } });
+        motion.mark(log.length - 1);
+      }
       return advance(option.response, single);
     },
     // Poddanie gry przez gracza: wygrywa AI, a podsumowanie pokazuje stan z tej chwili.
@@ -7084,6 +7187,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     // Dane dla gracza: bez ręki, talii i zakrytych kart AI.
     view: () => ended ? final?.view ?? null : last && !last.over ? look(last) : null,
     log: () => log.map((e2) => e2.meta.rival ? { ...e2.meta, label: e2.label, note: e2.note } : publicEntry(e2)),
+    // Zdarzenia planszy od poprzedniego odczytu, do animacji; bez kart AI, których gracz nie widzi.
+    events: () => motionPublic(motion.take(), 1),
     lines: () => brain.lines(),
     stops: () => stops.map((s) => ({ ...s })),
     // Tura, faza i punkty życia [AI, gracz]; winner: 0 AI, 1 gracz, 2 remis, null bez rozstrzygnięcia.
@@ -7158,6 +7263,7 @@ function trainReport(state) {
     state,
     view,
     log,
+    events: game.events(),
     lines: game.lines().map((l3) => ({ key: l3.line.key, executed: l3.executed, skipped: l3.skipped, total: l3.total, end: l3.end, turn: l3.turn })),
     stops: game.stops(),
     info: game.info(),

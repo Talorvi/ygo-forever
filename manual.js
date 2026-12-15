@@ -3,6 +3,7 @@ import {run} from './engine.js'
 import {choices,equal,replay} from './decisions.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
+import {motionRecorder} from './board-motion.js'
 import {score,deepen} from './discovery.js'
 import {value as boardValue} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
@@ -50,7 +51,7 @@ function optionCards(m,r){
 export function manualState(deck,hand,picks=[]){
  const opening=manualHand(deck,hand)
  checkPicks(picks)
- const track=stepTracker(),done=[],trail=[],ids=new Set()
+ const track=stepTracker(),motion=motionRecorder(M),done=[],trail=[],ids=new Set()
  let frame=null,prompt=null,issue=null,stages=0
  run(deck,opening,(m,snapshot,extra,layout)=>{
    const options=choices(m,deck),idle=m.type===M.SELECT_IDLECMD
@@ -63,6 +64,10 @@ export function manualState(deck,hand,picks=[]){
      // forced: jedyna możliwość; stage: numer swobodnej decyzji, od której liczy się etap linii.
      trail.push({label:step.label,note:track.decide(m,step),forced:!idle&&options.length===1,idle,stage:stages,...(m.player?{rival:true}:{})})
      if(idle)stages++
+     // Zdarzenia planszy do animacji: skutki ostatniej niewymuszonej decyzji i wyborów wymuszonych po niej,
+     // żeby ten sam stan z pełnego zapisu dawał te same zdarzenia.
+     if(idle||options.length!==1)motion.reset()
+     motion.mark(n)
      done.push(index)
      return step.response
    }
@@ -72,13 +77,13 @@ export function manualState(deck,hand,picks=[]){
    prompt={type:m.type,idle,title:TITLES[m.type]||'Decyzja silnika',
      min:m.min??null,max:m.max??null,
      options:issue?[]:options.map((c,index)=>({index,label:c.label,note:track.preview(m,c),cards:optionCards(m,c.response)}))}
- },{onMessages:ms=>track.feed(ms)})
+ },{onMessages:ms=>{track.feed(ms);motion.feed(ms)}})
  if(!frame)throw Error('Silnik zakończył rozgrywkę przed kolejną decyzją.')
  for(const key of ['monsters','spells','hand','grave','banished','x'])for(const id of frame[key])ids.add(id)
  for(const t of trail)for(const id of [t.note?.c,...(t.note?.ids||[]),t.note?.e?.[0],t.note?.q?.[0]])if(id)ids.add(id)
  for(const o of prompt.options)for(const id of [o.note?.c,...(o.note?.ids||[]),o.note?.e?.[0],o.note?.q?.[0]])if(id)ids.add(id)
  const known=new Set([...deck.main,...deck.extra])
- return {opening,picks:done,trail,frame,prompt,issue,stages,
+ return {opening,picks:done,trail,frame,prompt,issue,stages,events:done.length?motion.take():[],
    // Zakończyć można tylko w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji.
    canEnd:prompt.idle&&stages>0,
    value:boardValue(frame),interactions:boardEffects(frame,card).interactions.length,

@@ -5,6 +5,7 @@ import {key as matchKey} from './match.js'
 import {isOwn} from './manual-data.js'
 import {shuffle} from './trials.js'
 import {stepTracker,stepEffect,stepDesc} from './step-notes.js'
+import {motionRecorder,motionPublic} from './board-motion.js'
 import {parsePsct} from './psct.js'
 import {card,name} from './cards.js'
 import {priority,deepen} from './discovery.js'
@@ -912,7 +913,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   shuffle(main,seed)
   shuffle(opponentDeck,seed^0x12345678)
   const starter=firstTurn(first,seed),swap=starter==='player'
-  const chain=[],track=stepTracker(),mine=stepTracker(),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
+  const chain=[],track=stepTracker(),mine=stepTracker(),motion=motionRecorder(M),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
   let ended=false,waiting=null,asked=null,serial=0,phase=null,started=false,resume=null,issue=null,last=null,final=null
   let fault=null,turn=0,active=null,winner=null,built=null,gave=false,played=false
   function unknown(m,rival){
@@ -951,6 +952,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork})
   const table=openTable(setup,messages=>{
     track.feed(messages)
+    motion.feed(messages)
     // Drugi opis kroków liczony od strony gracza: jego podpowiedzi i jego ogniwa łańcucha.
     mine.feed(messages.map(m=>m.type===M.HINT?{...m,player:1-m.player}:m.type===M.CHAINING?{...m,triggering_controller:1-m.triggering_controller}:m))
     brain.feed(messages)
@@ -995,6 +997,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     // Odmowa użycia efektu karty z ukrytej strefy nie jest widoczna dla rywala.
     if(n?.k==='y'&&!n.a&&n.c&&m.location&67)return false
     log.push({label:step.label,note:n,cards:picked(m,step.response),meta:{line:move.off?null:move.line,phase,turn,...(move.search?{search:true}:{})}})
+    motion.mark(log.length-1)
     return true
   }
   function ask(m,hand){
@@ -1094,7 +1097,10 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
         stops.push({turn,code:option.code,against:top?.player===0?top.code:null,step:log.length,line:at.line,executed:at.executed})
       }
       const n=mine.decide({...m,player:0},{label:option.raw,response:option.response})
-      if(!option.pass&&!QUIET.test(option.raw))log.push({label:option.label,note:option.hidden||option.note===null?null:n,cards:[],meta:{rival:true,codes:option.codes,phase,turn}})
+      if(!option.pass&&!QUIET.test(option.raw)){
+        log.push({label:option.label,note:option.hidden||option.note===null?null:n,cards:[],meta:{rival:true,codes:option.codes,phase,turn}})
+        motion.mark(log.length-1)
+      }
       return advance(option.response,single)
     },
     // Poddanie gry przez gracza: wygrywa AI, a podsumowanie pokazuje stan z tej chwili.
@@ -1107,6 +1113,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     // Dane dla gracza: bez ręki, talii i zakrytych kart AI.
     view:()=>ended?final?.view??null:last&&!last.over?look(last):null,
     log:()=>log.map(e=>e.meta.rival?{...e.meta,label:e.label,note:e.note}:publicEntry(e)),
+    // Zdarzenia planszy od poprzedniego odczytu, do animacji; bez kart AI, których gracz nie widzi.
+    events:()=>motionPublic(motion.take(),1),
     lines:()=>brain.lines(),
     stops:()=>stops.map(s=>({...s})),
     // Tura, faza i punkty życia [AI, gracz]; winner: 0 AI, 1 gracz, 2 remis, null bez rozstrzygnięcia.

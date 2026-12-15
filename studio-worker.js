@@ -34,7 +34,7 @@ function trainReport(state){
  for(const o of state.options||[])for(const id of [...o.codes,...noted(o.note)])ids.add(id)
  // Interakcje liczymy z pola, z którym gracz zaczyna swoją turę; gdy do niej nie doszło, z pola końcowego.
  const board=over?game.built()??game.board():null,fx=board&&boardEffects(board,card)
- return {type:'train',state,view,log,lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,skipped:l.skipped,total:l.total,end:l.end,turn:l.turn})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
+ return {type:'train',state,view,log,events:game.events(),lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,skipped:l.skipped,total:l.total,end:l.end,turn:l.turn})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
    summary:fx?{interactions:fx.interactions.length,towers:fx.towers.length}:null,cards:lookup([...ids].filter(Boolean))}
 }
 async function init(data){

@@ -15,6 +15,8 @@ const STEP_COUNT={500:'Liczba kart do poświęcenia',501:'Liczba kart do odrzuce
 const STEP_STOP=new Set(['the','and','from','your','this','card','that','with','for','you','can','its','their','then','also','all'])
 const STEP_PHASE=['aktywacja (koszt lub cel)','rozpatrzenie efektu','procedura przywołania']
 const stepCache=new Map()
+// Słowa stref, podpowiedzi i faz efektu dla innych modułów (animacje planszy używają tych samych etykiet).
+export function stepLabels(){return {zone:STEP_ZONE,hint:STEP_HINT,phase:STEP_PHASE}}
 export function stepDesc(desc,code){
  const v=BigInt(desc??0)
  if(v===0n)return null
