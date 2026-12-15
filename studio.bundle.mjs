@@ -3394,9 +3394,9 @@ function deepPriority(m2, c, b2, hint) {
   }
   return priority(m2, c, b2);
 }
-function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun } = {}) {
+function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline } = {}) {
   depth ??= DEEP_DEPTH;
-  const limit = budget * DEEP_RUNS, alternatives = 2 + Math.floor(Math.log2(Math.max(2, limit)));
+  const limit = exact ?? budget * DEEP_RUNS, alternatives = 2 + Math.floor(Math.log2(Math.max(2, limit)));
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set(), groups2 = /* @__PURE__ */ new Map();
   const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0, merged: 0 };
   const pool = [], learned = /* @__PURE__ */ new Map(), failed = /* @__PURE__ */ new Map();
@@ -3409,14 +3409,14 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     let current, active = 0, place = "", since = [], hint, chain = 0, best = -Infinity, bestAt = 0, bestKey = "", joined;
     const sign = (m2, c) => m2.type + "|" + c.label + "|" + (m2.type === z.SELECT_IDLECMD ? "" : chain);
     try {
-      run(deck, opening, (m2, snapshot, extra, layout) => {
+      start(deck, opening, (m2, snapshot, extra, layout) => {
         const idle2 = m2.type === z.SELECT_IDLECMD;
         if (idle2 || !current) current = snapshot();
         const available = steps.length < depth ? choices(m2, deck) : [];
         if (idle2 && active) {
           visits++;
           const key3 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current);
-          const q2 = outcome(current);
+          const q2 = rate(current);
           if (q2 > best) {
             best = q2;
             bestAt = steps.length;
@@ -3439,7 +3439,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
             if (at2 > steps.length) shortcuts.push({ steps: steps.slice(), at: at2 });
             return;
           }
-          trail.push({ place, q: active ? outcome(current) : -Infinity, key: JSON.stringify(current) });
+          trail.push({ place, q: active ? rate(current) : -Infinity, key: JSON.stringify(current) });
           if (open && steps.length <= prefix2.length) seedPlaces.set(place, steps.length);
         }
         if (steps.length >= depth) {
@@ -3510,7 +3510,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     return { steps, forks, best, bestAt, bestKey, joined: !!joined };
   }
   let prefix = seed ?? [], origin2;
-  while (prefix && runs < limit) {
+  while (prefix && runs < limit && !(deadline && runs && Date.now() > deadline)) {
     const r = play(prefix, !!seed && runs === 0);
     onRun?.(runs, limit);
     if (origin2) {
@@ -5610,6 +5610,302 @@ function shuffle(cards, seed) {
   }
 }
 
+// sim-ai.js
+var STRATEGIES = {
+  combo: {
+    name: "Combo",
+    note: "pe\u0142ne pole w swojej turze, negacje trzymane na kluczowe efekty, rozbudowa pola przed atakiem",
+    board: 1.6,
+    hand: 0.25,
+    damage: 0.8,
+    kill: 1.1,
+    loss: 1.4,
+    safety: 1,
+    edge: 0.2,
+    blind: 1600,
+    negate: 2.5,
+    remove: 2,
+    guard: 1.5,
+    rival: 1
+  },
+  control: {
+    name: "Kontrola",
+    note: "oszcz\u0119dne zasoby, zakrywanie pu\u0142apek, usuwanie 1 za 1, atak dopiero przy przewadze",
+    board: 1.1,
+    hand: 0.7,
+    damage: 0.4,
+    kill: 1.3,
+    loss: 2.2,
+    safety: 1.4,
+    edge: 0.9,
+    blind: 2e3,
+    negate: 2.5,
+    remove: 1.5,
+    guard: 1.5,
+    rival: 1.2
+  },
+  aggro: {
+    name: "Agresja / OTK",
+    note: "szukanie zab\xF3jstwa, ataki priorytetem, handtrapy u\u017Cywane wcze\u015Bnie",
+    board: 0.7,
+    hand: 0.2,
+    damage: 1.3,
+    kill: 1.2,
+    loss: 0.9,
+    safety: 0.6,
+    edge: 0,
+    blind: 1200,
+    negate: 1.5,
+    remove: 1.5,
+    guard: 2,
+    rival: 1
+  },
+  midrange: {
+    name: "Midrange",
+    note: "zbalansowane: rozwija pole, atakuje, gdy to si\u0119 op\u0142aca, negacje na efekty wyszukuj\u0105ce i usuwaj\u0105ce",
+    board: 1.1,
+    hand: 0.4,
+    damage: 0.8,
+    kill: 1.1,
+    loss: 1.3,
+    safety: 1,
+    edge: 0.3,
+    blind: 1500,
+    negate: 2,
+    remove: 2,
+    guard: 1.5,
+    rival: 1
+  },
+  stun: {
+    name: "Stun / floodgate",
+    note: "ograniczenia i pu\u0142apki na polu wa\u017Cniejsze ni\u017C potwory, atak ma\u0142ymi krokami, negacje na usuwanie w\u0142asnych kart",
+    board: 1.5,
+    hand: 0.5,
+    damage: 0.6,
+    kill: 0.9,
+    loss: 1.8,
+    safety: 1.2,
+    edge: 0.5,
+    blind: 1900,
+    negate: 2.5,
+    remove: 2,
+    guard: 1.5,
+    rival: 1
+  }
+};
+var LEVELS = { fast: { name: "Szybki", runs: 4, ms: 1200 }, normal: { name: "Normalny", runs: 8, ms: 2500 }, deep: { name: "G\u0142\u0119boki", runs: 16, ms: 5e3 } };
+var TYPE = { MONSTER: 1, SPELL: 2, TRAP: 4, QUICK: 65536, CONT: 131072, FIELD: 524288, EXTRA: 75505728 };
+var RE = {
+  handtrap: /discard this card|(?:send|banish|reveal) this card from your hand|activate this card from your hand/i,
+  fast: /\(Quick Effect\)|during (?:either player's|your opponent's)|when your opponent|if your opponent/i,
+  lock: /neither player can|your opponent cannot|players? cannot Special Summon|cannot activate (?:cards|monster effects)/i,
+  wipe: /(?:destroy|banish|return|shuffle|send) all (?:other )?(?:cards|monsters|Spells|face-up)|all (?:cards|monsters|Spells and Traps) (?:your opponent controls|on the field)/i,
+  remove: /\b(?:destroy|banish|return|shuffle|tribute)\b[^.]*(?:opponent controls|on the field|your opponent's)/i,
+  burn: /inflict (?:\d+ )?damage to your opponent|your opponent takes? (?:\d+ )?damage/i,
+  otk: /can attack directly|attack your opponent directly|second attack|attack twice|attacks? on monsters? .* each Battle Phase|gains? ATK equal|double (?:its|the) (?:ATK|battle damage)/i,
+  search: /from your (?:hand or )?Deck\b|from your Deck to your hand/i,
+  extra: /\b(?:Fusion|Synchro|Xyz|Link) Summon\b|from your Extra Deck/i
+};
+function deckProfile(deck, library = [], lookup2 = card) {
+  const main = deck.main.map(lookup2).filter(Boolean), n2 = Math.max(1, main.length);
+  const share = (test) => Math.round(100 * main.filter(test).length / n2) / 100;
+  const monsters = main.filter((c) => c.type & TYPE.MONSTER);
+  const text = (c) => String(c.text || "");
+  const lines = library.filter((l3) => l3?.picks?.length);
+  const mean = (list2) => list2.length ? list2.reduce((a, b2) => a + b2, 0) / list2.length : 0;
+  const round = (x2) => Math.round(x2 * 100) / 100;
+  return {
+    cards: main.length,
+    extra: deck.extra.length,
+    monsters: share((c) => c.type & TYPE.MONSTER),
+    handtraps: share((c) => c.type & TYPE.MONSTER && RE.handtrap.test(text(c)) && RE.fast.test(text(c)) || c.type & TYPE.TRAP && /activate this card from your hand/i.test(text(c))),
+    traps: share((c) => c.type & TYPE.TRAP),
+    floodgates: share((c) => RE.lock.test(text(c)) && (c.type & TYPE.MONSTER || c.type & TYPE.CONT || c.type & TYPE.FIELD)),
+    removal: share((c) => RE.wipe.test(text(c)) || c.type & (TYPE.SPELL | TYPE.TRAP) && RE.remove.test(text(c))),
+    wipes: share((c) => RE.wipe.test(text(c))),
+    damage: share((c) => RE.burn.test(text(c)) || RE.otk.test(text(c))),
+    starters: new Set(main.filter((c) => RE.search.test(text(c)) && !(c.type & TYPE.TRAP)).map((c) => c.name)).size,
+    summoners: share((c) => RE.extra.test(text(c))),
+    atk: Math.round(mean(monsters.map((c) => Math.max(0, c.attack || 0)))),
+    lines: lines.length,
+    lineLength: round(mean(lines.map((l3) => l3.picks.length))),
+    // score linii w bibliotece to 10 × interakcje + wieże pola końcowego (studio-train.js); bez oceny linia liczy się jako 0.
+    lineInteractions: round(mean(lines.map((l3) => Math.floor((l3.score ?? 0) / 10)))),
+    lineTowers: round(mean(lines.map((l3) => (l3.score ?? 0) % 10)))
+  };
+}
+function pickStrategy(p2) {
+  const pct = (x2) => Math.round(x2 * 100) + "%";
+  const extra = Math.min(1, p2.extra / 15);
+  const scores = {
+    combo: 1.2 * extra * Math.min(1, p2.summoners * 4 + p2.starters / 12) + Math.min(1, p2.lineLength / 30) + 0.6 * Math.min(1, p2.lineInteractions / 2) + 0.3 * Math.min(1, p2.lineTowers),
+    control: 4 * p2.traps + 3 * p2.removal + 0.5 * p2.handtraps + (1 - extra) * 0.4,
+    aggro: Math.max(0, (p2.atk - 1400) / 700) + 4 * p2.damage + (p2.lineInteractions < 0.5 ? 0.3 : 0),
+    stun: 9 * p2.floodgates + 1.5 * p2.traps
+  };
+  const order = Object.entries(scores).sort((a, b2) => b2[1] - a[1]), [top, second] = order;
+  const clear = top[1] >= 1.2 && top[1] - second[1] >= 0.25;
+  const id = clear ? top[0] : "midrange";
+  const why = {
+    combo: "Extra Deck " + p2.extra + " kart, " + p2.starters + " starter\xF3w, linie w bibliotece \u015Brednio " + p2.lineLength + " decyzji i " + p2.lineInteractions + " interakcji na polu ko\u0144cowym",
+    control: "pu\u0142apki " + pct(p2.traps) + ", karty usuwaj\u0105ce " + pct(p2.removal) + ", handtrapy " + pct(p2.handtraps) + " talii g\u0142\xF3wnej",
+    aggro: "\u015Bredni ATK potwor\xF3w " + p2.atk + ", karty z obra\u017Ceniami lub atakiem bezpo\u015Brednim " + pct(p2.damage) + " talii g\u0142\xF3wnej",
+    stun: "karty ograniczaj\u0105ce rywala " + pct(p2.floodgates) + ", pu\u0142apki " + pct(p2.traps) + " talii g\u0142\xF3wnej"
+  };
+  const reason = clear ? why[id] : "profil niejednoznaczny: najwy\u017Cej " + STRATEGIES[top[0]].name + " (" + top[1].toFixed(2) + ") przed " + STRATEGIES[second[0]].name + " (" + second[1].toFixed(2) + "); " + why[top[0]];
+  return { id, name: STRATEGIES[id].name, reason, scores: Object.fromEntries(order.map(([k, v2]) => [k, Math.round(v2 * 100) / 100])) };
+}
+function battlePlan(attackers, targets, { lp = 8e3, w: w2 = STRATEGIES.midrange, mode = "value" } = {}) {
+  const A = attackers.slice(0, 7), T3 = targets.slice(0, 7), full = (1 << T3.length) - 1;
+  const fight = (a, t) => {
+    if (t.attack == null) return a.attack >= w2.blind ? { kill: 1, loss: 0, damage: 0, pain: 0, blind: 1 } : null;
+    if (t.position & 1) {
+      if (a.attack > t.attack) return { kill: 1, loss: 0, damage: a.attack - t.attack, pain: 0 };
+      if (a.attack === t.attack && a.attack > 0) return { kill: 1, loss: 1, damage: 0, pain: 0 };
+      return null;
+    }
+    return a.attack > t.defense ? { kill: 1, loss: 0, damage: 0, pain: 0 } : null;
+  };
+  const worthOf = (t) => t.attack == null ? 0.6 : 1 + Math.max(t.attack, 0) / 2500 + (t.code ? traits(t.code).board.worth / 2 : 0);
+  const gain = (a, t, r) => mode === "damage" ? r.damage + (r.kill ? 1 : 0) - (r.loss ? 0.5 : 0) : w2.damage * r.damage / 1e3 + (r.kill ? w2.kill * worthOf(t) : 0) - (r.loss ? w2.loss * (1 + a.attack / 2500) : 0);
+  const memo = /* @__PURE__ */ new Map();
+  function best(used, alive) {
+    const k = used * 128 + alive;
+    if (memo.has(k)) return memo.get(k);
+    let top = { score: 0, damage: 0, kills: 0, losses: 0, moves: [] };
+    for (let i = 0; i < A.length; i++) {
+      if (used >> i & 1) continue;
+      const a = A[i];
+      if (a.attack <= 0) continue;
+      const options = [];
+      if (!alive || a.direct) options.push({ t: null, r: { kill: 0, loss: 0, damage: a.attack, pain: 0 }, g: mode === "damage" ? a.attack : w2.damage * a.attack / 1e3, alive });
+      if (!a.direct) for (let j2 = 0; j2 < T3.length; j2++) {
+        if (!(alive >> j2 & 1)) continue;
+        const r = fight(a, T3[j2]);
+        if (r) options.push({ t: T3[j2], r, g: gain(a, T3[j2], r), alive: alive & ~(1 << j2) });
+      }
+      for (const o3 of options) {
+        const rest = best(used | 1 << i, o3.alive);
+        const score2 = o3.g + rest.score;
+        if (score2 > top.score + 1e-9) top = {
+          score: score2,
+          damage: o3.r.damage + rest.damage,
+          kills: o3.r.kill + rest.kills,
+          losses: o3.r.loss + rest.losses,
+          moves: [{ id: a.id, target: o3.t ? o3.t.sequence : null, blind: !!o3.r.blind }, ...rest.moves]
+        };
+      }
+    }
+    memo.set(k, top);
+    return top;
+  }
+  const plan = best(0, full);
+  const sure = plan.moves.some((m2) => m2.blind) ? 0 : plan.damage;
+  return { ...plan, lethal: lp > 0 && sure >= lp };
+}
+function attackPlan(attackers, targets, lp, w2 = STRATEGIES.midrange) {
+  const kill = battlePlan(attackers, targets, { lp, w: w2, mode: "damage" });
+  if (kill.lethal) return { ...kill, why: "zab\xF3jstwo" };
+  const plan = battlePlan(attackers, targets, { lp, w: w2 });
+  return { ...plan, why: plan.moves.length ? "przeliczenie atak\xF3w" : null };
+}
+function incomingDamage(theirs, mine) {
+  const attackers = theirs.filter((t) => t.attack != null && t.attack > 0).map((t, i) => ({ id: i, attack: t.attack }));
+  if (!attackers.length) return 0;
+  const walls = mine.map((c, i) => ({ sequence: i, position: c.position & 1 ? 1 : 4, attack: c.attack, defense: c.defense }));
+  return battlePlan(attackers, walls, { lp: 0, mode: "damage", w: { ...STRATEGIES.midrange, blind: 0 } }).damage;
+}
+function duelValue(s, w2 = STRATEGIES.midrange) {
+  const parts = {};
+  parts.board = w2.board * value(s.board);
+  parts.hand = w2.hand * (s.hand[0] - s.hand[1]);
+  const fx = boardEffects({ monsters: [], spells: s.theirOpen || [], hand: [], grave: s.theirGrave || [], banished: [], facedown: [] }, card);
+  parts.rival = -w2.rival * (s.theirs.reduce((sum2, t) => sum2 + (t.attack == null ? 0.4 : 0.5 + Math.max(t.attack, 0) / 2500 + (t.code ? traits(t.code).board.worth / 2 : 0)), 0) + fx.interactions.reduce((sum2, x2) => sum2 + x2.worth, 0) / 2 + 0.25 * (s.theirBack || 0));
+  parts.cards = 0.3 * (s.mine.length + s.board.spells.length + s.hand[0] - (s.theirs.length + (s.theirBack || 0) + (s.theirOpen?.length || 0) + s.hand[1]));
+  parts.lp = 0.35 * (s.lp[0] - s.lp[1]) / 1e3;
+  let after = s.theirs;
+  if (s.battle) {
+    const ready = s.mine.filter((c) => c.position & 1 && c.position & 5).map((c, i) => ({ id: i, attack: c.attack }));
+    const plan = attackPlan(ready, s.theirs, s.lp[1], w2);
+    parts.battle = plan.lethal ? 1e3 : plan.score;
+    const gone = new Set(plan.moves.filter((m2) => m2.target != null && !m2.blind).map((m2) => m2.target));
+    after = s.theirs.filter((t) => !gone.has(t.sequence));
+  }
+  const hit = incomingDamage(after, s.mine);
+  parts.safety = hit >= s.lp[0] ? -w2.safety * 40 : -w2.safety * hit / 1e3 * 0.6;
+  const total = Object.values(parts).reduce((a, b2) => a + b2, 0);
+  return { total: Math.round(total * 100) / 100, parts, incoming: hit, danger: hit >= s.lp[0] };
+}
+function activationValue(text, ctx = {}) {
+  const t = String(text || "");
+  let value2 = 1, kind = "drobny efekt";
+  const put = (v2, k) => {
+    if (v2 > value2) {
+      value2 = v2;
+      kind = k;
+    }
+  };
+  if (/\bdraw \d|\bdraw (?:a|one|cards)/i.test(t)) put(1.5, "dobieranie");
+  if (/\bSpecial Summon\b/i.test(t)) put(2, "przywo\u0142anie");
+  if (/\badd\b[^.]*\bfrom your (?:Main )?Deck\b|from your Deck to your hand|send \d+ [^.]*from your Deck to the GY/i.test(t)) put(ctx.first ? 3 : 2, ctx.first ? "wyszukiwanie startera" : "wyszukiwanie");
+  if (/\b(?:Fusion|Synchro|Xyz|Link) Summon\b|from your Extra Deck/i.test(t)) put(3, "przywo\u0142anie z Extra Decku");
+  const hits = t.split(/\.\s+|\n/).some((s) => /\b(?:destroy|banish|return|shuffle|send|take control|tribute)\b/i.test(s) && /opponent controls|your opponent's|on the field|either field/i.test(s));
+  if (ctx.mine > 0 && hits) put(3, "usuwanie karty AI");
+  if (ctx.mine > 0 && /negate (?:the|its|their|that) effects?|negate the effects of/i.test(t)) put(2.5, "negacja karty AI");
+  if (ctx.extra && value2 < 2.5) put(2.5, "efekt potwora z Extra Decku");
+  return { value: value2, kind };
+}
+function replyProfile(text) {
+  const t = String(text || ""), effect = t.split(/[:;]/).at(-1);
+  const negActivation = /negate (?:the|that|its) activation|negate (?:that|the) (?:effect|activated effect|card or effect)|negate (?:that|the) (?:Spell|Trap|monster)/i.test(t);
+  const negAttack = /negate (?:the|that|its) attack/i.test(t);
+  const negEffects = !negActivation && !negAttack && /\bnegate\b/i.test(effect);
+  const removes = /\b(?:destroy|banish|shuffle|return|take control|send)\b/i.test(effect) && /opponent|on the field|that card|that monster|that target|attacking monster/i.test(t);
+  const stance = /change (?:it|that monster|the attacking monster|all [^.]*) to (?:face-up |face-down )?Defense Position|end the Battle Phase|cannot attack/i.test(effect);
+  const scope = negActivation ? {
+    monster: /monster(?:'s)? effect|card or effect|Spell\/Trap Card, or monster effect|an effect/i.test(t) || !/Spell|Trap/i.test(t),
+    spell: /Spell|card or effect/i.test(t) || !/monster/i.test(t),
+    trap: /Trap|card or effect/i.test(t) || !/monster/i.test(t)
+  } : null;
+  return {
+    kind: negActivation || negAttack || negEffects ? "negacja" : removes ? "usuwanie" : null,
+    negActivation,
+    negAttack,
+    negEffects,
+    removes,
+    stance,
+    scope,
+    stopsAttack: negAttack || removes || stance
+  };
+}
+function replyFits(profile, on2) {
+  if (!profile?.kind) return false;
+  if (on2.attack) return profile.stopsAttack;
+  if (on2.summon) return profile.removes || profile.negEffects;
+  if (profile.negActivation) {
+    const type = on2.link?.type || 0;
+    return type & 1 ? profile.scope.monster : type & 2 ? profile.scope.spell : type & 4 ? profile.scope.trap : true;
+  }
+  return profile.removes || profile.negEffects;
+}
+var looseKey = (id) => String(id).replace(/(\d+)\/([01])\/\d+\//g, "$1/$2/");
+function matchPlan(plan, offset, keys, { idle: idle2 = false, idleType = "", window: window2 = 6 } = {}) {
+  const isIdle = (g) => !g.pass && String(g.id).startsWith(idleType + ":");
+  const find = (id, loose) => loose ? keys.findIndex((k) => looseKey(k) === looseKey(id)) : keys.indexOf(id);
+  const end = idle2 ? plan.length : Math.min(plan.length, offset + window2);
+  for (const loose of [false, true]) {
+    for (let at2 = offset; at2 < end; at2++) {
+      const g = plan[at2];
+      if (g.pass) continue;
+      if (idle2 && !isIdle(g)) continue;
+      if (!idle2 && idleType && isIdle(g) && at2 > offset) break;
+      const index = find(g.id, loose);
+      if (index >= 0) return { index, at: at2, skipped: at2 - offset, loose };
+    }
+  }
+  return null;
+}
+
 // simulator.js
 var AI_DECISIONS = 160;
 var AI_ACTIONS = 16;
@@ -5907,31 +6203,59 @@ function openTable({ sides, seed, turns, swap }, onMessages) {
     }
   };
 }
-function createBrain({ deck, library, unknown = () => null }) {
-  const links = [], lines = [], tried = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Map(), replies = [], used = /* @__PURE__ */ new Map();
+function autoRival(m2) {
+  const skip2 = pass2(m2);
+  if (skip2) return skip2;
+  if (m2.type === z.SELECT_IDLECMD || m2.type === z.SELECT_BATTLECMD) return null;
+  const legal = playerChoices(m2, { main: [], extra: [] });
+  if (m2.type === z.SELECT_EFFECTYN) return legal.find((c) => c.response.yes)?.response;
+  if (m2.type === z.SELECT_YESNO) return legal.find((c) => c.response.yes === (Number(m2.description) === 31))?.response;
+  return legal[0]?.response ?? defaults(m2);
+}
+function lpFeed(lp, m2) {
+  if (m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) lp[m2.player] = Math.max(0, lp[m2.player] - m2.amount);
+  else if (m2.type === z.RECOVER) lp[m2.player] += m2.amount;
+  else if (m2.type === z.LPUPDATE && Number.isFinite(m2.lp)) lp[m2.player] = m2.lp;
+}
+var IDLE_TYPE = String(z.SELECT_IDLECMD);
+var SIM_CHECKS = 4;
+var SEARCH_DEPTH = 40;
+var SEARCHES = 2;
+function createBrain({ deck, library, unknown = () => null, baseline = false, strategy = "midrange", level = "normal", fork = null }) {
+  const links = [], lines = [], tried = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Map(), replies = [], used = /* @__PURE__ */ new Map(), lp = [8e3, 8e3];
+  const w2 = STRATEGIES[strategy] ?? STRATEGIES.midrange, think = LEVELS[level] ?? LEVELS.normal, turnMs = baseline ? AI_MS : AI_MS + think.ms;
+  const stats = { turns: 0, ms: 0, searches: 0, better: 0, runs: 0, searchMs: 0, played: 0, checks: 0, useless: 0, held: 0, lethal: 0, defended: 0 };
   let turn = 0, own = false, phase = null, current = null, reason = null, summoned = null, answered = 0, linkSerial = 0, extra = 0, made = 0;
   let acts = 0, swings = 0, clock = 0, aim = null, strike = null, focus = null;
+  let searches = 0, planned2 = false, checks = 0, theirActs = 0, lastKey = null;
   function feed(messages) {
     for (const m2 of messages) {
       if (m2.type === z.NEW_TURN) {
         turn++;
         own = m2.player === 0;
+        if (own) stats.turns++;
         if (current) leave("turn-end");
-        if (turn > 1) {
+        if (turn > 1 || !baseline) {
           tried.clear();
           extra = made = acts = swings = 0;
           used.clear();
         }
         aim = strike = focus = null;
+        searches = checks = theirActs = 0;
+        planned2 = false;
         clock = Date.now();
       }
+      lpFeed(lp, m2);
       if (m2.type === z.ATTACK) strike = m2.card.controller === 1 ? { card: m2.card, target: m2.target } : null;
       if (m2.type === z.BATTLE || m2.type === z.ATTACK_DISABLED || m2.type === z.DAMAGE_STEP_START) strike = null;
       if (m2.type === z.NEW_PHASE) {
         phase = m2.phase;
         summoned = null;
       }
-      if (m2.type === z.CHAINING) links.push({ id: ++linkSerial, player: m2.triggering_controller, code: m2.code, location: m2.triggering_location, description: m2.description });
+      if (m2.type === z.CHAINING) {
+        links.push({ id: ++linkSerial, player: m2.triggering_controller, code: m2.code, location: m2.triggering_location, description: m2.description, size: m2.chain_size });
+        if (m2.triggering_controller === 1) theirActs++;
+      }
       if (m2.type === z.CHAIN_END) {
         links.length = 0;
         focus = null;
@@ -5951,6 +6275,11 @@ function createBrain({ deck, library, unknown = () => null }) {
     return plans.get(line);
   }
   function leave(why) {
+    if (current.search) {
+      planned2 = why === "complete" || searches >= SEARCHES;
+      current = null;
+      return;
+    }
     current.end = reason = why;
     current = null;
   }
@@ -5968,7 +6297,7 @@ function createBrain({ deck, library, unknown = () => null }) {
         tried.delete(line);
         continue;
       }
-      current = { line, plan: p2, offset: at2, executed: 0, end: null, turn };
+      current = { line, plan: p2, offset: at2, executed: 0, skipped: 0, drift: 0, end: null, turn };
       lines.push(current);
       reason = null;
       return true;
@@ -5976,8 +6305,172 @@ function createBrain({ deck, library, unknown = () => null }) {
     if (first) reason = "no-line";
     return true;
   }
+  function adoptAny(m2, value2, legal) {
+    const hand = value2.hand(0), b2 = value2.snapshot(), near = /* @__PURE__ */ new Set([...hand, ...b2.monsters, ...b2.spells, ...b2.grave]);
+    const keys = legal.map((c) => key2(m2, c));
+    const pool = library.filter((l3) => l3?.picks?.length && Array.isArray(l3.opening) && !tried.has(l3)).map((l3) => ({ l: l3, fit: fits(hand, l3.opening), share: l3.opening.filter((id) => near.has(id)).length / Math.max(1, l3.opening.length) })).filter((x2) => x2.fit || x2.share > 0).sort((a, b3) => Number(isOwn(b3.l)) - Number(isOwn(a.l)) || Number(b3.fit) - Number(a.fit) || (b3.l.score ?? 0) - (a.l.score ?? 0) || b3.share - a.share).slice(0, 12);
+    for (const { l: l3 } of pool) {
+      if (Date.now() - clock > turnMs) break;
+      const p2 = plan(l3);
+      if (!p2) continue;
+      const hit = matchPlan(p2, 0, keys, { idle: true, idleType: IDLE_TYPE });
+      if (!hit) continue;
+      tried.add(l3);
+      current = { line: l3, plan: p2, offset: hit.at, executed: 0, skipped: hit.at, drift: 0, end: null, turn };
+      lines.push(current);
+      reason = null;
+      return true;
+    }
+    return false;
+  }
   function monsters(query, p2) {
     return query(p2, 4, 771).map((c, sequence2) => c && { sequence: sequence2, position: c.position, ...p2 === 1 && c.position & 10 ? {} : { code: c.code, attack: c.attack, defense: c.defense } }).filter(Boolean);
+  }
+  function features2(v2, points = lp) {
+    const mine = monsters(v2.query, 0), theirs = monsters(v2.query, 1), back = v2.query(1, 8).filter(Boolean);
+    return {
+      mine: mine.map(({ position: position2, attack, defense }) => ({ position: position2, attack, defense })),
+      theirs,
+      lp: points.slice(),
+      hand: [v2.hand(0).length, v2.query(1, 2).filter(Boolean).length],
+      theirOpen: [...theirs.filter((t) => t.code).map((t) => t.code), ...back.filter((c) => !(c.position & 10)).map((c) => c.code)],
+      theirGrave: v2.query(1, 16).filter(Boolean).map((c) => c.code),
+      theirBack: back.filter((c) => c.position & 10).length,
+      battle: turn > 1 && phase === 4
+    };
+  }
+  const rated = /* @__PURE__ */ new Map();
+  function rate(b2) {
+    const k = JSON.stringify(b2);
+    if (!rated.has(k)) {
+      if (rated.size > 4e3) rated.clear();
+      rated.set(k, duelValue({ ...b2.duel, board: b2 }, w2).total);
+    }
+    return rated.get(k);
+  }
+  const stateOf = (v2) => ({ ...v2.snapshot(), duel: features2(v2) });
+  function search(value2) {
+    searches++;
+    stats.searches++;
+    const start = Date.now(), deadline = Math.min(clock + turnMs - 200, start + think.ms);
+    const keysOf = /* @__PURE__ */ new WeakMap(), base = rate(stateOf(value2));
+    let runs = 0, greedy = null;
+    const runner = (d, o3, visit, settings) => {
+      runs++;
+      const points = lp.slice();
+      let alive = true, last = null;
+      const f = fork((ms) => {
+        settings?.onMessages?.(ms);
+        for (const x2 of ms) {
+          lpFeed(points, x2);
+          if (x2.type === z.NEW_TURN || x2.type === z.WIN) alive = false;
+        }
+      });
+      try {
+        let v2 = f.value;
+        for (let n2 = 0; n2 < 400 && v2 && !v2.over && alive; n2++) {
+          const q2 = v2.msg;
+          let r;
+          if (q2.player === 1) r = autoRival(q2);
+          else {
+            if (q2.type === z.SELECT_BATTLECMD) break;
+            const now = v2;
+            r = visit(q2, () => last = { ...now.snapshot(), duel: features2(now, points) }, now.extra, now.layout);
+            if (r) {
+              const c = choices(q2, deck).find((c2) => equal(c2.response, r));
+              if (c) keysOf.set(r, { id: key2(q2, c), pass: q2.type === z.SELECT_CHAIN && r.index === null });
+            }
+          }
+          if (!r) break;
+          v2 = f.next(r);
+        }
+      } finally {
+        f.close();
+      }
+      if (runs === 1) greedy = last;
+    };
+    let found;
+    try {
+      found = deepen(deck, [], { runs: think.runs, depth: SEARCH_DEPTH, run: runner, outcome: rate, deadline });
+    } catch {
+      found = { lines: [] };
+    }
+    stats.runs += runs;
+    stats.searchMs += Date.now() - start;
+    let best = null;
+    for (const l3 of found.lines) {
+      const total = rate(l3.board) - 0.01 * l3.steps.length;
+      if (!best || total > best.total) best = { total, l: l3 };
+    }
+    if (best && greedy && best.total > rate(greedy) + 0.05) stats.better++;
+    if (!best || best.total < base + 0.1) return null;
+    const steps = best.l.steps.map((s) => keysOf.get(s.response));
+    if (steps.some((s) => !s)) return null;
+    return steps;
+  }
+  function strikes(m2, value2, all2) {
+    const mine = monsters(value2.query, 0), theirs = monsters(value2.query, 1);
+    const ready = m2?.attacks ? m2.attacks.map((c, index) => ({ id: index, attack: mine.find((o3) => o3.sequence === c.sequence)?.attack ?? 0, direct: !!c.can_direct && theirs.length > 0 })) : mine.filter((c) => c.position & (all2 ? 5 : 1)).map((c) => ({ id: c.sequence, attack: c.attack }));
+    return { plan: attackPlan(ready, theirs, lp[1], w2), mine, theirs };
+  }
+  function policyNew(m2, legal, value2, tired, online) {
+    const move = (step, open) => step && { step, off: true, ...open ? { open: true } : {} };
+    if (m2.type === z.SELECT_BATTLECMD) {
+      const end = m2.to_ep || m2.to_m2 ? { label: "Koniec Battle Phase", response: battle(m2.to_ep ? 3 : 2, null) } : null;
+      const { plan: plan2 } = tired || swings >= AI_ATTACKS || !m2.attacks.length ? { plan: { moves: [] } } : strikes(m2, value2);
+      const go = plan2.moves.length && (plan2.lethal || swings > 0 || plan2.score >= w2.edge);
+      if (!go && (end || !m2.attacks.length)) return move(end, true);
+      if (plan2.lethal && !swings) stats.lethal++;
+      swings++;
+      const hit = plan2.moves[0];
+      aim = hit ? { index: hit.id, direct: hit.target == null, target: hit.target } : { index: 0, direct: true };
+      return move({ label: "Atak \xB7 " + name(m2.attacks[aim.index].code), response: battle(1, aim.index) }, true);
+    }
+    if (m2.type === z.SELECT_IDLECMD) {
+      if (!tired && phase === 4) {
+        const { plan: plan2, mine, theirs } = strikes(null, value2, true);
+        const rivalAtk = Math.max(0, ...theirs.filter((c) => c.position & 1 && c.attack != null).map((c) => c.attack));
+        const hit = incomingDamage(theirs, mine), danger = hit >= lp[0];
+        if (!planned2 && acts < AI_ACTIONS) {
+          const step = developChoice(m2, deck, used, danger ? Infinity : rivalAtk, (c) => kindOf(c) === "negacja");
+          if (step) {
+            acts++;
+            used.set(step.id, (used.get(step.id) || 0) + 1);
+            return move(step);
+          }
+        }
+        if (!used.has("sets") || used.get("sets") < 5) {
+          const i = m2.spell_sets.findIndex((c) => {
+            const d = card(c.code) || {};
+            return d.type & 4 || d.type & 65536;
+          });
+          if (i >= 0) {
+            used.set("sets", (used.get("sets") || 0) + 1);
+            return move({ label: "Ustaw \xB7 " + name(m2.spell_sets[i].code), response: idle(4, i) });
+          }
+        }
+        if (m2.monster_sets.length && !used.has("set") && (danger || !mine.length && theirs.some((t) => t.attack > 0))) {
+          const i = m2.monster_sets.map((c, i2) => [card(c.code)?.defense ?? 0, i2]).sort((a, b2) => b2[0] - a[0])[0][1];
+          used.set("set", 1);
+          stats.defended++;
+          return move({ label: "Set potwora \xB7 " + name(m2.monster_sets[i].code), response: idle(oe.SELECT_MONSTER_SET, i) });
+        }
+        const attacking = new Set(plan2.lethal || plan2.score >= w2.edge ? plan2.moves.map((x2) => x2.id) : []);
+        for (let i = 0; i < m2.pos_changes.length; i++) {
+          const c = m2.pos_changes[i], o3 = mine.find((x2) => x2.sequence === c.sequence);
+          if (!o3 || used.has("pos:" + c.sequence)) continue;
+          const toAttack = o3.position & 4 && attacking.has(c.sequence);
+          const toDefense = o3.position & 1 && !attacking.has(c.sequence) && (danger || hit >= 2e3) && incomingDamage(theirs, mine.map((x2) => x2 === o3 ? { ...x2, position: 4 } : x2)) < hit;
+          if (!toAttack && !toDefense) continue;
+          used.set("pos:" + c.sequence, 1);
+          if (toDefense) stats.defended++;
+          return move({ label: "Zmie\u0144 pozycj\u0119 \xB7 " + name(c.code), response: idle(oe.SELECT_POS_CHANGE, i) }, true);
+        }
+        if (m2.to_bp && plan2.moves.length && (plan2.lethal || plan2.score >= w2.edge)) return move({ label: "Battle Phase", response: idle(oe.TO_BP, null) }, true);
+      }
+      return move(fallback(m2, legal) ?? (m2.to_bp ? { label: "Battle Phase", response: idle(oe.TO_BP, null) } : legal[0]), true);
+    }
+    return policy(m2, legal, value2, tired, online);
   }
   function policy(m2, legal, value2, tired, online) {
     const { query, snapshot } = value2, move = (step, open) => step && { step, off: true, ...open ? { open: true } : {} };
@@ -6093,6 +6586,57 @@ function createBrain({ deck, library, unknown = () => null }) {
     const step = fallback(m2, legal);
     return step && { step, off: true };
   }
+  function decideNew(m2, value2) {
+    const legal = choices(m2, deck), idle2 = m2.type === z.SELECT_IDLECMD;
+    const tired = made >= AI_DECISIONS || Date.now() - clock > turnMs;
+    if (tired && current) leave("limit");
+    for (let n2 = 0; n2 < 16 && !tired; n2++) {
+      if (!current) {
+        if (!idle2 || phase !== 4 || planned2) break;
+        if (extra < 3) {
+          extra++;
+          if (adoptAny(m2, value2, legal)) continue;
+        }
+        if (fork && searches < SEARCHES && Date.now() - clock < turnMs - 400) {
+          const steps = search(value2);
+          if (steps?.length) {
+            current = { search: true, plan: steps, offset: 0, executed: 0, skipped: 0, drift: 0, turn };
+            continue;
+          }
+          planned2 = true;
+        }
+        break;
+      }
+      const p2 = current.plan;
+      while (p2[current.offset]?.pass && m2.type !== z.SELECT_CHAIN) current.offset++;
+      const goal = p2[current.offset];
+      const exact = goal && legal.find((c) => key2(m2, c) === goal.id);
+      if (exact) {
+        current.offset++;
+        current.executed++;
+        current.drift = 0;
+        if (current.search) stats.played++;
+        return { step: exact };
+      }
+      if (!idle2 && pass2(m2)) break;
+      const hit = goal && matchPlan(p2, current.offset, legal.map((c) => key2(m2, c)), { idle: idle2, idleType: IDLE_TYPE });
+      if (hit) {
+        current.skipped += hit.at - current.offset;
+        current.offset = hit.at + 1;
+        current.executed++;
+        current.drift = 0;
+        if (current.search) stats.played++;
+        return { step: legal[hit.index] };
+      }
+      if (idle2) {
+        leave(p2.slice(current.offset).some((g) => !g.pass) ? "diverged:" + z[m2.type] : "complete");
+        continue;
+      }
+      if (++current.drift > 12) leave("diverged:" + z[m2.type]);
+      break;
+    }
+    return policyNew(m2, legal, value2, tired, !!current);
+  }
   const kindOf = (c) => replyKind(effectText(c.code, c.location, c.description));
   function opening({ query }) {
     const top = links.at(-1);
@@ -6100,9 +6644,9 @@ function createBrain({ deck, library, unknown = () => null }) {
     if (strike) {
       const from = query(1, 4, 771)[strike.card.sequence], to = strike.target && query(0, 4, 771)[strike.target.sequence];
       const why = attackThreat(from, strike.target ? to ?? { position: 1, attack: 0 } : null);
-      if (why) return { why, code: from.code, attack: strike.card };
+      if (why) return { why, code: from.code, attack: strike.card, from, to };
     }
-    return summoned && phase & 260 ? { why: "przywo\u0142anie", code: summoned.code } : null;
+    return summoned && phase & 260 ? { why: "przywo\u0142anie", code: summoned.code, summon: true } : null;
   }
   function use(c, kind, on2) {
     if (on2.top) answered = on2.top.id;
@@ -6114,6 +6658,7 @@ function createBrain({ deck, library, unknown = () => null }) {
     replies.push({ code: c.code, kind, against: on2.code, why: on2.why, turn });
   }
   function counter(m2, legal, value2) {
+    if (!baseline) return counterNew(m2, legal, value2);
     const on2 = opening(value2);
     if (!on2?.why) return null;
     const best = replyChoice(m2.selects.map(kindOf), !!on2.attack);
@@ -6121,6 +6666,110 @@ function createBrain({ deck, library, unknown = () => null }) {
     if (!step) return null;
     use(m2.selects[best.index], best.kind, on2);
     return { step, off: true, against: on2.code, why: on2.why };
+  }
+  function stake(on2, value2) {
+    if (on2.top) {
+      const c2 = card(on2.top.code) || {}, mine = value2.query(0, 4).filter(Boolean).length + value2.query(0, 8).filter(Boolean).length;
+      const v2 = activationValue(effectText(on2.top.code, on2.top.location, on2.top.description).text, { mine, first: theirActs <= 1, extra: !!(c2.type & 75505728) && on2.top.location === 4 });
+      return { value: v2.value, why: v2.kind };
+    }
+    if (on2.attack) {
+      const hit = on2.from?.attack ?? 0;
+      if (!strike?.target) return { value: hit >= lp[0] ? 5 : hit >= 2e3 ? 2.5 : 1.5, why: on2.why };
+      return { value: 2 + (on2.to?.code ? traits(on2.to.code).board.worth / 2 : 0), why: on2.why };
+    }
+    const c = card(on2.code) || {};
+    return { value: c.type & 75505728 ? 3 : (c.attack || 0) >= 2500 ? 2.5 : 1.5, why: on2.why };
+  }
+  function reflex(m2, legal, willing) {
+    if (m2.type === z.SELECT_CHAIN) return m2.forced ? legal[0] : legal.find((c) => c.response.index === null);
+    if (m2.type === z.SELECT_EFFECTYN) return legal.find((c) => c.response.yes === !!willing);
+    if (m2.type === z.SELECT_YESNO) return legal.find((c) => c.response.yes === false);
+    if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD || m2.type === z.SELECT_TRIBUTE) return aimed(m2, legal)?.step;
+    return legal[0];
+  }
+  function trial(response, on2, aimAt) {
+    const seen = { negated: false, stopped: false, lp: lp.slice(), done: false };
+    const size = on2.top?.size;
+    const f = fork((ms) => {
+      for (const x2 of ms) {
+        lpFeed(seen.lp, x2);
+        if ((x2.type === z.CHAIN_NEGATED || x2.type === z.CHAIN_DISABLED) && (size == null || x2.chain_size === size)) seen.negated = true;
+        if (x2.type === z.ATTACK_DISABLED) seen.stopped = true;
+        if (on2.attack ? x2.type === z.DAMAGE_STEP_END || x2.type === z.NEW_PHASE || x2.type === z.NEW_TURN : x2.type === z.CHAIN_END) seen.done = true;
+      }
+    });
+    const kept = focus;
+    try {
+      focus = aimAt;
+      let v2 = f.value && f.next(response);
+      for (let n2 = 0; n2 < 80 && v2 && !v2.over && !seen.done; n2++) {
+        const q2 = v2.msg;
+        const r = q2.player === 1 ? autoRival(q2) : reflex(q2, choices(q2, deck), true)?.response;
+        if (!r) break;
+        v2 = f.next(r);
+      }
+      if (!v2) return null;
+      const count = (p2, location) => v2.query(p2, location).filter(Boolean).length;
+      const field = [...v2.query(1, 4), ...v2.query(1, 8)].filter(Boolean).map((c) => c.code);
+      return { ...seen, mine: count(0, 4), theirs: field.length, field, over: !!v2.over };
+    } catch {
+      return null;
+    } finally {
+      focus = kept;
+      f.close();
+    }
+  }
+  function counterNew(m2, legal, value2, ask) {
+    const on2 = opening(value2);
+    if (!on2) return null;
+    const s = stake(on2, value2);
+    on2.why = s.why;
+    const linkType = on2.top ? (card(on2.top.code) || {}).type || 0 : 0;
+    const source = ask ? [m2] : m2.selects;
+    const fitting = source.map((c, index) => {
+      const text = effectText(c.code, c.location, c.description);
+      const profile = replyProfile(text.text);
+      const whole = profile.kind ? profile : replyProfile((card(c.code) || {}).text);
+      return { c, index, profile: whole, fits: replyFits(whole, { attack: !!on2.attack, summon: !!on2.summon, link: { type: linkType } }) };
+    }).filter((x2) => x2.fits);
+    if (!fitting.length) return null;
+    const mortal = on2.attack && s.value >= 5;
+    const order = fitting.sort((a, b2) => on2.attack ? Number(b2.profile.negAttack || b2.profile.removes) - Number(a.profile.negAttack || a.profile.removes) : Number(b2.profile.negActivation) - Number(a.profile.negActivation));
+    for (const x2 of order) {
+      const kind = x2.profile.kind;
+      const limit = mortal ? 0 : (on2.attack ? w2.guard : kind === "negacja" ? w2.negate : w2.remove) - Math.min(1, 0.5 * (fitting.length - 1));
+      if (s.value < limit) {
+        stats.held++;
+        continue;
+      }
+      const step = ask ? legal.find((c) => c.response.yes) : legal.find((c) => c.response.index === x2.index);
+      if (!step) continue;
+      if (fork && checks < SIM_CHECKS && Date.now() - clock < turnMs) {
+        checks++;
+        stats.checks++;
+        const before = value2.query(1, 4).filter(Boolean).length + value2.query(1, 8).filter(Boolean).length;
+        const aimAt = on2.attack ? on2.attack.sequence : null;
+        const a = trial(step.response, on2, aimAt);
+        let works = true;
+        if (a && on2.attack) {
+          const idlePass = ask ? legal.find((c) => c.response.yes === false) : legal.find((c) => c.response.index === null);
+          const b2 = idlePass && trial(idlePass.response, on2, aimAt);
+          if (b2) works = a.stopped || a.lp[0] > b2.lp[0] || a.mine > b2.mine || a.theirs < b2.theirs;
+        } else if (a && on2.top) {
+          const same = (list2) => list2.filter((id) => id === on2.top.code).length;
+          const had = same([...value2.query(1, 4), ...value2.query(1, 8)].filter(Boolean).map((c) => c.code));
+          works = a.negated || a.over || same(a.field) < had;
+        } else if (a && on2.summon && x2.profile.removes) works = a.theirs < before;
+        if (!works) {
+          stats.useless++;
+          continue;
+        }
+      }
+      use(x2.c, kind, on2);
+      return { step, off: true, against: on2.code, why: on2.why };
+    }
+    return null;
   }
   function aimed(m2, legal) {
     const done = legal.find((c) => m2.type === z.SELECT_UNSELECT_CARD && c.response.index === null);
@@ -6140,6 +6789,13 @@ function createBrain({ deck, library, unknown = () => null }) {
       return step && { step, off: true };
     }
     if (m2.type === z.SELECT_EFFECTYN) {
+      if (!baseline) {
+        const hit = counterNew(m2, legal, value2, true);
+        if (hit) return hit;
+        const mineOnly = !replyProfile(effectText(m2.code, m2.location, m2.description).text).kind;
+        const step2 = legal.find((c) => c.response.yes === mineOnly);
+        return step2 && { step: step2, off: true };
+      }
       const on2 = open(), kind = on2?.why && kindOf(m2);
       if (kind) use(m2, kind, on2);
       const step = legal.find((c) => c.response.yes === !!kind);
@@ -6166,23 +6822,31 @@ function createBrain({ deck, library, unknown = () => null }) {
       return starts && adopt(value2.msg, opening2, [], true) === false ? "invalid-line" : null;
     },
     move(m2, value2) {
-      const move = own ? decide(m2, value2) : react(m2, value2);
+      const start = Date.now();
+      const move = own ? (baseline ? decide : decideNew)(m2, value2) : react(m2, value2);
       made++;
-      if (move && !move.off) move.line = lines.indexOf(current);
+      if (own) stats.ms += Date.now() - start;
+      if (move && !move.off) {
+        if (current?.search) {
+          move.line = null;
+          move.search = true;
+        } else move.line = lines.indexOf(current);
+      }
       return move;
     },
     stop(why) {
       if (current) leave(why);
     },
-    cursor: () => ({ line: lines.indexOf(current), executed: current?.executed ?? null }),
-    lines: () => lines.map((l3) => ({ line: l3.line, executed: l3.executed, total: l3.plan.length, end: l3.end, turn: l3.turn })),
+    cursor: () => ({ line: current?.search ? -1 : lines.indexOf(current), executed: current?.search ? null : current?.executed ?? null }),
+    lines: () => lines.map((l3) => ({ line: l3.line, executed: l3.executed, skipped: l3.skipped, total: l3.plan.length, end: l3.end, turn: l3.turn })),
     first: () => lines[0],
     reason: () => reason,
-    replies: () => replies.map((r) => ({ ...r }))
+    replies: () => replies.map((r) => ({ ...r })),
+    stats: () => ({ ...stats })
   };
 }
-function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null }) {
-  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first)) throw Error("invalid-settings");
+function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false }) {
+  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first) || strategy !== "auto" && !STRATEGIES[strategy] || !LEVELS[level]) throw Error("invalid-settings");
   for (const deck of [ai, player]) if (!Array.isArray(deck?.main) || deck.main.length < 5 || !Array.isArray(deck.extra)) throw Error("invalid-deck");
   const main = ai.main.slice(), opponentDeck = player.main.slice();
   shuffle(main, seed);
@@ -6199,9 +6863,34 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     log.push({ label: "nieobs\u0142u\u017Cone: " + type + " \u2022 odpowied\u017A domy\u015Blna", note: null, cards: [], meta: rival2 ? { rival: true, codes: [], phase, turn, system: true } : { line: null, phase, turn, system: true } });
     return response;
   }
-  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false) });
-  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true) });
   const setup = { sides: [{ ...ai, main }, { ...player, main: opponentDeck }], seed, turns, swap };
+  function fork(listener) {
+    let live = false;
+    const copy = openTable(setup, (messages) => {
+      if (live) listener?.(messages);
+    });
+    let value2 = copy.next();
+    for (const r of history) {
+      if (!value2 || value2.over) break;
+      value2 = copy.next(r);
+    }
+    live = true;
+    return { value: value2, next: (r) => copy.next(r), close: () => copy.close() };
+  }
+  const flipFork = (listener) => {
+    const f = fork(listener && ((ms) => listener(mirror(ms))));
+    return { value: f.value && flipView(f.value), next(r) {
+      const v2 = f.next(mirror(r));
+      return v2 && flipView(v2);
+    }, close: f.close };
+  };
+  const choose = (deck, lines, wanted) => {
+    const auto = pickStrategy(deckProfile(deck, lines));
+    return wanted && wanted !== "auto" ? { id: wanted, name: STRATEGIES[wanted].name, auto: false, reason: "wyb\xF3r r\u0119czny", found: auto.id } : { id: auto.id, name: auto.name, auto: true, reason: auto.reason, found: auto.id };
+  };
+  const plan = choose(ai, library, strategy), rivalPlan = rival && choose(player, rival.library ?? [], rival.strategy);
+  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false), baseline, strategy: plan.id, level, fork });
+  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true), baseline: !!rival.baseline, strategy: rivalPlan.id, level: rival.level ?? level, fork: flipFork });
   const table = openTable(setup, (messages) => {
     track.feed(messages);
     mine.feed(messages.map((m2) => m2.type === z.HINT ? { ...m2, player: 1 - m2.player } : m2.type === z.CHAINING ? { ...m2, triggering_controller: 1 - m2.triggering_controller } : m2));
@@ -6259,7 +6948,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     const n2 = track.decide(m2, step);
     if (QUIET.test(step.label)) return false;
     if (n2?.k === "y" && !n2.a && n2.c && m2.location & 67) return false;
-    log.push({ label: step.label, note: n2, cards: picked(m2, step.response), meta: { line: move.off ? null : move.line, phase, turn } });
+    log.push({ label: step.label, note: n2, cards: picked(m2, step.response), meta: { line: move.off ? null : move.line, phase, turn, ...move.search ? { search: true } : {} } });
     return true;
   }
   function ask(m2, hand) {
@@ -6326,6 +7015,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
           if (other) {
             const move2 = other.move(mirror(m2), flipView(last));
             if (!move2) return finish(z[m2.type] ?? "rival-prompt", last);
+            if (!move2.silent && !QUIET.test(move2.step.label)) log.push({ label: move2.step.label, note: null, cards: [], meta: { rival: true, codes: [], phase, turn, ...move2.search ? { search: true } : move2.off ? {} : { line: move2.line } } });
             response = mirror(move2.step.response);
             continue;
           }
@@ -6399,7 +7089,22 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     // Tura, faza i punkty życia [AI, gracz]; winner: 0 AI, 1 gracz, 2 remis, null bez rozstrzygnięcia.
     // end: surrender (poddanie), win (wynik z silnika), turn-limit (limit tur bez rozstrzygnięcia), null w trakcie gry.
     // first: kto gra turę 1; drawn: czy wynik pochodzi z losowania; active: czyja jest bieżąca tura (0 AI, 1 gracz).
-    info: () => ({ turn, phase, lp: lp.slice(), winner, turns, end: gave ? "surrender" : winner != null ? "win" : ended && !issue ? "turn-limit" : null, first: starter, drawn: first === "random", active }),
+    info: () => ({
+      turn,
+      phase,
+      lp: lp.slice(),
+      winner,
+      turns,
+      end: gave ? "surrender" : winner != null ? "win" : ended && !issue ? "turn-limit" : null,
+      first: starter,
+      drawn: first === "random",
+      active,
+      strategy: baseline ? { id: "baseline", name: "Polityka 3edfd53", auto: false, reason: "punkt odniesienia" } : { ...plan },
+      level
+    }),
+    // Liczniki AI do pomiarów: tury, czas, przeszukiwania, sprawdzenia reakcji. rival: to samo dla drugiego AI.
+    stats: () => ({ ai: brain.stats(), rival: other?.stats() ?? null }),
+    rivalLines: () => other?.lines() ?? [],
     // Reakcje AI w turze gracza: karta, rodzaj (negacja/usuwanie), na co i dlaczego. Wszystko to jawne aktywacje.
     replies: () => brain.replies(),
     unhandled: () => Object.fromEntries(unhandled),
@@ -6453,7 +7158,7 @@ function trainReport(state) {
     state,
     view,
     log,
-    lines: game.lines().map((l3) => ({ key: l3.line.key, executed: l3.executed, total: l3.total, end: l3.end, turn: l3.turn })),
+    lines: game.lines().map((l3) => ({ key: l3.line.key, executed: l3.executed, skipped: l3.skipped, total: l3.total, end: l3.end, turn: l3.turn })),
     stops: game.stops(),
     info: game.info(),
     replies,
@@ -6559,6 +7264,11 @@ self.onmessage = async ({ data }) => {
     if (data.type === "manualText") return send({ type: "manualText", ...assistedCombo(deck, data.hand, data.text, data.progress) });
     if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text) : manualLine(deck, data.hand, data.picks, data.extra ? { kind: "text" } : void 0, data.extra) });
     if (data.type === "train") {
+      if (data.op === "profile") {
+        if (!Array.isArray(data.library) || data.library.length > 5e3) throw Error("Nieprawid\u0142owa biblioteka linii.");
+        const profile = deckProfile(deck, data.library);
+        return send({ type: "trainProfile", profile, pick: pickStrategy(profile), strategies: Object.entries(STRATEGIES).map(([id, s]) => [id, s.name, s.note]), levels: Object.entries(LEVELS).map(([id, l3]) => [id, l3.name, l3.runs, l3.ms]) });
+      }
       if (data.op === "start") {
         training?.close();
         training = null;
@@ -6568,7 +7278,10 @@ self.onmessage = async ({ data }) => {
         if (player.main.length < 5) throw Error("Twoja talia ma mniej ni\u017C 5 kart w Main Decku.");
         const first = data.first ?? "ai";
         if (!["ai", "player", "random"].includes(first)) throw Error("Nieprawid\u0142owy wyb\xF3r zaczynaj\u0105cego.");
-        training = createTraining({ ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first });
+        const strategy = data.strategy ?? "auto", level = data.level ?? "normal";
+        if (strategy !== "auto" && !STRATEGIES[strategy]) throw Error("Nieznana strategia AI.");
+        if (!LEVELS[level]) throw Error("Nieznany poziom przeszukiwania.");
+        training = createTraining({ ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first, strategy, level });
         return send(trainReport(training.begin()));
       }
       if (!training) throw Error("Zacznij now\u0105 gr\u0119.");

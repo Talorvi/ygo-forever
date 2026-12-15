@@ -202,9 +202,11 @@ function deepPriority(m,c,b,hint){
 // decisions are opened as branch points like those of any other playout, and a
 // later playout that rejoins one of its positions sooner is reported in
 // `shortcuts` ({steps, at}: the seed can be resumed from its step `at`).
-export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun}={}){
+// `run`, `outcome`, `runs`, `deadline`: the training AI searches from a duel in progress with its own
+// runner (a replayed duel instead of an empty-field turn 1), its own outcome, an exact playout count and a time limit.
+export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline}={}){
   depth??=DEEP_DEPTH
-  const limit=budget*DEEP_RUNS,alternatives=2+Math.floor(Math.log2(Math.max(2,limit)))
+  const limit=exact??budget*DEEP_RUNS,alternatives=2+Math.floor(Math.log2(Math.max(2,limit)))
   const boards=new Map(),seen=new Set(),issues=new Set(),groups=new Map()
   const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0,merged:0}
   // Learned within this search only, per prompt and option, wherever the prompt
@@ -223,14 +225,14 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     let current,active=0,place='',since=[],hint,chain=0,best=-Infinity,bestAt=0,bestKey='',joined
     const sign=(m,c)=>m.type+'|'+c.label+'|'+(m.type===M.SELECT_IDLECMD?'':chain)
     try{
-      run(deck,opening,(m,snapshot,extra,layout)=>{
+      start(deck,opening,(m,snapshot,extra,layout)=>{
         const idle=m.type===M.SELECT_IDLECMD
         if(idle||!current)current=snapshot()
         const available=steps.length<depth?choices(m,deck):[]
         if(idle&&active){
           visits++
           const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current)
-          const q=outcome(current)
+          const q=rate(current)
           if(q>best){best=q;bestAt=steps.length;bestKey=key}
           if(steps.length>=prefix.length){
             const line={board:current,steps:steps.slice(),actions:active,score:score(current),value:boardValue(current)}
@@ -251,7 +253,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
             if(at>steps.length)shortcuts.push({steps:steps.slice(),at})
             return
           }
-          trail.push({place,q:active?outcome(current):-Infinity,key:JSON.stringify(current)})
+          trail.push({place,q:active?rate(current):-Infinity,key:JSON.stringify(current)})
           if(open&&steps.length<=prefix.length)seedPlaces.set(place,steps.length)
         }
         if(steps.length>=depth){cut++;return}
@@ -311,7 +313,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     return {steps,forks,best,bestAt,bestKey,joined:!!joined}
   }
   let prefix=seed??[],origin
-  while(prefix&&runs<limit){
+  while(prefix&&runs<limit&&!(deadline&&runs&&Date.now()>deadline)){
     const r=play(prefix,!!seed&&runs===0)
     onRun?.(runs,limit)
     if(origin){

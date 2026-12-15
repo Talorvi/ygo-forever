@@ -157,6 +157,15 @@ for(const react of [false,true]){
   console.log('Trening z AI',react?'z reakcją':'pas','•',turn.info.end,'tura',turn.info.turn,'zwycięzca',turn.info.winner,'LP',turn.info.lp.join('/'),'• linie',turn.lines.map(l=>'T'+l.turn+' '+l.executed+'/'+l.total).join(', '),
     '• kroki',turn.log.length,'interakcje po turze 1',turn.summary.interactions,'przerwania',turn.stops.length,'reakcje AI',turn.replies.length,'wybory strefy',zones)
 }
+// Profil talii i strategia do formularza, potem gra z ręcznie wybraną strategią i poziomem.
+await send({type:'train',op:'profile',library:trainLines})
+const recognised=results.at(-1)
+assert.deepEqual([recognised.type,recognised.pick.id,recognised.strategies.map(s=>s[0]),recognised.levels.map(l=>l[0])],['trainProfile','combo',['combo','control','aggro','midrange','stun'],['fast','normal','deep']])
+assert.ok(recognised.pick.reason.length>20&&recognised.profile.cards===46)
+await send({type:'train',op:'start',seed:7,player:read('demo.ydk'),library:trainLines,strategy:'aggro',level:'fast'})
+assert.deepEqual([results.at(-1).info.strategy.id,results.at(-1).info.strategy.auto,results.at(-1).info.level],['aggro',false,'fast'])
+await assert.rejects(async()=>send({type:'train',op:'start',seed:7,player:read('demo.ydk'),library:trainLines,strategy:'x'}),/Nieznana strategia/)
+console.log('Trening z AI strategia',recognised.pick.name,'•',recognised.pick.reason)
 // Zaczyna gracz: tura 1 jest jego (bez Battle Phase), AI gra turę 2 i gra toczy się do końca.
 for(const first of ['player','random']){
   await send({type:'train',op:'start',seed:7,player:read('demo.ydk'),library:trainLines,first})

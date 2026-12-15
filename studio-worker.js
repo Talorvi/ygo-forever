@@ -12,6 +12,7 @@ import {resilience} from './insight.js'
 import {manualState,manualLine,manualImport,manualImportList,assistedCombo,manualSteps,variantsAround} from './manual.js'
 import {score} from './discovery.js'
 import {createTraining} from './simulator.js'
+import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
 import {boardEffects} from './board-effects.js'
 import {card} from './cards.js'
 
@@ -33,7 +34,7 @@ function trainReport(state){
  for(const o of state.options||[])for(const id of [...o.codes,...noted(o.note)])ids.add(id)
  // Interakcje liczymy z pola, z którym gracz zaczyna swoją turę; gdy do niej nie doszło, z pola końcowego.
  const board=over?game.built()??game.board():null,fx=board&&boardEffects(board,card)
- return {type:'train',state,view,log,lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,total:l.total,end:l.end,turn:l.turn})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
+ return {type:'train',state,view,log,lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,skipped:l.skipped,total:l.total,end:l.end,turn:l.turn})),stops:game.stops(),info:game.info(),replies,outcome:over?{survival:game.survival(),unhandled:game.unhandled()}:null,
    summary:fx?{interactions:fx.interactions.length,towers:fx.towers.length}:null,cards:lookup([...ids].filter(Boolean))}
 }
 async function init(data){
@@ -121,6 +122,12 @@ self.onmessage=async({data})=>{
   if(data.type==='manualText')return send({type:'manualText',...assistedCombo(deck,data.hand,data.text,data.progress)})
   if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra))})
   if(data.type==='train'){
+    // Strategia rozpoznana z profilu talii i jej biblioteki, do pokazania w formularzu przed grą.
+    if(data.op==='profile'){
+      if(!Array.isArray(data.library)||data.library.length>5000)throw Error('Nieprawidłowa biblioteka linii.')
+      const profile=deckProfile(deck,data.library)
+      return send({type:'trainProfile',profile,pick:pickStrategy(profile),strategies:Object.entries(STRATEGIES).map(([id,s])=>[id,s.name,s.note]),levels:Object.entries(LEVELS).map(([id,l])=>[id,l.name,l.runs,l.ms])})
+    }
     if(data.op==='start'){
       training?.close();training=null
       if(!Array.isArray(data.library)||data.library.length>5000)throw Error('Nieprawidłowa biblioteka linii.')
@@ -129,7 +136,10 @@ self.onmessage=async({data})=>{
       if(player.main.length<5)throw Error('Twoja talia ma mniej niż 5 kart w Main Decku.')
       const first=data.first??'ai'
       if(!['ai','player','random'].includes(first))throw Error('Nieprawidłowy wybór zaczynającego.')
-      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first})
+      const strategy=data.strategy??'auto',level=data.level??'normal'
+      if(strategy!=='auto'&&!STRATEGIES[strategy])throw Error('Nieznana strategia AI.')
+      if(!LEVELS[level])throw Error('Nieznany poziom przeszukiwania.')
+      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')

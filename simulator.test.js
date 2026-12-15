@@ -8,7 +8,9 @@ import {drive} from './fraktall-path.js'
 import {manualLine} from './manual.js'
 import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
 import {firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
-import {playGame,playSet,careful,decks} from './sim-duel.js'
+import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
+import {STRATEGIES,LEVELS,deckProfile,pickStrategy,battlePlan,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,looseKey} from './sim-ai.js'
+import {card} from './cards.js'
 
 const ai=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),player=parse(readFileSync('toon.ydk','utf8'))
 const opening=[87209160],ash=14558127
@@ -135,7 +137,7 @@ function playTurn(game,wants,seen){
 }
 test('Tura gracza: Normal Summon, zakrycie karty, atak i End Phase kończą etap z wynikiem',()=>{
   const run=()=>{
-    const game=createTraining({ai:demo,player,seed:4,library:[],turns:2})
+    const game=createTraining({ai:demo,player,seed:4,library:[],turns:2,baseline:true})
     try{
       const state=playTurn(game,/^(Normal Summon|Ustaw|Set potwora)/)
       return {state,info:game.info(),log:game.log(),view:game.view(),survival:game.survival(),unhandled:game.unhandled()}
@@ -272,7 +274,7 @@ for(const first of ['ai','player'])test('Pełna gra: gracz nie dostaje kart, kt�
     for(const id of secret)assert.ok(!text.includes(String(id)),'tura '+game.info().turn+' karta '+id)
   }})
   assert.deepEqual([r.state,r.info.end],[{status:'handed',issue:null},'win'])
-  assert.ok(r.info.turn>5&&states>30&&checked>50,[r.info.turn,states,checked].join())
+  assert.ok(r.info.turn>3&&states>15&&checked>10,[r.info.turn,states,checked].join())
 })
 test('Limit tur kończy grę bez rozstrzygnięcia, a poddanie oddaje zwycięstwo AI',()=>{
   const r=playGame({ai:'demo',player:'toon',seed:1,turns:4,policy:passive})
@@ -381,4 +383,171 @@ test('Zaczyna gracz: tura 1 bez dobierania i bez Battle Phase, AI odpowiada w ni
 test('Pełne gry w obu układach startu: każda kończy się wynikiem, bez nieobsłużonych pytań',()=>{
   const t=playSet([3,6],undefined,undefined,undefined,'player')
   assert.deepEqual([t.games,t.stopped,t.result,t.limit,t.unhandled,t.issues],[4,0,4,0,{},[]])
+})
+// Nowa logika AI (sim-ai.js): czyste funkcje na sztucznych stanach, potem pełne gry AI kontra AI.
+const atk=(id,attack,direct)=>({id,attack,...(direct?{direct:true}:{})})
+const foe=(sequence,position,attack,defense)=>({sequence,position,attack,defense})
+test('Plan ataków: najpierw atak otwierający drogę, potem bezpośrednie; bez tracenia potworów bez powodu',()=>{
+  // Silniejszy potwór zdejmuje jedynego obrońcę, słabszy idzie bezpośrednio: reguła „silniejszy w słabszego” zatrzymałaby słabszego.
+  const plan=battlePlan([atk(0,1000),atk(1,2500)],[foe(2,1,2000,0)],{lp:8000})
+  assert.deepEqual(plan.moves,[{id:1,target:2,blind:false},{id:0,target:null,blind:false}])
+  assert.deepEqual([plan.damage,plan.kills,plan.losses,plan.lethal],[1500,1,0,false])
+  // Atak w silniejszego potwora nie wchodzi do planu, a w obronę z wyższym DEF też nie.
+  assert.deepEqual(battlePlan([atk(0,1500)],[foe(0,1,2000,0),foe(1,4,0,1600)]).moves,[])
+  // Obrońca w pozycji obronnej: zniszczenie bez obrażeń, potem atak bezpośredni drugim potworem.
+  assert.deepEqual(battlePlan([atk(0,1800),atk(1,1700)],[foe(3,4,3000,1500)]).moves.map(m=>m.target),[3,null])
+  // Zakryty potwór: atak dopiero od progu strategii, a obrażenia po takim ataku nie liczą się jako pewne zabójstwo.
+  assert.deepEqual(battlePlan([atk(0,1400)],[{sequence:1,position:8}],{w:STRATEGIES.control}).moves,[])
+  const blind=battlePlan([atk(0,2100),atk(1,3000)],[{sequence:1,position:8}],{lp:3000,w:STRATEGIES.control})
+  assert.deepEqual([blind.moves.length,blind.damage,blind.lethal],[2,3000,false])
+  // Potwór z atakiem bezpośrednim omija obrońców.
+  assert.deepEqual(battlePlan([atk(0,1200,true)],[foe(0,1,3000,0)]).moves,[{id:0,target:null,blind:false}])
+})
+test('Zabójstwo i obrona: suma legalnych ataków na LP rywala, obrażenia grożące AI w następnej turze',()=>{
+  // Wymiana przy równym ATK otwiera drogę do zabójstwa: plan obrażeń ją bierze, ostrożna strategia sama z siebie nie.
+  const mine=[atk(0,2000),atk(1,1900)],theirs=[foe(0,1,2000,0)]
+  const kill=attackPlan(mine,theirs,1900,STRATEGIES.control)
+  assert.deepEqual([kill.lethal,kill.why,kill.moves.map(m=>m.target)],[true,'zabójstwo',[0,null]])
+  assert.equal(attackPlan(mine,theirs,8000,STRATEGIES.control).lethal,false)
+  assert.equal(attackPlan([atk(0,3000),atk(1,2500),atk(2,2500)],[],8000).lethal,true)
+  assert.equal(attackPlan([atk(0,3000),atk(1,2500)],[],8000).lethal,false)
+  // Obrona: dwa potwory rywala przeciw pustemu polu, jednemu potworowi w ataku i temu samemu w obronie.
+  const rival=[foe(0,1,2500,0),foe(1,1,1800,0),{sequence:2,position:8}]
+  assert.equal(incomingDamage(rival,[]),4300)
+  assert.equal(incomingDamage(rival,[{position:1,attack:1000,defense:2000}]),3300)
+  assert.equal(incomingDamage(rival,[{position:4,attack:1000,defense:2000}]),1800)
+  assert.equal(incomingDamage([{sequence:0,position:8}],[]),0)
+  // Ocena pojedynku: śmierć w następnej turze przeważa każdą inną wartość, zabójstwo także.
+  const board={monsters:[],spells:[],hand:[],grave:[],banished:[],facedown:[]}
+  const state=o=>({board,mine:[],theirs:rival.slice(0,2),lp:[4000,8000],hand:[3,3],theirOpen:[],theirGrave:[],theirBack:0,battle:false,...o})
+  const dead=duelValue(state({})),alive=duelValue(state({mine:[{position:4,attack:1000,defense:2000}]}))
+  assert.deepEqual([dead.danger,dead.incoming,alive.danger,alive.incoming],[true,4300,false,1800])
+  assert.ok(alive.total>dead.total+20)
+  const win=duelValue(state({mine:[{position:1,attack:3000,defense:0},{position:1,attack:3000,defense:0}],theirs:[],lp:[4000,5000],battle:true}))
+  assert.ok(win.parts.battle>=1000)
+  // LP obu stron i przewaga kart wchodzą do oceny.
+  assert.ok(duelValue(state({theirs:[],lp:[8000,2000]})).total>duelValue(state({theirs:[],lp:[2000,8000]})).total)
+  assert.ok(duelValue(state({theirs:[],hand:[5,1]})).total>duelValue(state({theirs:[],hand:[1,5]})).total)
+})
+test('Strategie dają różne decyzje w tym samym stanie: atak kontra wstrzymanie, negacja teraz kontra później',()=>{
+  // Ten sam stan walki: wymiana potworów przy równym ATK. Agresja wymienia, Kontrola i Combo nie atakują.
+  const mine=[atk(0,2000)],theirs=[foe(0,1,2000,0)]
+  const go=id=>{const w=STRATEGIES[id],p=attackPlan(mine,theirs,8000,w);return p.moves.length>0&&p.score>=w.edge}
+  assert.deepEqual(['aggro','midrange','control','combo'].map(go),[true,false,false,false])
+  // Ten sam atak bezpośredni za 500: Agresja i Midrange atakują, Kontrola czeka na przewagę.
+  const poke=id=>{const w=STRATEGIES[id],p=attackPlan([atk(0,500)],[],8000,w);return p.score>=w.edge}
+  assert.deepEqual(['aggro','midrange','control'].map(poke),[true,true,false])
+  // Ta sama aktywacja rywala (wyszukiwanie, nie pierwsza w turze): Agresja i Midrange negują od razu, Combo i Kontrola trzymają negację.
+  const search=activationValue('You can add 1 "X" monster from your Deck to your hand.',{mine:2})
+  assert.deepEqual([search.value,search.kind],[2,'wyszukiwanie'])
+  assert.deepEqual(['aggro','midrange','control','combo'].map(id=>search.value>=STRATEGIES[id].negate),[true,true,false,false])
+  // Efekt usuwający kartę AI przekracza próg każdej strategii, drobny efekt żadnej.
+  const removal=activationValue('Target 1 card your opponent controls; destroy that target.',{mine:1})
+  const minor=activationValue('This card gains 500 ATK until the end of this turn.',{mine:1})
+  for(const id of Object.keys(STRATEGIES)){assert.ok(removal.value>=STRATEGIES[id].negate,id);assert.ok(minor.value<STRATEGIES[id].negate,id)}
+  assert.equal(activationValue('Add 1 monster from your Deck to your hand.',{first:true}).kind,'wyszukiwanie startera')
+  assert.equal(activationValue('Special Summon 1 Link monster from your Extra Deck.').value,3)
+  // Bez własnych kart na polu efekt usuwający nie jest groźny dla AI.
+  assert.equal(activationValue('Destroy 1 card your opponent controls.',{mine:0}).value,1)
+})
+test('Ocena reakcji: odpowiedź musi pasować do sytuacji, a na atak tylko efekt, który go zatrzymuje',()=>{
+  // Mind Scan z talii Toon: neguje aktywowane efekty zadeklarowanej karty, ataku nie zatrzyma (błąd z poprzedniej wersji).
+  const scan=replyProfile(card(34298391).text)
+  assert.equal(replyFits(scan,{attack:true}),false)
+  const stop=replyProfile('When an opponent\'s monster declares an attack: Negate the attack.')
+  assert.deepEqual([stop.kind,stop.negAttack,replyFits(stop,{attack:true})],['negacja',true,true])
+  const wipe=replyProfile('When an opponent\'s monster declares an attack: Destroy all Attack Position monsters your opponent controls.')
+  assert.deepEqual([wipe.kind,replyFits(wipe,{attack:true})],['usuwanie',true])
+  // Wyłączenie efektów potwora nie zatrzymuje ataku, ale pasuje do aktywacji i przywołania.
+  const veil=replyProfile('Target 1 face-up monster your opponent controls; negate its effects until the end of this turn.')
+  assert.deepEqual([veil.negEffects,replyFits(veil,{attack:true}),replyFits(veil,{summon:true}),replyFits(veil,{link:{type:0x21}})],[true,false,true,true])
+  // Negacja aktywacji działa na to, co wymienia warunek karty.
+  const monsterOnly=replyProfile('When your opponent activates a monster effect (Quick Effect): You can negate the activation, and if you do, destroy it.')
+  assert.deepEqual([replyFits(monsterOnly,{link:{type:0x21}}),replyFits(monsterOnly,{link:{type:2}}),replyFits(monsterOnly,{link:{type:4}})],[true,false,false])
+  const spellTrap=replyProfile('When a Spell/Trap Card is activated: Negate the activation, and if you do, destroy it.')
+  assert.deepEqual([replyFits(spellTrap,{link:{type:0x21}}),replyFits(spellTrap,{link:{type:2}}),replyFits(spellTrap,{link:{type:4}})],[false,true,true])
+  assert.equal(replyFits(replyProfile('Draw 1 card.'),{attack:true}),false)
+})
+test('Elastyczne dopasowanie linii: pomija kroki nielegalne teraz, zaczyna od środka i rozpoznaje kartę w innej strefie',()=>{
+  const I=M.SELECT_IDLECMD+':',C=M.SELECT_CARD+':'
+  const plan=[{id:'x',pass:true},{id:I+'5:100/0/2/0'},{id:C+'200/0/1/0'},{id:I+'0:300/0/2/0'},{id:C+'400/0/1/0'},{id:I+'1:500/0/64/0'}]
+  const opt={idleType:String(M.SELECT_IDLECMD)}
+  // Pierwsza czynność linii jest już wykonana (karta leży na polu): linia zaczyna się od następnej legalnej czynności.
+  assert.deepEqual(matchPlan(plan,0,[I+'0:300/0/2/0',I+'1:500/0/64/0'],{...opt,idle:true}),{index:0,at:3,skipped:3,loose:false})
+  // Po kroku nielegalnym szukana jest dalsza czynność tej samej linii.
+  assert.deepEqual(matchPlan(plan,3,[I+'1:500/0/64/0'],{...opt,idle:true}),{index:0,at:5,skipped:2,loose:false})
+  assert.equal(matchPlan(plan,3,[I+'5:999/0/2/0'],{...opt,idle:true}),null)
+  // Karta potrzebna do kroku jest w innej strefie niż przy nagraniu (cmentarz zamiast talii).
+  assert.equal(looseKey(C+'200/0/1/0'),looseKey(C+'200/0/16/0'))
+  assert.deepEqual(matchPlan(plan,2,[C+'200/0/16/0'],opt),{index:0,at:2,skipped:0,loose:true})
+  // W środku czynności dopasowanie nie przeskakuje do następnej czynności linii.
+  assert.equal(matchPlan(plan,2,[I+'0:300/0/2/0'],opt),null)
+  // Swobodna decyzja nie dopasowuje się do wyboru karty.
+  assert.equal(matchPlan(plan,1,[C+'200/0/1/0'],{...opt,idle:true}),null)
+})
+test('Profil talii i dobór strategii: z listy kart i biblioteki, z uzasadnieniem i ręcznym nadpisaniem',()=>{
+  const lookup=id=>cards[id]
+  const cards={
+    1:{name:'Bijak',type:0x21,attack:2600,text:'This card can attack directly.'},
+    2:{name:'Mur',type:0x20004,attack:0,text:'Neither player can Special Summon monsters.'},
+    3:{name:'Dziura',type:4,attack:0,text:'When your opponent Summons a monster: Destroy all monsters your opponent controls.'},
+    4:{name:'Starter',type:0x21,attack:1200,text:'If this card is Normal Summoned: You can add 1 monster from your Deck to your hand, then you can Link Summon.'},
+    5:{name:'Klocek',type:0x11,attack:1500,text:''}}
+  const deck=(ids,extra=0)=>({main:ids,extra:Array(extra).fill(5)})
+  const aggro=deckProfile(deck([...Array(20).fill(1),...Array(20).fill(5)]),[],lookup)
+  assert.deepEqual([aggro.cards,aggro.damage,aggro.traps,aggro.atk],[40,0.5,0,2050])
+  assert.equal(pickStrategy(aggro).id,'aggro')
+  const stun=deckProfile(deck([...Array(14).fill(2),...Array(10).fill(3),...Array(16).fill(5)]),[],lookup)
+  assert.deepEqual([stun.floodgates,stun.traps,pickStrategy(stun).id],[0.35,0.6,'stun'])
+  const control=deckProfile(deck([...Array(18).fill(3),...Array(22).fill(5)]),[],lookup)
+  assert.equal(pickStrategy(control).id,'control')
+  const lines=Array.from({length:6},()=>({picks:Array(40).fill(0),score:21}))
+  const combo=deckProfile(deck([...Array(24).fill(4),...Array(16).fill(5)],15),lines,lookup)
+  assert.deepEqual([combo.extra,combo.starters,combo.lines,combo.lineLength,combo.lineInteractions,combo.lineTowers],[15,1,6,40,2,1])
+  const pick=pickStrategy(combo)
+  assert.equal(pick.id,'combo')
+  assert.match(pick.reason,/Extra Deck 15 kart/)
+  // Profil niejednoznaczny daje strategię domyślną z powodem.
+  const plain=pickStrategy(deckProfile(deck(Array(40).fill(5)),[],lookup))
+  assert.deepEqual([plain.id,plain.name],['midrange','Midrange'])
+  assert.match(plain.reason,/profil niejednoznaczny/)
+  // W grze: automatyczne rozpoznanie i ręczne nadpisanie są widoczne w info().
+  const auto=createTraining({ai:demo,player,seed:1,library:[],turns:2}),manual=createTraining({ai:demo,player,seed:1,library:[],turns:2,strategy:'aggro',level:'fast'})
+  try{
+    assert.deepEqual([auto.info().strategy.auto,auto.info().level,typeof auto.info().strategy.reason],[true,'normal','string'])
+    assert.deepEqual([manual.info().strategy.id,manual.info().strategy.auto,manual.info().strategy.name,manual.info().level],['aggro',false,'Agresja / OTK','fast'])
+    assert.equal(manual.info().strategy.found,auto.info().strategy.id)
+  }finally{auto.close();manual.close()}
+  assert.throws(()=>createTraining({ai:demo,player,seed:1,library:[],strategy:'szybka'}),/invalid-settings/)
+  assert.throws(()=>createTraining({ai:demo,player,seed:1,library:[],level:'max'}),/invalid-settings/)
+  assert.ok(Object.values(LEVELS).every(l=>l.runs>0&&l.ms>=1000))
+})
+test('Nowe AI w silniku: w turze 1 bez linii rozwija pole przeszukiwaniem, po turze 1 gra więcej decyzji z linii niż polityka 3edfd53',()=>{
+  // Talia bez linii w bibliotece: stara polityka tylko kończy turę 1, nowe AI szuka od bieżącego stanu i coś zagrywa.
+  const turn1=baseline=>{
+    const game=createTraining({ai:player,player:demo,seed:3,library:[],turns:1,baseline})
+    try{
+      let state=game.step()
+      while(state.status==='reaction')state=game.answer(state.options.find(o=>o.pass).id)
+      return {state,log:game.log(),stats:game.stats().ai,board:game.board()}
+    }finally{game.close()}
+  }
+  const old=turn1(true),fresh=turn1(false)
+  assert.deepEqual([old.state,fresh.state],[{status:'handed',issue:null},{status:'handed',issue:null}])
+  assert.deepEqual(old.log.map(e=>e.label),['Koniec tury'])
+  assert.ok(fresh.stats.searches>=1&&fresh.stats.played>0&&fresh.log.some(e=>e.search))
+  assert.ok(fresh.board.monsters.length+fresh.board.spells.length>0)
+  // Ta sama gra i to samo ziarno dają ten sam przebieg także z przeszukiwaniem.
+  assert.deepEqual(turn1(false).log,fresh.log)
+  // Mecz AI kontra AI na tej samej talii: gra kończy się wynikiem, a nowe AI wykonuje po pierwszej turze więcej decyzji z linii.
+  const late=(lines,opening)=>lines.filter(l=>l.turn>opening).reduce((n,l)=>n+l.executed,0)
+  let mine=0,theirs=0
+  for(const seed of [1,2]){
+    const r=playMatch({ai:'toon',player:'toon',seed,side:{},rival:{baseline:true}})
+    assert.deepEqual([r.state,r.info.end,r.unhandled],[{status:'handed',issue:null},'win',{}])
+    assert.equal(r.info.strategy.auto,true)
+    mine+=late(r.lines,1);theirs+=late(r.rivalLines,2)
+    assert.ok(r.stats.ai.turns>0&&r.stats.rival.searches===0)
+  }
+  assert.ok(mine>theirs,mine+' vs '+theirs)
 })

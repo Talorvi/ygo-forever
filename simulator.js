@@ -1,13 +1,15 @@
 import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} from 'ocgcore-wasm'
 import {duelSteps,run} from './engine.js'
-import {choices} from './decisions.js'
+import {choices,equal} from './decisions.js'
 import {key as matchKey} from './match.js'
 import {isOwn} from './manual-data.js'
 import {shuffle} from './trials.js'
 import {stepTracker,stepEffect,stepDesc} from './step-notes.js'
 import {parsePsct} from './psct.js'
 import {card,name} from './cards.js'
-import {priority} from './discovery.js'
+import {priority,deepen} from './discovery.js'
+import {traits} from './evaluate.js'
+import {STRATEGIES,LEVELS,deckProfile,pickStrategy,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan} from './sim-ai.js'
 
 // Trening z AI. Tura 1: AI prowadzi linię z biblioteki, gracz odpowiada w oknach reakcji.
 // Tury parzyste: gracz prowadzi swoją turę przez legalne opcje silnika, a AI odpowiada interakcjami.
@@ -298,26 +300,57 @@ function openTable({sides,seed,turns,swap},onMessages){
   }
 }
 
+// Odpowiedź za rywala w symulacji: AI nie zna jego ręki ani zakrytych kart, więc zakłada pas, zgodę na własny efekt rywala
+// i pierwszą legalną opcję przy wyborze obowiązkowym. Swobodna decyzja rywala kończy symulację.
+function autoRival(m){
+  const skip=pass(m)
+  if(skip)return skip
+  if(m.type===M.SELECT_IDLECMD||m.type===M.SELECT_BATTLECMD)return null
+  const legal=playerChoices(m,{main:[],extra:[]})
+  if(m.type===M.SELECT_EFFECTYN)return legal.find(c=>c.response.yes)?.response
+  if(m.type===M.SELECT_YESNO)return legal.find(c=>c.response.yes===(Number(m.description)===31))?.response
+  return legal[0]?.response??defaults(m)
+}
+function lpFeed(lp,m){
+  if(m.type===M.DAMAGE||m.type===M.PAY_LPCOST)lp[m.player]=Math.max(0,lp[m.player]-m.amount)
+  else if(m.type===M.RECOVER)lp[m.player]+=m.amount
+  else if(m.type===M.LPUPDATE&&Number.isFinite(m.lp))lp[m.player]=m.lp
+}
+const IDLE_TYPE=String(M.SELECT_IDLECMD),SIM_CHECKS=4,SEARCH_DEPTH=40,SEARCHES=2
+
 // Decyzje jednej strony. Mózg widzi siebie zawsze jako stronę 0 i zna tylko to, co ta strona widzi przy stole.
-function createBrain({deck,library,unknown=()=>null}){
-  const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map()
+// baseline: polityka z wersji 3edfd53 (linie od pierwszego kroku, zachłanna polityka zapasowa, reakcje z samego tekstu), do porównań.
+// strategy: wagi i progi (sim-ai.js), level: budżet przeszukiwania, fork(listener): kopia pojedynku w bieżącym stanie.
+function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null}){
+  const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000]
+  const w=STRATEGIES[strategy]??STRATEGIES.midrange,think=LEVELS[level]??LEVELS.normal,turnMs=baseline?AI_MS:AI_MS+think.ms
+  // Liczniki do pomiaru (npm run test:duel): przeszukiwania, ile razy dały coś lepszego niż zachłanny przebieg, sprawdzenia reakcji w silniku.
+  const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0}
   let turn=0,own=false,phase=null,current=null,reason=null,summoned=null,answered=0,linkSerial=0,extra=0,made=0
   let acts=0,swings=0,clock=0,aim=null,strike=null,focus=null
+  let searches=0,planned=false,checks=0,theirActs=0,lastKey=null
   function feed(messages){
     for(const m of messages){
       if(m.type===M.NEW_TURN){
         turn++
         own=m.player===0
+        if(own)stats.turns++
         // Nowa tura: linia z poprzedniej tury jest zamknięta, a limity i próby linii liczą się od zera.
         if(current)leave('turn-end')
-        if(turn>1){tried.clear();extra=made=acts=swings=0;used.clear()}
+        if(turn>1||!baseline){tried.clear();extra=made=acts=swings=0;used.clear()}
         aim=strike=focus=null
+        searches=checks=theirActs=0
+        planned=false
         clock=Date.now()
       }
+      lpFeed(lp,m)
       if(m.type===M.ATTACK)strike=m.card.controller===1?{card:m.card,target:m.target}:null
       if(m.type===M.BATTLE||m.type===M.ATTACK_DISABLED||m.type===M.DAMAGE_STEP_START)strike=null
       if(m.type===M.NEW_PHASE){phase=m.phase;summoned=null}
-      if(m.type===M.CHAINING)links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description})
+      if(m.type===M.CHAINING){
+        links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description,size:m.chain_size})
+        if(m.triggering_controller===1)theirActs++
+      }
       if(m.type===M.CHAIN_END){links.length=0;focus=null}
       if((m.type===M.SUMMONING||m.type===M.SPSUMMONING||m.type===M.FLIPSUMMONING)&&m.controller===1)summoned={code:m.code}
     }
@@ -331,6 +364,12 @@ function createBrain({deck,library,unknown=()=>null}){
     return plans.get(line)
   }
   function leave(why){
+    if(current.search){
+      // Po przerwanym planie z przeszukiwania wolno szukać jeszcze raz, o ile zostały próby.
+      planned=why==='complete'||searches>=SEARCHES
+      current=null
+      return
+    }
     current.end=reason=why
     current=null
   }
@@ -346,7 +385,7 @@ function createBrain({deck,library,unknown=()=>null}){
       }
       const at=first?0:p.findIndex(g=>!g.pass)
       if(!first&&!legal.some(c=>key(m,c)===p[at]?.id)){tried.delete(line);continue}
-      current={line,plan:p,offset:at,executed:0,end:null,turn}
+      current={line,plan:p,offset:at,executed:0,skipped:0,drift:0,end:null,turn}
       lines.push(current)
       reason=null
       return true
@@ -354,11 +393,167 @@ function createBrain({deck,library,unknown=()=>null}){
     if(first)reason='no-line'
     return true
   }
+  // Elastyczny wybór linii na niepustym polu: linia nie musi pasować do ręki ani zaczynać się od pierwszego kroku.
+  // Wystarczy, że któraś jej czynność jest teraz legalna (także z kartą w innej strefie niż przy nagraniu); wcześniejsze kroki są pomijane.
+  function adoptAny(m,value,legal){
+    const hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
+    const keys=legal.map(c=>key(m,c))
+    const pool=library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&!tried.has(l))
+      .map(l=>({l,fit:fits(hand,l.opening),share:l.opening.filter(id=>near.has(id)).length/Math.max(1,l.opening.length)}))
+      .filter(x=>x.fit||x.share>0)
+      .sort((a,b)=>Number(isOwn(b.l))-Number(isOwn(a.l))||Number(b.fit)-Number(a.fit)||(b.l.score??0)-(a.l.score??0)||b.share-a.share).slice(0,12)
+    for(const {l} of pool){
+      if(Date.now()-clock>turnMs)break
+      const p=plan(l)
+      if(!p)continue
+      const hit=matchPlan(p,0,keys,{idle:true,idleType:IDLE_TYPE})
+      if(!hit)continue
+      tried.add(l)
+      current={line:l,plan:p,offset:hit.at,executed:0,skipped:hit.at,drift:0,end:null,turn}
+      lines.push(current)
+      reason=null
+      return true
+    }
+    return false
+  }
   // Potwory na polu ze statystykami. U rywala zakryte potwory zostają bez kodu i statystyk: AI ich nie zna.
   function monsters(query,p){
     return query(p,4,0x303).map((c,sequence)=>c&&{sequence,position:c.position,...(p===1&&c.position&10?{}:{code:c.code,attack:c.attack,defense:c.defense})}).filter(Boolean)
   }
-  // Polityka zapasowa AI w jego turach po turze 1: rozwijaj według rankingu solvera, atakuj, gdy to się opłaca, zakończ turę.
+  // Stan pojedynku od strony AI: własne pole w całości, u rywala tylko to, co odkryte, oraz liczby kart.
+  function features(v,points=lp){
+    const mine=monsters(v.query,0),theirs=monsters(v.query,1),back=v.query(1,8).filter(Boolean)
+    return {mine:mine.map(({position,attack,defense})=>({position,attack,defense})),theirs,lp:points.slice(),
+      hand:[v.hand(0).length,v.query(1,2).filter(Boolean).length],
+      theirOpen:[...theirs.filter(t=>t.code).map(t=>t.code),...back.filter(c=>!(c.position&10)).map(c=>c.code)],
+      theirGrave:v.query(1,16).filter(Boolean).map(c=>c.code),theirBack:back.filter(c=>c.position&10).length,battle:turn>1&&phase===4}
+  }
+  const rated=new Map()
+  function rate(b){
+    const k=JSON.stringify(b)
+    if(!rated.has(k)){
+      if(rated.size>4000)rated.clear()
+      rated.set(k,duelValue({...b.duel,board:b},w).total)
+    }
+    return rated.get(k)
+  }
+  const stateOf=v=>({...v.snapshot(),duel:features(v)})
+  // Przeszukiwanie od bieżącego stanu metodą 1.3: każda rozgrywka to kopia pojedynku odtworzona od początku z zapisanych odpowiedzi,
+  // dalej grana do końca Main Phase; wynik to najlepiej ocenione pole po drodze (ocena pojedynku, nie samego pola).
+  // Zwraca plan (klucze znaczeń decyzji) albo null, gdy nic nie przebija bieżącego stanu.
+  function search(value){
+    searches++
+    stats.searches++
+    const start=Date.now(),deadline=Math.min(clock+turnMs-200,start+think.ms)
+    const keysOf=new WeakMap(),base=rate(stateOf(value))
+    let runs=0,greedy=null
+    const runner=(d,o,visit,settings)=>{
+      runs++
+      const points=lp.slice()
+      let alive=true,last=null
+      const f=fork(ms=>{
+        settings?.onMessages?.(ms)
+        for(const x of ms){lpFeed(points,x);if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false}
+      })
+      try{
+        let v=f.value
+        for(let n=0;n<400&&v&&!v.over&&alive;n++){
+          const q=v.msg
+          let r
+          if(q.player===1)r=autoRival(q)
+          else{
+            if(q.type===M.SELECT_BATTLECMD)break
+            const now=v
+            r=visit(q,()=>last={...now.snapshot(),duel:features(now,points)},now.extra,now.layout)
+            if(r){
+              const c=choices(q,deck).find(c=>equal(c.response,r))
+              if(c)keysOf.set(r,{id:key(q,c),pass:q.type===M.SELECT_CHAIN&&r.index===null})
+            }
+          }
+          if(!r)break
+          v=f.next(r)
+        }
+      }finally{f.close()}
+      // Pierwsza rozgrywka jest zachłanna (ranking solvera do końca): to odpowiednik samej polityki zapasowej.
+      if(runs===1)greedy=last
+    }
+    let found
+    try{found=deepen(deck,[],{runs:think.runs,depth:SEARCH_DEPTH,run:runner,outcome:rate,deadline})}catch{found={lines:[]}}
+    stats.runs+=runs
+    stats.searchMs+=Date.now()-start
+    let best=null
+    for(const l of found.lines){
+      const total=rate(l.board)-0.01*l.steps.length
+      if(!best||total>best.total)best={total,l}
+    }
+    if(best&&greedy&&best.total>rate(greedy)+0.05)stats.better++
+    if(!best||best.total<base+0.1)return null
+    const steps=best.l.steps.map(s=>keysOf.get(s.response))
+    if(steps.some(s=>!s))return null
+    return steps
+  }
+  // Plan ataków na bieżące pole. ready: potwory, które mogą atakować (z komunikatu silnika albo wszystkie odkryte w ataku).
+  function strikes(m,value,all){
+    const mine=monsters(value.query,0),theirs=monsters(value.query,1)
+    const ready=m?.attacks?m.attacks.map((c,index)=>({id:index,attack:mine.find(o=>o.sequence===c.sequence)?.attack??0,direct:!!c.can_direct&&theirs.length>0}))
+      :mine.filter(c=>c.position&(all?5:1)).map(c=>({id:c.sequence,attack:c.attack}))
+    return {plan:attackPlan(ready,theirs,lp[1],w),mine,theirs}
+  }
+  // Polityka poza linią i planem. Rozwój pola tylko wtedy, gdy przeszukiwanie nie doszło do skutku (limit czasu albo brak kopii pojedynku);
+  // potem obrona (Set, pozycje), Battle Phase według przeliczonego planu i koniec tury.
+  function policyNew(m,legal,value,tired,online){
+    const move=(step,open)=>step&&{step,off:true,...(open?{open:true}:{})}
+    if(m.type===M.SELECT_BATTLECMD){
+      const end=m.to_ep||m.to_m2?{label:'Koniec Battle Phase',response:battle(m.to_ep?3:2,null)}:null
+      const {plan}=tired||swings>=AI_ATTACKS||!m.attacks.length?{plan:{moves:[]}}:strikes(m,value)
+      const go=plan.moves.length&&(plan.lethal||swings>0||plan.score>=w.edge)
+      if(!go&&(end||!m.attacks.length))return move(end,true)
+      if(plan.lethal&&!swings)stats.lethal++
+      swings++
+      const hit=plan.moves[0]
+      aim=hit?{index:hit.id,direct:hit.target==null,target:hit.target}:{index:0,direct:true}
+      return move({label:'Atak · '+name(m.attacks[aim.index].code),response:battle(1,aim.index)},true)
+    }
+    if(m.type===M.SELECT_IDLECMD){
+      if(!tired&&phase===4){
+        const {plan,mine,theirs}=strikes(null,value,true)
+        const rivalAtk=Math.max(0,...theirs.filter(c=>c.position&1&&c.attack!=null).map(c=>c.attack))
+        const hit=incomingDamage(theirs,mine),danger=hit>=lp[0]
+        if(!planned&&acts<AI_ACTIONS){
+          const step=developChoice(m,deck,used,danger?Infinity:rivalAtk,c=>kindOf(c)==='negacja')
+          if(step){acts++;used.set(step.id,(used.get(step.id)||0)+1);return move(step)}
+        }
+        // Pułapki i quick-play z ręki idą na pole zakryte także po planie: to interakcje na turę rywala.
+        if(!used.has('sets')||used.get('sets')<5){
+          const i=m.spell_sets.findIndex(c=>{const d=card(c.code)||{};return d.type&4||d.type&0x10000})
+          if(i>=0){used.set('sets',(used.get('sets')||0)+1);return move({label:'Ustaw · '+name(m.spell_sets[i].code),response:idle(4,i)})}
+        }
+        // Obrona: gdy rywal ma na polu obrażenia zabijające AI albo AI nie ma żadnego potwora przeciw jego atakującym, potwór idzie na pole zakryty.
+        if(m.monster_sets.length&&!used.has('set')&&(danger||!mine.length&&theirs.some(t=>t.attack>0))){
+          const i=m.monster_sets.map((c,i)=>[card(c.code)?.defense??0,i]).sort((a,b)=>b[0]-a[0])[0][1]
+          used.set('set',1)
+          stats.defended++
+          return move({label:'Set potwora · '+name(m.monster_sets[i].code),response:idle(Idle.SELECT_MONSTER_SET,i)})
+        }
+        const attacking=new Set(plan.lethal||plan.score>=w.edge?plan.moves.map(x=>x.id):[])
+        for(let i=0;i<m.pos_changes.length;i++){
+          const c=m.pos_changes[i],o=mine.find(x=>x.sequence===c.sequence)
+          if(!o||used.has('pos:'+c.sequence))continue
+          // Do ataku: potwór w obronie, którego plan ataków chce użyć. Do obrony: potwór bez ataku w planie, gdy to zmniejsza obrażenia w następnej turze.
+          const toAttack=o.position&4&&attacking.has(c.sequence)
+          const toDefense=o.position&1&&!attacking.has(c.sequence)&&(danger||hit>=2000)&&incomingDamage(theirs,mine.map(x=>x===o?{...x,position:4}:x))<hit
+          if(!toAttack&&!toDefense)continue
+          used.set('pos:'+c.sequence,1)
+          if(toDefense)stats.defended++
+          return move({label:'Zmień pozycję · '+name(c.code),response:idle(Idle.SELECT_POS_CHANGE,i)},true)
+        }
+        if(m.to_bp&&plan.moves.length&&(plan.lethal||plan.score>=w.edge))return move({label:'Battle Phase',response:idle(Idle.TO_BP,null)},true)
+      }
+      return move(fallback(m,legal)??(m.to_bp?{label:'Battle Phase',response:idle(Idle.TO_BP,null)}:legal[0]),true)
+    }
+    return policy(m,legal,value,tired,online)
+  }
+  // Polityka zapasowa z wersji 3edfd53: rozwijaj według rankingu solvera, atakuj silniejszym potworem albo w puste pole, zakończ turę.
   // tired: limit decyzji albo czasu na turę minął, więc zostaje tylko najkrótsza droga do końca tury.
   function policy(m,legal,value,tired,online){
     const {query,snapshot}=value,move=(step,open)=>step&&{step,off:true,...(open?{open:true}:{})}
@@ -462,6 +657,47 @@ function createBrain({deck,library,unknown=()=>null}){
     const step=fallback(m,legal)
     return step&&{step,off:true}
   }
+  // Własna tura nowego AI: linia z biblioteki dopasowana elastycznie, potem przeszukiwanie od bieżącego stanu, na końcu polityka.
+  function decideNew(m,value){
+    const legal=choices(m,deck),idle=m.type===M.SELECT_IDLECMD
+    const tired=made>=AI_DECISIONS||Date.now()-clock>turnMs
+    if(tired&&current)leave('limit')
+    for(let n=0;n<16&&!tired;n++){
+      if(!current){
+        if(!idle||phase!==4||planned)break
+        if(extra<3){extra++;if(adoptAny(m,value,legal))continue}
+        if(fork&&searches<SEARCHES&&Date.now()-clock<turnMs-400){
+          const steps=search(value)
+          if(steps?.length){current={search:true,plan:steps,offset:0,executed:0,skipped:0,drift:0,turn};continue}
+          planned=true
+        }
+        break
+      }
+      const p=current.plan
+      while(p[current.offset]?.pass&&m.type!==M.SELECT_CHAIN)current.offset++
+      const goal=p[current.offset]
+      const exact=goal&&legal.find(c=>key(m,c)===goal.id)
+      if(exact){current.offset++;current.executed++;current.drift=0;if(current.search)stats.played++;return {step:exact}}
+      // Okno łańcucha, którego plan nie przewiduje: pas, plan zostaje.
+      if(!idle&&pass(m))break
+      const hit=goal&&matchPlan(p,current.offset,legal.map(c=>key(m,c)),{idle,idleType:IDLE_TYPE})
+      if(hit){
+        current.skipped+=hit.at-current.offset
+        current.offset=hit.at+1;current.executed++;current.drift=0
+        if(current.search)stats.played++
+        return {step:legal[hit.index]}
+      }
+      if(idle){
+        // Żadna dalsza czynność planu nie jest legalna: plan jest wykonany albo przestał pasować.
+        leave(p.slice(current.offset).some(g=>!g.pass)?'diverged:'+M[m.type]:'complete')
+        continue
+      }
+      // Wybór obowiązkowy poza planem (inny cel, inna strefa): odpowiada polityka, plan wraca przy następnej swobodnej decyzji.
+      if(++current.drift>12)leave('diverged:'+M[m.type])
+      break
+    }
+    return policyNew(m,legal,value,tired,!!current)
+  }
   // Tura rywala: AI używa negacji albo usuwania na aktywację, która wyszukuje, przywołuje lub usuwa, oraz po przywołaniu potwora.
   // Zna tylko to, co jawne: kartę i efekt na łańcuchu oraz odkryte karty rywala.
   const kindOf=c=>replyKind(effectText(c.code,c.location,c.description))
@@ -472,9 +708,9 @@ function createBrain({deck,library,unknown=()=>null}){
     if(strike){
       const from=query(1,4,0x303)[strike.card.sequence],to=strike.target&&query(0,4,0x303)[strike.target.sequence]
       const why=attackThreat(from,strike.target?to??{position:1,attack:0}:null)
-      if(why)return {why,code:from.code,attack:strike.card}
+      if(why)return {why,code:from.code,attack:strike.card,from,to}
     }
-    return summoned&&phase&0x104?{why:'przywołanie',code:summoned.code}:null
+    return summoned&&phase&0x104?{why:'przywołanie',code:summoned.code,summon:true}:null
   }
   function use(c,kind,on){
     if(on.top)answered=on.top.id
@@ -484,6 +720,7 @@ function createBrain({deck,library,unknown=()=>null}){
   }
   // Okno łańcucha: negacja albo usuwanie z legalnych opcji, jeśli jest na co odpowiedzieć.
   function counter(m,legal,value){
+    if(!baseline)return counterNew(m,legal,value)
     const on=opening(value)
     if(!on?.why)return null
     const best=replyChoice(m.selects.map(kindOf),!!on.attack)
@@ -491,6 +728,107 @@ function createBrain({deck,library,unknown=()=>null}){
     if(!step)return null
     use(m.selects[best.index],best.kind,on)
     return {step,off:true,against:on.code,why:on.why}
+  }
+  // Ile warte jest to, na co AI może odpowiedzieć: aktywacja według tekstu efektu, atak według obrażeń i strat, przywołanie według potwora.
+  function stake(on,value){
+    if(on.top){
+      const c=card(on.top.code)||{},mine=value.query(0,4).filter(Boolean).length+value.query(0,8).filter(Boolean).length
+      const v=activationValue(effectText(on.top.code,on.top.location,on.top.description).text,{mine,first:theirActs<=1,extra:!!(c.type&0x4802040)&&on.top.location===4})
+      return {value:v.value,why:v.kind}
+    }
+    if(on.attack){
+      const hit=on.from?.attack??0
+      if(!strike?.target)return {value:hit>=lp[0]?5:hit>=2000?2.5:1.5,why:on.why}
+      return {value:2+(on.to?.code?traits(on.to.code).board.worth/2:0),why:on.why}
+    }
+    const c=card(on.code)||{}
+    return {value:c.type&0x4802040?3:(c.attack||0)>=2500?2.5:1.5,why:on.why}
+  }
+  // Odruchy bez zużywania interakcji: pas, odmowa pytania, cele według wartości. Używane także w symulacji odpowiedzi.
+  function reflex(m,legal,willing){
+    if(m.type===M.SELECT_CHAIN)return m.forced?legal[0]:legal.find(c=>c.response.index===null)
+    if(m.type===M.SELECT_EFFECTYN)return legal.find(c=>c.response.yes===!!willing)
+    if(m.type===M.SELECT_YESNO)return legal.find(c=>c.response.yes===false)
+    if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD||m.type===M.SELECT_TRIBUTE)return aimed(m,legal)?.step
+    return legal[0]
+  }
+  // Krótka symulacja w silniku: co się stanie po tej odpowiedzi. Kopia pojedynku gra do końca łańcucha (albo do końca walki przy ataku).
+  function trial(response,on,aimAt){
+    const seen={negated:false,stopped:false,lp:lp.slice(),done:false}
+    const size=on.top?.size
+    const f=fork(ms=>{
+      for(const x of ms){
+        lpFeed(seen.lp,x)
+        if((x.type===M.CHAIN_NEGATED||x.type===M.CHAIN_DISABLED)&&(size==null||x.chain_size===size))seen.negated=true
+        if(x.type===M.ATTACK_DISABLED)seen.stopped=true
+        if(on.attack?x.type===M.DAMAGE_STEP_END||x.type===M.NEW_PHASE||x.type===M.NEW_TURN:x.type===M.CHAIN_END)seen.done=true
+      }
+    })
+    const kept=focus
+    try{
+      focus=aimAt
+      let v=f.value&&f.next(response)
+      for(let n=0;n<80&&v&&!v.over&&!seen.done;n++){
+        const q=v.msg
+        const r=q.player===1?autoRival(q):reflex(q,choices(q,deck),true)?.response
+        if(!r)break
+        v=f.next(r)
+      }
+      if(!v)return null
+      const count=(p,location)=>v.query(p,location).filter(Boolean).length
+      const field=[...v.query(1,4),...v.query(1,8)].filter(Boolean).map(c=>c.code)
+      return {...seen,mine:count(0,4),theirs:field.length,field,over:!!v.over}
+    }catch{return null}finally{focus=kept;f.close()}
+  }
+  // Odpowiedź nowego AI: wartość tego, na co odpowiada, musi przekroczyć próg strategii; efekt musi pasować do sytuacji
+  // (tekst: co neguje albo usuwa), a gdzie to tanie, kopia pojedynku w silniku potwierdza, że odpowiedź coś zmienia.
+  function counterNew(m,legal,value,ask){
+    const on=opening(value)
+    if(!on)return null
+    const s=stake(on,value)
+    on.why=s.why
+    const linkType=on.top?(card(on.top.code)||{}).type||0:0
+    const source=ask?[m]:m.selects
+    const fitting=source.map((c,index)=>{
+      const text=effectText(c.code,c.location,c.description)
+      const profile=replyProfile(text.text)
+      const whole=profile.kind?profile:replyProfile((card(c.code)||{}).text)
+      return {c,index,profile:whole,fits:replyFits(whole,{attack:!!on.attack,summon:!!on.summon,link:{type:linkType}})}
+    }).filter(x=>x.fits)
+    if(!fitting.length)return null
+    // Zapas odpowiedzi obniża próg, zagrożenie życia znosi go całkiem.
+    const mortal=on.attack&&s.value>=5
+    const order=fitting.sort((a,b)=>on.attack?Number(b.profile.negAttack||b.profile.removes)-Number(a.profile.negAttack||a.profile.removes):Number(b.profile.negActivation)-Number(a.profile.negActivation))
+    for(const x of order){
+      const kind=x.profile.kind
+      const limit=mortal?0:(on.attack?w.guard:kind==='negacja'?w.negate:w.remove)-Math.min(1,0.5*(fitting.length-1))
+      if(s.value<limit){stats.held++;continue}
+      const step=ask?legal.find(c=>c.response.yes):legal.find(c=>c.response.index===x.index)
+      if(!step)continue
+      if(fork&&checks<SIM_CHECKS&&Date.now()-clock<turnMs){
+        checks++
+        stats.checks++
+        const before=value.query(1,4).filter(Boolean).length+value.query(1,8).filter(Boolean).length
+        const aimAt=on.attack?on.attack.sequence:null
+        const a=trial(step.response,on,aimAt)
+        let works=true
+        if(a&&on.attack){
+          const idlePass=ask?legal.find(c=>c.response.yes===false):legal.find(c=>c.response.index===null)
+          const b=idlePass&&trial(idlePass.response,on,aimAt)
+          if(b)works=a.stopped||a.lp[0]>b.lp[0]||a.mine>b.mine||a.theirs<b.theirs
+        }else if(a&&on.top){
+          // Odpowiedź na aktywację ma sens, gdy ją neguje albo zdejmuje z pola kartę, która ją aktywowała.
+          const same=list=>list.filter(id=>id===on.top.code).length
+          const had=same([...value.query(1,4),...value.query(1,8)].filter(Boolean).map(c=>c.code))
+          works=a.negated||a.over||same(a.field)<had
+        }
+        else if(a&&on.summon&&x.profile.removes)works=a.theirs<before
+        if(!works){stats.useless++;continue}
+      }
+      use(x.c,kind,on)
+      return {step,off:true,against:on.code,why:on.why}
+    }
+    return null
   }
   // Cele: najcenniejsza jawna karta rywala (przy odpowiedzi na atak sam atakujący); z własnych kart (koszt) najmniej cenna.
   function aimed(m,legal){
@@ -511,6 +849,14 @@ function createBrain({deck,library,unknown=()=>null}){
       return step&&{step,off:true}
     }
     if(m.type===M.SELECT_EFFECTYN){
+      if(!baseline){
+        const hit=counterNew(m,legal,value,true)
+        if(hit)return hit
+        // Własny efekt opcjonalny, który nie jest negacją ani usuwaniem (np. efekt po zniszczeniu), AI przyjmuje.
+        const mineOnly=!replyProfile(effectText(m.code,m.location,m.description).text).kind
+        const step=legal.find(c=>c.response.yes===mineOnly)
+        return step&&{step,off:true}
+      }
       const on=open(),kind=on?.why&&kindOf(m)
       if(kind)use(m,kind,on)
       const step=legal.find(c=>c.response.yes===!!kind)
@@ -534,24 +880,33 @@ function createBrain({deck,library,unknown=()=>null}){
       return starts&&adopt(value.msg,opening,[],true)===false?'invalid-line':null
     },
     move(m,value){
-      const move=own?decide(m,value):react(m,value)
+      const start=Date.now()
+      const move=own?(baseline?decide:decideNew)(m,value):react(m,value)
       made++
-      if(move&&!move.off)move.line=lines.indexOf(current)
+      if(own)stats.ms+=Date.now()-start
+      if(move&&!move.off){
+        if(current?.search){move.line=null;move.search=true}
+        else move.line=lines.indexOf(current)
+      }
       return move
     },
     stop(why){if(current)leave(why)},
-    cursor:()=>({line:lines.indexOf(current),executed:current?.executed??null}),
-    lines:()=>lines.map(l=>({line:l.line,executed:l.executed,total:l.plan.length,end:l.end,turn:l.turn})),
+    cursor:()=>({line:current?.search?-1:lines.indexOf(current),executed:current?.search?null:current?.executed??null}),
+    lines:()=>lines.map(l=>({line:l.line,executed:l.executed,skipped:l.skipped,total:l.plan.length,end:l.end,turn:l.turn})),
     first:()=>lines[0],
     reason:()=>reason,
-    replies:()=>replies.map(r=>({...r}))
+    replies:()=>replies.map(r=>({...r})),
+    stats:()=>({...stats})
   }
 }
 
 // first: kto gra turę 1 ('ai' domyślnie, 'player' albo 'random' z ziarna).
-// rival: zamiast gracza druga strona to drugie AI ({library}); wtedy gra nie zatrzymuje się na pytaniach do gracza.
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null}){
-  if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first))throw Error('invalid-settings')
+// strategy: 'auto' (z profilu talii i biblioteki) albo nazwa strategii z sim-ai.js; level: budżet przeszukiwania na turę.
+// baseline: AI gra polityką z wersji 3edfd53 (punkt odniesienia w pomiarach).
+// rival: zamiast gracza druga strona to drugie AI ({library, strategy, level, baseline}); wtedy gra nie zatrzymuje się na pytaniach do gracza.
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false}){
+  if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
+    ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level])throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
   const main=ai.main.slice(),opponentDeck=player.main.slice()
   shuffle(main,seed)
@@ -568,9 +923,32 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     log.push({label:'nieobsłużone: '+type+' • odpowiedź domyślna',note:null,cards:[],meta:rival?{rival:true,codes:[],phase,turn,system:true}:{line:null,phase,turn,system:true}})
     return response
   }
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false)})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true)})
   const setup={sides:[{...ai,main},{...player,main:opponentDeck}],seed,turns,swap}
+  // Kopia pojedynku w bieżącym stanie: silnik nie umie skopiować stanu, więc nowy pojedynek z tym samym ziarnem dostaje
+  // wszystkie dotychczasowe odpowiedzi. Koszt rośnie z długością gry. listener słyszy dopiero komunikaty po odtworzeniu.
+  function fork(listener){
+    let live=false
+    const copy=openTable(setup,messages=>{if(live)listener?.(messages)})
+    let value=copy.next()
+    for(const r of history){
+      if(!value||value.over)break
+      value=copy.next(r)
+    }
+    live=true
+    return {value,next:r=>copy.next(r),close:()=>copy.close()}
+  }
+  const flipFork=listener=>{
+    const f=fork(listener&&(ms=>listener(mirror(ms))))
+    return {value:f.value&&flipView(f.value),next(r){const v=f.next(mirror(r));return v&&flipView(v)},close:f.close}
+  }
+  // Strategia: wybrana ręcznie albo rozpoznana z profilu talii i biblioteki linii.
+  const choose=(deck,lines,wanted)=>{
+    const auto=pickStrategy(deckProfile(deck,lines))
+    return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
+  }
+  const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
+  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,strategy:plan.id,level,fork})
+  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork})
   const table=openTable(setup,messages=>{
     track.feed(messages)
     // Drugi opis kroków liczony od strony gracza: jego podpowiedzi i jego ogniwa łańcucha.
@@ -616,7 +994,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     if(QUIET.test(step.label))return false
     // Odmowa użycia efektu karty z ukrytej strefy nie jest widoczna dla rywala.
     if(n?.k==='y'&&!n.a&&n.c&&m.location&67)return false
-    log.push({label:step.label,note:n,cards:picked(m,step.response),meta:{line:move.off?null:move.line,phase,turn}})
+    log.push({label:step.label,note:n,cards:picked(m,step.response),meta:{line:move.off?null:move.line,phase,turn,...(move.search?{search:true}:{})}})
     return true
   }
   function ask(m,hand){
@@ -667,6 +1045,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
           if(other){
             const move=other.move(mirror(m),flipView(last))
             if(!move)return finish(M[m.type]??'rival-prompt',last)
+            // Drugie AI: jego decyzje trafiają do przebiegu jako strona rywala, bez opisu kroków.
+            if(!move.silent&&!QUIET.test(move.step.label))log.push({label:move.step.label,note:null,cards:[],meta:{rival:true,codes:[],phase,turn,...(move.search?{search:true}:move.off?{}:{line:move.line})}})
             response=mirror(move.step.response);continue
           }
           const reply=ask(m,hand)
@@ -732,7 +1112,11 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     // Tura, faza i punkty życia [AI, gracz]; winner: 0 AI, 1 gracz, 2 remis, null bez rozstrzygnięcia.
     // end: surrender (poddanie), win (wynik z silnika), turn-limit (limit tur bez rozstrzygnięcia), null w trakcie gry.
     // first: kto gra turę 1; drawn: czy wynik pochodzi z losowania; active: czyja jest bieżąca tura (0 AI, 1 gracz).
-    info:()=>({turn,phase,lp:lp.slice(),winner,turns,end:gave?'surrender':winner!=null?'win':ended&&!issue?'turn-limit':null,first:starter,drawn:first==='random',active}),
+    info:()=>({turn,phase,lp:lp.slice(),winner,turns,end:gave?'surrender':winner!=null?'win':ended&&!issue?'turn-limit':null,first:starter,drawn:first==='random',active,
+      strategy:baseline?{id:'baseline',name:'Polityka 3edfd53',auto:false,reason:'punkt odniesienia'}:{...plan},level}),
+    // Liczniki AI do pomiarów: tury, czas, przeszukiwania, sprawdzenia reakcji. rival: to samo dla drugiego AI.
+    stats:()=>({ai:brain.stats(),rival:other?.stats()??null}),
+    rivalLines:()=>other?.lines()??[],
     // Reakcje AI w turze gracza: karta, rodzaj (negacja/usuwanie), na co i dlaczego. Wszystko to jawne aktywacje.
     replies:()=>brain.replies(),
     unhandled:()=>Object.fromEntries(unhandled),
