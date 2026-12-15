@@ -198,13 +198,20 @@ export function createTraining({ai,player,seed,library}){
     waiting=legal.map(c=>{
       const cards=picked(m,c.response),secret=cards.some(x=>x.controller===0&&concealed(x))
       const isPass=m.type===M.SELECT_CHAIN&&c.response.index===null
-      return {id:++serial,response:c.response,pass:isPass,label:secret?c.label.split(' · ')[0]+' · zakryta karta rywala':isPass?'Pas':c.label,
+      return {id:++serial,response:c.response,pass:isPass,note:secret?null:track.preview({...m,player:0},c),label:secret?c.label.split(' · ')[0]+' · zakryta karta rywala':isPass?'Pas':c.label,
         codes:secret?[]:cards.map(x=>x.code),...(!secret&&cards[0]?{code:cards[0].code}:{}),
         ...(m.type===M.SELECT_CHAIN&&cards[0]?{effect:String(cards[0].description)}:{})}
     })
     asked=m.type
     return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
       options:waiting.map(({response,...o})=>o)}
+  }
+  // Pierwsze pytanie silnika: ręce są rozdane, AI wybiera linię do swojej ręki.
+  function open(value){
+    started=true
+    const opening=value.hand(0)
+    if(opening.length!==5)return finish('opening',value)
+    if(adopt(value.msg,opening,[],true)===false)return finish('invalid-line',value)
   }
   function advance(response,single){
     let paused=false
@@ -219,10 +226,8 @@ export function createTraining({ai,player,seed,library}){
         if(last.over)return finish(null,last)
         const {msg:m,hand}=last
         if(!started){
-          started=true
-          const opening=hand(0)
-          if(opening.length!==5)return finish('opening',last)
-          if(adopt(m,opening,[],true)===false)return finish('invalid-line',last)
+          const stopped=open(last)
+          if(stopped)return stopped
         }
         if(m.player===1){
           const reply=ask(m,hand)
@@ -242,6 +247,16 @@ export function createTraining({ai,player,seed,library}){
     }catch{return finish('engine')}
   }
   return {
+    // Rozdanie bez żadnej decyzji: pierwsze pytanie silnika czeka na step().
+    begin(){
+      if(ended||last)throw Error('not-ready')
+      const next=duel.next()
+      if(next.done)return finish('duel-ended')
+      last=next.value
+      if(last.over)return finish(null,last)
+      resume=last
+      return open(last)??{status:'ready'}
+    },
     // single: zatrzymaj się po każdej pokazanej decyzji AI; inaczej graj do okna reakcji gracza albo końca tury.
     step(single=false){
       if(ended||waiting)throw Error('not-ready')

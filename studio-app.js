@@ -59,13 +59,13 @@ try{
  }
 }catch{}
 function chooseDeck(d){
- stop();ownReset();deck=d;filter='Wszystkie';endFilter=null;picked=null;$('query').value='';line=d.lines[0];frame=0;tab=d.scope==='hands'?'Test talii':'Odtwarzacz';labPage='Ręce';quiz=null;decks();draw()
+ stop();ownReset();trainReset();deck=d;filter='Wszystkie';endFilter=null;picked=null;$('query').value='';line=d.lines[0];frame=0;tab=d.scope==='hands'?'Test talii':'Odtwarzacz';labPage='Ręce';quiz=null;decks();draw()
 }
 $('decks').onchange=()=>chooseDeck(library.get($('decks').value))
 function openLine(l,at=0){
  stop();if(l!==line)picked=null
  line=l;frame=at;quiz=null
- if(tab==='Drzewo'||tab==='Endboardy'||tab===OWN_TAB||tab==='Quiz Toon'&&!line?.probes)tab='Odtwarzacz'
+ if(tab==='Drzewo'||tab==='Endboardy'||tab===OWN_TAB||tab===TRAIN_TAB||tab==='Quiz Toon'&&!line?.probes)tab='Odtwarzacz'
  draw()
 }
 function favorite(){
@@ -428,8 +428,11 @@ function content(){
  clearTimeout(jobPoll)
  v.replaceChildren()
  // Silnik trybu ręcznego działa tylko przy otwartej zakładce; ręka i wybory zostają do powrotu.
- if(tab!==OWN_TAB)ownStop()
+ // Trening z AI liczy w tym samym workerze; wyjście z obu zakładek go zamyka i kończy rozpoczętą turę.
+ if(tab!==TRAIN_TAB)trainLeave()
+ if(tab!==OWN_TAB&&tab!==TRAIN_TAB){ownStop();trainReset()}
  if(tab===OWN_TAB){ownView();return}
+ if(tab===TRAIN_TAB){trainView();return}
  if(tab==='Kolejka'){desktopHome();return}
  if(tab==='Test talii'){laboratory();return}
  if(tab==='Nauka'){learning();return}
@@ -456,7 +459,7 @@ function draw(){
  $('layout').hidden=old;$('previous').hidden=!old
  $('tabs').replaceChildren()
  // Dwie grupy: praca z wybraną linią i widoki całej talii.
- for(const [group,labels] of [['LINIA',['Odtwarzacz','Drzewo','Trening','Strategia','Próby','Analiza','Quiz Toon']],['TALIA',['Endboardy','Nauka',OWN_TAB,'Test talii',...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]){
+ for(const [group,labels] of [['LINIA',['Odtwarzacz','Drzewo','Trening','Strategia','Próby','Analiza','Quiz Toon']],['TALIA',['Endboardy','Nauka',OWN_TAB,TRAIN_TAB,'Test talii',...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]){
  const set=el($('tabs'),'div',null,'navgroup')
  el(set,'span',group,'navlabel')
  for(const label of labels){
@@ -471,6 +474,7 @@ function draw(){
    draw()
   },tab===label?'on':'')
   if(label==='Quiz Toon')b.title='Ćwiczenia Toon Tri-Brigade'
+  if(label===TRAIN_TAB)b.title='Wersja wstępna: AI gra turę 1 linią z biblioteki, Ty przerywasz'
  }}
  artButton()
  if(old){archive();return}
@@ -497,6 +501,9 @@ function draw(){
  }else if(tab===OWN_TAB){
    el(head,'div',deck.format+'   /   '+deck.title,'tag')
    el(head,'h1','Własne combo')
+ }else if(tab===TRAIN_TAB){
+   el(head,'div',deck.format+'   /   '+deck.title+'   /   WERSJA WSTĘPNA','tag')
+   el(head,'h1','Trening z AI')
  }else if(line){
    frame=Math.min(frame,line.frames.length-1)
    el(head,'div',deck.format+'   /   '+deck.title+'   /   '+(line.opening.length===1?'SOLO':line.opening.length===2?'PARA':'RĘKA '+line.opening.length+' KART'),'tag')

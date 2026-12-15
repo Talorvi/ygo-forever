@@ -119,3 +119,25 @@ assert.equal(ranked.type,'insight')
 assert.deepEqual([ranked.coverage.manual,ranked.lines[0].key,ranked.study[0].key],[true,kept.line.key,kept.line.key])
 assert.equal(ranked.study[0].routes[0].traps.length,3)
 console.log('Własne combo OK',around.report.found.map(f=>f.why+' '+f.value))
+// Trening z AI: tura 1 z linii biblioteki, raz z samymi pasami, raz z pierwszą legalną odpowiedzią gracza.
+await send({type:'parse',ydk:read('toon.ydk')})
+const trainLines=seed.lines.filter(l=>l.picks?.length).map(l=>({key:l.key,opening:l.opening,picks:l.picks}))
+for(const react of [false,true]){
+  await send({type:'train',op:'start',seed:7,player:read('toon.ydk'),library:trainLines})
+  let turn=results.at(-1),reacted=0
+  assert.deepEqual([turn.type,turn.state.status,turn.view.ai.hand,turn.view.you.cards.length,turn.log.length],['train','ready',5,5,0])
+  for(let n=0;n<600&&!['handed','unsupported'].includes(turn.state.status);n++){
+    if(turn.state.status==='reaction'){
+      const o=react&&!reacted&&turn.state.options.find(o=>!o.pass)||turn.state.options.find(o=>o.pass)
+      if(!o.pass)reacted++
+      await send({type:'train',op:'answer',id:o.id,single:true})
+    }else await send({type:'train',op:'step',single:true})
+    turn=results.at(-1)
+    assert.ok(!('hand' in turn.view.ai&&Array.isArray(turn.view.ai.hand)))
+  }
+  assert.deepEqual([turn.state.status,turn.state.issue],['handed',null])
+  assert.ok(turn.lines.length&&turn.lines[0].executed>0&&Number.isInteger(turn.summary.interactions))
+  assert.equal(turn.stops.length,reacted)
+  assert.equal(turn.log.at(-1).label,'Koniec tury')
+  console.log('Trening z AI',react?'z reakcją':'pas',turn.lines.map(l=>l.executed+'/'+l.total+' '+l.end).join(', '),'kroki',turn.log.length,'interakcje',turn.summary.interactions,'przerwania',turn.stops.length)
+}

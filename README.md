@@ -97,6 +97,13 @@ Ograniczenia:
 - Ranking w zakładce „Nauka” powstaje w kolejce. Zadanie „Ranking linii” dołącza automatycznie do 12 linii ręcznych wybranej talii; do istniejącego rankingu linia nie jest dopisywana. Dla rąk 3–5 kart ranking liczy szansę na całą rękę, a filtry „Solo” i „Pary” ich nie obejmują. Porównanie z polami solo dotyczy tylko par.
 - „Szukaj wariantów” działa w przeglądarce (także w aplikacji z kolejką), nie jako zadanie kolejki. Ocena pola to szacunek z tekstu kart, a mały budżet sprawdza tylko decyzje najbliżej końca linii.
 
+
+## Trening z AI (wersja wstępna)
+
+Zakładka „Trening z AI” (grupa TALIA) pozwala ćwiczyć przerywanie combo. Wybierz talię AI z biblioteki, swoją talię (z biblioteki albo plik YDK) i ziarno rozdania, potem kliknij „Start”. Obie strony dobierają po 5 kart. AI gra turę 1 linią z biblioteki swojej talii: najpierw Twoje własne i zaimportowane combo, potem linie solvera. Gdy masz legalną odpowiedź, na przykład handtrap z ręki, tura zatrzymuje się i wybierasz ją z listy albo pasujesz. Po przerwaniu AI próbuje innej linii pasującej do kart w ręce, a gdy żadna nie pasuje, kończy turę. Na końcu widzisz podsumowanie: linię, liczbę wykonanych decyzji, przerwania i liczbę interakcji końcowego pola.
+
+Ograniczenia: to narzędzie treningowe, a nie pełny pojedynek. Rozgrywana jest tylko tura 1 AI; Twoja tura, Battle Phase i kolejne tury nie są zaimplementowane. AI nie jest silnym przeciwnikiem, bo odtwarza zapisane linie, a poza nimi pasuje lub bierze pierwszą legalną opcję. Nie widzisz ręki, talii ani zakrytych kart AI.
+
 ## Ranking linii i nauka talii w 1.2
 
 Wersja 1.2 sama wskazuje, której linii combo warto nauczyć się najpierw. Działa dla dowolnej zaimportowanej talii YDK.

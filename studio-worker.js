@@ -11,11 +11,26 @@ import {traps} from './interruptions.js'
 import {resilience} from './insight.js'
 import {manualState,manualLine,manualImport,manualImportList,assistedCombo,manualSteps,variantsAround} from './manual.js'
 import {score} from './discovery.js'
+import {createTraining} from './simulator.js'
+import {boardEffects} from './board-effects.js'
+import {card} from './cards.js'
 
 const send=message=>self.postMessage(message)
 // Wspólny komunikat postępu: {stage,done,total,early,detail}.
 const progress=m=>send({type:'progress',...m})
-let session
+let session,training=null
+// Trening z AI: do strony trafia tylko widok gracza. Interakcje pola liczymy tutaj z pełnego pola AI i wysyłamy samą liczbę.
+function trainReport(state){
+ const game=training,view=game.view(),log=game.log(),ids=new Set(),over=state.status==='handed'||state.status==='unsupported'
+ for(const side of view?[view.ai,view.you]:[])for(const id of [...side.m,...side.s].filter(Boolean).map(c=>c[0]).concat(side.grave,side.banished,side.cards||[]))ids.add(id)
+ const noted=n=>[n?.c,...(n?.ids||[]),n?.e?.[0],n?.q?.[0]]
+ for(const e of log)for(const id of [...noted(e.note),...(e.codes||[])])ids.add(id)
+ for(const c of state.chain||[])ids.add(c.code)
+ for(const o of state.options||[])for(const id of [...o.codes,...noted(o.note)])ids.add(id)
+ const board=over?game.board():null,fx=board&&boardEffects(board,card)
+ return {type:'train',state,view,log,lines:game.lines().map(l=>({key:l.line.key,executed:l.executed,total:l.total,end:l.end})),stops:game.stops(),
+   summary:fx?{interactions:fx.interactions.length,towers:fx.towers.length}:null,cards:lookup([...ids].filter(Boolean))}
+}
 async function init(data){
  const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
@@ -62,6 +77,7 @@ self.onmessage=async({data})=>{
    const deck=parse(data.ydk)
    const all=openings(deck.main)
    session={deck,all}
+   training?.close();training=null
    return send({type:'parsed',deck,cards:lookup([...Object.values(deck).flat(),...traps]),format,
     solo:all.filter(h=>h.length===1).length,total:all.length})
   }
@@ -99,6 +115,19 @@ self.onmessage=async({data})=>{
   if(data.type==='manualList')return send({type:'manualList',...manualImportList(deck,data.text)})
   if(data.type==='manualText')return send({type:'manualText',...assistedCombo(deck,data.hand,data.text,data.progress)})
   if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra))})
+  if(data.type==='train'){
+    if(data.op==='start'){
+      training?.close();training=null
+      if(!Array.isArray(data.library)||data.library.length>5000)throw Error('Nieprawidłowa biblioteka linii.')
+      if(!Number.isSafeInteger(data.seed)||data.seed<0||data.seed>999999999)throw Error('Nieprawidłowe ziarno.')
+      const player=parse(String(data.player))
+      if(player.main.length<5)throw Error('Twoja talia ma mniej niż 5 kart w Main Decku.')
+      training=createTraining({ai:deck,player,seed:data.seed,library:data.library})
+      return send(trainReport(training.begin()))
+    }
+    if(!training)throw Error('Zacznij nową grę.')
+    return send(trainReport(data.op==='answer'?training.answer(data.id,data.single===true):training.step(data.single===true)))
+  }
   if(data.type==='variants'){
     if(![2,6,12,24,48].includes(data.budget))throw Error('Nieznany budżet')
     return send({type:'variants',report:variantsAround(deck,data.line,{budget:data.budget},progress)})
