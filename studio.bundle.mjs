@@ -3453,19 +3453,27 @@ function traits(id) {
   cache.set(id, result);
   return result;
 }
-function value(b2) {
+function bossValue(id, shielded = false) {
+  const b2 = bossWeight(id, card);
+  if (!b2) return 0;
+  const size = 0.1 * Math.max(0, Math.min(b2.w[0], 12) - 4) + 0.3 * Math.min(1, Math.max(0, b2.w[1] - 1500) / 1500);
+  return Math.round((size + (size && shielded ? 0.25 : 0)) * 100) / 100;
+}
+var fieldValue = (b2) => value(b2, true);
+function value(b2, bosses = false) {
   let total2 = 0;
   const result = boardEffects(b2, card);
   for (const x2 of result.interactions) total2 += x2.worth;
   total2 += result.towers.length;
   const guarded = new Set(result.protection.filter((x2) => x2.kind.startsWith("odporno\u015B\u0107")).map((x2) => x2.id));
+  const shielded = bosses ? new Set(result.protection.filter((x2) => x2.kind === "ochrona").map((x2) => x2.id)) : null;
   const down = b2.facedown.slice();
   for (const id of b2.monsters) {
     const i = down.indexOf(id);
     if (i >= 0) {
       down.splice(i, 1);
       total2 += 0.2;
-    } else total2 += traits(id).body + (guarded.has(id) ? 0.5 : 0);
+    } else total2 += traits(id).body + (guarded.has(id) ? 0.5 : 0) + (bosses ? bossValue(id, shielded.has(id)) : 0);
   }
   for (const id of b2.spells) {
     const i = down.indexOf(id);
@@ -3753,7 +3761,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
             bestKey = key3;
           }
           if (steps.length >= prefix2.length) {
-            const line = { board: current, steps: steps.slice(), actions: active, score: score(current), value: value(current) };
+            const line = { board: current, steps: steps.slice(), actions: active, score: score(current), value: fieldValue(current) };
             const old = boards.get(key3);
             if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
           }

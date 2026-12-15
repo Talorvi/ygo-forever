@@ -685,3 +685,27 @@ test('Wybór układów: pole z potworem rytualnym jest zapisywane bez filtra, tr
   const plain=[1,2,3,4,5].map(n=>({board:{monsters:[],spells:Array(n).fill(RAGGED),facedown:[]},steps:[],actions:n}))
   assert.equal(bossFields(plain,ritualCard).length,3)
 })
+// Pola z bossem: wycena bossa w rankingu pól metody 1.3; value() i sterowanie wyszukiwaniem zostają bez zmian.
+import {bossValue,fieldValue} from './evaluate.js'
+test('Wycena bossa: potwór specjalnej procedury podnosi pole w rankingu metody 1.3 według poziomu, ATK i ochrony, mały potwór z Extra Decku nie',()=>{
+  const ars=parse(readFileSync('ars-magna.ydk','utf8')),MAGICIAN=44001993,CHAOS=98684220,DHARC=8264361,KURIBOH=40640057
+  const empty={monsters:[],spells:[],hand:[],grave:[],banished:[],facedown:[]}
+  // Ritual L8, 2800 ATK: 0,1 za każdy poziom ponad 4 i do 0,3 za ATK ponad 1500; ochrona „cannot be targeted / destroyed” dodaje 0,25.
+  assert.equal(bossValue(MAGICIAN),0.66)
+  assert.equal(bossValue(MAGICIAN,true),0.91)
+  assert.equal(bossValue(KURIBOH),0)
+  assert.ok(bossValue(DHARC)<0.1)
+  // value() bez zmian (steruje wyszukiwaniem, liczy AI); fieldValue() dodaje bossów odkrytych, zakrytych nie.
+  assert.equal(ritualValue({...empty,monsters:[MAGICIAN]}),0.98)
+  assert.equal(fieldValue({...empty,monsters:[MAGICIAN]}),1.64)
+  assert.equal(fieldValue({...empty,monsters:[MAGICIAN],facedown:[MAGICIAN]}),0.2)
+  assert.equal(fieldValue({...empty,monsters:[KURIBOH]}),ritualValue({...empty,monsters:[KURIBOH]}))
+  // Sama zamiana bossa na małego potwora Link nie daje lepszego pola.
+  assert.ok(fieldValue({...empty,monsters:[DHARC]})<fieldValue({...empty,monsters:[MAGICIAN]}))
+  // Ranking linii 1.3 używa fieldValue, a zbiór znalezionych linii nie zależy od wyceny bossa.
+  const r=ritualDiscover(ars,[CHAOS],{budget:6,method:'deep'})
+  assert.ok(r.lines.every(l=>l.value===fieldValue(l.board)))
+  assert.ok(r.lines.every((l,i)=>!i||r.lines[i-1].value>=l.value))
+  const ritual=r.lines.find(l=>l.board.monsters.includes(MAGICIAN)&&!l.board.facedown.includes(MAGICIAN))
+  assert.ok(ritual.value>=ritualValue(ritual.board)+0.66)
+})

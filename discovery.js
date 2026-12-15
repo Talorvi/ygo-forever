@@ -2,7 +2,7 @@ import {OcgMessageType as M} from 'ocgcore-wasm'
 import {choices,equal,cutIssue} from './decisions.js'
 import {run} from './engine.js'
 import {card} from './cards.js'
-import {value as boardValue} from './evaluate.js'
+import {value as boardValue,fieldValue} from './evaluate.js'
 import {optionKey,repeatsOrder,distinct,position} from './deep-options.js'
 import {createHash} from 'node:crypto'
 
@@ -237,7 +237,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
           const q=rate(current)
           if(q>best){best=q;bestAt=steps.length;bestKey=key}
           if(steps.length>=prefix.length){
-            const line={board:current,steps:steps.slice(),actions:active,score:score(current),value:boardValue(current)}
+            const line={board:current,steps:steps.slice(),actions:active,score:score(current),value:fieldValue(current)}
             const old=boards.get(key)
             if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
             seen.add(fingerprint(line))

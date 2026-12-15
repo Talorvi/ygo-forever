@@ -41,23 +41,38 @@ export function traits(id){
   return result
 }
 import {boardEffects} from './board-effects.js'
+import {bossWeight} from './studio-analysis.js'
 export function interactions(b){
   return boardEffects(b,card).interactions
 }
 // Wartość pola: interakcje plus niewielka premia za same karty. Wyższa
 // wartość nie gwarantuje silniejszej pozycji.
-export function value(b){
+// Boss: odkryty potwór wymagający specjalnej procedury przywołania (Ritual, Fusion, Synchro, Xyz, Link,
+// „Cannot be Normal Summoned/Set”) o poziomie / randze powyżej 4 (Link Rating liczony podwójnie) albo ATK
+// powyżej 1500 jest wart więcej niż samo ciało, a chroniony tekstem jeszcze więcej. Najwyżej 1,35, czyli około
+// połowy interakcji: pole, które zużyło go na materiał, stoi wyżej dopiero, gdy nowy potwór wnosi interakcję
+// albo wieżę. Mały potwór z Extra Decku (Link-1, Link-2) nie dostaje nic, więc sama zamiana ciała nie podnosi pola.
+export function bossValue(id,shielded=false){
+  const b=bossWeight(id,card)
+  if(!b)return 0
+  const size=0.1*Math.max(0,Math.min(b.w[0],12)-4)+0.3*Math.min(1,Math.max(0,b.w[1]-1500)/1500)
+  return Math.round((size+(size&&shielded?0.25:0))*100)/100
+}
+// Wartość pola w rankingu linii metody 1.3: value() plus bossowie. Wyszukiwaniem steruje samo value().
+export const fieldValue=b=>value(b,true)
+export function value(b,bosses=false){
   let total=0
   const result=boardEffects(b,card)
   for(const x of result.interactions)total+=x.worth
   total+=result.towers.length
   // Niewrażliwość częściowa lub warunkowa to pół wieży, raz na potwora.
   const guarded=new Set(result.protection.filter(x=>x.kind.startsWith('odporność')).map(x=>x.id))
+  const shielded=bosses?new Set(result.protection.filter(x=>x.kind==='ochrona').map(x=>x.id)):null
   const down=b.facedown.slice()
   for(const id of b.monsters){
     const i=down.indexOf(id)
     if(i>=0){down.splice(i,1);total+=0.2}
-    else total+=traits(id).body+(guarded.has(id)?0.5:0)
+    else total+=traits(id).body+(guarded.has(id)?0.5:0)+(bosses?bossValue(id,shielded.has(id)):0)
   }
   for(const id of b.spells){
     const i=down.indexOf(id)
