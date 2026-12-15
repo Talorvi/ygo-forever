@@ -11,7 +11,7 @@ const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle P
 const TRAIN_ASK={SELECT_IDLECMD:'Co zagrywasz?',SELECT_BATTLECMD:'Atakuj albo przejdź dalej',SELECT_CHAIN:'Możesz aktywować efekt albo spasować',SELECT_POSITION:'Wybierz pozycję karty',SELECT_PLACE:'Wybierz strefę na polu',SELECT_YESNO:'Odpowiedz na pytanie silnika',SELECT_EFFECTYN:'Czy użyć efektu?'}
 const TRAIN_ZONE={1:'talia',2:'ręka',4:'strefa potworów',8:'strefa S/T',16:'cmentarz',32:'wygnane',64:'Extra Deck'}
 const trainScores=new WeakMap()
-let trainSetup={rival:'',text:'',file:'',seed:'',first:'random',strategy:'auto',level:'normal'},trainProfile=null,trainGame=null,trainBusy=false,trainAuto=false,trainIssue='',trainTimer=null,trainFocus=null,trainYield=false
+let trainSetup={rival:'',text:'',file:'',seed:'',first:'random',strategy:'auto',level:'normal'},trainProfile=null,trainGame=null,trainBusy=false,trainAuto=false,trainIssue='',trainTimer=null,trainFocus=null,trainYield=false,trainMoves=0
 function trainReset(){clearTimeout(trainTimer);trainGame=null;trainFocus=null;trainBusy=trainAuto=trainYield=false;trainIssue=''}
 // Kto gra turę 1, mówi silnik (info.first): wybór gracza albo losowanie z ziarna. Tury idą potem na zmianę.
 const trainFirst=()=>trainGame?.info?.first==='player'
@@ -53,12 +53,16 @@ function trainName(key){
 const trainCard=id=>id?cardOf(id):{name:'zakryta karta'}
 async function trainSend(message,follow){
  if(trainBusy)return
- const owner=deck
+ const owner=deck,was=trainGame
+ motionStop()
  trainBusy=true;trainIssue='';trainYield=false;trainPaint()
  try{
    const m=await ownCall({type:'train',...message})
    if(deck!==owner)return
    for(const [id,x] of Object.entries(m.cards))if(!deck.cards[id])deck.cards[id]=x
+   // Animacja kroku tej samej gry: stan sprzed odpowiedzi silnika i zdarzenia w widoku gracza (bez ukrytych kart AI).
+   if(was?.view&&m.view&&message.op!=='start'&&tab===TRAIN_TAB)motionRequest({before:motionDuel(was.view,was.info?.lp),events:m.events,prev:'train'+trainMoves,key:'train'+(++trainMoves)})
+   else motionForget()
    trainGame={...trainGame,...m,over:m.state.status==='handed'||m.state.status==='unsupported'}
    if(m.state.status!=='step')trainAuto=false
  }catch(e){
@@ -68,8 +72,11 @@ async function trainSend(message,follow){
  trainBusy=false
  if(tab!==TRAIN_TAB){trainAuto=false;return}
  content()
- if(trainAuto)trainTimer=setTimeout(()=>trainSend({op:'step',single:true}),260)
- else if(follow)v.querySelector('.trainfocus')?.focus()
+ if(trainAuto){
+   // Odtwarzanie czeka na koniec animacji kroku; „Zatrzymaj” i kliknięcia kończą ją od razu.
+   const g=trainGame
+   motionIdle().then(()=>{if(trainAuto&&trainGame===g&&!trainBusy)trainTimer=setTimeout(()=>trainSend({op:'step',single:true}),260)})
+ }else if(follow)v.querySelector('.trainfocus')?.focus()
 }
 function trainPaint(){
  if(tab!==TRAIN_TAB)return
@@ -171,7 +178,10 @@ function trainSide(parent,side,mine,spots,onSpot){
  const who=mine?'Twoje':'AI',area=el(parent,'section',null,'board trainside')
  const top=el(area,'div',null,'row')
  el(top,'span',mine?'TWOJE POLE':'POLE AI','tag')
- el(top,'span','Ręka '+side.hand+' · Talia '+side.deck+' · Extra '+side.extra,'muted')
+ // Kotwice stref dla warstwy animacji: strona (0 AI, 1 gracz):strefa[:numer]. Ręka gracza ma kotwicę na wierszu kart.
+ const p=mine?1:0,counts=el(top,'span',null,'muted')
+ const count=(pre,n,loc)=>{const x=el(counts,'span',pre+n);if(loc){x.dataset.zone=p+':'+loc;x.dataset.pre=pre}}
+ count('Ręka ',side.hand,mine?0:2);counts.append(' · ');count('Talia ',side.deck,1);counts.append(' · ');count('Extra ',side.extra,64)
  const grid=el(area,'div',null,'boardgrid')
  const mark=(n,loc,seq)=>{
    const key=(mine?1:0)+':'+loc+':'+seq,list=spots?.get(key)
@@ -200,11 +210,13 @@ function trainSide(parent,side,mine,spots,onSpot){
    }
    if(data)mark(n,loc,seq)
    n.style.gridColumn=col;n.style.gridRow=row
+   n.dataset.zone=p+':'+loc+':'+seq
  }
  const stack=(col,row,short,title,ids)=>{
    const known=ids.filter(Boolean)
    const b=button(grid,short+'\n'+ids.length,()=>pile(title+(known.length<ids.length?' • zakryte '+(ids.length-known.length):''),known),'slot pile')
    b.style.gridColumn=col;b.style.gridRow=row
+   b.dataset.zone=p+':'+(short==='GY'?16:32);b.dataset.pre=short+'\n'
  }
  slot(3,1,side.m[5],'EX 1',4,5);slot(5,1,side.m[6],'EX 2',4,6)
  for(let j=0;j<5;j++){slot(j+2,2,side.m[j],'M'+(j+1),4,j);slot(j+2,3,side.s[j],'S/T '+(j+1),8,j)}
@@ -213,8 +225,9 @@ function trainSide(parent,side,mine,spots,onSpot){
  if(mine){
    el(area,'label','TWOJA RĘKA  ·  '+side.cards.length)
    const hand=el(area,'div',null,'rowcards')
+   hand.dataset.zone='1:2'
    if(!side.cards.length)el(hand,'span','Brak kart w ręce','muted')
-   side.cards.forEach((id,i)=>mark(tile(hand,id),2,i))
+   side.cards.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='1:2:'+i;mark(t,2,i)})
  }
  return area
 }
@@ -229,7 +242,8 @@ function trainBar(parent,g){
    el(bar,'strong','Tura '+i.turn+' • '+(trainMine(i.turn)?'Twoja':'AI'))
    el(bar,'span',TRAIN_PHASE[i.phase]||'początek tury')
  }
- el(bar,'span','LP • Ty '+i.lp[1]+' · AI '+i.lp[0])
+ const lp=el(bar,'span','LP • Ty ')
+ el(lp,'span',i.lp[1]).dataset.lp=1;lp.append(' · AI ');el(lp,'span',i.lp[0]).dataset.lp=0
 }
 function trainRow(parent,e,i){
  const row=el(parent,'div',null,'manualstep'+(e.rival?' trainrival':''))
@@ -254,6 +268,7 @@ function trainRow(parent,e,i){
  if(e.system)el(row,'span','domyślna odpowiedź','chip').title='Trening nie obsługuje jeszcze tego pytania silnika, więc odpowiedział najprostszą legalną odpowiedzią'
  else if(!e.rival&&e.search)el(row,'span','przeszukiwanie','chip').title='Decyzja z sekwencji znalezionej przeszukiwaniem od bieżącego stanu gry'
  else if(!e.rival&&e.line==null&&!trainMine(e.turn))el(row,'span','polityka','chip').title='Decyzja polityki AI poza linią i przeszukiwaniem: obrona, atak, zakrycie pułapki, koniec tury'
+ return row
 }
 function trainTable(){
  const g=trainGame,s=g.state,stage=el(v,'div',null,'stage'),turn=g.info.turn,own=trainMine(turn)
@@ -277,6 +292,7 @@ function trainTable(){
      trainFocus=trainFocus===key?null:key;fill?.(true)
    }
    trainSide(left,g.view.ai,false,spots,on);trainSide(left,g.view.you,true,spots,on)
+   motionControl(left)
    if(ask0&&s.prompt==='SELECT_PLACE')el(left,'p','Strefy z żółtą ramką są wolne. Kliknij strefę albo wybierz ją z listy.','muted')
    else if(spots.size)el(left,'p','Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty.','muted')
  }
@@ -366,7 +382,7 @@ function trainTable(){
        else el(trail,'small',e.search?'PRZESZUKIWANIE OD BIEŻĄCEGO STANU':'POLITYKA  ·  OBRONA, ATAK, KONIEC TURY','manualstage')
      }
    }
-   trainRow(trail,e,i)
+   trainRow(trail,e,i).dataset.row=i
  })
  trail.scrollTop=trail.scrollHeight
  if(picked==null||!cardOf(picked))picked=g.view?.you.cards[0]??deck.deck.main[0]
@@ -374,6 +390,8 @@ function trainTable(){
  pane.id='cardpane'
  pane.setAttribute('aria-label','Wybrana karta')
  cardPanel(pane,picked,false,pickedBlock)
+ if(g.view)motionPlay(left,motionDuel(g.view,g.info.lp),{row:motionRows(trail),cap:4000,
+   banner:x=>x.k==='turn'?(x.p===1?'Twoja tura':'Tura AI'):TRAIN_PHASE[x.ph]||''})
 }
 function trainSummary(ask){
  const g=trainGame,s=g.state,i=g.info,last=Math.min(i.turn,i.turns),played=i.turn>=2,win=i.winner

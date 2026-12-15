@@ -60,11 +60,16 @@ function ownPaint(){
 }
 async function ownStep(picks,hand=ownHand,guide=null){
  if(ownBusy)return
- const owner=deck
+ const owner=deck,was=ownState
+ motionStop()
  ownBusy=true;ownIssue='';ownImporting=false;ownFocus=null;ownPaint()
  try{
    const m=await ownCall(guide?{type:'manualText',hand,...guide}:{type:'manual',hand,picks})
    if(deck!==owner)return
+   // Animacja tylko dla kroku naprzód w tej samej linii; cofnięcie i nowa ręka pokazują planszę od razu.
+   const ahead=was&&tab===OWN_TAB&&m.state.opening.join()===was.opening.join()&&m.state.picks.length>was.picks.length&&was.picks.every((x,i)=>x===m.state.picks[i])
+   if(ahead)motionRequest({before:motionSolo(was.frame),events:m.state.events})
+   else motionForget()
    ownGuide=m.guide||null
    for(const [id,x] of Object.entries(m.state.cards))if(!deck.cards[id])deck.cards[id]=x
    ownState=m.state;ownHand=m.state.opening.slice()
@@ -307,6 +312,7 @@ function ownEditor(){
    const show=node.onclick
    node.onclick=e=>{show(e);ownFocus=ownFocus===key?null:key;fill(true)}
  })
+ motionControl(left)
  el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const ask=el(work,'section',null,'box manualask')
  el(ask,'span','DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
@@ -361,6 +367,7 @@ function ownEditor(){
  s.trail.forEach((t,i)=>{
    if(t.idle)el(trail,'small','ETAP '+(t.stage+1),'manualstage')
    const row=el(trail,'div',null,'manualstep'+(t.forced?' auto':''))
+   row.dataset.row=i
    el(row,'small',String(i+1))
    stepRow(row,t.label,t.note)
    if(t.forced)el(row,'span','auto','chip').title='Jedyna możliwość: silnik wykonał ją sam'
@@ -372,6 +379,7 @@ function ownEditor(){
  pane.id='cardpane'
  pane.setAttribute('aria-label','Wybrana karta')
  cardPanel(pane,picked,false,pickedBlock)
+ motionPlay(left,motionSolo(s.frame),{row:motionRows(trail),cap:4500})
 }
 // „Szukaj wariantów wokół tej linii”: metoda 1.3 z linią jako pierwszą rozgrywką. Wyniki trafiają do biblioteki.
 function runVariants(source){

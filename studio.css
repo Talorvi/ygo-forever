@@ -192,3 +192,28 @@ aside .row #deckinfo{flex:1;min-width:0}
 .slot.pick{box-shadow:0 0 0 2px var(--c-hopt);cursor:pointer}.slot.pick.focus{box-shadow:0 0 0 3px var(--c-hopt),0 0 0 6px var(--hi)}
 .trainrival .step{border-left-color:var(--hi)}button.slot.trainzone{background:var(--well);color:var(--fg);padding:0}.trainyield{border-color:var(--l-cost);color:var(--l-cost);background:var(--well)}.rankcard h3{margin:12px 0 4px;font-size:13px;color:var(--dim)}.trainseed{display:block;width:min(100%,230px);margin:6px 0}
 .rankcard.fresh{border-color:var(--hi)}.ownbadge{display:block}.lineorigin{margin-top:6px;gap:4px 10px}
+/* Animacje planszy (studio-motion.js): warstwa nad kolumną planszy, niczego nie przesuwa w układzie strony */
+.boardcol{position:relative}.motion{position:absolute;inset:0;z-index:3;pointer-events:none}.mo-hold{visibility:hidden}
+.t-go{--mo:var(--c-continuous)}.t-summon{--mo:var(--c-hopt)}.t-destroy{--mo:var(--l-cost)}.t-tribute{--mo:var(--c-sopt)}.t-discard{--mo:var(--c-timing)}.t-banish{--mo:var(--c-summon)}.t-search{--mo:var(--hi)}.t-chain{--mo:var(--c-quick)}.t-target{--mo:var(--c-target)}.t-negate{--mo:var(--c-restrict)}
+.mo-card{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;will-change:transform,opacity;box-shadow:0 6px 16px var(--ink)}
+.mo-card[class*=" t-"]{box-shadow:0 0 0 2px var(--mo),0 6px 16px var(--ink)}.mo-card strong{font-size:10px}.mo-card em{font-size:16px}.mo-card i,.mo-back{font-size:9px}
+.mo-slot{position:absolute;border:1px dashed var(--line);border-radius:6px}
+.mo-ring,.mo-burst,.mo-zone,.mo-negate,.mo-arrow{position:absolute;border-radius:8px;animation:mo-fade var(--mo-ms,500ms) linear both}
+.mo-ring{border:2px solid var(--mo);box-shadow:0 0 14px var(--mo),inset 0 0 10px var(--mo);animation-name:mo-ring;animation-timing-function:ease-out}
+.mo-burst{border:2px solid var(--c-hopt);box-shadow:0 0 16px var(--c-hopt),inset 0 0 12px var(--tile);animation-name:mo-burst;animation-timing-function:ease-out}
+.mo-burst.h-special{border-style:double;border-width:4px}.mo-burst.big{animation-name:mo-burst-big;border-color:var(--tile)}
+.mo-zone{background:color-mix(in srgb,var(--tile) 28%,transparent)}
+.mo-arrow{border-radius:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid var(--tile)}
+.mo-negate{border:2px solid var(--c-restrict);background:linear-gradient(45deg,transparent 46%,var(--c-restrict) 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--c-restrict) 46% 54%,transparent 54%)}
+.mo-cap,.mo-banner,.mo-delta{position:absolute;z-index:2;background:var(--ink);color:var(--fg);border-radius:6px;white-space:nowrap;animation:mo-fade var(--mo-ms,600ms) linear both}
+.mo-cap{max-width:96%;overflow:hidden;text-overflow:ellipsis;padding:3px 8px;border:1px solid var(--mo);font:600 12px/1.4 system-ui,sans-serif}
+.mo-banner{left:50%;top:44%;translate:-50% -50%;padding:8px 18px;border:1px solid var(--hi);font:700 15px/1.4 system-ui,sans-serif}
+.mo-delta{padding:0 5px;font:700 13px/1.5 ui-monospace,monospace;color:var(--l-cost)}.mo-delta.gain,.mo-gain{color:var(--l-condition)}.mo-loss{color:var(--l-cost)}
+.mo-cl{position:absolute;z-index:2;padding:0 4px;border-radius:4px;font:700 10px/1.6 ui-monospace,monospace;background:var(--c-quick);color:var(--ink)}.mo-cl.on{background:var(--hi);color:var(--ink)}.mo-cl.off{background:var(--c-restrict);color:var(--ink);text-decoration:line-through}
+.mo-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;animation:mo-fade var(--mo-ms,600ms) linear both}.mo-lines line{stroke:var(--c-target);stroke-width:2;stroke-dasharray:5 4}
+.manualstep.mo-row{background:var(--focus);color:var(--fg);border-radius:6px}
+.motionset{display:flex;align-items:center;gap:8px;margin:8px 0 0}.motionset select{padding:4px 8px;font:13px system-ui,sans-serif;letter-spacing:0}
+@keyframes mo-fade{0%{opacity:0}18%{opacity:1}78%{opacity:1}100%{opacity:0}}
+@keyframes mo-ring{0%{opacity:0;scale:.92}25%{opacity:1;scale:1}100%{opacity:0;scale:1.14}}
+@keyframes mo-burst{0%{opacity:0;scale:1.25}30%{opacity:1;scale:1}100%{opacity:0;scale:1.3}}
+@keyframes mo-burst-big{0%{opacity:0;scale:1.5}30%{opacity:1;scale:1}100%{opacity:0;scale:1.7}}

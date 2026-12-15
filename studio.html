@@ -193,6 +193,31 @@ aside .row #deckinfo{flex:1;min-width:0}
 .slot.pick{box-shadow:0 0 0 2px var(--c-hopt);cursor:pointer}.slot.pick.focus{box-shadow:0 0 0 3px var(--c-hopt),0 0 0 6px var(--hi)}
 .trainrival .step{border-left-color:var(--hi)}button.slot.trainzone{background:var(--well);color:var(--fg);padding:0}.trainyield{border-color:var(--l-cost);color:var(--l-cost);background:var(--well)}.rankcard h3{margin:12px 0 4px;font-size:13px;color:var(--dim)}.trainseed{display:block;width:min(100%,230px);margin:6px 0}
 .rankcard.fresh{border-color:var(--hi)}.ownbadge{display:block}.lineorigin{margin-top:6px;gap:4px 10px}
+/* Animacje planszy (studio-motion.js): warstwa nad kolumną planszy, niczego nie przesuwa w układzie strony */
+.boardcol{position:relative}.motion{position:absolute;inset:0;z-index:3;pointer-events:none}.mo-hold{visibility:hidden}
+.t-go{--mo:var(--c-continuous)}.t-summon{--mo:var(--c-hopt)}.t-destroy{--mo:var(--l-cost)}.t-tribute{--mo:var(--c-sopt)}.t-discard{--mo:var(--c-timing)}.t-banish{--mo:var(--c-summon)}.t-search{--mo:var(--hi)}.t-chain{--mo:var(--c-quick)}.t-target{--mo:var(--c-target)}.t-negate{--mo:var(--c-restrict)}
+.mo-card{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;will-change:transform,opacity;box-shadow:0 6px 16px var(--ink)}
+.mo-card[class*=" t-"]{box-shadow:0 0 0 2px var(--mo),0 6px 16px var(--ink)}.mo-card strong{font-size:10px}.mo-card em{font-size:16px}.mo-card i,.mo-back{font-size:9px}
+.mo-slot{position:absolute;border:1px dashed var(--line);border-radius:6px}
+.mo-ring,.mo-burst,.mo-zone,.mo-negate,.mo-arrow{position:absolute;border-radius:8px;animation:mo-fade var(--mo-ms,500ms) linear both}
+.mo-ring{border:2px solid var(--mo);box-shadow:0 0 14px var(--mo),inset 0 0 10px var(--mo);animation-name:mo-ring;animation-timing-function:ease-out}
+.mo-burst{border:2px solid var(--c-hopt);box-shadow:0 0 16px var(--c-hopt),inset 0 0 12px var(--tile);animation-name:mo-burst;animation-timing-function:ease-out}
+.mo-burst.h-special{border-style:double;border-width:4px}.mo-burst.big{animation-name:mo-burst-big;border-color:var(--tile)}
+.mo-zone{background:color-mix(in srgb,var(--tile) 28%,transparent)}
+.mo-arrow{border-radius:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid var(--tile)}
+.mo-negate{border:2px solid var(--c-restrict);background:linear-gradient(45deg,transparent 46%,var(--c-restrict) 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--c-restrict) 46% 54%,transparent 54%)}
+.mo-cap,.mo-banner,.mo-delta{position:absolute;z-index:2;background:var(--ink);color:var(--fg);border-radius:6px;white-space:nowrap;animation:mo-fade var(--mo-ms,600ms) linear both}
+.mo-cap{max-width:96%;overflow:hidden;text-overflow:ellipsis;padding:3px 8px;border:1px solid var(--mo);font:600 12px/1.4 system-ui,sans-serif}
+.mo-banner{left:50%;top:44%;translate:-50% -50%;padding:8px 18px;border:1px solid var(--hi);font:700 15px/1.4 system-ui,sans-serif}
+.mo-delta{padding:0 5px;font:700 13px/1.5 ui-monospace,monospace;color:var(--l-cost)}.mo-delta.gain,.mo-gain{color:var(--l-condition)}.mo-loss{color:var(--l-cost)}
+.mo-cl{position:absolute;z-index:2;padding:0 4px;border-radius:4px;font:700 10px/1.6 ui-monospace,monospace;background:var(--c-quick);color:var(--ink)}.mo-cl.on{background:var(--hi);color:var(--ink)}.mo-cl.off{background:var(--c-restrict);color:var(--ink);text-decoration:line-through}
+.mo-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible;animation:mo-fade var(--mo-ms,600ms) linear both}.mo-lines line{stroke:var(--c-target);stroke-width:2;stroke-dasharray:5 4}
+.manualstep.mo-row{background:var(--focus);color:var(--fg);border-radius:6px}
+.motionset{display:flex;align-items:center;gap:8px;margin:8px 0 0}.motionset select{padding:4px 8px;font:13px system-ui,sans-serif;letter-spacing:0}
+@keyframes mo-fade{0%{opacity:0}18%{opacity:1}78%{opacity:1}100%{opacity:0}}
+@keyframes mo-ring{0%{opacity:0;scale:.92}25%{opacity:1;scale:1}100%{opacity:0;scale:1.14}}
+@keyframes mo-burst{0%{opacity:0;scale:1.25}30%{opacity:1;scale:1}100%{opacity:0;scale:1.3}}
+@keyframes mo-burst-big{0%{opacity:0;scale:1.5}30%{opacity:1;scale:1}100%{opacity:0;scale:1.7}}
 </style></head>
 <body>
 <header>
@@ -3712,6 +3737,1189 @@ function boardEffects(frame,lookup){
  return {interactions,towers,protection,notes}
 }
 
+
+// Plan animacji planszy bez DOM: ze stanu przed, stanu po oraz zdarzeń silnika albo notatek step-notes.js.
+// Wynik to takty (beats) z krokami; rysuje je studio-motion.js. Plan jest tylko opisem drogi: plansza po animacji
+// zawsze pochodzi z danych stanu, więc błędny albo niepełny plan nie zmienia tego, co gracz widzi na końcu.
+// Strefy jak w silniku: 1 talia, 2 ręka, 4 potwory, 8 S/T, 16 cmentarz, 32 wygnane, 64 Extra Deck, 128 materiał Xyz.
+const MOTION_EXTRA=0x4802040
+const MOTION_PHASES=new Set([8,256,512])
+const MOTION_DIRS=[['BL',1],['B',2],['BR',4],['L',8],['R',32],['TL',64],['T',128],['TR',256]]
+// Stan jednej strony: m i s to pola [karta,pozycja] albo null, hand/grave/banished/extra to listy kart (0 = karta ukryta),
+// deck to liczba kart. Solo: jedna strona z zapisu etapu. Pojedynek: strona 0 to AI, strona 1 to gracz.
+function motionSolo(f){
+ return {sides:[{m:f.m||[],s:f.s||[],hand:f.hand||[],grave:f.grave||[],banished:f.banished||[],extra:f.x||[],deck:f.d??0}]}
+}
+function motionDuel(view,lp){
+ const side=(v,cards)=>({m:v.m,s:v.s,hand:cards||Array(v.hand).fill(0),grave:v.grave,banished:v.banished,extra:Array(v.extra).fill(0),deck:v.deck})
+ return {sides:[side(view.ai),side(view.you,view.you.cards)],...(lp?{lp:lp.slice()}:{})}
+}
+// Zbiera z komunikatów silnika zwarte zdarzenia planszy. M: OcgMessageType (moduł nie importuje silnika).
+// mark(row) wstawia znacznik decyzji: kolejne zdarzenia są jej skutkiem.
+function motionRecorder(M){
+ let list=[]
+ const at=x=>[x.controller,x.location,x.sequence,x.position??0]
+ function feed(messages){
+  for(const m of messages){
+   switch(m.type){
+    case M.MOVE:list.push({t:'move',c:m.card,f:at(m.from),to:at(m.to),r:m.reason});break
+    case M.SUMMONING:list.push({t:'summon',k:'n',c:m.code,at:at(m)});break
+    case M.SPSUMMONING:list.push({t:'summon',k:'p',c:m.code,at:at(m)});break
+    case M.FLIPSUMMONING:list.push({t:'summon',k:'f',c:m.code,at:at(m)});break
+    case M.SET:list.push({t:'set',c:m.code,at:at(m)});break
+    case M.POS_CHANGE:list.push({t:'pos',c:m.code,at:at(m),prev:m.prev_position});break
+    case M.CHAINING:list.push({t:'chain',c:m.code,at:at(m),cl:m.chain_size,p:m.triggering_controller});break
+    case M.CHAIN_SOLVING:list.push({t:'solve',cl:m.chain_size});break
+    case M.CHAIN_NEGATED:case M.CHAIN_DISABLED:list.push({t:'negate',cl:m.chain_size});break
+    case M.CHAIN_END:list.push({t:'chainend'});break
+    case M.BECOME_TARGET:list.push({t:'target',cards:m.cards.map(at)});break
+    case M.DRAW:list.push({t:'draw',p:m.player,cards:m.drawn.map(c=>c.code)});break
+    case M.DAMAGE:case M.PAY_LPCOST:list.push({t:'lp',p:m.player,d:-m.amount});break
+    case M.RECOVER:list.push({t:'lp',p:m.player,d:m.amount});break
+    case M.LPUPDATE:if(Number.isFinite(m.lp))list.push({t:'lp',p:m.player,set:m.lp});break
+    case M.ATTACK:list.push({t:'attack',f:at(m.card),to:m.target&&m.target.location?at(m.target):null});break
+    case M.ATTACK_DISABLED:list.push({t:'noattack'});break
+    case M.NEW_TURN:list.push({t:'turn',p:m.player});break
+    case M.NEW_PHASE:list.push({t:'phase',ph:m.phase});break
+   }
+  }
+ }
+ return {feed,mark:row=>list.push({t:'mark',row}),take(){const out=list;list=[];return out},reset(){list=[]}}
+}
+// Zdarzenia bez informacji, której widz (viewer) nie zna: karta drugiej strony zostaje nazwana dopiero,
+// gdy leży odkryta na polu, na cmentarzu albo wśród odkrytych wygnanych. Ręka, talia i Extra Deck tracą też numer miejsca.
+function motionPublic(events,viewer){
+ const secret=a=>a[0]!==viewer&&!(a[1]&128)&&(!!(a[1]&67)||!!(a[1]&44)&&!!(a[3]&10))
+ const blur=a=>a[0]!==viewer&&a[1]&67?[a[0],a[1],-1,a[3]]:a
+ return events.map(e=>{
+  if(e.t==='move'){
+   const c=secret(e.f)&&secret(e.to)?0:e.c
+   return {...e,c,f:blur(e.f),to:blur(e.to)}
+  }
+  if(e.t==='set')return e.at[0]!==viewer?{...e,c:0}:e
+  if(e.t==='summon'||e.t==='pos')return secret(e.at)?{...e,c:0}:e
+  if(e.t==='draw')return e.p!==viewer?{...e,cards:e.cards.map(()=>0)}:e
+  return e
+ })
+}
+// Strzałki Link karty w strefie seq: kierunek i strefa tej samej strony, na którą wskazuje (albo null).
+function motionLinks(p,seq,marker){
+ const out=[]
+ for(const [d,bit] of MOTION_DIRS){
+  if(!(marker&bit))continue
+  let to=null
+  if(seq<5){
+   if(d==='L'&&seq>0)to=seq-1
+   else if(d==='R'&&seq<4)to=seq+1
+   else if(d==='T')to=seq===1?5:seq===3?6:null
+   else if(d==='TL')to=seq===2?5:seq===4?6:null
+   else if(d==='TR')to=seq===0?5:seq===2?6:null
+  }else{
+   const mid=seq===5?1:3
+   if(d==='BL')to=mid-1
+   else if(d==='B')to=mid
+   else if(d==='BR')to=mid+1
+  }
+  out.push({d,to:to==null?null:{p,loc:4,seq:to}})
+ }
+ return out
+}
+const motionJoin=(...xs)=>xs.filter(Boolean).join(' ')
+const motionField=loc=>!!(loc&12)&&!(loc&128)
+// Podpis czynności z tych samych słów co przebieg combo (STEP_ZONE i STEP_HINT ze step-notes.js).
+function motionLabel(how,from,to,cost){
+ const {zone,hint}=stepLabels()
+ const src=zone[from&128?128:from]?.[0]||'',dst=zone[to&128?128:to]?.[1]||'',verb=n=>hint[n][0]
+ const summon={normal:'Normal Summon',special:'Special Summon',link:'Link Summon',synchro:'Synchro Summon',xyz:'Xyz Summon',fusion:'Fusion Summon',ritual:'Ritual Summon',flip:'Flip Summon'}[how]
+ if(summon)return how==='special'||how==='ritual'?motionJoin(summon,src):summon
+ const tail=cost?'jako koszt':''
+ switch(how){
+  case 'set':return motionJoin(verb(510),src)
+  case 'activate':return motionJoin('Aktywuj',src)
+  case 'place':return motionJoin('Połóż',src,dst)
+  case 'destroy':return motionJoin(verb(502),src,tail)
+  case 'tribute':return motionJoin(verb(500),src,tail)
+  case 'discard':return motionJoin(verb(501),src,tail)
+  case 'material':case 'send':return motionJoin(verb(504),src,dst,tail)
+  case 'banish':return motionJoin(verb(503),src,tail)
+  case 'search':return motionJoin(verb(506),src,dst)
+  case 'draw':return 'Dobierz z talii'
+  case 'recover':case 'bounce':return motionJoin(verb(505),src,dst,tail)
+  case 'return':return motionJoin(verb(507),src,dst,tail)
+  case 'attach':return verb(578)
+  case 'detach':return motionJoin(verb(519),tail)
+  case 'appear':return dst
+  case 'vanish':return src
+  default:return motionJoin(src,dst)
+ }
+}
+const MOTION_TINT={destroy:'destroy',tribute:'tribute',discard:'discard',banish:'banish',search:'search',draw:'search',recover:'search',bounce:'search',attach:'summon',material:'go',detach:'go'}
+// Rodzaj ruchu z samych stref (bez powodu z silnika). hint: podpowiedź wyboru z notatki, flag: 1 koszt, 2 materiał.
+function motionHow(from,to,pos,hint,flag){
+ if(to&128)return 'attach'
+ if(motionField(to)){
+  if(motionField(from))return 'place'
+  if(pos&10)return 'set'
+  return to&8?(from===2?'activate':'place'):'special'
+ }
+ if(to===16){
+  if(from&128)return 'detach'
+  if(flag&2)return 'material'
+  if(hint===502)return 'destroy'
+  if(hint===500||hint===531)return 'tribute'
+  if(hint===501)return 'discard'
+  return 'send'
+ }
+ if(to===32)return 'banish'
+ if(to===2)return from===1?'search':motionField(from)?'bounce':'recover'
+ if(to===1||to===64)return 'return'
+ return 'go'
+}
+function motionReason(e){
+ const r=e.r,from=e.f[1],to=e.to[1]
+ if(to===16&&!(from&128)){
+  if(r&8)return 'material'
+  if(r&1)return 'destroy'
+  if(r&2)return 'tribute'
+  if(r&0x4000)return 'discard'
+ }
+ if(to===2&&r&0x2000000)return 'draw'
+ return motionHow(from,to,e.to[3],0,0)
+}
+const motionExtraKind=(type=0)=>type&0x4000000?'link':type&0x2000?'synchro':type&0x800000?'xyz':type&0x40?'fusion':null
+function motionStart(before){
+ let serial=0
+ const hands=before.sides.map(s=>s.hand.map((c,i)=>({e:++serial,c,b:i,a:null})))
+ const counts={}
+ before.sides.forEach((s,p)=>{
+  counts[p+':1']=s.deck;counts[p+':2']=s.hand.length;counts[p+':16']=s.grave.length;counts[p+':32']=s.banished.length;counts[p+':64']=s.extra.length
+ })
+ return {hands,counts,entity:c=>({e:++serial,c,b:null,a:null})}
+}
+// Końcowe miejsca w ręce: symulowana ręka musi być tą ze stanu po (te same karty); inaczej plan jest nieważny.
+function motionSettle(hands,sim,after){
+ for(let p=0;p<sim.length;p++){
+  const want=after.sides[p].hand,have=sim[p]
+  if(want.length!==have.length)return false
+  const left=want.map((c,i)=>[c,i])
+  const take=(c,i)=>{
+   let k=left.findIndex(x=>x[1]===i&&x[0]===c)
+   if(k<0)k=left.findIndex(x=>x[0]===c)
+   // Ręka ukryta: liczy się tylko liczba kart.
+   if(k<0)k=left.findIndex(x=>!x[0]||!c)
+   if(k<0)return null
+   return left.splice(k,1)[0][1]
+  }
+  for(const [i,ent] of have.entries()){
+   const a=take(ent.c,i)
+   if(a==null)return false
+   ent.a=a
+  }
+ }
+ return true
+}
+const motionAt=a=>({p:a[0],loc:a[1],seq:a[2]})
+const motionSame=(a,b)=>a&&b&&a.p===b.p&&a.loc===b.loc&&a.seq===b.seq
+// Plan ze zdarzeń silnika. Zwraca null, gdy zdarzenia nie prowadzą od stanu przed do stanu po (wtedy liczy się różnica stanów).
+function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHASES}){
+ const start=motionStart(before),sim=start.hands.map(h=>h.slice()),all=start.hands.map(h=>h.slice())
+ const field=before.sides.map(s=>({4:s.m.map(x=>x?x[0]:null),8:s.s.map(x=>x?x[0]:null)}))
+ const beats=[],chain=new Map(open.map(x=>[x.cl,{...x}])),lp=before.lp?before.lp.slice():null
+ let row=null,beat=null,numbered=open.length>0,segment=[]
+ const fresh=(key,more)=>{beat={row,key,steps:[],...more};beats.push(beat);return beat}
+ const endpoint=(a,c,leaving)=>{
+  const x=motionAt(a)
+  if(a[1]&128){x.loc=128;x.host=a[1]&4?{p:a[0],loc:4,seq:a[2]}:null;return x}
+  if(a[1]===2&&after.sides[a[0]]){
+   const hand=sim[a[0]]
+   if(leaving){
+    let i=a[2]>=0&&hand[a[2]]&&(hand[a[2]].c===c||!c||!hand[a[2]].c)?a[2]:hand.findIndex(h=>h.c===c)
+    if(i<0&&hand.length&&hand.every(h=>!h.c))i=hand.length-1
+    if(i<0)return null
+    x.e=hand.splice(i,1)[0].e
+   }else{
+    const ent=start.entity(c)
+    hand.push(ent);all[a[0]].push(ent);x.e=ent.e
+   }
+  }
+  return x
+ }
+ for(const e of events){
+  if(e.t==='mark'){row=e.row;beat=null;continue}
+  if(e.t==='move'){
+   if(!e.f[1]){
+    // Żeton albo karta spoza stref: pojawia się na miejscu.
+    if(motionField(e.to[1])){field[e.to[0]][e.to[1]&12][e.to[2]]=e.c;fresh('appear',{label:motionLabel('appear',0,e.to[1]),at:motionAt(e.to)}).steps.push({k:'appear',c:e.c,at:motionAt(e.to),pos:e.to[3]});beat=null}
+    continue
+   }
+   const how=motionReason(e),cost=!!(e.r&0x80)
+   const from=endpoint(e.f,e.c,true),to=endpoint(e.to,e.c,false)
+   if(!from||!to)return null
+   if(motionField(e.f[1])&&field[e.f[0]]){
+    const zone=field[e.f[0]][e.f[1]&12]
+    if(zone[e.f[2]]==null)return null
+    zone[e.f[2]]=null
+   }
+   if(motionField(e.to[1])&&field[e.to[0]])field[e.to[0]][e.to[1]&12][e.to[2]]=e.c
+   const step={k:'move',c:e.c,from,to,how,pos:e.to[3],tint:MOTION_TINT[how]||'go',...(cost?{cost:true}:{}),r:e.r}
+   const arrival=motionField(e.to[1])&&!motionField(e.f[1])
+   if(arrival){
+    // Materiały tuż przed przywołaniem z Extra Decku (albo rytuałem, fuzją z efektu) zbiegają się w jego miejsce.
+    // Wybór strefy między materiałami a przywołaniem to osobna decyzja, więc znacznik decyzji nie rozdziela taktu.
+    const prev=beats.at(-1),merge=prev&&!prev.main&&prev.steps.length&&prev.steps.every(s=>s.k==='move'&&s.r&8)
+    if(merge){
+     for(const s of prev.steps){if(s.to.loc===128){if(!s.to.host)s.to.host=motionAt(e.to)}else s.via=motionAt(e.to)}
+     prev.key='summon';beat=prev
+    }else fresh('summon')
+    beat.steps.push(step);beat.main=step
+    beat.label=motionLabel(how,e.f[1],e.to[1]);beat.at=step.to
+    continue
+   }
+   const key=how+(cost?'c':'')+':'+e.to[0]+':'+(e.to[1]&128?128:e.to[1])
+   if(!beat||beat.key!==key)fresh(key,{label:motionLabel(how,e.f[1],e.to[1],cost),at:to.loc===128?to.host:to})
+   beat.steps.push(step)
+   continue
+  }
+  if(e.t==='summon'){
+   const at=motionAt(e.at),host=beats.findLast(b=>b.main&&b.main.c===e.c&&motionSame(b.main.to,at))
+   const card=lookup?.(e.c)
+   if(e.k==='f'){fresh('flip',{label:motionLabel('flip'),at}).steps.push({k:'pos',c:e.c,at,prev:8,pos:e.at[3],flip:true},{k:'summon',c:e.c,at,how:'flip'});beat=null;continue}
+   if(!host)continue
+   const mats=host.steps.filter(s=>s!==host.main),bits=mats.reduce((n,s)=>n|s.r,0)
+   let how=e.k==='n'?'normal':'special'
+   if(e.k==='p'){
+    const kind=host.main.from.loc===64?motionExtraKind(card?.type):null
+    if(bits&0x10000000||kind==='link'&&mats.length)how='link'
+    else if(bits&0x80000||kind==='synchro'&&mats.length)how='synchro'
+    else if(bits&0x200000||kind==='xyz'&&mats.length)how='xyz'
+    else if(bits&0x40000)how='fusion'
+    else if(bits&0x100000)how='ritual'
+   }
+   host.main.how=how;host.main.tint='summon'
+   host.label=motionLabel(how,host.main.from.loc,4)
+   const mark=card?.link_marker
+   host.steps.push({k:'summon',c:e.c,at,how,...(how==='link'&&mark?{links:motionLinks(at.p,at.seq,mark)}:{})})
+   if(beat===host)beat=null
+   continue
+  }
+  if(e.t==='set'){
+   const host=beats.findLast(b=>b.main&&motionSame(b.main.to,motionAt(e.at)))
+   if(host){host.main.how='set';host.label=motionLabel('set',host.main.from.loc,e.at[1])}
+   continue
+  }
+  if(e.t==='pos'){
+   const at=motionAt(e.at),flip=!!(e.prev&10)&&!(e.at[3]&10)
+   if(motionField(e.at[1])&&field[e.at[0]]&&flip)field[e.at[0]][e.at[1]&12][e.at[2]]=e.c
+   fresh('pos',{label:stepLabels().hint[528][0]+' · '+(e.at[3]&1?'ATK':e.at[3]&4?'DEF':'zakryta'),at}).steps.push({k:'pos',c:e.c,at,prev:e.prev,pos:e.at[3],...(flip?{flip:true}:{})})
+   beat=null;continue
+  }
+  if(e.t==='chain'){
+   const at=motionAt(e.at),link={c:e.c,at,cl:e.cl,p:e.p}
+   if(at.loc===2){const ent=sim[at.p]?.[at.seq]?.c===e.c?sim[at.p][at.seq]:sim[at.p]?.find(h=>h.c===e.c);if(ent)at.e=ent.e}
+   chain.set(e.cl,link)
+   if(e.cl>1)numbered=true
+   const step={k:'chain',c:e.c,at,cl:e.cl}
+   segment.push(step)
+   fresh('chain',{label:motionJoin(e.cl>1?'Dołącz do łańcucha':'Aktywuj',stepLabels().zone[at.loc]?.[0]),at,chain:step}).steps.push(step)
+   continue
+  }
+  if(e.t==='target'){
+   const top=chain.get(Math.max(0,...chain.keys())),step={k:'target',from:top?top.at:null,to:e.cards.map(motionAt)}
+   if(beat?.chain)beat.steps.push(step)
+   else{fresh('target',{label:stepLabels().hint[551][0],at:step.to[0]}).steps.push(step);beat=null}
+   continue
+  }
+  if(e.t==='solve'||e.t==='negate'){
+   const link=chain.get(e.cl)
+   if(!link)continue
+   const step={k:e.t,cl:e.cl,at:link.at,c:link.c}
+   segment.push(step)
+   fresh(e.t,{label:e.t==='negate'?stepLabels().hint[575][0]:stepLabels().phase[1],at:link.at,cl:e.cl}).steps.push(step)
+   beat=null
+   if(e.t==='negate')link.off=true
+   continue
+  }
+  if(e.t==='chainend'){
+   for(const s of segment)if(numbered)s.num=true
+   segment=[];chain.clear();numbered=false;beat=null
+   continue
+  }
+  if(e.t==='draw'){
+   const side=after.sides[e.p]
+   if(!side)continue
+   fresh('draw',{label:motionLabel('draw',1,2)})
+   for(const c of e.cards){
+    const to=endpoint([e.p,2,-1,0],c,false)
+    beat.steps.push({k:'move',c,from:{p:e.p,loc:1,seq:0},to,how:'draw',pos:0,tint:'search'})
+   }
+   beat.at=beat.steps[0]?.to;beat=null
+   continue
+  }
+  if(e.t==='lp'){
+   if(!lp)continue
+   const from=lp[e.p],to=Math.max(0,e.set??from+e.d)
+   lp[e.p]=to
+   if(from===to)continue
+   if(!beat||beat.key!=='lp')fresh('lp')
+   beat.steps.push({k:'lp',p:e.p,from,to})
+   continue
+  }
+  if(e.t==='attack'){
+   const from=motionAt(e.f),to=e.to?motionAt(e.to):null
+   fresh('attack',{label:to?'Atak':'Atak bezpośredni',at:from}).steps.push({k:'attack',from,to,p:e.f[0]})
+   beat=null;continue
+  }
+  if(e.t==='noattack'){fresh('stop',{label:'Atak zatrzymany'}).steps.push({k:'banner',text:'Atak zatrzymany'});beat=null;continue}
+  if(e.t==='turn'){fresh('turn').steps.push({k:'turn',p:e.p});beat=null;continue}
+  if(e.t==='phase'&&phases.has(e.ph)){fresh('phase').steps.push({k:'phase',ph:e.ph});beat=null}
+ }
+ for(const s of segment)if(numbered)s.num=true
+ if(!motionSettle(all,sim,after))return null
+ // Pole po zdarzeniach musi być polem ze stanu po: ta sama zajętość stref i te same znane karty.
+ for(const [p,s] of after.sides.entries())for(const [loc,slots] of [[4,s.m],[8,s.s]])for(let i=0;i<Math.max(slots.length,field[p][loc].length);i++){
+  const want=slots[i]||null,have=field[p][loc][i]??null
+  if(!want!==(have==null))return null
+  if(want&&want[0]&&have&&want[0]!==have)return null
+ }
+ // Rozpatrzenie pojedynczego ogniwa nie potrzebuje osobnego taktu.
+ const kept=beats.filter(b=>b.steps.length&&!(b.key==='solve'&&!b.steps[0].num))
+ for(const b of kept){for(const s of b.steps)delete s.r;delete b.key;delete b.main;delete b.chain}
+ return {source:'events',beats:kept,counts:start.counts,hands:all,open:[...chain.values()].filter(x=>!x.off).map(({c,at,cl,p})=>({c,at,cl,p})),...(before.lp?{lp:before.lp.slice()}:{})}
+}
+
+// Różnica dwóch stanów: karty, które zniknęły (out) i pojawiły się (in), pary tej samej karty w innej strefie
+// oraz pule bez nazw (talia, ukryta ręka, ukryty Extra Deck), z których karta mogła przyjść albo do których odeszła.
+function motionPairs(before,after,lookup){
+ const moves=[],loose=[],turns=[]
+ const start=motionStart(before),all=start.hands.map(h=>h.slice()),sim=start.hands.map(h=>h.slice())
+ for(const [p,b] of before.sides.entries()){
+  const a=after.sides[p]
+  if(!a)continue
+  const out=[],into=[]
+  for(const [loc,key] of [[4,'m'],[8,'s']])for(let i=0;i<Math.max(b[key].length,a[key].length);i++){
+   const x=b[key][i]||null,y=a[key][i]||null
+   if(x&&y&&(x[0]===y[0]||!x[0]&&x[1]&10&&!(y[1]&10))){
+    // Ta sama karta w tej samej strefie; zakryta karta bez nazwy, która leży tam odkryta, została odwrócona.
+    if(x[1]!==y[1])turns.push({k:'pos',c:y[0],at:{p,loc,seq:i},prev:x[1],pos:y[1],...(x[1]&10&&!(y[1]&10)?{flip:true}:{})})
+    continue
+   }
+   if(x)out.push({c:x[0],p,loc,seq:i,pos:x[1]})
+   if(y)into.push({c:y[0],p,loc,seq:i,pos:y[1]})
+  }
+  const lists=[[2,'hand'],[16,'grave'],[32,'banished'],[64,'extra']]
+  const pools=[],sinks=[]
+  const count=(loc,n)=>{if(n>0)pools.push({p,loc,n});else if(n<0)sinks.push({p,loc,n:-n})}
+  count(1,b.deck-a.deck)
+  for(const [loc,key] of lists){
+   const x=b[key],y=a[key]
+   if(x.some(c=>!c)||y.some(c=>!c)){
+    // Strefa ukryta: znamy tylko liczbę kart.
+    if(x.some(c=>c)||y.some(c=>c)){
+     // Lista mieszana (np. zakryte wygnane): nazwane karty porównujemy, reszta to liczba.
+     const named=l=>l.filter(Boolean)
+     motionList(named(x),named(y),p,loc,out,into,null)
+     count(loc,x.filter(c=>!c).length-y.filter(c=>!c).length)
+    }else count(loc,x.length-y.length)
+    continue
+   }
+   motionList(x,y,p,loc,out,into,loc===2?sim[p]:null)
+  }
+  // Pary tej samej karty. Dwie kopie są nierozróżnialne, więc parujemy je, gdy źródła albo cele leżą w jednej strefie.
+  const cls=x=>x.loc
+  const ids=new Set([...out,...into].map(x=>x.c).filter(Boolean))
+  for(const id of ids){
+   const d=out.filter(x=>x.c===id),t=into.filter(x=>x.c===id)
+   if(!d.length||!t.length)continue
+   const oneFrom=d.every(x=>cls(x)===cls(d[0])),oneTo=t.every(x=>cls(x)===cls(t[0]))
+   const sure=d.length===1&&t.length===1||oneFrom&&oneTo||d.length===t.length&&(oneFrom||oneTo)||d.length>t.length&&oneFrom||t.length>d.length&&oneTo
+   if(!sure){for(const x of [...d,...t])x.amb=true;continue}
+   for(let i=0;i<Math.min(d.length,t.length);i++){d[i].done=t[i].done=true;moves.push({c:id,from:d[i],to:t[i]})}
+  }
+  const extraType=c=>!!((lookup?.(c)?.type||0)&MOTION_EXTRA)
+  // Ukryta ręka i ubywająca talia naraz (np. dobranie i zagranie karty): źródła karty z Main Decku nie da się wskazać.
+  const murky=b.hand.some(c=>!c)&&b.deck>a.deck
+  const fits=(c,loc)=>loc===64?!!c&&(!lookup||extraType(c)):murky?false:!c||!lookup||!extraType(c)
+  const assign=(items,zones,make)=>{
+   const want=new Map()
+   for(const x of items){
+    if(x.done||x.amb)continue
+    const cand=zones.filter(z=>z.n>0&&fits(x.c,z.loc))
+    if(cand.length!==1){if(cand.length>1)x.amb=true;continue}
+    if(!want.has(cand[0]))want.set(cand[0],[])
+    want.get(cand[0]).push(x)
+   }
+   for(const [zone,list] of want){
+    if(list.length>zone.n){for(const x of list)x.amb=true;continue}
+    for(const x of list){x.done=true;zone.n--;moves.push(make(x,zone))}
+   }
+  }
+  assign(into,pools,(x,z)=>({c:x.c,from:{p,loc:z.loc,seq:0},to:x}))
+  assign(out,sinks,(x,z)=>({c:x.c,from:x,to:{p,loc:z.loc,seq:0,anon:true}}))
+  // Ruch bez nazwy między pulami: jedna pula straciła, jedna zyskała (np. dobranie karty przez AI).
+  const src=pools.filter(z=>z.n>0),dst=sinks.filter(z=>z.n>0)
+  if(src.length===1&&dst.length===1){
+   const n=Math.min(src[0].n,dst[0].n)
+   for(let i=0;i<n;i++)moves.push({c:0,from:{p,loc:src[0].loc,seq:0},to:{p,loc:dst[0].loc,seq:0,anon:true}})
+   src[0].n-=n;dst[0].n-=n
+  }
+  // Materiały Xyz: karty bez celu, gdy w tej różnicy przyszedł z Extra Decku dokładnie jeden potwór Xyz.
+  const xyz=moves.filter(m=>m.from.loc===64&&m.to.loc===4&&m.to.p===p&&(lookup?.(m.c)?.type||0)&0x800000)
+  for(const x of out){
+   if(x.done)continue
+   if(!x.amb&&xyz.length===1&&x.c){x.done=true;moves.push({c:x.c,from:x,to:{p,loc:128,seq:xyz[0].to.seq,host:{p,loc:4,seq:xyz[0].to.seq}},mat:xyz[0]})}
+   else loose.push({k:'vanish',c:x.c,at:x,pos:x.pos})
+  }
+  for(const x of into)if(!x.done)loose.push({k:'appear',c:x.c,at:x,pos:x.pos})
+  for(const z of [...pools,...sinks])if(z.n>0)loose.push({k:'pulse',at:{p,loc:z.loc,seq:0}})
+ }
+ return {moves,loose,turns,start,all,sim}
+}
+// Listy tej samej strefy: wspólne karty zostają (po kolei), nadwyżka przed to odejścia, nadwyżka po to przyjścia.
+function motionList(x,y,p,loc,out,into,sim){
+ const left=y.map((c,i)=>[c,i]),gone=[]
+ x.forEach((c,i)=>{
+  const k=left.findIndex(v=>v[0]===c)
+  if(k<0){out.push({c,p,loc,seq:i,...(sim?{e:sim[i].e}:{})});gone.push(i)}
+  else left.splice(k,1)
+ })
+ for(const [c,i] of left)into.push({c,p,loc,seq:i,hand:sim?true:undefined})
+ if(sim)for(const i of gone.reverse())sim.splice(i,1)
+}
+// Plan z różnicy stanów; notatki step-notes.js (notes) nadają ruchom kolejność, rodzaj i wiersz przebiegu combo.
+function motionFromDiff(before,after,{notes,lookup}){
+ const {moves,loose,turns,start,all,sim}=motionPairs(before,after,lookup)
+ const anchor=(x,c)=>{
+  const out={p:x.p,loc:x.loc,seq:x.seq}
+  if(x.host)out.host=x.host
+  if(x.e)out.e=x.e
+  return out
+ }
+ const steps=moves.map(m=>{
+  const from=anchor(m.from),to=anchor(m.to)
+  const how=motionHow(m.from.loc,m.to.loc,m.to.pos||0,0,0)
+  return {k:'move',c:m.c,from,to,how,pos:m.to.pos||0,tint:MOTION_TINT[how]||'go',src:m}
+ })
+ const beats=[],used=new Set()
+ const label=s=>motionLabel(s.how,s.from.loc,s.to.loc,s.cost)
+ const push=(row,list,extra)=>{
+  const main=list.find(s=>s.k==='move'&&motionField(s.to.loc))||list[0]
+  const b={row,steps:list,label:extra?.label??(main.k==='move'?label(main):''),at:extra?.at??(main.k==='move'?(main.to.loc===128?main.to.host:main.to):main.at)}
+  for(const s of list)used.add(s)
+  beats.push(b);return b
+ }
+ const free=fn=>steps.find(s=>!used.has(s)&&fn(s))
+ const sameLoc=(a,b)=>a===b||motionField(a)&&motionField(b)
+ const place=c=>{
+  // Miejsce karty przed ruchem albo po nim, tylko gdy jest jedno.
+  const spots=[]
+  for(const state of [before,after])for(const [p,s] of state.sides.entries()){
+   for(const [loc,slots] of [[4,s.m],[8,s.s]])slots.forEach((x,i)=>{if(x&&x[0]===c&&!spots.some(a=>a.p===p&&a.loc===loc&&a.seq===i))spots.push({p,loc,seq:i})})
+  }
+  return spots.length===1?spots[0]:null
+ }
+ const list=notes||[]
+ const taken=new Set()
+ list.forEach((n,j)=>{
+  if(!n||taken.has(j))return
+  if('npt'.includes(n.k)&&n.c){
+   const s=free(x=>x.c===n.c&&motionField(x.to.loc)&&x.from.loc===n.l)||free(x=>x.c===n.c&&motionField(x.to.loc)&&!motionField(x.from.loc))
+   if(!s)return
+   const group=[]
+   let how=n.k==='n'?'normal':n.k==='t'?'set':'special'
+   if(n.k==='p'&&n.l===64){
+    const kind=motionExtraKind(lookup?.(n.c)?.type)
+    if(kind)how=kind
+    // Materiały: późniejsze wybory w ramach procedury tego przywołania (e[4]===2) z ruchem oznaczonym jako materiał.
+    list.forEach((m,i)=>{
+     if(i<=j||!m?.mv||m.e?.[0]!==n.c||m.e?.[4]!==2)return
+     for(const mv of m.mv){
+      if(!(mv[3]&2))continue
+      const mat=free(x=>!group.includes(x)&&x.c===mv[0]&&sameLoc(x.from.loc,mv[1]))
+      if(!mat)continue
+      if(mat.to.loc===128)mat.to.host={p:s.to.p,loc:4,seq:s.to.seq}
+      else{
+       mat.via={p:s.to.p,loc:s.to.loc,seq:s.to.seq}
+       if(mat.to.loc===16){mat.how='material';mat.tint='go'}
+      }
+      group.push(mat)
+     }
+     taken.add(i)
+    })
+    // Materiały Xyz bez własnego ruchu w notatkach (schowane pod kartą).
+    for(const x of steps)if(!used.has(x)&&!group.includes(x)&&x.src.mat&&x.src.mat.to.seq===s.to.seq&&x.src.mat.c===n.c)group.push(x)
+   }
+   s.how=how;s.tint=how==='set'?'go':'summon'
+   const mark=how==='link'?lookup?.(n.c)?.link_marker:0
+   push(j,[...group,s,...(how==='set'?[]:[{k:'summon',c:n.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how,...(mark?{links:motionLinks(s.to.p,s.to.seq,mark)}:{})}])],{label:motionLabel(how,s.from.loc,s.to.loc),at:s.to})
+   return
+  }
+  if('aj'.includes(n.k)&&n.c){
+   const cl=n.w&&n.cl?n.cl:0
+   const s=free(x=>x.c===n.c&&x.from.loc===n.l&&!motionField(x.from.loc))
+   const text=motionJoin(n.k==='a'?'Aktywuj':'Dołącz do łańcucha',stepLabels().zone[n.l]?.[0])
+   if(s&&n.l===2&&(lookup?.(n.c)?.type||0)&6){
+    // Spell/Trap z ręki: karta idzie na pole albo (po rozpatrzeniu) dalej, razem z aktywacją.
+    if(motionField(s.to.loc)){s.how='activate';s.tint='go'}
+    push(j,[s,{k:'chain',c:n.c,at:s.to,cl,...(cl?{num:true}:{}),brief:true}],{label:text,at:s.to})
+    return
+   }
+   const at=motionField(n.l)?place(n.c):{p:0,loc:n.l,seq:0,...(n.l===2?{e:(s?start.hands[0].find(h=>h.e===s.from.e):start.hands[0].find(h=>h.c===n.c))?.e}:{})}
+   if(!at)return
+   // Karta, która przy aktywacji sama opuszcza rękę, cmentarz albo wygnane, rusza się w tym samym takcie.
+   const beat=push(j,[{k:'chain',c:n.c,at,cl,...(cl?{num:true}:{}),brief:true},...(s?[s]:[])],{label:text,at})
+   if(s&&motionField(s.to.loc)&&!(s.pos&10)){s.tint='summon';beat.steps.push({k:'summon',c:s.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how:'special'})}
+   return
+  }
+  if('sr'.includes(n.k)&&n.ids?.length){
+   const group=[]
+   for(const mv of n.mv||[]){
+    const s=free(x=>!group.includes(x)&&x.c===mv[0]&&sameLoc(x.from.loc,mv[1])&&sameLoc(x.to.loc&128?128:x.to.loc,mv[2]&128?128:mv[2]))
+     ||free(x=>!group.includes(x)&&x.c===mv[0]&&(sameLoc(x.from.loc,mv[1])||sameLoc(x.to.loc,mv[2])))
+    if(!s)continue
+    if(!motionField(s.to.loc)){
+     s.how=motionHow(s.from.loc,s.to.loc,s.pos,n.k==='r'?500:typeof n.h==='number'?n.h:0,mv[3])
+     if(s.how==='material')s.how='send'
+     s.tint=MOTION_TINT[s.how]||'go'
+     if(mv[3]&1)s.cost=true
+    }
+    group.push(s)
+   }
+   if(group.length){push(j,group);return}
+   if(n.mv?.length)return
+   // Wybór bez ruchu kart: wskazanie celu, gdy karty da się jednoznacznie znaleźć na polu.
+   const to=n.ids.map(place)
+   if(to.every(Boolean)){
+    const from=n.e?place(n.e[0]):null
+    push(j,[{k:'target',from,to}],{label:stepLabels().hint[typeof n.h==='number'&&stepLabels().hint[n.h]?n.h:551][0],at:to[0]})
+   }
+  }
+ })
+ // Ruchy bez wiersza: grupy według rodzaju, w kolejności typowej dla tury.
+ const order=['draw','search','recover','bounce','normal','field','set','activate','place','material','tribute','discard','send','destroy','banish','detach','special','attach','link','synchro','xyz','fusion','return','go']
+ const rest=steps.filter(s=>!used.has(s))
+ for(const s of rest){
+  if(!motionField(s.to.loc)||motionField(s.from.loc))continue
+  // Bez notatek rodzaj przywołania z Extra Decku wynika z typu karty.
+  const kind=s.from.loc===64?motionExtraKind(lookup?.(s.c)?.type):null
+  if(kind){s.how=kind;s.tint='summon'}
+  else if(s.how==='special'&&s.from.loc===2){s.how='field';s.tint='summon'}
+  else if(s.how==='special')s.tint='summon'
+ }
+ for(const s of rest)if(s.to.loc===128&&s.src.mat&&!s.to.host)s.to.host={p:s.src.mat.to.p,loc:4,seq:s.src.mat.to.seq}
+ for(const s of rest.filter(s=>motionExtraKind(lookup?.(s.c)?.type)&&s.from.loc===64&&motionField(s.to.loc))){
+  const mats=rest.filter(x=>!used.has(x)&&x.src.mat===s.src)
+  const mark=s.how==='link'?lookup?.(s.c)?.link_marker:0
+  push(null,[...mats,s,{k:'summon',c:s.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how:s.how,...(mark?{links:motionLinks(s.to.p,s.to.seq,mark)}:{})}],{label:motionLabel(s.how,64,4),at:s.to})
+ }
+ const tail=[]
+ for(const how of [...order,...new Set(rest.map(s=>s.how))]){
+  const group=rest.filter(s=>!used.has(s)&&s.how===how)
+  if(!group.length)continue
+  const by=new Map()
+  for(const s of group){const k=s.from.p+':'+s.from.loc+':'+s.to.p+':'+s.to.loc;if(!by.has(k))by.set(k,[]);by.get(k).push(s)}
+  for(const g of by.values()){
+   const b=push(null,g,how==='field'?{label:stepLabels().zone[4][1]}:undefined)
+   if(motionField(g[0].to.loc)&&g[0].how!=='set'&&g[0].how!=='place'&&g[0].how!=='activate'&&g[0].c)for(const s of g.slice())b.steps.push({k:'summon',c:s.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how:'special'})
+   tail.push(b)
+  }
+ }
+ // Niejednoznaczne przypisanie: zwykłe pojawienie albo zniknięcie zamiast zgadywania drogi.
+ if(loose.length)beats.push({row:null,label:'',at:null,steps:loose.map(x=>x.k==='pulse'?x:{k:x.k,c:x.c,at:{p:x.at.p,loc:x.at.loc,seq:x.at.seq,...(x.at.e?{e:x.at.e}:{})},pos:x.pos||0})})
+ if(turns.length)beats.push({row:null,label:stepLabels().hint[528][0],at:turns[0].at,steps:turns})
+ // Ręka: kolejność taktów ustala, kiedy karta przychodzi; miejsca końcowe bierzemy ze stanu po.
+ const hands=all
+ for(const b of beats)for(const s of b.steps){
+  if(s.k==='move'){
+   if(s.to.loc===2&&after.sides[s.to.p]&&!s.src.to.anon&&s.src.to.hand){const ent=start.entity(s.c);ent.a=s.src.to.seq;hands[s.to.p].push(ent);s.to.e=ent.e}
+   delete s.src
+  }else if(s.k==='appear'&&s.at.loc===2&&after.sides[s.at.p]&&after.sides[s.at.p].hand[s.at.seq]===s.c&&s.c){const ent=start.entity(s.c);ent.a=s.at.seq;hands[s.at.p].push(ent);s.at.e=ent.e}
+ }
+ for(const [p,h] of hands.entries()){
+  // Karty, które zostały w ręce: te same po kolei.
+  const left=after.sides[p].hand.map((c,i)=>[c,i]).filter(([,i])=>!h.some(e=>e.a===i))
+  for(const ent of sim[p]){const k=left.findIndex(x=>x[0]===ent.c);if(k>=0)ent.a=left.splice(k,1)[0][1]}
+ }
+ return {source:notes?.some(Boolean)?'notes':'diff',beats,counts:start.counts,hands,open:[],...(before.lp?{lp:before.lp.slice()}:{})}
+}
+// before, after: stany z motionSolo/motionDuel. events: zdarzenia z motionRecorder (opcjonalne), notes: notatki decyzji etapu,
+// lookup(id): dane karty (type, link_marker), open: ogniwa łańcucha otwarte po poprzednim planie.
+function motionPlan(before,after,options={}){
+ if(!before||!after||before.sides.length!==after.sides.length)return null
+ let plan=null
+ if(options.events?.length){
+  try{plan=motionFromEvents(before,after,options.events,options)}catch{plan=null}
+ }
+ if(!plan)plan=motionFromDiff(before,after,options)
+ if(before.lp&&after.lp&&plan.source!=='events'){
+  const steps=before.lp.map((from,p)=>({k:'lp',p,from,to:after.lp[p]})).filter(s=>s.from!==s.to)
+  if(steps.length)plan.beats.push({row:null,label:'',at:null,steps})
+ }
+ plan.beats=plan.beats.filter(b=>b.steps.length)
+ return plan
+}
+// Czas taktów w ms przy danym mnożniku prędkości i limicie łącznego czasu: najpierw skraca takty, potem łączy sąsiednie.
+function motionTiming(beats,factor=1,cap=7000){
+ const base=b=>b.steps.some(s=>s.k==='summon'&&['link','synchro','xyz','fusion','ritual'].includes(s.how))?1050:b.steps.some(s=>s.k==='attack')?800
+  :b.steps.every(s=>s.k==='turn'||s.k==='phase'||s.k==='banner')?700:b.steps.every(s=>s.k==='lp')?650:b.steps.every(s=>s.k==='solve'||s.k==='pulse')?380:b.steps.some(s=>s.k==='move'||s.k==='summon')?640:520
+ let groups=beats.map(b=>[b])
+ const floor=170,limit=cap*factor
+ while(groups.length>1&&groups.length*floor>limit){
+  // Za dużo taktów na limit: łącz sąsiednie pary.
+  const next=[]
+  for(let i=0;i<groups.length;i+=2)next.push(groups[i].concat(groups[i+1]||[]))
+  groups=next
+ }
+ const raw=groups.map(g=>Math.max(...g.map(base))*factor),total=raw.reduce((a,b)=>a+b,0)
+ const scale=total>limit?limit/total:1
+ return groups.map((g,i)=>({beats:g,ms:Math.max(floor*Math.min(1,factor),Math.round(raw[i]*scale))}))
+}
+
+// Animacje planszy: jedna warstwa nad planszą dla odtwarzacza, treningu, „Własnego combo” i „Treningu z AI”.
+// Plan ruchów liczy board-motion.js (zdarzenia silnika, notatki kroków albo różnica stanów). Plansza pod warstwą jest od razu
+// w stanie końcowym z danych; warstwa tylko zasłania zmienione strefy „duchami” kart i odsłania je na końcu albo po przerwaniu.
+// Korzysta z el/select/toast ze studio-app.js oraz kafelków ze studio-view.js.
+// ui-design: keep middot-join — „·” w podpisach to dotychczasowy ton aplikacji.
+const MOTION_KEY='tcg13.motion'
+const MOTION_SPEEDS=[['off','wyłączone'],['fast','szybko'],['normal','normalnie'],['slow','wolno']]
+const MOTION_FACTOR={calm:.6,fast:.5,normal:1,slow:1.9}
+const MOTION_TURN={T:0,TR:45,R:90,BR:135,B:180,BL:225,L:270,TL:315}
+let motionPick=null,motionAsk=null,motionOld=null,motionRun=null,motionOpen=null,motionMarkers=null
+// Ustawienie z localStorage; bez zapisu „normalnie”, a przy prefers-reduced-motion „wyłączone”.
+function motionSetting(){
+ const ok=x=>MOTION_SPEEDS.some(s=>s[0]===x)
+ if(ok(motionPick))return motionPick
+ let saved=null
+ try{saved=localStorage.getItem(MOTION_KEY)}catch{}
+ if(ok(saved))return saved
+ return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'off':'normal'
+}
+function motionControl(parent){
+ const wrap=el(parent,'label','ANIMACJE','motionset')
+ const s=select(wrap,MOTION_SPEEDS,'Animacje planszy')
+ s.value=motionSetting()
+ s.title='Animacje ruchu kart na planszy. Kliknięcie kolejnej opcji od razu kończy trwającą animację.'
+ s.onchange=()=>{
+   motionPick=s.value
+   try{localStorage.setItem(MOTION_KEY,s.value)}catch{toast('Ustawienie animacji tylko w tej sesji')}
+   motionStop()
+   for(const other of document.querySelectorAll('.motionset select'))other.value=s.value
+ }
+ return wrap
+}
+// Strzałki Link nie są częścią zapisu talii, więc strona dostaje je z bazy przy budowaniu.
+function motionCard(id){
+ const x=cardOf(id)
+ if(!x)return null
+ if(!motionMarkers){try{motionMarkers=JSON.parse(document.getElementById('links')?.textContent||'{}')}catch{motionMarkers={}}}
+ return {type:x.type,link_marker:x.link_marker??motionMarkers[id]??0}
+}
+function motionRects(box){
+ const base=box.getBoundingClientRect(),map=new Map()
+ for(const n of box.querySelectorAll('[data-zone]')){
+   const r=n.getBoundingClientRect()
+   map.set(n.dataset.zone,{x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height})
+ }
+ return map
+}
+// Widok zgłasza przejście przed przerysowaniem: {before, events?, notes?, key?, prev?, stage?}.
+// key i prev łączą kolejne przejścia tej samej gry, żeby numery ogniw otwartego łańcucha wróciły na karty.
+function motionRequest(ask){
+ if(motionSetting()==='off'){motionAsk=null;motionOpen=null;return}
+ motionAsk=ask
+}
+function motionForget(){motionAsk=null;motionOpen=null}
+// Początek content(): kończy trwającą animację i zapamiętuje położenia stref starej planszy.
+function motionBegin(){
+ motionStop()
+ motionOld=null
+ if(!motionAsk)return
+ const box=document.querySelector('#view .boardcol')
+ if(box)motionOld=motionRects(box)
+ else motionAsk=null
+}
+function motionStop(){motionRun?.finish()}
+function motionIdle(){return motionRun?motionRun.done:Promise.resolve()}
+// Podświetlanie wiersza przebiegu, który odpowiada animowanej czynności (wiersze mają data-row).
+function motionRows(list){
+ return row=>{
+   list.querySelector('.mo-row')?.classList.remove('mo-row')
+   if(row==null)return
+   const n=list.querySelector('[data-row="'+row+'"]')
+   if(!n)return
+   n.classList.add('mo-row')
+   const c=list.getBoundingClientRect(),r=n.getBoundingClientRect()
+   if(r.top<c.top+36||r.bottom>c.bottom-8)list.scrollTop+=r.top-c.top-64
+ }
+}
+// Po narysowaniu planszy: box to kolumna z planszą (.boardcol), after stan końcowy (motionSolo/motionDuel).
+// hooks: row(numer) podświetla wiersz przebiegu, banner(krok) daje tekst banera tury i fazy, end() po zakończeniu.
+function motionPlay(box,after,hooks={}){
+ const ask=motionAsk,old=motionOld
+ motionAsk=motionOld=null
+ if(!ask||!old||!box)return false
+ const carry=ask.prev&&motionOpen?.key===ask.prev?motionOpen.links:[]
+ let plan=null
+ try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,lookup:motionCard,open:carry})}catch{plan=null}
+ motionOpen=ask.key&&plan?{key:ask.key,links:plan.open}:null
+ if(!plan||!plan.beats.length&&!carry.length)return false
+ motionRun=motionStage(box,plan,ask.before,old,hooks,carry)
+ return true
+}
+function motionStage(box,plan,before,old,hooks,carry){
+ const mode=motionSetting(),calm=mode==='calm',factor=MOTION_FACTOR[mode]||1
+ const layer=document.createElement('div')
+ layer.className='motion'+(calm?' calm':'')
+ layer.setAttribute('aria-hidden','true')
+ const now=motionRects(box),els=new Map()
+ for(const n of box.querySelectorAll('[data-zone]'))els.set(n.dataset.zone,n)
+ box.append(layer)
+ const anims=[],waits=new Map(),held=[],restore=[],occ=new Map(),hands=new Map(),badges=new Map(),counts={...plan.counts}
+ let dead=false,release,caption=null
+ const done=new Promise(r=>{release=r})
+ const sleep=ms=>new Promise(r=>{
+   if(dead)return r()
+   const t=setTimeout(()=>{waits.delete(t);r()},Math.max(0,ms))
+   waits.set(t,r)
+ })
+ const after=(ms,fn)=>sleep(ms).then(()=>{if(!dead)fn()})
+ const play=(node,frames,opts)=>{
+   const a=node.animate(frames,{fill:'both',easing:'cubic-bezier(.3,.7,.3,1)',...opts})
+   anims.push(a)
+   return a
+ }
+ const unit=[...now].find(([k])=>/^\d:4:\d$/.test(k))?.[1]||{w:60,h:87}
+ const key=a=>a.p+':'+a.loc+':'+a.seq
+ // Kotwica tekstowa (licznik ręki, talii albo Extra Decku AI) jest płaska: karta w połowie wielkości na jej środku.
+ const fit=r=>r.h>0&&r.h<unit.h*.6?{x:r.x+r.w/2-unit.w*.25,y:r.y+r.h/2-unit.h*.25,k:.5}:{x:r.x,y:r.y,k:r.w/unit.w}
+ const T=s=>'translate('+s.x.toFixed(1)+'px,'+s.y.toFixed(1)+'px) scale('+s.k.toFixed(3)+')'
+ const hide=node=>{node.classList.add('mo-hold');held.push(node)}
+ // Duch karty: kafelek jak na planszy albo rewers, gdy karta jest ukryta (c = 0).
+ function ghost(c,pos,r){
+   const g=document.createElement('div')
+   if(c){
+     const [kind,color]=tileKind(cardOf(c))
+     g.className='tile mo-card'+(pos&10?' hiddenCard':'')
+     g.style.setProperty('--tile',color)
+     tileFace(g,c)
+     el(g,'i',pos&10?'SET':kind);el(g,'strong',nm(c))
+     g.querySelector('img')?.removeAttribute('loading')
+   }else{
+     g.className='slot trainback mo-card mo-back'
+     g.textContent=pos&10?'SET':''
+   }
+   g.style.width=unit.w+'px';g.style.height=unit.h+'px'
+   g._s=fit(r);g._c=c;g._pos=pos
+   g.style.transform=T(g._s)
+   layer.append(g)
+   return g
+ }
+ function mark(cls,r,ms,grow=0){
+   const n=document.createElement('div')
+   n.className=cls
+   n.style.cssText='left:'+(r.x-grow)+'px;top:'+(r.y-grow)+'px;width:'+(r.w+2*grow)+'px;height:'+(r.h+2*grow)+'px'
+   n.style.setProperty('--mo-ms',Math.round(ms)+'ms')
+   layer.append(n)
+   if(ms)after(ms+40,()=>n.remove())
+   return n
+ }
+ const fade=(g,ms=160)=>{play(g,[{opacity:1},{opacity:0}],{duration:ms,easing:'linear'});after(ms,()=>g.remove())}
+ // Przelot ducha do prostokąta r. Tor zależy od rodzaju ruchu: łuk, prosta linia (wygnanie, odrzucenie) albo wstrząs przed zniszczeniem.
+ function fly(g,r,ms,o={}){
+   const a=g._s,b=fit(r)
+   g._s=b
+   const from=o.from??1,to=o.to??1
+   if(calm){
+     play(g,[{transform:T(a),opacity:from},{transform:T(a),opacity:0,offset:.45},{transform:T(b),opacity:0,offset:.55},{transform:T(b),opacity:to}],{duration:ms,delay:o.delay||0,easing:'linear'})
+     return
+   }
+   const dist=Math.hypot(b.x-a.x,b.y-a.y),lift=o.straight?0:Math.min(46,dist*.16)
+   const mid={x:(a.x+b.x)/2-(o.grow?unit.w*(o.grow-1)/2:0),y:(a.y+b.y)/2-lift,k:Math.max(a.k,b.k)*(o.grow||(o.straight?1:1.08))}
+   const frames=[{transform:T(a),opacity:from}]
+   if(o.shake)for(const [at,dx] of [[.07,5],[.14,-5],[.21,4],[.28,0]])frames.push({transform:T({...a,x:a.x+dx}),opacity:1,offset:at})
+   frames.push({transform:T(o.shrink?{...mid,k:mid.k*o.shrink}:mid),opacity:o.mid??1,offset:o.shake?.66:.5},{transform:T(o.end?{...b,x:b.x+unit.w*b.k*(1-o.end)/2,y:b.y+unit.h*b.k*(1-o.end)/2,k:b.k*o.end}:b),opacity:to})
+   play(g,frames,{duration:ms,delay:o.delay||0,...(o.ease?{easing:o.ease}:{})})
+ }
+ const FLY={destroy:{shake:true,mid:.9},banish:{straight:true,mid:.45,shrink:.8},discard:{straight:true,ease:'cubic-bezier(.5,0,.9,.5)'},tribute:{shrink:.8},summon:{grow:1.22}}
+ function bump(zone,d){
+   const n=els.get(zone)
+   if(!n||n.dataset.pre==null||counts[zone]==null)return
+   counts[zone]+=d
+   n.textContent=n.dataset.pre+counts[zone]
+ }
+ const pulse=(zone,tint,ms)=>{const r=now.get(zone);if(r)mark('mo-ring t-'+tint,r,ms)}
+ // Ręka gracza: wirtualny układ kart. Karty, które zostają, to prawdziwe kafelki przesuwane transformacją; reszta to duchy.
+ function slotOf(H,i){return {x:H.r.x+(i%H.per)*(H.w+8),y:H.r.y+Math.floor(i/H.per)*(H.h+8),w:H.w,h:H.h}}
+ function seat(H,item,i,ms,exact){
+   const s=exact||slotOf(H,i)
+   if(item.at&&Math.abs(item.at.x-s.x)<.5&&Math.abs(item.at.y-s.y)<.5)return
+   if(item.node){
+     const tr=r=>'translate('+(r.x-item.home.x).toFixed(1)+'px,'+(r.y-item.home.y).toFixed(1)+'px)'
+     play(item.node,[{transform:tr(item.at||item.home)},{transform:tr(s)}],{duration:calm?0:ms})
+   }else if(item.g)fly(item.g,s,ms,{straight:true})
+   item.at=s
+ }
+ const layout=(H,ms)=>H.order.forEach((item,i)=>seat(H,item,i,ms))
+ plan.hands.forEach((list,p)=>{
+   if(!list)return
+   const row=els.get(p+':2'),r=now.get(p+':2')
+   if(!row||!r||!row.classList.contains('rowcards'))return
+   const find=map=>[...map].find(([k])=>k.startsWith(p+':2:'))?.[1]
+   const sample=find(now)||find(old),w=sample?sample.w:Math.max(62,Math.min(96,r.w*.13)),h=sample?sample.h:w*86/59
+   const H={p,r,w,h,per:Math.max(1,Math.floor((r.w+8)/(w+8))),order:[],ent:new Map()}
+   for(const e of list){
+     const node=e.a!=null?els.get(p+':2:'+e.a):null
+     const item={e,node:e.b!=null?node:null,home:node?now.get(p+':2:'+e.a):null,g:null,at:null}
+     H.ent.set(e.e,item)
+     if(e.b!=null)H.order.push(item)
+     else if(node)hide(node)
+   }
+   H.order.sort((a,b)=>a.e.b-b.e.b)
+   H.order.forEach((item,i)=>{
+     if(item.node)seat(H,item,i,0)
+     else{item.at=slotOf(H,i);item.g=ghost(item.e.c,0,item.at)}
+   })
+   hands.set(p,H)
+ })
+ const spot=a=>{
+   if(!a)return null
+   if(a.loc===128)return spot(a.host)
+   if(a.loc&12)return now.get(key(a))||null
+   if(a.loc===2){
+     const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
+     if(item?.at)return item.at
+   }
+   return now.get(a.p+':'+a.loc)||null
+ }
+ // Strefy pola dotknięte planem: prawdziwa karta znika pod warstwą, a jej miejsce zajmuje duch karty sprzed ruchu.
+ const touched=new Map()
+ const touch=a=>{if(a&&a.loc&12&&a.loc!==128&&now.has(key(a)))touched.set(key(a),a)}
+ for(const b of plan.beats)for(const s of b.steps){
+   if(s.k==='move'){touch(s.from);touch(s.to)}
+   else if(s.k==='appear'||s.k==='vanish'||s.k==='pos')touch(s.at)
+   else if(s.k==='attack')touch(s.from)
+ }
+ for(const [k,a] of touched){
+   const r=now.get(k),real=els.get(k)
+   if(real?.classList.contains('tile')||real?.classList.contains('trainback')){
+     hide(real)
+     mark('mo-slot',r,0)
+   }
+   const was=before.sides[a.p]?.[a.loc===4?'m':'s'][a.seq]
+   if(was)occ.set(k,ghost(was[0],was[1],r))
+ }
+ // Liczniki stosów i punkty życia wracają na czas animacji do wartości sprzed ruchu.
+ for(const zone of Object.keys(counts)){
+   const n=els.get(zone)
+   if(!n||n.dataset.pre==null)continue
+   restore.push([n,n.textContent])
+   n.textContent=n.dataset.pre+counts[zone]
+ }
+ const lpNode=p=>box.querySelector('[data-lp="'+p+'"]')
+ if(plan.lp&&plan.beats.some(b=>b.steps.some(s=>s.k==='lp')))plan.lp.forEach((value,p)=>{
+   const n=lpNode(p)
+   if(n){restore.push([n,n.textContent]);n.textContent=value}
+ })
+ function badge(link){
+   const r=spot(link.at)
+   if(!r)return
+   badges.get(link.cl)?.remove()
+   const n=document.createElement('span')
+   n.className='mo-cl';n.textContent='CL'+link.cl
+   n.style.left=Math.max(0,r.x-3)+'px';n.style.top=Math.max(0,r.y-7)+'px'
+   layer.append(n)
+   badges.set(link.cl,n)
+ }
+ for(const link of carry)badge(link)
+ function say(text,r,ms,tint){
+   caption?.remove()
+   const n=document.createElement('div')
+   n.className='mo-cap t-'+(tint||'go');n.textContent=text
+   n.style.setProperty('--mo-ms',Math.round(ms)+'ms')
+   layer.append(n)
+   const w=n.offsetWidth,h=n.offsetHeight,W=layer.clientWidth,Hh=layer.clientHeight
+   let top=r.y+r.h+5
+   if(top+h>Hh-2)top=r.y-h-5
+   n.style.left=Math.max(2,Math.min(W-w-2,r.x+r.w/2-w/2))+'px'
+   n.style.top=Math.max(2,top)+'px'
+   caption=n
+   after(ms,()=>{if(caption===n)caption=null;n.remove()})
+ }
+ function banner(text,ms){
+   const n=document.createElement('div')
+   n.className='mo-banner';n.textContent=text
+   n.style.setProperty('--mo-ms',Math.round(ms)+'ms')
+   layer.append(n)
+   after(ms,()=>n.remove())
+ }
+ // Duch u źródła ruchu: stoi już na polu albo w ręce, albo wychodzi ze stosu.
+ function source(s){
+   const a=s.from
+   if(a.loc&12&&a.loc!==128){
+     const k=key(a),r=now.get(k)
+     let g=occ.get(k)
+     occ.delete(k)
+     if(g&&s.c&&g._c!==s.c){g.remove();g=null}
+     return g||(r?ghost(s.c,s.pos,r):null)
+   }
+   if(a.loc===2){
+     const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
+     if(item){
+       const i=H.order.indexOf(item)
+       if(i>=0)H.order.splice(i,1)
+       const g=item.g||(item.at?ghost(s.c,0,item.at):null)
+       item.g=null
+       if(g&&s.c&&g._c!==s.c){const fresh=ghost(s.c,0,item.at||{x:g._s.x,y:g._s.y,w:unit.w*g._s.k,h:0});g.remove();layout(H,180*factor);return fresh}
+       layout(H,180*factor)
+       if(g)return g
+     }
+   }
+   const r=spot(a)
+   if(!r)return null
+   bump(a.p+':'+a.loc,-1)
+   if(a.loc!==128)pulse(a.p+':'+a.loc,'go',420*factor)
+   const g=ghost(s.c,a.loc===1?0:s.pos,r)
+   g._fresh=true
+   return g
+ }
+ function land(g,s,ms){
+   const a=s.to,o={...FLY[s.tint==='summon'?'summon':s.how],...(g._fresh?{from:0}:{})}
+   g._fresh=false
+   if(a.loc===128){
+     const r=spot(a.host)
+     if(r)fly(g,r,ms,{...o,to:0,end:.7})
+     after(ms,()=>g.remove())
+     return
+   }
+   if(a.loc&12){
+     const k=key(a),r=now.get(k)
+     if(!r){fade(g);return}
+     const prev=occ.get(k)
+     if(prev&&prev!==g)fade(prev)
+     occ.set(k,g)
+     g.classList.toggle('hiddenCard',!!(s.pos&10)&&!!s.c)
+     const tag=g.querySelector('i')
+     if(tag&&s.c)tag.textContent=s.pos&10?'SET':tileKind(cardOf(s.c))[0]
+     if(!s.c)g.textContent=s.pos&10?'SET':''
+     fly(g,r,ms,o)
+     return
+   }
+   if(a.loc===2){
+     const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
+     if(item){
+       item.g=g;item.at=null
+       H.order.push(item)
+       const s2=slotOf(H,H.order.length-1)
+       item.at=s2
+       fly(g,s2,ms,o)
+       return
+     }
+   }
+   const zone=a.p+':'+a.loc,r=now.get(zone)
+   if(!r){fade(g);return}
+   fly(g,r,ms,{...o,to:0,end:.82})
+   after(ms*.8,()=>{bump(zone,1);pulse(zone,s.tint,460*factor)})
+   after(ms,()=>g.remove())
+ }
+ function move(s,delay,ms,hop){
+   after(delay,()=>{
+     const g=source(s)
+     if(!g){
+       // Źródła nie ma na planszy (np. strefa bez kotwicy): karta pojawia się u celu.
+       const r=spot(s.to)
+       if(r&&s.to.loc&12&&s.to.loc!==128){const n=ghost(s.c,s.pos,r);occ.get(key(s.to))?.remove();occ.set(key(s.to),n);play(n,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})}
+       else if(r){bump(s.to.p+':'+s.to.loc,1);pulse(s.to.p+':'+s.to.loc,s.tint,460*factor)}
+       return
+     }
+     if(s.tint!=='go'&&s.tint!=='summon')g.classList.add('t-'+s.tint)
+     const via=s.via&&hop?spot(s.via):null
+     if(via){
+       const o=g._fresh?{from:0}:{}
+       g._fresh=false
+       fly(g,{x:via.x+via.w*.15,y:via.y+via.h*.15,w:via.w*.7,h:via.h*.7},hop,o)
+       after(hop,()=>land(g,s,ms-hop))
+     }else land(g,s,ms)
+   })
+ }
+ function burst(s,ms){
+   const r=spot(s.at)
+   if(!r)return
+   const color=tileKind(cardOf(s.c))[1],big=['link','synchro','xyz','fusion','ritual'].includes(s.how)
+   const n=mark('mo-burst h-'+s.how+(big?' big':''),r,ms)
+   n.style.setProperty('--tile',color)
+   for(const link of s.links||[]){
+     const turn=MOTION_TURN[link.d],rad=turn*Math.PI/180
+     const cx=r.x+r.w/2+Math.sin(rad)*(r.w/2+3)*(turn%90?1.02:1),cy=r.y+r.h/2-Math.cos(rad)*(r.h/2+3)*(turn%90?1.02:1)
+     const arrow=mark('mo-arrow',{x:cx-7,y:cy-10,w:0,h:0},ms)
+     arrow.style.setProperty('--tile',color)
+     arrow.style.transform='rotate('+turn+'deg)'
+     const zone=link.to&&now.get(key(link.to))
+     if(zone)mark('mo-zone',zone,ms).style.setProperty('--tile',color)
+   }
+ }
+ const turnAt=(g,deg,fx=1)=>T(g._s)+' translate('+unit.w/2+'px,'+unit.h/2+'px) rotate('+deg+'deg) scaleX('+fx+') translate('+(-unit.w/2)+'px,'+(-unit.h/2)+'px)'
+ function position(s,ms){
+   const k=key(s.at),r=now.get(k),g=occ.get(k)
+   if(!r)return
+   if(!g){pulse(k,'go',ms);return}
+   if(calm){
+     const fresh=ghost(s.c,s.pos,r)
+     occ.set(k,fresh);fade(g,ms*.4)
+     play(fresh,[{opacity:0},{opacity:1}],{duration:ms*.5,easing:'linear'})
+     return
+   }
+   if(s.flip||!!(s.prev&10)!==!!(s.pos&10)){
+     // Odkrycie albo zakrycie: karta obraca się wokół pionowej osi i wraca drugą stroną.
+     play(g,[{transform:turnAt(g,0,1)},{transform:turnAt(g,0,.02)}],{duration:ms*.3,easing:'ease-in'})
+     after(ms*.3,()=>{
+       const fresh=ghost(s.c,s.pos,r)
+       g.remove();occ.set(k,fresh)
+       play(fresh,[{transform:turnAt(fresh,0,.02)},{transform:turnAt(fresh,0,1)}],{duration:ms*.35,easing:'ease-out'})
+     })
+     return
+   }
+   // Zmiana ATK/DEF: ćwierć obrotu i powrót (plansza nie pokazuje pozycji obrotem na stałe).
+   const deg=s.pos&12?-90:90
+   play(g,[{transform:turnAt(g,0)},{transform:turnAt(g,deg),offset:.35},{transform:turnAt(g,deg),offset:.7},{transform:turnAt(g,0)}],{duration:ms})
+ }
+ function attack(s,ms){
+   const g=occ.get(key(s.from)),a=now.get(key(s.from))
+   let r=s.to?now.get(key(s.to)):null
+   if(!r){
+     const n=lpNode(1-s.p),base=box.getBoundingClientRect()
+     if(n){const q=n.getBoundingClientRect();r={x:q.left-base.left,y:q.top-base.top,w:q.width,h:q.height}}
+   }
+   if(!a)return
+   mark('mo-ring t-chain',a,ms*.6)
+   if(!r)return
+   after(ms*.45,()=>mark('mo-ring t-destroy',r,ms*.5,3))
+   if(!g||calm)return
+   const here=g._s,cx=r.x+r.w/2-unit.w*here.k/2,cy=r.y+r.h/2-unit.h*here.k/2
+   const hit={x:here.x+(cx-here.x)*.72,y:here.y+(cy-here.y)*.72,k:here.k},back={x:here.x-(cx-here.x)*.06,y:here.y-(cy-here.y)*.06,k:here.k}
+   play(g,[{transform:T(here)},{transform:T(back),offset:.2},{transform:T(hit),offset:.5},{transform:T(here)}],{duration:ms*.9,easing:'cubic-bezier(.5,0,.3,1)'})
+ }
+ function life(s,ms){
+   const n=lpNode(s.p)
+   if(!n)return
+   const gain=s.to>s.from,base=box.getBoundingClientRect(),q=n.getBoundingClientRect()
+   n.classList.add(gain?'mo-gain':'mo-loss')
+   const d=document.createElement('span')
+   d.className='mo-delta'+(gain?' gain':'');d.textContent=(gain?'+':'−')+Math.abs(s.to-s.from)
+   d.style.left=(q.left-base.left)+'px';d.style.top=(q.bottom-base.top+2)+'px'
+   d.style.setProperty('--mo-ms',Math.round(ms)+'ms')
+   layer.append(d)
+   const ticks=calm?1:10
+   for(let i=1;i<=ticks;i++)after(ms*.7*i/ticks,()=>{n.textContent=Math.round(s.from+(s.to-s.from)*i/ticks)})
+   after(ms,()=>{n.classList.remove('mo-gain','mo-loss');d.remove()})
+ }
+ function run(b,ms){
+   hooks.row?.(b.row??null)
+   const moves=b.steps.filter(s=>s.k==='move'),calls=b.steps.filter(s=>s.k==='summon')
+   const lead=b.steps.some(s=>s.k==='chain')&&moves.length?ms*.3:0
+   // Przywołanie z materiałami: materiały zbiegają się w miejsce przywołania, potem wchodzi potwór z akcentem.
+   const mats=calls.length?moves.filter(s=>s.via||s.to.loc===128):[]
+   const tint=moves.find(s=>!mats.includes(s))?.tint||b.steps.find(s=>s.k==='negate')&&'negate'||b.steps.find(s=>s.k==='chain')&&'chain'||'go'
+   if(b.label){const r=spot(b.at);if(r)say(b.label,r,ms,tint)}
+   let landed=lead+(ms-lead)*.62
+   for(const s of moves){
+     if(mats.includes(s))s.to.loc===128?move(s,0,ms*.42):move(s,0,ms*.8,ms*.36)
+     else if(mats.length){move(s,ms*.3,ms*.4);landed=ms*.7}
+     else move(s,lead,(ms-lead)*.62)
+   }
+   for(const s of b.steps){
+     if(s.k==='summon')after(moves.length?landed*.92:0,()=>burst(s,Math.max(260,ms-landed)))
+     else if(s.k==='chain'){
+       const r=spot(s.at)
+       if(r)mark('mo-ring t-chain',r,Math.max(300,lead||ms*.8),2)
+       if(s.num){badge(s);if(s.brief)after(ms,()=>{badges.get(s.cl)?.remove();badges.delete(s.cl)})}
+     }else if(s.k==='solve'||s.k==='negate'){
+       const r=spot(s.at),n=badges.get(s.cl)
+       if(r)mark(s.k==='negate'?'mo-negate':'mo-ring t-go',r,ms*.9,s.k==='negate'?0:2)
+       if(n){n.classList.add(s.k==='negate'?'off':'on');after(ms*.9,()=>{n.remove();badges.delete(s.cl)})}
+     }else if(s.k==='target'){
+       const from=spot(s.from),svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+       svg.setAttribute('class','mo-lines');svg.style.setProperty('--mo-ms',Math.round(ms)+'ms')
+       for(const t of s.to){
+         const r=spot(t)
+         if(!r)continue
+         mark('mo-ring t-target',r,ms,3)
+         if(!from)continue
+         const l=document.createElementNS('http://www.w3.org/2000/svg','line')
+         l.setAttribute('x1',from.x+from.w/2);l.setAttribute('y1',from.y+from.h/2);l.setAttribute('x2',r.x+r.w/2);l.setAttribute('y2',r.y+r.h/2)
+         svg.append(l)
+       }
+       layer.append(svg)
+       after(ms,()=>svg.remove())
+     }else if(s.k==='pos')position(s,ms*.9)
+     else if(s.k==='attack')attack(s,ms)
+     else if(s.k==='lp')life(s,ms*.9)
+     else if(s.k==='turn'||s.k==='phase'||s.k==='banner'){
+       const text=s.text||hooks.banner?.(s)
+       if(text)banner(text,ms)
+     }else if(s.k==='appear'){
+       const r=spot(s.at)
+       if(!r)continue
+       if(s.at.loc&12){
+         const g=ghost(s.c,s.pos,r),k=key(s.at)
+         occ.get(k)?.remove();occ.set(k,g)
+         play(g,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})
+       }else if(s.at.loc===2&&hands.get(s.at.p)?.ent.get(s.at.e)){
+         const H=hands.get(s.at.p),item=H.ent.get(s.at.e)
+         H.order.push(item);item.at=slotOf(H,H.order.length-1);item.g=ghost(s.c,0,item.at)
+         play(item.g,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})
+       }else{bump(s.at.p+':'+s.at.loc,1);pulse(s.at.p+':'+s.at.loc,'go',ms*.8)}
+     }else if(s.k==='vanish'){
+       if(s.at.loc&12){const k=key(s.at),g=occ.get(k);occ.delete(k);if(g)fade(g,ms*.6)}
+       else if(s.at.loc===2&&hands.get(s.at.p)?.ent.get(s.at.e)){
+         const H=hands.get(s.at.p),item=H.ent.get(s.at.e),i=H.order.indexOf(item)
+         if(i>=0)H.order.splice(i,1)
+         if(item.g)fade(item.g,ms*.5)
+         item.g=null;layout(H,ms*.5)
+       }else{bump(s.at.p+':'+s.at.loc,-1);pulse(s.at.p+':'+s.at.loc,'go',ms*.8)}
+     }else if(s.k==='pulse')pulse(s.at.p+':'+s.at.loc,'go',ms*.8)
+   }
+ }
+ function finish(){
+   if(dead)return
+   dead=true
+   for(const [t,r] of waits){clearTimeout(t);r()}
+   waits.clear()
+   for(const a of anims)try{a.cancel()}catch{}
+   layer.remove()
+   for(const n of held)n.classList.remove('mo-hold')
+   for(const [n,text] of restore){n.textContent=text;n.classList.remove('mo-gain','mo-loss')}
+   hooks.row?.(null)
+   if(motionRun?.finish===finish)motionRun=null
+   try{hooks.end?.()}catch{}
+   release()
+ }
+ ;(async()=>{
+   // Jedna klatka na narysowanie planszy z duchami na miejscach sprzed ruchu.
+   await sleep(30)
+   for(const group of motionTiming(plan.beats,factor,hooks.cap||7000)){
+     if(dead)return
+     for(const b of group.beats)run(b,group.ms)
+     await sleep(group.ms+(calm?40:70*factor))
+   }
+   if(dead)return
+   // Ręka układa się w kolejności ze stanu końcowego, zanim warstwa zniknie.
+   let moved=false
+   for(const H of hands.values()){
+     const final=[...H.ent.values()].filter(x=>x.e.a!=null&&(x.node||x.g)).sort((a,b)=>a.e.a-b.e.a)
+     H.order=final
+     final.forEach((item,i)=>{
+       // Miejsce końcowe to położenie prawdziwego kafelka, żeby zdjęcie warstwy niczego nie przesunęło.
+       const s=now.get(H.p+':2:'+item.e.a)||slotOf(H,i)
+       if(!item.at||Math.abs(item.at.x-s.x)>.5||Math.abs(item.at.y-s.y)>.5)moved=true
+       seat(H,item,i,170*factor,s)
+     })
+   }
+   if(moved)await sleep(180*factor)
+   finish()
+ })()
+ return {finish,done}
+}
+window.addEventListener('resize',()=>motionStop())
+
 // Widok: obrazki kart, panel karty z PSCT, endboardy. Korzysta z el/button/select ze studio-app.js.
 // ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.
 const art={small:new Set(),full:new Set(),dir:'',source:null}
@@ -4413,11 +5621,16 @@ function ownPaint(){
 }
 async function ownStep(picks,hand=ownHand,guide=null){
  if(ownBusy)return
- const owner=deck
+ const owner=deck,was=ownState
+ motionStop()
  ownBusy=true;ownIssue='';ownImporting=false;ownFocus=null;ownPaint()
  try{
    const m=await ownCall(guide?{type:'manualText',hand,...guide}:{type:'manual',hand,picks})
    if(deck!==owner)return
+   // Animacja tylko dla kroku naprzód w tej samej linii; cofnięcie i nowa ręka pokazują planszę od razu.
+   const ahead=was&&tab===OWN_TAB&&m.state.opening.join()===was.opening.join()&&m.state.picks.length>was.picks.length&&was.picks.every((x,i)=>x===m.state.picks[i])
+   if(ahead)motionRequest({before:motionSolo(was.frame),events:m.state.events})
+   else motionForget()
    ownGuide=m.guide||null
    for(const [id,x] of Object.entries(m.state.cards))if(!deck.cards[id])deck.cards[id]=x
    ownState=m.state;ownHand=m.state.opening.slice()
@@ -4660,6 +5873,7 @@ function ownEditor(){
    const show=node.onclick
    node.onclick=e=>{show(e);ownFocus=ownFocus===key?null:key;fill(true)}
  })
+ motionControl(left)
  el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const ask=el(work,'section',null,'box manualask')
  el(ask,'span','DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
@@ -4714,6 +5928,7 @@ function ownEditor(){
  s.trail.forEach((t,i)=>{
    if(t.idle)el(trail,'small','ETAP '+(t.stage+1),'manualstage')
    const row=el(trail,'div',null,'manualstep'+(t.forced?' auto':''))
+   row.dataset.row=i
    el(row,'small',String(i+1))
    stepRow(row,t.label,t.note)
    if(t.forced)el(row,'span','auto','chip').title='Jedyna możliwość: silnik wykonał ją sam'
@@ -4725,6 +5940,7 @@ function ownEditor(){
  pane.id='cardpane'
  pane.setAttribute('aria-label','Wybrana karta')
  cardPanel(pane,picked,false,pickedBlock)
+ motionPlay(left,motionSolo(s.frame),{row:motionRows(trail),cap:4500})
 }
 // „Szukaj wariantów wokół tej linii”: metoda 1.3 z linią jako pierwszą rozgrywką. Wyniki trafiają do biblioteki.
 function runVariants(source){
@@ -4788,7 +6004,7 @@ const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle P
 const TRAIN_ASK={SELECT_IDLECMD:'Co zagrywasz?',SELECT_BATTLECMD:'Atakuj albo przejdź dalej',SELECT_CHAIN:'Możesz aktywować efekt albo spasować',SELECT_POSITION:'Wybierz pozycję karty',SELECT_PLACE:'Wybierz strefę na polu',SELECT_YESNO:'Odpowiedz na pytanie silnika',SELECT_EFFECTYN:'Czy użyć efektu?'}
 const TRAIN_ZONE={1:'talia',2:'ręka',4:'strefa potworów',8:'strefa S/T',16:'cmentarz',32:'wygnane',64:'Extra Deck'}
 const trainScores=new WeakMap()
-let trainSetup={rival:'',text:'',file:'',seed:'',first:'random',strategy:'auto',level:'normal'},trainProfile=null,trainGame=null,trainBusy=false,trainAuto=false,trainIssue='',trainTimer=null,trainFocus=null,trainYield=false
+let trainSetup={rival:'',text:'',file:'',seed:'',first:'random',strategy:'auto',level:'normal'},trainProfile=null,trainGame=null,trainBusy=false,trainAuto=false,trainIssue='',trainTimer=null,trainFocus=null,trainYield=false,trainMoves=0
 function trainReset(){clearTimeout(trainTimer);trainGame=null;trainFocus=null;trainBusy=trainAuto=trainYield=false;trainIssue=''}
 // Kto gra turę 1, mówi silnik (info.first): wybór gracza albo losowanie z ziarna. Tury idą potem na zmianę.
 const trainFirst=()=>trainGame?.info?.first==='player'
@@ -4830,12 +6046,16 @@ function trainName(key){
 const trainCard=id=>id?cardOf(id):{name:'zakryta karta'}
 async function trainSend(message,follow){
  if(trainBusy)return
- const owner=deck
+ const owner=deck,was=trainGame
+ motionStop()
  trainBusy=true;trainIssue='';trainYield=false;trainPaint()
  try{
    const m=await ownCall({type:'train',...message})
    if(deck!==owner)return
    for(const [id,x] of Object.entries(m.cards))if(!deck.cards[id])deck.cards[id]=x
+   // Animacja kroku tej samej gry: stan sprzed odpowiedzi silnika i zdarzenia w widoku gracza (bez ukrytych kart AI).
+   if(was?.view&&m.view&&message.op!=='start'&&tab===TRAIN_TAB)motionRequest({before:motionDuel(was.view,was.info?.lp),events:m.events,prev:'train'+trainMoves,key:'train'+(++trainMoves)})
+   else motionForget()
    trainGame={...trainGame,...m,over:m.state.status==='handed'||m.state.status==='unsupported'}
    if(m.state.status!=='step')trainAuto=false
  }catch(e){
@@ -4845,8 +6065,11 @@ async function trainSend(message,follow){
  trainBusy=false
  if(tab!==TRAIN_TAB){trainAuto=false;return}
  content()
- if(trainAuto)trainTimer=setTimeout(()=>trainSend({op:'step',single:true}),260)
- else if(follow)v.querySelector('.trainfocus')?.focus()
+ if(trainAuto){
+   // Odtwarzanie czeka na koniec animacji kroku; „Zatrzymaj” i kliknięcia kończą ją od razu.
+   const g=trainGame
+   motionIdle().then(()=>{if(trainAuto&&trainGame===g&&!trainBusy)trainTimer=setTimeout(()=>trainSend({op:'step',single:true}),260)})
+ }else if(follow)v.querySelector('.trainfocus')?.focus()
 }
 function trainPaint(){
  if(tab!==TRAIN_TAB)return
@@ -4948,7 +6171,10 @@ function trainSide(parent,side,mine,spots,onSpot){
  const who=mine?'Twoje':'AI',area=el(parent,'section',null,'board trainside')
  const top=el(area,'div',null,'row')
  el(top,'span',mine?'TWOJE POLE':'POLE AI','tag')
- el(top,'span','Ręka '+side.hand+' · Talia '+side.deck+' · Extra '+side.extra,'muted')
+ // Kotwice stref dla warstwy animacji: strona (0 AI, 1 gracz):strefa[:numer]. Ręka gracza ma kotwicę na wierszu kart.
+ const p=mine?1:0,counts=el(top,'span',null,'muted')
+ const count=(pre,n,loc)=>{const x=el(counts,'span',pre+n);if(loc){x.dataset.zone=p+':'+loc;x.dataset.pre=pre}}
+ count('Ręka ',side.hand,mine?0:2);counts.append(' · ');count('Talia ',side.deck,1);counts.append(' · ');count('Extra ',side.extra,64)
  const grid=el(area,'div',null,'boardgrid')
  const mark=(n,loc,seq)=>{
    const key=(mine?1:0)+':'+loc+':'+seq,list=spots?.get(key)
@@ -4977,11 +6203,13 @@ function trainSide(parent,side,mine,spots,onSpot){
    }
    if(data)mark(n,loc,seq)
    n.style.gridColumn=col;n.style.gridRow=row
+   n.dataset.zone=p+':'+loc+':'+seq
  }
  const stack=(col,row,short,title,ids)=>{
    const known=ids.filter(Boolean)
    const b=button(grid,short+'\n'+ids.length,()=>pile(title+(known.length<ids.length?' • zakryte '+(ids.length-known.length):''),known),'slot pile')
    b.style.gridColumn=col;b.style.gridRow=row
+   b.dataset.zone=p+':'+(short==='GY'?16:32);b.dataset.pre=short+'\n'
  }
  slot(3,1,side.m[5],'EX 1',4,5);slot(5,1,side.m[6],'EX 2',4,6)
  for(let j=0;j<5;j++){slot(j+2,2,side.m[j],'M'+(j+1),4,j);slot(j+2,3,side.s[j],'S/T '+(j+1),8,j)}
@@ -4990,8 +6218,9 @@ function trainSide(parent,side,mine,spots,onSpot){
  if(mine){
    el(area,'label','TWOJA RĘKA  ·  '+side.cards.length)
    const hand=el(area,'div',null,'rowcards')
+   hand.dataset.zone='1:2'
    if(!side.cards.length)el(hand,'span','Brak kart w ręce','muted')
-   side.cards.forEach((id,i)=>mark(tile(hand,id),2,i))
+   side.cards.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='1:2:'+i;mark(t,2,i)})
  }
  return area
 }
@@ -5006,7 +6235,8 @@ function trainBar(parent,g){
    el(bar,'strong','Tura '+i.turn+' • '+(trainMine(i.turn)?'Twoja':'AI'))
    el(bar,'span',TRAIN_PHASE[i.phase]||'początek tury')
  }
- el(bar,'span','LP • Ty '+i.lp[1]+' · AI '+i.lp[0])
+ const lp=el(bar,'span','LP • Ty ')
+ el(lp,'span',i.lp[1]).dataset.lp=1;lp.append(' · AI ');el(lp,'span',i.lp[0]).dataset.lp=0
 }
 function trainRow(parent,e,i){
  const row=el(parent,'div',null,'manualstep'+(e.rival?' trainrival':''))
@@ -5031,6 +6261,7 @@ function trainRow(parent,e,i){
  if(e.system)el(row,'span','domyślna odpowiedź','chip').title='Trening nie obsługuje jeszcze tego pytania silnika, więc odpowiedział najprostszą legalną odpowiedzią'
  else if(!e.rival&&e.search)el(row,'span','przeszukiwanie','chip').title='Decyzja z sekwencji znalezionej przeszukiwaniem od bieżącego stanu gry'
  else if(!e.rival&&e.line==null&&!trainMine(e.turn))el(row,'span','polityka','chip').title='Decyzja polityki AI poza linią i przeszukiwaniem: obrona, atak, zakrycie pułapki, koniec tury'
+ return row
 }
 function trainTable(){
  const g=trainGame,s=g.state,stage=el(v,'div',null,'stage'),turn=g.info.turn,own=trainMine(turn)
@@ -5054,6 +6285,7 @@ function trainTable(){
      trainFocus=trainFocus===key?null:key;fill?.(true)
    }
    trainSide(left,g.view.ai,false,spots,on);trainSide(left,g.view.you,true,spots,on)
+   motionControl(left)
    if(ask0&&s.prompt==='SELECT_PLACE')el(left,'p','Strefy z żółtą ramką są wolne. Kliknij strefę albo wybierz ją z listy.','muted')
    else if(spots.size)el(left,'p','Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty.','muted')
  }
@@ -5143,7 +6375,7 @@ function trainTable(){
        else el(trail,'small',e.search?'PRZESZUKIWANIE OD BIEŻĄCEGO STANU':'POLITYKA  ·  OBRONA, ATAK, KONIEC TURY','manualstage')
      }
    }
-   trainRow(trail,e,i)
+   trainRow(trail,e,i).dataset.row=i
  })
  trail.scrollTop=trail.scrollHeight
  if(picked==null||!cardOf(picked))picked=g.view?.you.cards[0]??deck.deck.main[0]
@@ -5151,6 +6383,8 @@ function trainTable(){
  pane.id='cardpane'
  pane.setAttribute('aria-label','Wybrana karta')
  cardPanel(pane,picked,false,pickedBlock)
+ if(g.view)motionPlay(left,motionDuel(g.view,g.info.lp),{row:motionRows(trail),cap:4000,
+   banner:x=>x.k==='turn'?(x.p===1?'Twoja tura':'Tura AI'):TRAIN_PHASE[x.ph]||''})
 }
 function trainSummary(ask){
  const g=trainGame,s=g.state,i=g.info,last=Math.min(i.turn,i.turns),played=i.turn>=2,win=i.winner
@@ -5308,11 +6542,14 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark){
  const slot=(col,row,data,label,loc,seq)=>{
    const n=data?tile(grid,...data):el(grid,'div',label,'slot')
    n.style.gridColumn=col;n.style.gridRow=row
+   // Kotwice stref dla warstwy animacji (studio-motion.js): strona:strefa[:numer].
+   n.dataset.zone='0:'+loc+':'+seq
    if(data&&mark)mark(n,loc,seq)
  }
  function stack(col,row,short,title,ids,n=ids.length){
    const b=button(grid,short+'\n'+n,()=>pile(title,ids),'slot pile')
    b.style.gridColumn=col;b.style.gridRow=row
+   b.dataset.zone='0:'+{OUT:32,GY:16,DECK:1,EXTRA:64}[short];b.dataset.pre=short+'\n'
    if(short==='DECK')b.disabled=true
  }
  slot(3,1,f.m[5],'EX 1',4,5);slot(5,1,f.m[6],'EX 2',4,6)
@@ -5322,8 +6559,9 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark){
  stack(7,3,'DECK','Talia',[],f.d);stack(1,3,'EXTRA','Extra Deck',f.x)
  el(area,'label','RĘKA  ·  '+f.hand.length)
  const hand=el(area,'div',null,'rowcards')
+ hand.dataset.zone='0:2'
  if(!f.hand.length)el(hand,'span','Brak kart w ręce','muted')
- f.hand.forEach((id,i)=>{const t=tile(hand,id);mark?.(t,2,i)})
+ f.hand.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='0:2:'+i;mark?.(t,2,i)})
  return area
 }
 function navigate(n){stop();frame=Math.max(0,Math.min(n,line.frames.length-1));content()}
@@ -5615,6 +6853,7 @@ function showReport(parent,report){
  el(parent,'p','Każda próba dotyczy jednej aktywacji. Brak wyniku oznacza, że w limicie nie odnaleziono celu. Liczba prób zależy od liczby okien i możliwych celów. Nie jest to prawdopodobieństwo wygranej.','muted')
 }
 function content(){
+ motionBegin()
  clearTimeout(jobPoll)
  v.replaceChildren()
  // Silnik trybu ręcznego działa tylko przy otwartej zakładce; ręka i wybory zostają do powrotu.

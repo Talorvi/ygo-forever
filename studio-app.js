@@ -118,11 +118,14 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark){
  const slot=(col,row,data,label,loc,seq)=>{
    const n=data?tile(grid,...data):el(grid,'div',label,'slot')
    n.style.gridColumn=col;n.style.gridRow=row
+   // Kotwice stref dla warstwy animacji (studio-motion.js): strona:strefa[:numer].
+   n.dataset.zone='0:'+loc+':'+seq
    if(data&&mark)mark(n,loc,seq)
  }
  function stack(col,row,short,title,ids,n=ids.length){
    const b=button(grid,short+'\n'+n,()=>pile(title,ids),'slot pile')
    b.style.gridColumn=col;b.style.gridRow=row
+   b.dataset.zone='0:'+{OUT:32,GY:16,DECK:1,EXTRA:64}[short];b.dataset.pre=short+'\n'
    if(short==='DECK')b.disabled=true
  }
  slot(3,1,f.m[5],'EX 1',4,5);slot(5,1,f.m[6],'EX 2',4,6)
@@ -132,8 +135,9 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark){
  stack(7,3,'DECK','Talia',[],f.d);stack(1,3,'EXTRA','Extra Deck',f.x)
  el(area,'label','RĘKA  ·  '+f.hand.length)
  const hand=el(area,'div',null,'rowcards')
+ hand.dataset.zone='0:2'
  if(!f.hand.length)el(hand,'span','Brak kart w ręce','muted')
- f.hand.forEach((id,i)=>{const t=tile(hand,id);mark?.(t,2,i)})
+ f.hand.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='0:2:'+i;mark?.(t,2,i)})
  return area
 }
 function navigate(n){stop();frame=Math.max(0,Math.min(n,line.frames.length-1));content()}
@@ -425,6 +429,7 @@ function showReport(parent,report){
  el(parent,'p','Każda próba dotyczy jednej aktywacji. Brak wyniku oznacza, że w limicie nie odnaleziono celu. Liczba prób zależy od liczby okien i możliwych celów. Nie jest to prawdopodobieństwo wygranej.','muted')
 }
 function content(){
+ motionBegin()
  clearTimeout(jobPoll)
  v.replaceChildren()
  // Silnik trybu ręcznego działa tylko przy otwartej zakładce; ręka i wybory zostają do powrotu.

@@ -4,24 +4,24 @@
 // Korzysta z el/select/toast ze studio-app.js oraz kafelków ze studio-view.js.
 // ui-design: keep middot-join — „·” w podpisach to dotychczasowy ton aplikacji.
 const MOTION_KEY='tcg13.motion'
-const MOTION_SPEEDS=[['off','wyłączone'],['calm','bez ruchu'],['fast','szybko'],['normal','normalnie'],['slow','wolno']]
+const MOTION_SPEEDS=[['off','wyłączone'],['fast','szybko'],['normal','normalnie'],['slow','wolno']]
 const MOTION_FACTOR={calm:.6,fast:.5,normal:1,slow:1.9}
 const MOTION_TURN={T:0,TR:45,R:90,BR:135,B:180,BL:225,L:270,TL:315}
 let motionPick=null,motionAsk=null,motionOld=null,motionRun=null,motionOpen=null,motionMarkers=null
-// Ustawienie z localStorage; bez zapisu „normalnie”, a przy prefers-reduced-motion „bez ruchu” (same podświetlenia).
+// Ustawienie z localStorage; bez zapisu „normalnie”, a przy prefers-reduced-motion „wyłączone”.
 function motionSetting(){
  const ok=x=>MOTION_SPEEDS.some(s=>s[0]===x)
  if(ok(motionPick))return motionPick
  let saved=null
  try{saved=localStorage.getItem(MOTION_KEY)}catch{}
  if(ok(saved))return saved
- return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'calm':'normal'
+ return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'off':'normal'
 }
 function motionControl(parent){
  const wrap=el(parent,'label','ANIMACJE','motionset')
  const s=select(wrap,MOTION_SPEEDS,'Animacje planszy')
  s.value=motionSetting()
- s.title='Animacje ruchu kart na planszy. „Bez ruchu” zostawia podświetlenia i podpisy bez przesuwania kart.'
+ s.title='Animacje ruchu kart na planszy. Kliknięcie kolejnej opcji od razu kończy trwającą animację.'
  s.onchange=()=>{
    motionPick=s.value
    try{localStorage.setItem(MOTION_KEY,s.value)}catch{toast('Ustawienie animacji tylko w tej sesji')}
@@ -113,7 +113,8 @@ function motionStage(box,plan,before,old,hooks,carry){
  }
  const unit=[...now].find(([k])=>/^\d:4:\d$/.test(k))?.[1]||{w:60,h:87}
  const key=a=>a.p+':'+a.loc+':'+a.seq
- const fit=r=>({x:r.x,y:r.y,k:r.w/unit.w})
+ // Kotwica tekstowa (licznik ręki, talii albo Extra Decku AI) jest płaska: karta w połowie wielkości na jej środku.
+ const fit=r=>r.h>0&&r.h<unit.h*.6?{x:r.x+r.w/2-unit.w*.25,y:r.y+r.h/2-unit.h*.25,k:.5}:{x:r.x,y:r.y,k:r.w/unit.w}
  const T=s=>'translate('+s.x.toFixed(1)+'px,'+s.y.toFixed(1)+'px) scale('+s.k.toFixed(3)+')'
  const hide=node=>{node.classList.add('mo-hold');held.push(node)}
  // Duch karty: kafelek jak na planszy albo rewers, gdy karta jest ukryta (c = 0).
