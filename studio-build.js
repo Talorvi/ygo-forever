@@ -30,6 +30,7 @@ if(!process.argv.includes('--ui')){
       }
       const list=${JSON.stringify(list)}
       export const name=id=>card(id)?.name??String(id)
+      export const ids=()=>Object.keys(globalThis.database).map(Number)
       `+original.slice(original.indexOf('export const format'))}
     })
     b.onLoad({filter:/\/engine\.js$/},args=>{

@@ -6,7 +6,11 @@ import {discover} from './discovery.js'
 import {lesson} from './studio-engine.js'
 import {drive} from './fraktall-path.js'
 import {manualLine} from './manual.js'
-import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
+import {OcgMessageType as M,OcgResponseType as R,OcgOpCode as O} from 'ocgcore-wasm'
+import {announceMatch,declareStep,declareNames,declareGuess,declareSeen,pickOk} from './declare.js'
+import {choices,optionAt} from './decisions.js'
+import {duelSteps} from './engine.js'
+import {explainStep} from './step-notes.js'
 import {openReplies,firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
 import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,battlePlan,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,looseKey} from './sim-ai.js'
@@ -632,4 +636,182 @@ test('Jawne interakcje: bez jawnych kart gracza przełącznik nie zmienia przebi
   const a=waryTurn({wary:false,placed:back}),b=waryTurn({wary:true,placed:back})
   assert.deepEqual(b.labels,a.labels)
   assert.equal(b.stats.warySims,0)
+})
+// Deklaracje silnika: nazwa karty z filtrem opcode (Mind Scan), typ i atrybut.
+const MIND=34298391,TOC=89997728,TOON_GOBLIN=15270885,FOOLISH=81439173
+const NOT_NORMAL=[16n,O.ISTYPE,O.NOT]
+test('Deklaracja nazwy: filtr opcode, wyszukiwarka po całej bazie i odpowiedź do silnika',()=>{
+  const m={type:M.ANNOUNCE_CARD,player:0,opcodes:NOT_NORMAL}
+  // Filtr Mind Scan: wszystko poza potworami Normalnymi; karta z łańcucha odpada przez ISCODE NOT AND.
+  assert.equal(announceMatch(card(CELTIC),NOT_NORMAL),false)
+  assert.equal(announceMatch(card(ash),NOT_NORMAL),true)
+  assert.equal(announceMatch(card(ash),[...NOT_NORMAL,BigInt(ash),O.ISCODE,O.NOT,O.AND]),false)
+  assert.equal(announceMatch(card(FOOLISH),[...NOT_NORMAL,BigInt(ash),O.ISCODE,O.NOT,O.AND]),true)
+  // Atrybut, typ potwora, archetyp i arytmetyka na stosie.
+  assert.equal(announceMatch(card(ash),[BigInt(card(ash).attribute),O.ISATTRIBUTE]),true)
+  assert.equal(announceMatch(card(ash),[BigInt(card(ash).attribute)<<1n,O.ISATTRIBUTE]),false)
+  assert.equal(announceMatch(card(ash),[O.GETRACE,card(ash).race,O.BAND]),true)
+  assert.equal(announceMatch(card(TOC),[0x62n,O.ISSETCARD]),true)
+  assert.equal(announceMatch(card(FOOLISH),[0x62n,O.ISSETCARD]),false)
+  assert.equal(announceMatch(card(FOOLISH),[O.GETCODE,BigInt(FOOLISH),O.SUB,O.NOT]),true)
+  assert.equal(announceMatch(null,NOT_NORMAL),false)
+  // Odpowiedź do silnika tylko dla nazwy dopuszczonej przez filtr.
+  assert.deepEqual(declareStep(m,ash),{label:'Zadeklaruj · Ash Blossom & Joyous Spring',response:{type:R.ANNOUNCE_CARD,card:ash}})
+  assert.equal(declareStep(m,CELTIC),null)
+  assert.equal(declareStep(m,999999999),null)
+  assert.equal(declareStep({...m,type:M.ANNOUNCE_NUMBER},ash),null)
+  // Wyszukiwarka: cała baza, bez wielkości liter, kilka słów, tylko nazwy dopuszczone przez filtr.
+  const found=declareNames(NOT_NORMAL,'ASH bloss')
+  assert.deepEqual(found[0],{id:ash,name:'Ash Blossom & Joyous Spring'})
+  assert.ok(declareNames(NOT_NORMAL,'mind scan').some(x=>x.id===MIND))
+  assert.ok(!declareNames(NOT_NORMAL,'celtic guard').some(x=>x.id===CELTIC))
+  assert.ok(declareNames([16n,O.ISTYPE],'celtic guard').some(x=>x.id===CELTIC))
+  assert.ok(declareNames(NOT_NORMAL,'dark',8).length===8)
+  assert.deepEqual(declareNames(NOT_NORMAL,''),[])
+  assert.deepEqual(declareNames(NOT_NORMAL,'zzzqqq'),[])
+  // Karta spoza talii (dodatek BETB, kod z zapowiedzi) też jest w wyszukiwarce, raz i pod oficjalnym kodem.
+  assert.deepEqual(declareNames(NOT_NORMAL,'skyborne blue cularsaw'),[{id:51307986,name:'Skyborne Blue Cularsaw'}])
+  // Zapis w linii: indeks opcji albo minus kod karty.
+  assert.ok([0,255,-ash].every(pickOk)&&![256,1.5,-1e12,'1'].some(pickOk))
+  // Solver i stare linie: jedna opcja domyślna pod indeksem 0; nazwa z zapisu dołącza jako druga i wraca przez optionAt.
+  const legacy=choices(m,player)
+  assert.equal(legacy.length,1)
+  assert.equal(legacy[0].response.card,player.main.find(id=>!(card(id).type&16)))
+  assert.deepEqual(choices(m,player,declareStep(m,FOOLISH)).map(c=>c.response.card),[legacy[0].response.card,FOOLISH])
+  assert.equal(choices(m,player,{response:{type:R.ANNOUNCE_CARD,card:CELTIC}}).length,1)
+  assert.deepEqual(optionAt(m,legacy,-FOOLISH),declareStep(m,FOOLISH))
+  assert.equal(optionAt(m,legacy,0),legacy[0])
+  assert.equal(optionAt(m,legacy,-CELTIC),undefined)
+  assert.equal(optionAt({...m,player:1},legacy,-FOOLISH),undefined)
+})
+test('Deklaracja nazwy przez AI: najczęściej widziana jawna karta rywala, nigdy pierwsza karta własnej talii bez powodu',()=>{
+  const m={type:M.ANNOUNCE_CARD,player:0,opcodes:NOT_NORMAL},rabbit=45536531
+  assert.equal(player.main[0]===rabbit||player.main.includes(rabbit),true)
+  // Rywal pokazał Baronne (na polu, liczona podwójnie) i raz aktywował Dark Hole.
+  assert.equal(declareGuess(m,player,new Map([[DARK_HOLE,1],[BARONNE,2]])).response.card,BARONNE)
+  // Potwór Normalny rywala nie przechodzi przez filtr, więc zostaje następna jawna karta.
+  assert.equal(declareGuess(m,player,new Map([[CELTIC,5],[DARK_HOLE,1]])).response.card,DARK_HOLE)
+  // Przy remisie karta, której AI samo nie gra, przed kartą z własnej talii.
+  assert.equal(declareGuess(m,player,new Map([[rabbit,2],[BARONNE,2]])).response.card,BARONNE)
+  // Bez jawnych kart rywala: odpowiedź z ręki z własnej talii (handtrap), nie Funny Dark Rabbit.
+  const blind=declareGuess(m,player).response.card
+  assert.notEqual(blind,rabbit)
+  assert.match(card(blind).text,/Quick Effect|opponent/)
+  assert.ok(player.main.includes(blind))
+  // Talia bez takiej karty: pierwsza dopuszczona; nic dopuszczonego: brak kroku.
+  assert.equal(declareGuess(m,{main:[CELTIC,DARK_HOLE,POT],extra:[]}).response.card,DARK_HOLE)
+  assert.equal(declareGuess(m,{main:[CELTIC],extra:[]}),null)
+  assert.deepEqual(declareSeen(m,new Map([[POT,1],[CELTIC,9],[BARONNE,3]])),[BARONNE,POT])
+})
+test('Deklaracja typu i atrybutu: lista dostępnych wartości zamiast odpowiedzi domyślnej',()=>{
+  const race=playerChoices({type:M.ANNOUNCE_RACE,player:1,count:1,available:6n},player)
+  assert.deepEqual(race.map(c=>[c.label,c.response]),[['Typ · Spellcaster',{type:R.ANNOUNCE_RACE,races:[2n]}],['Typ · Fairy',{type:R.ANNOUNCE_RACE,races:[4n]}]])
+  const attr=choices({type:M.ANNOUNCE_ATTRIB,player:0,count:1,available:0x30},player)
+  assert.deepEqual(attr.map(c=>[c.label,c.response]),[['Atrybut · LIGHT',{type:R.ANNOUNCE_ATTRIB,attributes:[16]}],['Atrybut · DARK',{type:R.ANNOUNCE_ATTRIB,attributes:[32]}]])
+  // Kilka wartości naraz: pierwszy legalny zestaw, jak dotychczasowa odpowiedź domyślna.
+  const two=choices({type:M.ANNOUNCE_ATTRIB,player:0,count:2,available:7},player)
+  assert.deepEqual(two.map(c=>c.response),[defaultResponse({type:M.ANNOUNCE_ATTRIB,player:1,count:2,available:7})])
+  assert.equal(two[0].label,'Atrybut · EARTH + WATER')
+  assert.deepEqual(choices({type:M.ANNOUNCE_RACE,player:0,count:3,available:3n},player),[])
+  // Liczba: gracz dostaje każdą wartość osobno.
+  assert.deepEqual(playerChoices({type:M.ANNOUNCE_NUMBER,player:1,options:[1n,2n,3n]},player).map(c=>c.label).sort(),['Liczba · 1','Liczba · 2','Liczba · 3'])
+})
+test('Mind Scan w silniku: zadeklarowana nazwa spoza opcji domyślnej jest przyjęta, a aktywacja tej karty zanegowana',()=>{
+  const placed=[{code:MIND,player:0,location:8,sequence:0,position:1},{code:TOC,player:0,location:16,position:5},{code:TOON_GOBLIN,player:0,location:16,position:5}]
+  const seen=[]
+  const duel=duelSteps(player,[FOOLISH,TOC],{placed,onMessages:ms=>seen.push(...ms)})
+  let declared=false,asked=null
+  try{
+    let v=duel.next()
+    for(let n=0;n<40&&!v.done;n++){
+      const m=v.value.msg,opts=choices(m,player)
+      let step
+      if(m.type===M.ANNOUNCE_CARD){
+        asked=m
+        // Opcja domyślna solvera to inna karta; gracz deklaruje Foolish Burial.
+        assert.notEqual(opts[0].response.card,FOOLISH)
+        step=declareStep(m,FOOLISH);declared=true
+      }else if(m.type===M.SELECT_IDLECMD){
+        if(seen.some(x=>x.type===M.CHAIN_DISABLED))break
+        step=opts.find(o=>o.label===(declared?'Aktywuj · Foolish Burial':'Aktywuj · Mind Scan'))
+      }else step=opts.find(o=>o.label==='Pas'||o.label==='Przeciwnik pasuje')??opts[0]
+      assert.ok(step,'brak kroku przy '+M[m.type])
+      v=duel.next(step.response)
+    }
+  }finally{duel.return()}
+  assert.ok(asked&&announceMatch(card(FOOLISH),asked.opcodes)&&!announceMatch(card(CELTIC),asked.opcodes))
+  assert.ok(!seen.some(m=>m.type===M.RETRY))
+  // Silnik pokazuje zadeklarowaną nazwę na Mind Scan i neguje aktywację karty o tej nazwie.
+  assert.ok(seen.some(m=>m.type===M.CARD_HINT&&Number(m.description)===FOOLISH&&m.location===8))
+  const chained=seen.filter(m=>m.type===M.CHAINING).map(m=>m.code)
+  assert.deepEqual(chained,[MIND,FOOLISH])
+  assert.equal(seen.filter(m=>m.type===M.CHAIN_DISABLED).length,1)
+  // Foolish Burial nie wysłał nic z talii: w cmentarzu tylko karty scenariusza i sam czar.
+  assert.ok(seen.findIndex(m=>m.type===M.CHAIN_DISABLED)>seen.findLastIndex(m=>m.type===M.CHAINING))
+})
+test('Mind Scan w treningu: gracz dostaje pytanie o nazwę, silnik przyjmuje deklarację, a zadeklarowana karta AI nie działa',()=>{
+  const placed=[{code:MIND,player:1,location:8,sequence:0,position:1},{code:TOC,player:1,location:16,sequence:0,position:5},{code:TOON_GOBLIN,player:1,location:16,sequence:1,position:5}]
+  function turn(name,first='ai'){
+    const game=createTraining({ai:waryAi,player:{main:Array(20).fill(CELTIC),extra:[]},seed:7,library:[],turns:first==='ai'?1:2,placed,first})
+    try{
+      game.begin()
+      let state=game.step(),used=false,prompt=null
+      for(let n=0;n<80&&state.status==='reaction';n++){
+        if(state.declare){
+          prompt=state
+          assert.equal(state.prompt,'ANNOUNCE_CARD')
+          assert.deepEqual(game.declaring().map(String),state.declare.opcodes)
+          // Tylko nazwy dopuszczone przez filtr silnika; błędna nazwa nie zamyka pytania.
+          assert.throws(()=>game.declare(CELTIC),/invalid-answer/)
+          assert.throws(()=>game.declare(123),/invalid-answer/)
+          assert.throws(()=>game.step(),/not-ready/)
+          state=game.declare(name)
+          assert.equal(game.declaring(),null)
+          continue
+        }
+        const mind=name&&!used&&active(game,first)&&state.options.find(o=>o.code===MIND)
+        if(mind)used=true
+        state=game.answer((mind||state.options.find(o=>o.pass)||state.options.find(o=>/Zakończ/.test(o.label))||state.options[0]).id)
+      }
+      return {state,prompt,log:game.log(),view:game.view(),fault:game.fault(),unhandled:game.unhandled()}
+    }finally{game.close()}
+  }
+  // Mind Scan używamy w turze AI (w jej oknach łańcucha).
+  const active=(game,first)=>game.info().active===0
+  const pot=turn(POT),hole=turn(DARK_HOLE),none=turn(null)
+  for(const r of [pot,hole,none])assert.deepEqual([r.state,r.fault,r.unhandled],[{status:'handed',issue:null},null,{}])
+  // Pytanie: filtr dla wyszukiwarki, bez gotowej odpowiedzi z talii gracza (AI nic jeszcze nie pokazało).
+  assert.deepEqual(pot.prompt.options,[])
+  assert.ok(pot.prompt.declare.opcodes.every(x=>/^\d+$/.test(x)))
+  assert.equal(none.prompt,null)
+  // Przebieg pokazuje wybraną nazwę jako krok gracza.
+  const said=r=>r.log.find(e=>e.rival&&e.note?.k==='d')
+  assert.deepEqual([said(pot).label,said(pot).note.c,said(pot).codes],['Zadeklaruj · Pot of Greed',POT,[POT]])
+  assert.equal(explainStep(said(pot).label,said(pot).note,card).text,'Zadeklaruj nazwę · Pot of Greed')
+  assert.equal(said(hole).note.c,DARK_HOLE)
+  // Skutek: przy zadeklarowanym Pot of Greed AI nie dobiera z niego kart; przy innej nazwie i bez deklaracji dobiera dwie.
+  assert.equal(none.view.ai.deck,hole.view.ai.deck)
+  assert.equal(pot.view.ai.deck,none.view.ai.deck+2)
+  // Ta sama deklaracja, gdy gracz siedzi w silniku na pierwszym miejscu (odbicie stron): silnik ją przyjmuje.
+  const swapped=turn(POT,'player')
+  assert.deepEqual([swapped.state,swapped.fault],[{status:'handed',issue:null},null])
+  assert.equal(said(swapped)?.note.c,POT)
+  // Skróty: karta AI aktywowana wcześniej w tej grze wraca jako gotowa opcja deklaracji (nie w tym samym łańcuchu: tam filtr ją wyklucza).
+  const game=createTraining({ai:waryAi,player:{main:Array(20).fill(CELTIC),extra:[]},seed:7,library:[],turns:3,placed})
+  try{
+    game.begin()
+    let state=game.step(),shortcut=null
+    for(let n=0;n<200&&state.status==='reaction'&&!shortcut;n++){
+      if(state.declare){shortcut=state;break}
+      const seenPot=game.log().some(e=>!e.rival&&e.label==='Aktywuj · Pot of Greed')
+      const mind=seenPot&&!state.chain.length&&state.options.find(o=>o.code===MIND)
+      state=game.answer((mind||state.options.find(o=>o.pass)||state.options.find(o=>/Zakończ/.test(o.label))||state.options[0]).id)
+    }
+    assert.ok(shortcut,'brak pytania o nazwę po aktywacji AI')
+    const o=shortcut.options.find(x=>x.code===POT)
+    assert.ok(o&&o.label==='Zadeklaruj · Pot of Greed'&&o.note.k==='d')
+    game.answer(o.id)
+    assert.equal(game.fault(),null)
+    assert.equal(game.log().findLast(e=>e.rival&&e.note?.k==='d').note.c,POT)
+  }finally{game.close()}
 })

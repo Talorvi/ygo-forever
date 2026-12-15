@@ -176,6 +176,12 @@ aside .row #deckinfo{flex:1;min-width:0}
 .manualopts{display:grid;gap:6px;margin:10px 0;max-height:52vh;overflow:auto;scrollbar-width:thin;padding:3px}
 .manualopt{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;font-size:13px;overflow-wrap:anywhere}
 .manualopt .thumbs{margin:0;flex:0 0 auto}.manualopt>span:last-child{min-width:0}
+/* Deklaracja nazwy karty: pole wyszukiwania i lista podpowiedzi */
+.declare{display:grid;gap:6px;margin:10px 0;min-width:0}.declare input{width:100%}.declare p{margin:0}
+.declarelist{display:grid;gap:4px;max-height:38vh;overflow:auto;scrollbar-width:thin;padding:3px}
+.declareopt{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:13px;border:1px solid var(--line);border-radius:8px;background:var(--pane);color:var(--fg);cursor:pointer;overflow-wrap:anywhere}
+.declareopt .thumbs{margin:0;flex:0 0 auto}.declareopt>span:last-child{min-width:0}
+.declareopt:hover,.declareopt[aria-selected=true]{border-color:var(--hi);background:var(--focus);color:var(--fg)}
 .tile.pick{box-shadow:0 0 0 2px var(--c-hopt)}.tile.pick.focus{box-shadow:0 0 0 3px var(--c-hopt),0 0 0 6px var(--hi)}
 .manualstage{display:block;margin:10px 0 2px;font:bold 11px/1.5 ui-monospace,monospace;letter-spacing:1.2px;color:var(--hi)}
 .manualstep{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:6px;align-items:start}

@@ -89,6 +89,14 @@ while(own.stages<2||!own.prompt.idle){
  own=results.at(-1).state
 }
 assert.ok(own.canEnd&&own.trail.some(t=>t.forced))
+// Wyszukiwarka nazw do deklaracji działa na bazie z paczki: filtr Mind Scan (bez potworów Normalnych).
+const mindFilter=['16','4611687126528950272','4611686048492158976']
+await send({type:'names',opcodes:mindFilter,query:'ash blossom'})
+const named=results.at(-1)
+assert.deepEqual(named.list[0],{id:14558127,name:'Ash Blossom & Joyous Spring'})
+assert.equal(named.cards[14558127].name,'Ash Blossom & Joyous Spring')
+await send({type:'names',opcodes:mindFilter,query:'celtic guardian'})
+assert.deepEqual(results.at(-1).list.filter(x=>x.id===91152256),[])
 await send({type:'manualSave',hand:[45536531],picks:own.picks})
 const kept=results.at(-1)
 assert.equal(kept.type,'manualSaved')

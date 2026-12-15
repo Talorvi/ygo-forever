@@ -1,6 +1,6 @@
 import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal} from './decisions.js'
+import {choices,equal,optionAt} from './decisions.js'
 
 // Return the first open Main Phase of the player's following turn.
 // Never fabricate a resource estimate when the engine cannot get there.
@@ -9,7 +9,7 @@ function simulate(deck,line){
  const draws=[],forced=[]
  run(deck,line.opening,(m,snapshot)=>{
    if(i<line.picks.length){
-     const choice=choices(m,deck)[line.picks[i++]]
+     const choice=optionAt(m,choices(m,deck),line.picks[i++])
      if(!choice)throw Error('Nie można odtworzyć decyzji '+i)
      return choice.response
    }

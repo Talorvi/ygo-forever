@@ -2,7 +2,7 @@ import {followup} from './followup.js'
 import {probe as challenge,RAIGEKI,DUSTER} from './probe-field.js'
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal} from './decisions.js'
+import {choices,equal,optionAt} from './decisions.js'
 import {lesson} from './studio-engine.js'
 import {discover} from './discovery.js'
 import {fieldKeys} from './studio-analysis.js'
@@ -17,7 +17,7 @@ export function reconstruct(deck,{opening,picks,frames}){
       board=snapshot()
       return
     }
-    const step=choices(m,deck)[picks[steps.length]]
+    const step=optionAt(m,choices(m,deck),picks[steps.length])
     if(!step)throw Error('Brak zapisanej decyzji')
     steps.push(step)
     return step.response

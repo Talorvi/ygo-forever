@@ -64,7 +64,7 @@ function execute(ctx,order,spot,path,policy,prefix,queue,limit=220){
    if(i>=limit)throw Error('Limit decyzji w próbie')
    if(i<spot.at){
      if(m.player===0){
-       const choice=choices(m,deck).find(c=>equal(c.response,path[i]))
+       const choice=choices(m,deck,{response:path[i]}).find(c=>equal(c.response,path[i]))
        if(!choice)throw Error('Nie można potwierdzić ruchu startowego')
        if(visible(choice))log.push(choice.label)
      }

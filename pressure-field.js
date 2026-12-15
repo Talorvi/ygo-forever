@@ -17,7 +17,7 @@ function sequence(deck,opening,raw,order,plan){
    function send(r){trace.push(r);return r}
    if(cursor<raw.steps.length){
      const step=raw.steps[cursor++]
-     if(!choices(m,deck).some(c=>equal(c,step)))throw Error('Rozbieżność drogi do pola')
+     if(!choices(m,deck,step).some(c=>equal(c,step)))throw Error('Rozbieżność drogi do pola')
      return send(step.response)
    }
    if(!ended){

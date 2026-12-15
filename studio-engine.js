@@ -1,6 +1,6 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal} from './decisions.js'
+import {choices,equal,optionAt} from './decisions.js'
 import {card} from './cards.js'
 import {stepTracker} from './step-notes.js'
 export function lookup(ids){
@@ -21,7 +21,7 @@ export function lesson(deck,opening,line,settings={},onChoice){
   const track=stepTracker()
   run(deck,opening,(m,snapshot,extra,layout)=>{
     const step=line.steps[pos]
-    const opts=choices(m,deck)
+    const opts=choices(m,deck,step)
     if(m.type===M.SELECT_IDLECMD){
       const frame={...layout(),...snapshot(),moves:[],notes:[],quizzes:[]}
       frames.push(frame)
@@ -31,8 +31,9 @@ export function lesson(deck,opening,line,settings={},onChoice){
       return
     }
     const pick=opts.findIndex(c=>equal(c,step))
-    picks.push(pick)
     if(pick<0)throw Error('Rozbieżność decyzji '+pos)
+    // Nazwa zadeklarowana spoza opcji domyślnej zapisuje się kodem karty (minus kod), nie indeksem.
+    picks.push(m.type===M.ANNOUNCE_CARD&&pick>0?-step.response.card:pick)
     onChoice?.(m,step)
     const note=track.decide(m,step)
     const f=frames.at(-1)
@@ -58,7 +59,7 @@ export function annotate(deck,line){
   let board
   run(deck,line.opening,(m,snapshot)=>{
     if(steps.length===line.picks.length){board=snapshot();return}
-    const step=choices(m,deck)[line.picks[steps.length]]
+    const step=optionAt(m,choices(m,deck),line.picks[steps.length])
     if(!step)throw Error('Brak zapisanej decyzji')
     steps.push(step)
     return step.response

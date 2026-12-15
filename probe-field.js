@@ -18,7 +18,7 @@ export function probe(deck,opening,line,spell,respond=true){
   run(deck,opening,(m,snapshot,extra)=>{
     if(i<line.steps.length){
       const step=line.steps[i++]
-      if(!choices(m,deck).some(c=>equal(c,step)))throw Error('Prefiks '+i)
+      if(!choices(m,deck,step).some(c=>equal(c,step)))throw Error('Prefiks '+i)
       return step.response
     }
     if(!ended){

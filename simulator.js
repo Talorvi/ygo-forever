@@ -1,6 +1,7 @@
 import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} from 'ocgcore-wasm'
 import {duelSteps,run} from './engine.js'
-import {choices,equal} from './decisions.js'
+import {choices,equal,optionAt} from './decisions.js'
+import {declareStep,declareSeen,declareGuess} from './declare.js'
 import {key as matchKey} from './match.js'
 import {isOwn} from './manual-data.js'
 import {shuffle} from './trials.js'
@@ -36,6 +37,8 @@ export function selectLine(hand,library){return ranked(hand,library)[0]}
 
 function key(m,step){
   const r=step.response
+  // Deklaracja nazwy w planie linii to sam fakt deklaracji: nazwę AI dobiera do tego, co widzi u rywala.
+  if(m.type===M.ANNOUNCE_CARD)return 'declare'
   if(r.places||r.position||r.card)return JSON.stringify(r)
   if(m.type===M.ANNOUNCE_NUMBER)return m.type+':'+String(m.options[r.value])
   return matchKey(m,step)
@@ -49,7 +52,7 @@ function compile(deck,line){
   let i=0,complete=false
   run(deck,line.opening,m=>{
     if(i===line.picks.length){complete=m.type===M.SELECT_IDLECMD;return}
-    const step=choices(m,deck)[line.picks[i++]]
+    const step=optionAt(m,choices(m,deck),line.picks[i++])
     if(!step)return
     if(!m.player)plan.push({id:key(m,step),pass:m.type===M.SELECT_CHAIN&&step.response.index===null})
     return step.response
@@ -368,6 +371,16 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   let turn=0,own=false,phase=null,current=null,reason=null,summoned=null,answered=0,linkSerial=0,extra=0,made=0
   let acts=0,swings=0,clock=0,aim=null,strike=null,focus=null
   let searches=0,planned=false,checks=0,theirActs=0,lastKey=null
+  // Jawne karty rywala z całej gry: aktywowane i przywołane (kod → ile razy).
+  const shown=new Map(),show=code=>{if(code)shown.set(code,(shown.get(code)||0)+1)}
+  // Opcje strony; przy deklaracji nazwy jedna: karta najczęściej widziana u rywala (pole odkryte, cmentarz, wygnane odkryte, historia aktywacji).
+  function options(m,value){
+    if(m.type!==M.ANNOUNCE_CARD)return choices(m,deck)
+    const counts=new Map(shown)
+    for(const location of [4,8,16,32])for(const c of value.query(1,location))if(c&&(location===16||!(c.position&10)))counts.set(c.code,(counts.get(c.code)||0)+2)
+    const step=declareGuess(m,deck,counts)
+    return step?[step]:choices(m,deck)
+  }
   function feed(messages){
     for(const m of messages){
       if(m.type===M.NEW_TURN){
@@ -388,7 +401,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(m.type===M.NEW_PHASE){phase=m.phase;summoned=null}
       if(m.type===M.CHAINING){
         links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description,size:m.chain_size})
-        if(m.triggering_controller===1)theirActs++
+        if(m.triggering_controller===1){theirActs++;show(m.code)}
         // Wpis o wabieniu pojawia się dopiero, gdy karta-przynęta jest aktywowana, czyli jawna.
         else if(bait){
           if(bait.code===m.code)thoughts.push(bait.label)
@@ -396,7 +409,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         }
       }
       if(m.type===M.CHAIN_END){links.length=0;focus=null}
-      if((m.type===M.SUMMONING||m.type===M.SPSUMMONING||m.type===M.FLIPSUMMONING)&&m.controller===1)summoned={code:m.code}
+      if((m.type===M.SUMMONING||m.type===M.SPSUMMONING||m.type===M.FLIPSUMMONING)&&m.controller===1){summoned={code:m.code};show(m.code)}
     }
   }
   function plan(line){
@@ -823,7 +836,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   }
   function decide(m,value){
     const {hand}=value
-    const legal=choices(m,deck),idle=m.type===M.SELECT_IDLECMD,late=turn>1
+    const legal=options(m,value),idle=m.type===M.SELECT_IDLECMD,late=turn>1
     const tired=late&&(made>=AI_DECISIONS||Date.now()-clock>AI_MS)
     if(tired&&current)leave('limit')
     for(let n=0;n<64&&!tired;n++){
@@ -857,7 +870,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   }
   // Własna tura nowego AI: linia z biblioteki dopasowana elastycznie, potem przeszukiwanie od bieżącego stanu, na końcu polityka.
   function decideNew(m,value){
-    const legal=choices(m,deck),idle=m.type===M.SELECT_IDLECMD
+    const legal=options(m,value),idle=m.type===M.SELECT_IDLECMD
     const tired=made>=AI_DECISIONS||Date.now()-clock>turnMs
     if(tired&&current)leave('limit')
     for(let n=0;n<16&&!tired;n++){
@@ -1037,7 +1050,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   }
   function react(m,value){
     if(current)leave('turn-end')
-    const legal=choices(m,deck)
+    const legal=options(m,value)
     const open=()=>opening(value)
     if(m.type===M.SELECT_CHAIN){
       const hit=counter(m,legal,value)
@@ -1118,6 +1131,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   const chain=[],track=stepTracker(),mine=stepTracker(),motion=motionRecorder(M),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
   let ended=false,waiting=null,asked=null,serial=0,phase=null,started=false,resume=null,issue=null,last=null,final=null
   let fault=null,turn=0,active=null,winner=null,built=null,gave=false,played=false
+  // Karty AI, które gracz widział w tej grze przy aktywacji (kod → ile razy): skróty przy deklaracji nazwy.
+  const aiShown=new Map()
   function unknown(m,rival){
     const response=defaults(m)
     if(!response)return null
@@ -1169,7 +1184,10 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
         if(active===0)played=true
       }
       if(m.type===M.NEW_PHASE)phase=m.phase
-      if(m.type===M.CHAINING)chain.push({player:m.triggering_controller,code:m.code})
+      if(m.type===M.CHAINING){
+        chain.push({player:m.triggering_controller,code:m.code})
+        if(m.triggering_controller===0)aiShown.set(m.code,(aiShown.get(m.code)||0)+1)
+      }
       if(m.type===M.CHAIN_END)chain.length=0
       if(m.type===M.DAMAGE||m.type===M.PAY_LPCOST)lp[m.player]=Math.max(0,lp[m.player]-m.amount)
       if(m.type===M.RECOVER)lp[m.player]+=m.amount
@@ -1207,6 +1225,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   }
   function ask(m,hand){
     if(pass(m)&&!m.selects.length)return pass(m)
+    if(m.type===M.ANNOUNCE_CARD)return askName(m,hand)
     const legal=playerChoices(m,player)
     if(!legal.length)return unknown(m,true)
     if(legal.length===1&&![M.SELECT_CHAIN,M.SELECT_EFFECTYN,M.SELECT_YESNO,M.SELECT_IDLECMD,M.SELECT_BATTLECMD].includes(m.type))return legal[0].response
@@ -1223,6 +1242,19 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     asked=m
     return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
       options:waiting.map(({response,raw,hidden,...o})=>o)}
+  }
+  // Deklaracja nazwy: gracz szuka nazwy w całej bazie (declare: filtr silnika dla wyszukiwarki), a opcje to skróty
+  // do jawnych kart AI: odkrytych na polu, z cmentarza, z odkrytych wygnanych i aktywowanych wcześniej w tej grze.
+  function askName(m,hand){
+    const counts=new Map(aiShown),v=look(last).ai
+    for(const id of [...v.m,...v.s].filter(Boolean).map(c=>c[0]).concat(v.grave,v.banished).filter(Boolean))counts.set(id,(counts.get(id)||0)+2)
+    waiting=declareSeen(m,counts).map(id=>{
+      const c=declareStep(m,id)
+      return {id:++serial,response:c.response,raw:c.label,hidden:false,pass:false,note:mine.preview({...m,player:0},c),label:c.label,codes:[id],code:id}
+    })
+    asked=m
+    return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
+      options:waiting.map(({response,raw,hidden,...o})=>o),declare:{opcodes:m.opcodes.map(String)}}
   }
   // Pierwsze pytanie silnika: ręce są rozdane, strona zaczynająca wybiera linię do swojej ręki.
   function open(value){
@@ -1309,6 +1341,18 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       }
       return advance(option.response,single)
     },
+    // Nazwa wybrana przez gracza w wyszukiwarce; silnik dostaje ją tylko wtedy, gdy przechodzi przez jego filtr.
+    declare(code,single=false){
+      const m=asked,step=waiting&&m?.type===M.ANNOUNCE_CARD?declareStep(m,code):null
+      if(!step)throw Error('invalid-answer')
+      waiting=null
+      const n=mine.decide({...m,player:0},step)
+      log.push({label:step.label,note:n,cards:[],meta:{rival:true,codes:[code],phase,turn}})
+      motion.mark(log.length-1)
+      return advance(step.response,single)
+    },
+    // Filtr bieżącej deklaracji nazwy (null poza nią), do wyszukiwarki nazw w workerze.
+    declaring:()=>waiting&&asked?.type===M.ANNOUNCE_CARD?asked.opcodes:null,
     // Poddanie gry przez gracza: wygrywa AI, a podsumowanie pokazuje stan z tej chwili.
     surrender(){
       if(ended||!last||last.over)throw Error('not-ready')

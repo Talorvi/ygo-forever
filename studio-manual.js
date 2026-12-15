@@ -316,7 +316,7 @@ function ownEditor(){
  el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const ask=el(work,'section',null,'box manualask')
  el(ask,'span','DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
- el(ask,'h2',s.prompt.idle?'Co zagrywasz?':'Wybierz jedną z opcji')
+ el(ask,'h2',s.prompt.idle?'Co zagrywasz?':s.prompt.declare?'Zadeklaruj nazwę karty':'Wybierz jedną z opcji')
  if(ownGuide){
    el(ask,'strong',ownGuide.step)
    el(ask,'p',ownGuide.stop.why==='many'?'Pasuje kilka opcji. Wybierz ręcznie.':ownGuide.stop.why==='end'?'Koniec tekstu. Zakończ linię lub graj dalej.':'Brak jednoznacznego dopasowania. Wybierz ręcznie.')
@@ -348,6 +348,20 @@ function ownEditor(){
    if(focus)opts.querySelector('.manualopt')?.focus()
  }
  fill()
+ if(s.prompt.declare){
+   const d=s.prompt.declare,pick=id=>ownStep([...s.picks,-id])
+   el(ask,'p','Opcja powyżej to wybór domyślny solvera. Możesz zadeklarować dowolną nazwę z bazy, którą ten efekt dopuszcza.','muted')
+   if(d.seen.length){
+     el(ask,'span','JAWNE KARTY PRZECIWNIKA','tag')
+     const row=el(ask,'div',null,'manualopts')
+     for(const id of d.seen){
+       const b=button(row,'',()=>pick(id),'manualopt')
+       thumbs(b,[id])
+       el(b,'span','Zadeklaruj nazwę · '+nm(id))
+     }
+   }
+   declareBox(ask,d.opcodes,pick)
+ }
  if(s.issue)el(ask,'p',s.issue,'err')
  else if(!s.prompt.options.length)el(ask,'p','Silnik nie oferuje już żadnej akcji w Main Phase 1. Zakończ linię albo cofnij decyzję.')
  if(ownIssue)el(ask,'p',ownIssue,'err')
@@ -428,4 +442,72 @@ function showVariants(source,r){
  el(c,'p','Ocena pola to szacunek z tekstu kart, nie dowód siły pozycji. Każdy wariant został odtworzony kontrolnie w silniku.','muted')
  button(c,'Zamknij',close)
  draw()
+}
+// Deklaracja nazwy karty (Własne combo i Trening z AI): pole wyszukiwania po całej bazie. Worker zwraca tylko nazwy
+// dopuszczone przez filtr silnika (opcodes), więc każda podpowiedź jest legalną odpowiedzią. Fokus zostaje w polu,
+// strzałki chodzą po liście, Enter deklaruje, Escape czyści listę.
+let declareSerial=0
+function declareBox(parent,opcodes,onPick){
+ const box=el(parent,'div',null,'declare'),id='declare'+(++declareSerial)
+ el(box,'label','NAZWA KARTY Z CAŁEJ BAZY').htmlFor=id
+ const input=el(box,'input')
+ Object.assign(input,{id,type:'search',autocomplete:'off',spellcheck:false,placeholder:'Wpisz co najmniej 2 znaki nazwy, np. ash'})
+ const status=el(box,'p','Lista pokaże tylko nazwy, które ten efekt pozwala zadeklarować.','muted')
+ status.setAttribute('role','status')
+ const list=el(box,'div',null,'declarelist')
+ list.id=id+'-list';list.setAttribute('role','listbox');list.setAttribute('aria-label','Pasujące nazwy kart');list.hidden=true
+ for(const [k,x] of [['role','combobox'],['aria-autocomplete','list'],['aria-expanded','false'],['aria-controls',list.id],['aria-describedby',id+'-status']])input.setAttribute(k,x)
+ status.id=id+'-status'
+ let rows=[],at=-1,busy=false,next=null,timer=null
+ const mark=()=>{
+   ;[...list.children].forEach((n,i)=>n.setAttribute('aria-selected',String(i===at)))
+   if(at>=0){input.setAttribute('aria-activedescendant',list.children[at].id);list.children[at].scrollIntoView({block:'nearest'})}
+   else input.removeAttribute('aria-activedescendant')
+ }
+ const show=(found,q)=>{
+   rows=found;at=found.length?0:-1
+   list.replaceChildren()
+   list.hidden=!found.length
+   input.setAttribute('aria-expanded',String(!!found.length))
+   found.forEach((r,i)=>{
+     const o=el(list,'div',null,'declareopt')
+     o.id=id+'-o'+i;o.setAttribute('role','option')
+     if(deck.cards[r.id])thumbs(o,[r.id])
+     el(o,'span',r.name)
+     // mousedown, żeby pole nie straciło fokusu przed wyborem
+     o.onmousedown=e=>{e.preventDefault();onPick(r.id)}
+   })
+   status.textContent=!q?'Lista pokaże tylko nazwy, które ten efekt pozwala zadeklarować.':found.length?found.length+(found.length>=20?' pierwszych':'')+' pasujących nazw • strzałki wybierają, Enter deklaruje':'Żadna nazwa dopuszczona przez ten efekt nie pasuje do „'+q+'”.'
+   mark()
+ }
+ async function ask(q){
+   if(busy){next=q;return}
+   busy=true
+   try{
+     const owner=deck,m=await ownCall({type:'names',opcodes,query:q})
+     if(deck===owner){
+       for(const [cid,x] of Object.entries(m.cards))if(!deck.cards[cid])deck.cards[cid]=x
+       if(input.isConnected&&input.value.trim()===q)show(m.list,q)
+     }
+   }catch(e){if(input.isConnected)status.textContent=e.message}
+   busy=false
+   if(next!=null){const q2=next;next=null;if(input.isConnected)ask(q2)}
+ }
+ input.oninput=()=>{
+   clearTimeout(timer)
+   const q=input.value.trim()
+   if(q.length<2){next=null;show([],'');return}
+   timer=setTimeout(()=>ask(q),140)
+ }
+ input.onkeydown=e=>{
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+     if(!rows.length)return
+     e.preventDefault()
+     at=(at+(e.key==='ArrowDown'?1:rows.length-1))%rows.length
+     mark()
+   }else if(e.key==='Enter'){
+     if(at>=0&&rows[at]){e.preventDefault();onPick(rows[at].id)}
+   }else if(e.key==='Escape'&&rows.length){e.preventDefault();show([],'')}
+ }
+ return input
 }

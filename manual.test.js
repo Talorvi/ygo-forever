@@ -228,3 +228,47 @@ test('Lista v2: odtworzenie obu linii z nazwami i notatkami, odrzucenie złych d
  }
  assert.throws(()=>manualImportList(toon,{...file,version:3}),/wersj/)
 })
+test('Własne combo: deklaracja nazwy jest decyzją gracza, zapisuje się kodem karty i wraca przez eksport oraz import',()=>{
+ // Linia z biblioteki Toon z efektem Mind Scan: dotąd silnik sam deklarował pierwszą kartę talii.
+ const seed=JSON.parse(readFileSync('studio-seed.json','utf8'))
+ const base=seed.lines.filter(l=>l.picks&&l.frames.some(f=>f.moves.some(m=>m.startsWith('Zadeklaruj')))).sort((a,b)=>a.picks.length-b.picks.length)[0]
+ assert.ok(base,'biblioteka Toon ma linię z deklaracją nazwy')
+ const raw=manualSteps(toon,base.opening,base.picks),at=raw.steps.findIndex(s=>s.label.startsWith('Zadeklaruj')),ASH=14558127,CELTIC=91152256
+ assert.equal(raw.steps[at].label,'Zadeklaruj · '+name(MAGE))
+ // Stara linia odtwarza się bez zmian: indeks 0 to nadal ta sama nazwa.
+ assert.equal(base.picks[at],0)
+ assert.ok(replay(toon,base.opening,raw))
+ // Stan przed deklaracją: pytanie zostaje dla gracza, z filtrem silnika dla wyszukiwarki.
+ const before=manualState(toon,base.opening,base.picks.slice(0,at))
+ assert.equal(before.picks.length,at)
+ assert.equal(before.prompt.title,'Deklaracja nazwy')
+ assert.deepEqual(before.prompt.options.map(o=>o.label),['Zadeklaruj · '+name(MAGE)])
+ assert.ok(before.prompt.declare.opcodes.length>=3&&before.prompt.declare.opcodes.every(x=>/^\d+$/.test(x)))
+ assert.deepEqual(before.prompt.declare.seen,[])
+ // Nazwa spoza opcji: minus kod karty. Potwór Normalny i kod spoza bazy są odrzucane.
+ const after=manualState(toon,base.opening,[...before.picks,-ASH])
+ const step=after.trail[at]
+ assert.deepEqual([step.label,step.note.k,step.note.c,step.forced],['Zadeklaruj · '+name(ASH),'d',ASH,false])
+ assert.equal(explainStep(step.label,step.note,card).text,'Zadeklaruj nazwę · '+name(ASH))
+ assert.equal(after.picks[at],-ASH)
+ assert.throws(()=>manualState(toon,base.opening,[...before.picks,-CELTIC]),/nie można tu zadeklarować/)
+ assert.throws(()=>manualState(toon,base.opening,[...before.picks,-999999998]),/nie można tu zadeklarować/)
+ assert.throws(()=>manualState(toon,base.opening,[...before.picks,1]),/nie ma opcji nr 2/)
+ assert.throws(()=>manualState(toon,base.opening,[-ASH]),/nie można tu zadeklarować|nie ma opcji/)
+ // Cofnięcie wraca przed deklarację, bo to decyzja gracza, a nie wybór wymuszony.
+ assert.deepEqual(manualUndo(manualState(toon,base.opening,[...before.picks,-ASH].slice(0,at+1))).slice(0,at),before.picks)
+ // Pełna linia z nową nazwą: zapis, plik linii, lista v2, opis kroków i ponowne odtworzenie.
+ const picks=[...base.picks.slice(0,at),-ASH,...base.picks.slice(at+1)]
+ const saved=manualLine(toon,base.opening,picks)
+ assert.deepEqual(saved.line.picks,picks)
+ assert.ok(saved.line.frames.flatMap(f=>f.moves).includes('Zadeklaruj · '+name(ASH)))
+ assert.ok(saved.line.frames.flatMap(f=>f.notes).some(n=>n?.k==='d'&&n.c===ASH))
+ assert.deepEqual(reconstruct(toon,saved.line).steps.map(s=>s.label),manualSteps(toon,base.opening,picks).steps.map(s=>s.label))
+ const file=JSON.parse(JSON.stringify(lineFile(toon,saved.line)))
+ assert.deepEqual(manualImport(toon,file).line.picks,picks)
+ const list=manualImportList(toon,JSON.parse(JSON.stringify(listFile(toon,'Toon',[saved.line]))))
+ assert.deepEqual(list.results.map(r=>[r.ok,r.line?.picks.includes(-ASH)]),[[true,true]])
+ // Zadanie „Ranking linii” w kolejce przyjmuje taki zapis.
+ assert.doesNotThrow(()=>plan({kind:'insight',scope:'solo',threads:1,budget:2,ydk:readFileSync('toon.ydk','utf8'),manual:[{key:saved.line.key,opening:base.opening,picks}]}))
+ assert.ok(Number.isInteger(followup(toon,saved.line).options))
+})

@@ -22,7 +22,7 @@ export function identify(deck,opening,line){
   run(deck,opening,(m,snapshot)=>{
     if(index===line.steps.length){assert.deepEqual(snapshot(),line.board);return}
     const step=line.steps[index++]
-    assert.ok(choices(m,deck).some(c=>equal(c,step)))
+    assert.ok(choices(m,deck,step).some(c=>equal(c,step)))
     steps.push({...step,match:key(m,step)})
     return step.response
   })

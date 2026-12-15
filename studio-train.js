@@ -8,7 +8,7 @@ const TRAIN_END={complete:'ukończona','turn-end':'tura skończyła się przed k
 const TRAIN_ISSUE={'invalid-line':'Zapis wybranej linii nie odtwarza się na tej talii.',opening:'Silnik nie rozdał AI pięciu kart.','duel-ended':'Pojedynek skończył się przed końcem tury.',
  'step-limit':'Tura przekroczyła limit decyzji.',engine:'Silnik zgłosił błąd w trakcie tury.','unknown-player':'Silnik zapytał nieznanego gracza.'}
 const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle Phase',16:'Battle Phase',32:'Battle Phase • Damage Step',64:'Battle Phase • Damage Step',128:'Battle Phase',256:'Main Phase 2',512:'End Phase'}
-const TRAIN_ASK={SELECT_IDLECMD:'Co zagrywasz?',SELECT_BATTLECMD:'Atakuj albo przejdź dalej',SELECT_CHAIN:'Możesz aktywować efekt albo spasować',SELECT_POSITION:'Wybierz pozycję karty',SELECT_PLACE:'Wybierz strefę na polu',SELECT_YESNO:'Odpowiedz na pytanie silnika',SELECT_EFFECTYN:'Czy użyć efektu?'}
+const TRAIN_ASK={SELECT_IDLECMD:'Co zagrywasz?',SELECT_BATTLECMD:'Atakuj albo przejdź dalej',SELECT_CHAIN:'Możesz aktywować efekt albo spasować',SELECT_POSITION:'Wybierz pozycję karty',SELECT_PLACE:'Wybierz strefę na polu',SELECT_YESNO:'Odpowiedz na pytanie silnika',SELECT_EFFECTYN:'Czy użyć efektu?',ANNOUNCE_CARD:'Zadeklaruj nazwę karty',ANNOUNCE_RACE:'Zadeklaruj typ potwora',ANNOUNCE_ATTRIB:'Zadeklaruj atrybut',ANNOUNCE_NUMBER:'Zadeklaruj liczbę'}
 const TRAIN_ZONE={1:'talia',2:'ręka',4:'strefa potworów',8:'strefa S/T',16:'cmentarz',32:'wygnane',64:'Extra Deck'}
 const trainScores=new WeakMap()
 let trainSetup={rival:'',text:'',file:'',seed:'',first:'random',strategy:'auto',level:'normal'},trainProfile=null,trainGame=null,trainBusy=false,trainAuto=false,trainIssue='',trainTimer=null,trainFocus=null,trainYield=false,trainMoves=0
@@ -313,7 +313,7 @@ function trainTable(){
  }
  if(g.over)trainSummary(ask)
  else if(s.status==='reaction'){
-   el(ask,'h2',own?TRAIN_ASK[s.prompt]||'Wybierz jedną z opcji':'Twoje okno reakcji')
+   el(ask,'h2',s.declare?TRAIN_ASK.ANNOUNCE_CARD:own?TRAIN_ASK[s.prompt]||'Wybierz jedną z opcji':'Twoje okno reakcji')
    if(s.chain.length)el(ask,'p','Na łańcuchu • '+s.chain.map((c,i)=>'CL'+(i+1)+' '+nm(c.code)+(c.player?' (Ty)':' (AI)')).join(' → '))
    else if(!own)el(ask,'p',s.prompt==='SELECT_CHAIN'?'Możesz aktywować efekt albo spasować.':'Silnik prosi o wybór do Twojego efektu.')
    const opts=el(ask,'div',null,'manualopts')
@@ -340,6 +340,11 @@ function trainTable(){
      if(focus)opts.querySelector('.manualopt')?.focus()
    }
    fill()
+   if(s.declare){
+     el(ask,'p',s.options.length?'Powyżej skróty do kart AI, które były jawne w tej grze. Możesz też wpisać dowolną nazwę, którą ten efekt dopuszcza.':'AI nie pokazało jeszcze żadnej karty, którą ten efekt pozwala zadeklarować. Wpisz nazwę z bazy.','muted')
+     const field=declareBox(ask,s.declare.opcodes,id=>{trainFocus=null;trainSend({op:'declare',code:id,single:!trainAuto&&g.single},true)})
+     if(!s.options.length)field.focus({preventScroll:true})
+   }
  }else el(ask,'h2',trainAuto?'AI gra…':s.status==='ready'?'Rozdanie gotowe':'AI wykonało krok')
  // Wynik losowania albo wyboru widać przed pierwszą decyzją.
  if(!g.over&&s.status==='ready')el(el(ask,'p',null,'trainline trainfirst'),'strong',(g.info.drawn?'Losowanie z ziarna '+g.seed+' • ':'Wybór przed grą • ')+(trainFirst()?'zaczynasz Ty. Grasz turę 1 bez dobierania i bez Battle Phase, AI może odpowiadać kartami z ręki.':'zaczyna AI. Gra turę 1 bez dobierania i bez Battle Phase, Ty odpowiadasz w oknach reakcji.'))

@@ -1,6 +1,7 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal,replay} from './decisions.js'
+import {choices,equal,replay,optionAt} from './decisions.js'
+import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
 import {motionRecorder} from './board-motion.js'
@@ -19,7 +20,7 @@ import {parseComboText,cardMatcher,comboSteps,stepChoice,stepMatches} from './co
 export const MANUAL_HAND=5,MANUAL_STEPS=512
 const TITLES={[M.SELECT_IDLECMD]:'Main Phase 1 • swobodna decyzja',[M.SELECT_CHAIN]:'Łańcuch • dołącz efekt albo spasuj',
  [M.SELECT_EFFECTYN]:'Pytanie o efekt',[M.SELECT_YESNO]:'Pytanie silnika',[M.SELECT_CARD]:'Wybór kart',[M.SELECT_UNSELECT_CARD]:'Wybór kart po jednej',
- [M.SELECT_TRIBUTE]:'Poświęcenie',[M.ANNOUNCE_NUMBER]:'Deklaracja liczby',[M.SELECT_OPTION]:'Wybór opcji efektu',[M.ANNOUNCE_CARD]:'Deklaracja nazwy'}
+ [M.SELECT_TRIBUTE]:'Poświęcenie',[M.ANNOUNCE_NUMBER]:'Deklaracja liczby',[M.SELECT_OPTION]:'Wybór opcji efektu',[M.ANNOUNCE_CARD]:'Deklaracja nazwy',[M.ANNOUNCE_RACE]:'Deklaracja typu',[M.ANNOUNCE_ATTRIB]:'Deklaracja atrybutu'}
 
 // Ręka w kolejności kart Main Decku, żeby otwarcie miało ten sam zapis co otwarcia solvera.
 export function manualHand(deck,ids){
@@ -33,7 +34,7 @@ export function manualHand(deck,ids){
  return ids.slice().sort((a,b)=>order.indexOf(a)-order.indexOf(b))
 }
 function checkPicks(picks){
- if(!Array.isArray(picks)||picks.length>MANUAL_STEPS||picks.some(p=>!Number.isInteger(p)||p<0||p>255))throw Error('Nieprawidłowy zapis decyzji.')
+ if(!Array.isArray(picks)||picks.length>MANUAL_STEPS||picks.some(p=>!pickOk(p)))throw Error('Nieprawidłowy zapis decyzji.')
 }
 // Karty, których dotyczy opcja: [ID, strefa, numer w strefie]. Pusta lista, gdy opcja nie wskazuje karty.
 function optionCards(m,r){
@@ -57,16 +58,17 @@ export function manualState(deck,hand,picks=[]){
    const options=choices(m,deck),idle=m.type===M.SELECT_IDLECMD
    const n=done.length
    let index=picks[n]
-   if(index===undefined&&!idle&&options.length===1&&n<MANUAL_STEPS)index=0
+   const declare=m.type===M.ANNOUNCE_CARD&&!m.player
+   if(index===undefined&&!idle&&!declare&&options.length===1&&n<MANUAL_STEPS)index=0
    if(index!==undefined){
-     const step=options[index]
-     if(!step)throw Error('Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
+     const step=optionAt(m,options,index)
+     if(!step)throw Error(index<0?'Decyzja '+(n+1)+': tej nazwy karty nie można tu zadeklarować.':'Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
      // forced: jedyna możliwość; stage: numer swobodnej decyzji, od której liczy się etap linii.
-     trail.push({label:step.label,note:track.decide(m,step),forced:!idle&&options.length===1,idle,stage:stages,...(m.player?{rival:true}:{})})
+     trail.push({label:step.label,note:track.decide(m,step),forced:!idle&&!declare&&options.length===1,idle,stage:stages,...(m.player?{rival:true}:{})})
      if(idle)stages++
      // Zdarzenia planszy do animacji: skutki ostatniej niewymuszonej decyzji i wyborów wymuszonych po niej,
      // żeby ten sam stan z pełnego zapisu dawał te same zdarzenia.
-     if(idle||options.length!==1)motion.reset()
+     if(idle||declare||options.length!==1)motion.reset()
      motion.mark(n)
      done.push(index)
      return step.response
@@ -76,6 +78,8 @@ export function manualState(deck,hand,picks=[]){
    else if(n>=MANUAL_STEPS)issue='Limit '+MANUAL_STEPS+' decyzji w jednej linii.'
    prompt={type:m.type,idle,title:TITLES[m.type]||'Decyzja silnika',
      min:m.min??null,max:m.max??null,
+     // Deklaracja nazwy: filtr silnika dla wyszukiwarki i jawne karty drugiej strony jako skróty.
+     ...(declare&&!issue?{declare:{opcodes:m.opcodes.map(String),seen:declareSeen(m,seenCounts(snapshot(1)))}}:{}),
      options:issue?[]:options.map((c,index)=>({index,label:c.label,note:track.preview(m,c),cards:optionCards(m,c.response)}))}
  },{onMessages:ms=>{track.feed(ms);motion.feed(ms)}})
  if(!frame)throw Error('Silnik zakończył rozgrywkę przed kolejną decyzją.')
@@ -89,6 +93,16 @@ export function manualState(deck,hand,picks=[]){
    value:boardValue(frame),interactions:boardEffects(frame,card).interactions.length,
    cards:lookup([...ids].filter(id=>!known.has(id)))}
 }
+// Jawne karty drugiej strony: odkryte na polu, cmentarz i wygnane (bez zakrytych).
+function seenCounts(b){
+ const hidden=b.facedown.slice(),counts=new Map()
+ for(const id of [...b.monsters,...b.spells,...b.grave,...b.banished]){
+   const i=hidden.indexOf(id)
+   if(i>=0){hidden.splice(i,1);continue}
+   counts.set(id,(counts.get(id)||0)+1)
+ }
+ return counts
+}
 export {undoPicks as manualUndo}
 // Kroki i pole z zapisu wyborów. Linia musi kończyć się w swobodnej decyzji.
 export function manualSteps(deck,opening,picks){
@@ -101,7 +115,7 @@ export function manualSteps(deck,opening,picks){
      board=snapshot()
      return
    }
-   const step=choices(m,deck)[picks[steps.length]]
+   const step=optionAt(m,choices(m,deck),picks[steps.length])
    if(!step)throw Error('Decyzja '+(steps.length+1)+' nie jest legalna w silniku.')
    steps.push(step)
    return step.response
@@ -250,11 +264,11 @@ function followMoves(deck,opening,moves,hint){
  run(deck,opening,(m,snapshot)=>{
    const options=choices(m,deck)
    if(k===moves.length&&m.type===M.SELECT_IDLECMD){board=snapshot();return}
-   const h=aligned?options[hint[steps.length]]:null
+   const h=aligned&&hint[steps.length]!==undefined?optionAt(m,options,hint[steps.length]):null
    let step=h&&(!shown(h)||h.label===moves[k])?h:null
    if(!step){
      aligned=false
-     step=options.find(c=>shown(c)&&c.label===moves[k])??options.find(c=>!shown(c))
+     step=options.find(c=>shown(c)&&c.label===moves[k])??(m.type===M.ANNOUNCE_CARD&&!m.player&&/^Zadeklaruj · /.test(moves[k]??'')?declareNamed(m,moves[k].slice(13)):null)??options.find(c=>!shown(c))
    }
    if(!step||steps.length>=MANUAL_STEPS){fail=steps.length+1;return}
    if(shown(step))k++
@@ -339,7 +353,7 @@ export function textDrive(deck,hand,texts,{picks=[],meta=[],cur=0,pick,auto=true
  run(deck,opening,(m,snapshot)=>{
    const options=choices(m,deck),idle=m.type===M.SELECT_IDLECMD,n=done.length
    const take=(index,how)=>{
-     const step=options[index]
+     const step=optionAt(m,options,index)
      if(!step)throw Error('Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
      if(how!=='forced')used[at].add(step.label)
      track.decide(m,step)

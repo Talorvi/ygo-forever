@@ -1,4 +1,5 @@
 import {parse,openings,name,format,card} from './cards.js'
+import {pickOk} from './declare.js'
 import {comparePair} from './studio-analysis.js'
 import {tallyHands,pairedHands} from './studio-lab-data.js'
 import {insightReport,insightReason} from './insight-data.js'
@@ -70,7 +71,7 @@ export function plan(input){
    const manual=(input.manual||[]).map(l=>{
      if(typeof l?.key!=='string'||!l.key||l.key.length>120||!Array.isArray(l.opening)||!Array.isArray(l.picks))throw Error('Nieprawidłowa linia ręczna')
      if(l.opening.length<1||l.opening.length>5||l.opening.some(id=>!deck.main.includes(id)))throw Error('Linia ręczna spoza tej talii')
-     if(!l.picks.length||l.picks.length>512||l.picks.some(x=>!Number.isInteger(x)||x<0||x>255))throw Error('Nieprawidłowy zapis decyzji linii ręcznej')
+     if(!l.picks.length||l.picks.length>512||l.picks.some(x=>!pickOk(x)))throw Error('Nieprawidłowy zapis decyzji linii ręcznej')
      const kind=['manual','import'].includes(l.source?.kind)?l.source.kind:'manual'
      return {key:l.key,opening:l.opening,picks:l.picks,source:{kind}}
    })

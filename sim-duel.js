@@ -8,6 +8,7 @@ import {parse,card} from './cards.js'
 import {discover} from './discovery.js'
 import {lesson} from './studio-engine.js'
 import {createTraining} from './simulator.js'
+import {announceMatch} from './declare.js'
 import {boardEffects} from './board-effects.js'
 
 export const TURN_LIMIT=40
@@ -58,7 +59,12 @@ export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,poli
     onState?.(state,game)
     if(state.status==='ready'){state=game.step();onState?.(state,game)}
     for(;decisions<4000&&state.status==='reaction';decisions++){
-      state=game.answer(policy(state,game.info(),memory,game.view()).id)
+      // Deklaracja nazwy: skryptowany gracz podaje, jak dotąd, pierwszą dopuszczoną kartę własnej talii.
+      if(state.declare){
+        const mine=decks[player]??player,filter=game.declaring()
+        state=game.declare([...mine.main,...mine.extra].find(id=>announceMatch(card(id),filter)))
+      }
+      else state=game.answer(policy(state,game.info(),memory,game.view()).id)
       onState?.(state,game)
     }
     return {state,decisions,info:game.info(),lines:game.lines(),stops:game.stops(),replies:game.replies(),unhandled:game.unhandled(),log:game.log(),view:game.view(),fault:game.fault()}

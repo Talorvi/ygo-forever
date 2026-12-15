@@ -106,6 +106,10 @@ Prędkość ustawia lista „ANIMACJE” pod planszą: wyłączone, szybko, norm
 Ograniczenia: odtwarzacz linii i pozostałe widoki nie mają jeszcze animacji. Przy przywołaniu z Extra Decku materiały odchodzą osobnym ruchem przed wejściem potwora (nie zbiegają się w jego miejsce), bez strzałek Link.
 
 
+### Deklaracja nazwy karty, typu i atrybutu
+
+Gdy efekt każe zadeklarować nazwę karty (na przykład Mind Scan), „Własne combo” i „Trening z AI” zatrzymują się na tym pytaniu. Pole „Nazwa karty z całej bazy” szuka po fragmencie nazwy we wszystkich kartach bazy i pokazuje tylko te, które filtr silnika dopuszcza dla tego efektu (Mind Scan: bez potworów Normalnych i bez kart aktywowanych w tym samym łańcuchu). Strzałki w górę i w dół chodzą po liście, Enter deklaruje, Escape czyści listę. Nad polem są skróty do jawnych kart przeciwnika: odkrytych na polu, z cmentarza, z odkrytych wygnanych, a w treningu także kart AI aktywowanych wcześniej w tej grze. We „Własnym combo” pierwsza opcja to dotychczasowy wybór domyślny solvera. Wybrana nazwa jest w przebiegu jako „Zadeklaruj nazwę · …”. W zapisie linii (picks) ma postać liczby ujemnej, minus kod karty, więc eksport, import i odtwarzacz oddają tę samą nazwę, a starsze linie znaczą to samo co dotąd. AI deklaruje kartę, którą najczęściej widziało u przeciwnika (pole, cmentarz, aktywacje), a gdy nic nie widziało, kartę odpowiadającą z ręki z własnej talii; nie czyta ręki ani zakrytych kart. Solver przy pasującym przeciwniku zostaje przy wyborze domyślnym. Deklaracja typu potwora i atrybutu ma listę dostępnych wartości zamiast odpowiedzi domyślnej.
+
 ## Trening z AI (wersja wstępna)
 
 Zakładka „Trening z AI” (grupa TALIA) to narzędzie treningowe: grasz swoją talią pełny pojedynek przeciw AI, które pilotuje inną talię z biblioteki. Wybierz talię AI, swoją talię (z biblioteki albo plik YDK), kto zaczyna, strategię AI, poziom przeszukiwania i ziarno rozdania, potem kliknij „Start”. Obie strony dobierają po 5 kart. Gra toczy się tura po turze do LP 0, braku kart do dobrania, poddania przyciskiem „Poddaj się” (z potwierdzeniem) albo limitu 40 tur, po którym kończy się bez rozstrzygnięcia.

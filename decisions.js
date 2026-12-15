@@ -1,12 +1,16 @@
 import {cardMatchesOpcode,OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
 import {run} from './engine.js'
 import {card,name} from './cards.js'
+import {declareStep,bitChoices} from './declare.js'
 
 function* groups(n,k,start=0,picked=[]){
   if(k===0){yield picked;return}
   for(let i=start;i<=n-k;i++) yield* groups(n,k-1,i+1,[...picked,i])
 }
-export function choices(m,deck){
+// Opcja z zapisu linii: indeks z choices() albo, przy deklaracji nazwy, minus kod karty (declare.js).
+export const optionAt=(m,options,pick)=>pick<0?(m.player?undefined:declareStep(m,-pick)??undefined):options[pick]
+// want: krok z zapisu linii; jego zadeklarowana nazwa spoza talii dołącza do listy, o ile filtr silnika ją dopuszcza.
+export function choices(m,deck,want){
   const type=R[M[m.type]]
   const make=(label,data)=>({label,response:{type,...data}})
   const pick=(cards,action)=>cards.map((c,index)=>make(action+' · '+name(c.code),{index}))
@@ -35,10 +39,15 @@ export function choices(m,deck){
     case M.SELECT_EFFECTYN:
       return [true,false].map(yes=>make((m.code?name(m.code)+' · ':'')+(yes?'Tak':'Nie'),{yes}))
     case M.ANNOUNCE_CARD:{
-      // Use one permitted name from this deck for the passive-opponent scenario.
+      // Use one permitted name from this deck for the passive-opponent scenario (index 0 keeps recorded lines stable).
+      // Any other name comes from the player or the AI as a declared step, not from this list.
       const id=[...deck.main,...deck.extra].find(id=>cardMatchesOpcode(card(id),m.opcodes))
-      return id?[make('Zadeklaruj · '+name(id),{card:id})]:[]
+      const other=want?.response?.card&&want.response.card!==id?declareStep(m,want.response.card):null
+      return [...(id?[make('Zadeklaruj · '+name(id),{card:id})]:[]),...(other?[other]:[])]
     }
+    case M.ANNOUNCE_RACE:
+    case M.ANNOUNCE_ATTRIB:
+      return bitChoices(m)
     case M.SELECT_TRIBUTE:{
       const out=[]
       for(let k=1;k<=Math.min(m.max,m.selects.length);k++){
@@ -83,7 +92,7 @@ export function replay(deck,opening,line,frames,settings){
       return
     }
     const step=line.steps[i++]
-    if(!choices(m,deck).some(c=>equal(c,step))) throw Error('Rozbieżność decyzji')
+    if(!choices(m,deck,step).some(c=>equal(c,step))) throw Error('Rozbieżność decyzji')
     return step.response
   },settings)
   return ok

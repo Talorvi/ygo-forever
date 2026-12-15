@@ -15,6 +15,7 @@ import {createTraining} from './simulator.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
 import {boardEffects} from './board-effects.js'
 import {card} from './cards.js'
+import {declareNames} from './declare.js'
 
 const send=message=>self.postMessage(message)
 // Wspólny komunikat postępu: {stage,done,total,early,detail}.
@@ -121,6 +122,12 @@ self.onmessage=async({data})=>{
   if(data.type==='manualList')return send({type:'manualList',...manualImportList(deck,data.text)})
   if(data.type==='manualText')return send({type:'manualText',...assistedCombo(deck,data.hand,data.text,data.progress)})
   if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra))})
+  // Wyszukiwarka nazw przy deklaracji: nazwy z całej bazy dopuszczone przez filtr silnika (opcode jako tekst).
+  if(data.type==='names'){
+    if(!Array.isArray(data.opcodes)||data.opcodes.length>400||!data.opcodes.every(x=>/^\d{1,20}$/.test(x)))throw Error('Nieprawidłowy filtr deklaracji.')
+    const list=declareNames(data.opcodes.map(BigInt),String(data.query??'').slice(0,80),20)
+    return send({type:'names',query:data.query,list,cards:lookup(list.map(x=>x.id))})
+  }
   if(data.type==='train'){
     // Strategia rozpoznana z profilu talii i jej biblioteki, do pokazania w formularzu przed grą.
     if(data.op==='profile'){
@@ -144,6 +151,7 @@ self.onmessage=async({data})=>{
     }
     if(!training)throw Error('Zacznij nową grę.')
     if(data.op==='surrender')return send(trainReport(training.surrender()))
+    if(data.op==='declare')return send(trainReport(training.declare(Number(data.code),data.single===true)))
     return send(trainReport(data.op==='answer'?training.answer(data.id,data.single===true):training.step(data.single===true)))
   }
   if(data.type==='variants'){
