@@ -3847,12 +3847,13 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     if (best > stats.outcome) stats.outcome = best;
     return { steps, forks, best, bestAt, bestKey, joined: !!joined };
   }
+  const known = (x2) => x2 > -Infinity ? x2 : 0;
   let prefix = seed ?? [], origin2;
   while (prefix && runs < limit && !(deadline && runs && Date.now() > deadline)) {
     const r = play(prefix, !!seed && runs === 0);
     onRun?.(runs, limit);
     if (origin2) {
-      const gain = r.best - origin2.line.best;
+      const gain = known(r.best) - known(origin2.line.best);
       if (gain > 0.05) learned.set(origin2.sign, Math.min(6, (learned.get(origin2.sign) || 0) + Math.min(3, gain)));
       const x2 = failed.get(origin2.sign) ?? { n: 0, lost: 0 };
       x2.n++;
@@ -3861,7 +3862,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     }
     if (!groups2.has(r.bestKey)) groups2.set(r.bestKey, { spawned: 0 });
     const line = { steps: r.steps, best: r.best, bestAt: r.bestAt, group: groups2.get(r.bestKey) };
-    if (!r.joined) for (const f2 of r.forks) {
+    if (!r.joined || !(r.best > -Infinity)) for (const f2 of r.forks) {
       f2.line = line;
       if (!decisions.has(f2.where)) decisions.set(f2.where, { tried: 0 });
       f2.node = decisions.get(f2.where);
@@ -3870,7 +3871,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     let pick = -1, top = -Infinity;
     for (let i = 0; i < pool.length; i++) {
       const f2 = pool[i], l3 = f2.line, x2 = failed.get(f2.sign);
-      const v2 = l3.best - 2 * Math.sqrt(l3.group.spawned) + 0.3 * f2.gap - 0.75 * f2.node.tried - (x2 ? x2.lost / (x2.n + 1) : 0) + (f2.idle && f2.at === l3.bestAt ? 0.3 : 0) - 2e-3 * f2.far;
+      const v2 = known(l3.best) - 2 * Math.sqrt(l3.group.spawned) + 0.3 * f2.gap - 0.75 * f2.node.tried - (x2 ? x2.lost / (x2.n + 1) : 0) + (f2.idle && f2.at === l3.bestAt ? 0.3 : 0) - 2e-3 * f2.far;
       if (v2 > top) {
         top = v2;
         pick = i;

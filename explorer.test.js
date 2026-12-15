@@ -709,3 +709,26 @@ test('Wycena bossa: potwór specjalnej procedury podnosi pole w rankingu metody 
   const ritual=r.lines.find(l=>l.board.monsters.includes(MAGICIAN)&&!l.board.facedown.includes(MAGICIAN))
   assert.ok(ritual.value>=ritualValue(ritual.board)+0.66)
 })
+// Pola z bossem, drobne: opis wygnania materiału z cmentarza i karta zagrana przed Main Phase w metodzie 1.3.
+import {lesson as bossLesson} from './studio-engine.js'
+import {explainStep as bossExplain} from './step-notes.js'
+test('Rytuał z materiałem z cmentarza opisany jako wygnanie, a Dark Magical Curtain solo daje w metodzie 1.3 linię',()=>{
+  const ars=parse(readFileSync('ars-magna.ydk','utf8')),MAGICIAN=44001993,CHAOS=98684220,CURTAIN=41350417
+  const r=ritualDiscover(ars,[CHAOS],{budget:6,method:'deep'})
+  const line=r.lines.filter(l=>l.board.monsters.includes(MAGICIAN)).sort((a,b)=>a.steps.length-b.steps.length)[0]
+  const texts=bossLesson(ars,[CHAOS],line).frames.flatMap(f=>f.moves.map((label,i)=>bossExplain(label,f.notes[i],ritualCard).text))
+  assert.ok(texts.includes('Wygnaj z cmentarza · Black Chaos (suma poziomów 8)'),texts.filter(t=>/suma/.test(t)).join(' | '))
+  assert.ok(!texts.some(t=>/^Poświęć z cmentarza/.test(t)))
+  // Poświęcenie z ręki zostaje poświęceniem.
+  assert.equal(bossExplain('x',{k:'s',ids:[40640057],z:2,sum:8,h:500},ritualCard).text,'Poświęć z ręki · Kuriboh (suma poziomów 8)')
+  // Curtain idzie w łańcuchu jeszcze przed Main Phase: pole, z którym gracz wchodzi w Main Phase, jest linią,
+  // a rozgrywka bez ocenionego pola nie zatrzymuje wyszukiwania po pierwszej próbie.
+  const solo=ritualDiscover(ars,[CURTAIN],{budget:6,method:'deep'})
+  assert.deepEqual(solo.issues,[])
+  assert.ok(solo.runs>1)
+  const witch=solo.lines.find(l=>l.board.monsters.map(name).includes('Witch of the Black Forest'))
+  assert.ok(witch,'linia z potworem przywołanym przez Dark Magical Curtain')
+  assert.ok(witch.actions>=1)
+  assert.ok(replay(ars,[CURTAIN],witch))
+  assert.ok(bossLesson(ars,[CURTAIN],witch).frames.length>=1)
+})

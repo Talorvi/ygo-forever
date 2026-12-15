@@ -314,12 +314,15 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     if(best>stats.outcome)stats.outcome=best
     return {steps,forks,best,bestAt,bestKey,joined:!!joined}
   }
+  // Rozgrywka, która nie doszła do ocenianego pola (np. zagrała kartę przed Main Phase i została bez opcji),
+  // liczy się jak puste pole; inaczej żadne jej rozwidlenie nie zostałoby wybrane.
+  const known=x=>x>-Infinity?x:0
   let prefix=seed??[],origin
   while(prefix&&runs<limit&&!(deadline&&runs&&Date.now()>deadline)){
     const r=play(prefix,!!seed&&runs===0)
     onRun?.(runs,limit)
     if(origin){
-      const gain=r.best-origin.line.best
+      const gain=known(r.best)-known(origin.line.best)
       if(gain>0.05)learned.set(origin.sign,Math.min(6,(learned.get(origin.sign)||0)+Math.min(3,gain)))
       const x=failed.get(origin.sign)??{n:0,lost:0}
       x.n++
@@ -328,8 +331,9 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     }
     if(!groups.has(r.bestKey))groups.set(r.bestKey,{spawned:0})
     const line={steps:r.steps,best:r.best,bestAt:r.bestAt,group:groups.get(r.bestKey)}
-    // A playout that rejoined a known position only repeats the branches of the one it joined.
-    if(!r.joined)for(const f of r.forks){
+    // A playout that rejoined a known position only repeats the branches of the one it joined,
+    // unless neither has reached a rated board: then its own decisions are the only way on.
+    if(!r.joined||!(r.best>-Infinity))for(const f of r.forks){
       f.line=line
       if(!decisions.has(f.where))decisions.set(f.where,{tried:0})
       f.node=decisions.get(f.where)
@@ -338,7 +342,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     let pick=-1,top=-Infinity
     for(let i=0;i<pool.length;i++){
       const f=pool[i],l=f.line,x=failed.get(f.sign)
-      const v=l.best-2*Math.sqrt(l.group.spawned)+0.3*f.gap-0.75*f.node.tried-(x?x.lost/(x.n+1):0)+(f.idle&&f.at===l.bestAt?0.3:0)-0.002*f.far
+      const v=known(l.best)-2*Math.sqrt(l.group.spawned)+0.3*f.gap-0.75*f.node.tried-(x?x.lost/(x.n+1):0)+(f.idle&&f.at===l.bestAt?0.3:0)-0.002*f.far
       if(v>top){top=v;pick=i}
     }
     if(pick<0)break

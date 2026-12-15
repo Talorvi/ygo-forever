@@ -302,6 +302,8 @@ export function explainStep(label,note,lookup,max=130){
    const cost=mv.some(x=>x[3]&1),material=mv.some(x=>x[3]&2)
    let verb=hint?.[0],dest=hint?.[1]?STEP_ZONE[hint[1]][1]:''
    if(k==='r')verb='Poświęć'
+   // Wskazówka silnika mówi o poświęceniu także wtedy, gdy materiał z cmentarza jest wygnany.
+   if(verb==='Poświęć'&&(to===32||src===16)){verb='Wygnaj';dest=''}
    else if(!verb){
      const auto={16:['Wyślij',16],32:['Wygnaj'],2:[src===1?'Dodaj':'Zwróć',2],1:['Zwróć',1],4:['Połóż',4],8:['Połóż',8],64:['Zwróć',64]}[to]
      verb=auto?.[0]||(ctx?.phase===2?'Materiały':'Wybierz');dest=auto?.[1]?STEP_ZONE[auto[1]][1]:''
