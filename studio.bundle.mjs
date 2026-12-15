@@ -2914,26 +2914,6 @@ function identify(deck, opening, line) {
 }
 var matches = (m2, choice, step) => step?.match ? key(m2, choice) === step.match : choice.label === step?.label;
 
-// studio-analysis.js
-function fieldKeys(board) {
-  const down = board.facedown.slice(), keys = [];
-  for (const z2 of ["monsters", "spells"]) for (const id of board[z2]) {
-    const i = down.indexOf(id);
-    keys.push(z2[0] + id + (i < 0 ? "+" : "-"));
-    if (i >= 0) down.splice(i, 1);
-  }
-  return keys.sort();
-}
-function covers(found, goal) {
-  const left = found.slice();
-  return goal.every((k) => {
-    const i = left.indexOf(k);
-    if (i < 0) return false;
-    left.splice(i, 1);
-    return true;
-  });
-}
-
 // psct.js
 var T2 = { SPELL: 2, TRAP: 4, NORMAL: 16, EFFECT: 32, FUSION: 64, RITUAL: 128, SYNCHRO: 8192, QUICK: 65536, CONT: 131072, EQUIP: 262144, FIELD: 524288, COUNTER: 1048576, XYZ: 8388608, PEND: 16777216, LINK: 67108864 };
 function scan(s) {
@@ -3235,6 +3215,86 @@ function parsePsct(text, type = 0) {
     if (at2 < line.length) push(id ?? -1, [{ text: line.slice(at2), part: null, cats: [] }]);
   }
   return { segments, blocks: blocks.filter((b2) => b2.kind !== "merged"), legacy, speed };
+}
+
+// studio-analysis.js
+function fieldKeys(board) {
+  const down = board.facedown.slice(), keys = [];
+  for (const z2 of ["monsters", "spells"]) for (const id of board[z2]) {
+    const i = down.indexOf(id);
+    keys.push(z2[0] + id + (i < 0 ? "+" : "-"));
+    if (i >= 0) down.splice(i, 1);
+  }
+  return keys.sort();
+}
+var FIELDS = 3;
+var BOSS_FIELDS = 2;
+var FIELD_LIMIT = FIELDS + BOSS_FIELDS;
+var heavy = /* @__PURE__ */ new Map();
+function bossWeight(id, lookup2) {
+  if (heavy.has(id)) return heavy.get(id);
+  const c = lookup2(id);
+  let boss = null;
+  if (c && c.type & 1) {
+    const t = c.type;
+    const kind = t & 128 ? "ritual" : t & 64 ? "fusion" : t & 8192 ? "synchro" : t & 8388608 ? "xyz" : t & 67108864 ? "link" : parsePsct(c.text || "", t).blocks.some((b2) => b2.cats.includes("summon") && /^\s*Cannot be Normal Summoned/i.test(b2.text)) ? "special" : null;
+    if (kind) boss = { kind, w: [(kind === "link" ? 2 : 1) * (c.level || 0), Math.max(c.attack || 0, 0)] };
+  }
+  heavy.set(id, boss);
+  return boss;
+}
+var heavier = (a, b2) => b2.w[0] - a.w[0] || b2.w[1] - a.w[1] || a.at - b2.at || a.id - b2.id;
+function pickFields(lines, lookup2, { limit = FIELDS, boss = BOSS_FIELDS, usable = () => true } = {}) {
+  const layouts = /* @__PURE__ */ new Map();
+  for (const l3 of lines) {
+    const keys = fieldKeys(l3.board), k = keys.join(), group = layouts.get(k);
+    if (!group) layouts.set(k, { keys, best: l3 });
+    else if (l3.actions < group.best.actions || l3.actions === group.best.actions && l3.steps.length < group.best.steps.length) group.best = l3;
+  }
+  const groups2 = [...layouts.values()], chosen = [], rest = [];
+  for (const g of groups2) {
+    if (chosen.length < limit && usable(g)) chosen.push(g);
+    else rest.push(g);
+  }
+  const up = (g) => g.keys.filter((k) => k[0] === "m" && k.endsWith("+")).map((k) => +k.slice(1, -1));
+  const seen = /* @__PURE__ */ new Set(), bosses = [];
+  groups2.forEach((g, at2) => {
+    for (const id of up(g)) {
+      const b2 = bossWeight(id, lookup2);
+      if (b2 && !seen.has(id)) {
+        seen.add(id);
+        bosses.push({ id, ...b2, at: at2 });
+      }
+    }
+  });
+  bosses.sort(heavier);
+  const skip2 = /* @__PURE__ */ new Set();
+  for (let n2 = 0; n2 < boss; n2++) {
+    const shown3 = new Set(chosen.flatMap(up)), kinds = new Set(bosses.filter((x2) => shown3.has(x2.id)).map((x2) => x2.kind));
+    const first = /* @__PURE__ */ new Set();
+    const want = bosses.find((x2, i) => {
+      const lead = !first.has(x2.kind);
+      first.add(x2.kind);
+      return !shown3.has(x2.id) && !skip2.has(x2.id) && (i === 0 || lead && !kinds.has(x2.kind));
+    });
+    if (!want) break;
+    const g = rest.find((g2) => !chosen.some((c) => c.keys === g2.keys) && up(g2).includes(want.id) && usable(g2));
+    if (g) chosen.push({ ...g, boss: want.id });
+    else {
+      skip2.add(want.id);
+      n2--;
+    }
+  }
+  return chosen;
+}
+function covers(found, goal) {
+  const left = found.slice();
+  return goal.every((k) => {
+    const i = left.indexOf(k);
+    if (i < 0) return false;
+    left.splice(i, 1);
+    return true;
+  });
 }
 
 // board-effects.js
@@ -8020,27 +8080,30 @@ function analyze(deck, opening, budget, target, reference, dual = false, simulat
     r.lines.push(...old.lines);
     r.lines.sort((a, b2) => b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
   }
-  const layouts = /* @__PURE__ */ new Map(), lines = [], ids2 = /* @__PURE__ */ new Set();
+  const lines = [], ids2 = /* @__PURE__ */ new Set(), routes = /* @__PURE__ */ new Map(), all2 = /* @__PURE__ */ new Map();
   for (const l3 of r.lines) {
-    const b2 = l3.board, keys = fieldKeys(b2), k = keys.join();
-    const group = layouts.get(k);
-    if (!group) layouts.set(k, { keys, best: l3 });
-    else if (l3.actions < group.best.actions || l3.actions === group.best.actions && l3.steps.length < group.best.steps.length) group.best = l3;
+    const keys = fieldKeys(l3.board), k = keys.join();
+    if (!all2.has(k)) all2.set(k, keys);
   }
-  if (!reference) for (const { best: l3 } of layouts.values()) {
-    if (target && ![...l3.board.monsters, ...l3.board.spells].includes(target)) continue;
+  const usable = ({ best: l3 }) => {
+    if (target && ![...l3.board.monsters, ...l3.board.spells].includes(target)) return false;
+    if (routes.has(l3)) return !!routes.get(l3);
     try {
-      const route = lesson(deck, opening, l3);
-      if (simulate3) route.next = followup(deck, route);
-      for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]) ids2.add(id);
-      lines.push({ ...route, key: opening.join("-") + "_" + lines.length, tags: [] });
+      routes.set(l3, lesson(deck, opening, l3));
     } catch (e2) {
+      routes.set(l3, null);
       r.issues.push(e2.message);
     }
-    if (lines.length >= 3) break;
+    return !!routes.get(l3);
+  };
+  if (!reference) for (const { best: l3, boss } of pickFields(r.lines, card, { usable })) {
+    const route = routes.get(l3);
+    if (simulate3) route.next = followup(deck, route);
+    for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]) ids2.add(id);
+    lines.push({ ...route, key: opening.join("-") + "_" + lines.length, tags: [], ...boss ? { boss } : {} });
   }
   const coverage = { opening, runs: r.runs, issues: r.issues, stats: r.stats };
-  if (opening.length === 1) coverage.fields = Array.from(layouts.values(), (x2) => x2.keys);
+  if (opening.length === 1) coverage.fields = [...all2.values()];
   return { coverage, lines, cards: lookup([...ids2].filter((id) => !deck.main.includes(id) && !deck.extra.includes(id))) };
 }
 self.onmessage = async ({ data }) => {

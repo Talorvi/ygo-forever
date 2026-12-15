@@ -4,7 +4,7 @@ import {alignDecks,handTest} from './hands09.js'
 import {discover} from './discovery.js'
 import {parse,openings,format} from './cards.js'
 import {lesson,lookup,annotate} from './studio-engine.js'
-import {fieldKeys} from './studio-analysis.js'
+import {fieldKeys,pickFields} from './studio-analysis.js'
 import {followup} from './followup.js'
 import {probe,defenses,rankRoutes} from './studio-probe.js'
 import {traps} from './interruptions.js'
@@ -56,25 +56,25 @@ function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,
    r.lines.push(...old.lines)
    r.lines.sort((a,b)=>b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
  }
- const layouts=new Map(),lines=[],ids=new Set()
- for(const l of r.lines){
-   const b=l.board,keys=fieldKeys(b),k=keys.join()
-   const group=layouts.get(k)
-   if(!group)layouts.set(k,{keys,best:l})
-   else if(l.actions<group.best.actions||l.actions===group.best.actions&&l.steps.length<group.best.steps.length)group.best=l
+ const lines=[],ids=new Set(),routes=new Map(),all=new Map()
+ for(const l of r.lines){const keys=fieldKeys(l.board),k=keys.join();if(!all.has(k))all.set(k,keys)}
+ // Układ da się pokazać, gdy spełnia filtr wymaganej karty i przechodzi kontrolne odtworzenie.
+ const usable=({best:l})=>{
+   if(target&&![...l.board.monsters,...l.board.spells].includes(target))return false
+   if(routes.has(l))return !!routes.get(l)
+   try{routes.set(l,lesson(deck,opening,l))}
+   catch(e){routes.set(l,null);r.issues.push(e.message)}
+   return !!routes.get(l)
  }
- if(!reference)for(const {best:l} of layouts.values()){
-   if(target&&![...l.board.monsters,...l.board.spells].includes(target))continue
-   try{
-     const route=lesson(deck,opening,l)
-     if(simulate)route.next=followup(deck,route)
-     for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
-     lines.push({...route,key:opening.join('-')+'_'+lines.length,tags:[]})
-   }catch(e){r.issues.push(e.message)}
-   if(lines.length>=3)break
+ if(!reference)for(const {best:l,boss} of pickFields(r.lines,card,{usable})){
+   const route=routes.get(l)
+   if(simulate)route.next=followup(deck,route)
+   for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
+   // Pole dodane poza rankingiem: gwarantowane miejsce dla najcięższego przywołania otwarcia.
+   lines.push({...route,key:opening.join('-')+'_'+lines.length,tags:[],...(boss?{boss}:{})})
  }
  const coverage={opening,runs:r.runs,issues:r.issues,stats:r.stats}
- if(opening.length===1)coverage.fields=Array.from(layouts.values(),x=>x.keys)
+ if(opening.length===1)coverage.fields=[...all.values()]
  return {coverage,lines,cards:lookup([...ids].filter(id=>!deck.main.includes(id)&&!deck.extra.includes(id)))}
 }
 self.onmessage=async({data})=>{

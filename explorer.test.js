@@ -654,3 +654,34 @@ test('Rytuał Ars Magna: metoda 1.3 z budżetem 6 daje linię z potworem rytualn
   assert.ok(top,'pole z potworem rytualnym wśród trzech pokazywanych')
   assert.ok(replay(ars,[RAGGED,TRUNADE],top))
 })
+// Pola z bossem: wybór zapisywanych układów gwarantuje miejsce najcięższemu przywołaniu, którego ranking nie pokazał.
+import {pickFields as bossFields,bossWeight,FIELDS as RANKED_FIELDS,FIELD_LIMIT} from './studio-analysis.js'
+test('Wybór układów: pole z potworem rytualnym jest zapisywane bez filtra, trzy pierwsze układy zostają, wybór jest deterministyczny',()=>{
+  const ars=parse(readFileSync('ars-magna.ydk','utf8')),MAGICIAN=44001993,CHAOS=98684220,RAGGED=24461358,DHARC=8264361
+  assert.deepEqual(bossWeight(MAGICIAN,ritualCard),{kind:'ritual',w:[8,2800]})
+  assert.equal(bossWeight(DHARC,ritualCard).kind,'link')
+  assert.equal(bossWeight(RAGGED,ritualCard),null)
+  assert.deepEqual([RANKED_FIELDS,FIELD_LIMIT],[3,5])
+  const r=ritualDiscover(ars,[CHAOS],{budget:6,method:'deep'})
+  const ranked=[]
+  for(const l of r.lines){const k=ritualKeys(l.board).join();if(!ranked.includes(k))ranked.push(k)}
+  const shown=bossFields(r.lines,ritualCard),keys=list=>list.map(g=>g.keys.join())
+  // Dotychczasowe trzy układy zostają na swoich miejscach; dodatkowe dochodzą za nimi.
+  assert.deepEqual(keys(shown).slice(0,3),ranked.slice(0,3))
+  assert.ok(shown.slice(0,3).every(g=>!g.boss))
+  assert.ok(shown.length>3&&shown.length<=FIELD_LIMIT)
+  assert.equal(new Set(keys(shown)).size,shown.length)
+  // Pole z potworem rytualnym jest wśród zapisywanych bez filtra wymaganej karty i odtwarza się w silniku.
+  const field=shown.find(g=>g.boss===MAGICIAN)
+  assert.ok(field,'pole z potworem rytualnym wśród zapisywanych układów')
+  assert.ok(field.best.board.monsters.includes(MAGICIAN)&&!field.best.board.facedown.includes(MAGICIAN))
+  assert.ok(replay(ars,[CHAOS],field.best))
+  assert.deepEqual(keys(bossFields(r.lines,ritualCard)),keys(shown))
+  // Bez dodatkowych miejsc wybór jest taki jak dotąd; filtr wymaganej karty działa także na dodatkowe miejsca.
+  assert.deepEqual(keys(bossFields(r.lines,ritualCard,{boss:0})),ranked.slice(0,3))
+  const only=bossFields(r.lines,ritualCard,{usable:g=>g.best.board.monsters.includes(MAGICIAN)})
+  assert.ok(only.length&&only.every(g=>g.best.board.monsters.includes(MAGICIAN)))
+  // Układy bez potwora specjalnej procedury: nic nie dochodzi.
+  const plain=[1,2,3,4,5].map(n=>({board:{monsters:[],spells:Array(n).fill(RAGGED),facedown:[]},steps:[],actions:n}))
+  assert.equal(bossFields(plain,ritualCard).length,3)
+})

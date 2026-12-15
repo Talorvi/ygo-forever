@@ -93,6 +93,7 @@ function showList(){
   el(b,'b',(fav(l)?'★  ':'')+names(l.opening))
   const t=goal(l)
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
+  if(l.boss)el(b,'small','Pole z bossem • '+nm(l.boss),'ok')
   if(l.source)el(b,'small',l.source.kind==='variant'?'Wariant linii ręcznej':'Linia ręczna','ok ownbadge')
   el(b,'span',(l.frames.length-1)+' et.  ·  '+(t.length>39?t.slice(0,38)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
@@ -675,7 +676,7 @@ function begin(text,title){
    el(c,'label','Wątki obliczeniowe')
    const threads=select(c,Array.from({length:limit},(_,i)=>[i+1,String(i+1)+(i+1===auto?' • zalecane':'')]),'Liczba wątków')
    threads.value=String(auto)
-   el(c,'p','Każdy wątek ładuje własną kopię silnika i danych. Do trzech pól na otwarcie. Filtr uwzględnia karty zakryte. W trybie par sprawdzamy też solo jako punkt odniesienia. Zamknięcie okna przerywa obliczenia.')
+   el(c,'p','Każdy wątek ładuje własną kopię silnika i danych. Do trzech pól na otwarcie z rankingu i do dwóch dodatkowych z najcięższym przywołaniem (na przykład potwór rytualny albo z Extra Decku), jeśli ranking ich nie pokazał. Filtr uwzględnia karty zakryte. W trybie par sprawdzamy też solo jako punkt odniesienia. Zamknięcie okna przerywa obliczenia.')
    button(c,'Analizuj talię',()=>{
      result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep',simulate:future.value==='now'}
      total=result.scope==='solo'?m.solo:m.total

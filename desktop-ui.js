@@ -150,14 +150,14 @@ function jobForm(kind,machine){
    const own=manualBrief(deck.lines)
    config=()=>({scope:scope.value,traps:+traps.value,routes:+routes.value,search:+search.value,defense:!!+defense.value,manual:own})
    if(own.length)el(c,'p','Do rankingu dołączymy linie wprowadzone ręcznie w tej talii • '+own.length+'. Silnik odtworzy każdą z zapisanych decyzji i sprawdzi ją tak samo jak linie znalezione przez solver.','ok')
-   el(c,'p','Dla każdego otwarcia zadanie wyszukuje do trzech pól, szuka innych dróg do każdego z nich i sprawdza je handtrapami, próbą Raigeki i Harpie’s Feather Duster oraz symulacją tury 3. Wynikiem jest ranking linii, choke pointy talii, poradnik i rekomendacja pierwszej linii do nauki.')
+   el(c,'p','Dla każdego otwarcia zadanie wyszukuje do pięciu pól (trzy z rankingu i do dwóch z najcięższym przywołaniem, których ranking nie pokazał), szuka innych dróg do każdego z nich i sprawdza je handtrapami, próbą Raigeki i Harpie’s Feather Duster oraz symulacją tury 3. Wynikiem jest ranking linii, choke pointy talii, poradnik i rekomendacja pierwszej linii do nauki.')
    el(c,'p','Jedno otwarcie zajmuje zwykle od kilku sekund do kilku minut. Zacznij od solo i szybkiego zestawu. Pary i pełny zestaw warto zostawić na dłuższą sesję.','muted')
  }else{
    const scope=menu('Zakres',[['all','Solo i pary'],['solo','Tylko solo'],['pairs','Pary z kontrolą solo']])
    const mode=menu('Metoda',[[0,'0.8'],[1,'0.8 + 0.7'],[2,'1.3 • pogłębianie']])
    const future=menu('Symuluj turę 3',[[1,'Tak'],[0,'Nie']])
    config=()=>({scope:scope.value,dual:+mode.value===1,deep:+mode.value===2,simulate:!!+future.value})
-   el(c,'p','Zapisz do trzech zweryfikowanych pól na otwarcie. Wyniki otworzysz w odtwarzaczu i treningu. Połączenie metod przydziela osobny budżet każdej z nich. Metoda 1.3 wykonuje 8 pełnych rozgrywek na jednostkę budżetu, do 512 decyzji, i wybiera pola według interakcji. Liczy się kilka razy dłużej.')
+   el(c,'p','Zapisz do pięciu zweryfikowanych pól na otwarcie: trzy z rankingu i do dwóch z najcięższym przywołaniem (na przykład potwór rytualny), których ranking nie pokazał. Wyniki otworzysz w odtwarzaczu i treningu. Połączenie metod przydziela osobny budżet każdej z nich. Metoda 1.3 wykonuje 8 pełnych rozgrywek na jednostkę budżetu, do 512 decyzji, i wybiera pola według interakcji. Liczy się kilka razy dłużej.')
  }
  const msg=el(c,'p','','err')
  const start=button(c,'Dodaj do kolejki',async()=>{
