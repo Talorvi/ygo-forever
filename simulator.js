@@ -364,7 +364,8 @@ const BUILD_DECISIONS=400,LINE_SIMS=6,LINE_ROUNDS=8,LINE_COMPILES=16,BUILD_SEARC
 // wary: kandydackie sekwencje własnej tury oceniane jako najgorszy przypadek wobec jawnych interakcji rywala (bez tego rywal w symulacjach pasuje).
 // previous: budowanie pola jak w wersji 4510f1c (pierwsza linia po ocenie z biblioteki, do 3 dogrywanych linii bez sprawdzenia, jedno przeszukiwanie
 // 8 rozgrywek na 40 decyzji, limit czasu tury liczony zegarem od początku tury), do porównań.
-function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false}){
+// now: zegar w ms (domyślnie systemowy); testy wstrzykują własny, żeby symulować przerwy między decyzjami.
+function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now}){
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
   let bait=null
@@ -374,10 +375,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // wary*: ile razy sprawdzono najgorszy przypadek, ile kopii pojedynku to kosztowało, ile razy zmieniło to decyzję (wabienie, inna linia), czas.
   const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
     waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0}
-  let spent=0,began=Date.now(),lineRounds=0,linesOpen=true
+  let spent=0,began=now(),lineRounds=0,linesOpen=true
   // Limit czasu tury dotyczy czasu myślenia AI (suma czasu jego decyzji w tej turze), a nie zegara: między decyzjami interfejs odtwarza
   // animacje i czeka na odpowiedzi gracza, co nie może skracać tury AI.
-  const elapsed=()=>previous?Date.now()-clock:spent+Date.now()-began
+  const elapsed=()=>previous?now()-clock:spent+now()-began
   let turn=0,own=false,phase=null,current=null,reason=null,summoned=null,answered=0,linkSerial=0,extra=0,made=0
   let acts=0,swings=0,clock=0,aim=null,strike=null,focus=null
   let searches=0,planned=false,checks=0,theirActs=0,lastKey=null
@@ -409,7 +410,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         aim=strike=focus=bait=null
         searches=checks=theirActs=0
         planned=false
-        clock=Date.now()
+        clock=now()
       }
       lpFeed(lp,m)
       if(m.type===M.ATTACK)strike=m.card.controller===1?{card:m.card,target:m.target}:null
@@ -506,7 +507,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // najwyższa; linia gracza wygrywa przy porównywalnej ocenie. Linia jest grana do miejsca, w którym ocena była najwyższa, a linia, która
   // nie poprawia bieżącego stanu, odpada na tę turę. Tak samo dobierane są kolejne linie dla pozostałych kart.
   function bestLine(m,value,legal){
-    const start=Date.now(),hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
+    const start=now(),hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
     const keys=legal.map(c=>key(m,c)),base=rate(stateOf(value))
     const pool=library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&!tried.has(l))
       .map(l=>({l,fit:fits(hand,l.opening),share:l.opening.filter(id=>near.has(id)).length/Math.max(1,l.opening.length)}))
@@ -530,7 +531,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(!sim||sim.peak<base+GAIN||sim.peakAt<=hit.at){tried.add(l);continue}
       hits.push({l,p:p.slice(0,sim.peakAt),at:hit.at,value:sim.peak,fit,whole:p.length})
     }
-    stats.lineMs+=Date.now()-start
+    stats.lineMs+=now()-start
     if(!hits.length)return false
     hits.sort((a,b)=>b.value-a.value)
     const first=hits.find(h=>isOwn(h.l)&&h.value>=hits[0].value-OWN_EDGE)??hits[0],order=[first,...hits.filter(h=>h!==first)]
@@ -585,7 +586,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   function search(value){
     searches++
     stats.searches++
-    const start=Date.now(),deadline=start+Math.max(0,Math.min(turnMs-200-elapsed(),think.ms))
+    // deepen porównuje termin z zegarem systemowym, więc termin liczony jest od niego, a nie od wstrzykniętego zegara.
+    const start=now(),deadline=Date.now()+Math.max(0,Math.min(turnMs-200-elapsed(),think.ms))
     const keysOf=new WeakMap(),base=rate(stateOf(value)),quiet={k:0,mine:false,used:false,busy:false,offers:new Map()}
     let runs=0,greedy=null
     const runner=(d,o,visit,settings)=>{
@@ -621,14 +623,14 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     let found
     try{found=deepen(deck,[],{runs:old?think.runs:searches>1?Math.ceil(think.build/2):think.build,depth:old?SEARCH_DEPTH:BUILD_DEPTH,run:runner,outcome:rate,deadline})}catch{found={lines:[]}}
     stats.runs+=runs
-    stats.searchMs+=Date.now()-start
+    stats.searchMs+=now()-start
     let best=null
     for(const l of found.lines){
       const total=rate(l.board)-0.01*l.steps.length
       if(!best||total>best.total)best={total,l}
     }
     if(best&&greedy&&best.total>rate(greedy)+0.05)stats.better++
-    mark('search',{base,best:best?.total??null,greedy:greedy?rate(greedy):null,runs,ms:Date.now()-start,steps:best?.l.steps.length??0,boards:found.lines.length,deepest:found.stats?.deepest??0})
+    mark('search',{base,best:best?.total??null,greedy:greedy?rate(greedy):null,runs,ms:now()-start,steps:best?.l.steps.length??0,boards:found.lines.length,deepest:found.stats?.deepest??0})
     if(!best||best.total<base+GAIN)return null
     const stepsOf=l=>{const steps=l.steps.map(s=>keysOf.get(s.response));return steps.some(s=>!s)?null:steps}
     const steps=stepsOf(best.l)
@@ -726,7 +728,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     if(open.length&&!windows.includes(open[0]))windows.push(open[0])
     const out={pass:base.value,worst:base.value,early:null,risk:null,first:base.acts[0]?.code??null,order:base.acts.map(a=>a.code).join(','),done:true}
     for(const x of windows)for(const o of base.offers.get(x.k).slice(0,WARY_OFFERS)){
-      if(Date.now()>deadline){out.done=false;return out}
+      if(now()>deadline){out.done=false;return out}
       const r=foresee(c.steps,from,{k:x.k,id:o.id})
       stats.warySims++
       if(!r?.used)continue
@@ -752,7 +754,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Zmiana następuje tylko wtedy, gdy inna sekwencja ma lepszy najgorszy przypadek albo, przy równym, mniej traci,
   // gdy rywal odpowie przy pierwszej okazji. Wszystko w limicie czasu tury.
   function guard(v,cands){
-    const start=Date.now(),deadline=start+Math.max(0,Math.min(turnMs-200-elapsed(),Math.round(think.ms/2)))
+    const start=now(),deadline=start+Math.max(0,Math.min(turnMs-200-elapsed(),Math.round(think.ms/2)))
     const theirs=v.query(1,4).filter(Boolean).length+v.query(1,8).filter(Boolean).length
     stats.waryChecks++
     let pick=cands[0]
@@ -762,7 +764,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const better=r=>r.worst>top.worst+WARY_EDGE||Math.abs(r.worst-top.worst)<=WARY_EDGE&&r.early>top.early+WARY_EDGE
       // Najpierw sekwencja mniej wrażliwa na jawną odpowiedź rywala.
       for(const c of cands.slice(1)){
-        if(Date.now()>deadline)break
+        if(now()>deadline)break
         const r=weigh(c,theirs,deadline)
         if(r?.done&&better(r)){top=r;pick=c}
       }
@@ -774,7 +776,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       // Potem kolejność w wybranej sekwencji: inna aktywacja na początek.
       const line=top,whole=pick
       if(line.risk&&line.worst<line.pass-WARY_EDGE)for(const c of baits(whole.steps.slice(whole.from??0))){
-        if(Date.now()>deadline)break
+        if(now()>deadline)break
         const r=weigh(c,theirs,deadline)
         if(r?.done&&r.first&&r.first!==line.first&&better(r)){top=r;pick={...whole,...c,from:0}}
       }
@@ -784,7 +786,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         bait={code:top.first,label:'AI wabi '+kind+': najpierw '+name(top.first)+' (spodziewa się odpowiedzi: '+name(line.risk.code)+')'}
       }
     }
-    stats.waryMs+=Date.now()-start
+    stats.waryMs+=now()-start
     return pick
   }
   // Plan ataków na bieżące pole. ready: potwory, które mogą atakować (z komunikatu silnika albo wszystkie odkryte w ataku).
@@ -921,7 +923,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   function decide(m,value){
     const {hand}=value
     const legal=options(m,value),idle=m.type===M.SELECT_IDLECMD,late=turn>1
-    const tired=late&&(made>=AI_DECISIONS||Date.now()-clock>AI_MS)
+    const tired=late&&(made>=AI_DECISIONS||now()-clock>AI_MS)
     if(tired&&current)leave('limit')
     for(let n=0;n<64&&!tired;n++){
       if(!current){
@@ -1186,7 +1188,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       return plan(top)?null:'invalid-line'
     },
     move(m,value){
-      const start=began=Date.now()
+      const start=began=now()
       if(own&&dealt!==turn){
         dealt=turn
         const hand=value.hand(0),best=Math.max(-1,...ranked(hand,library).map(l=>l.score??0))
@@ -1198,11 +1200,11 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(own&&m.type===M.SELECT_IDLECMD&&phase===4&&move?.step.response.action>=6){
         const b=value.snapshot()
         mark('end',{to:move.step.response.action,summons:m.summons.length,activates:m.activates.length,special:m.special_summons.length,sets:m.spell_sets.length,hand:value.hand(0).length,
-          made,ms:spent+Date.now()-start,tired:made>cap?'decisions':elapsed()>turnMs?'time':null,planned,searches,extra,board:b,
+          made,ms:spent+now()-start,tired:made>cap?'decisions':elapsed()>turnMs?'time':null,planned,searches,extra,board:b,
           ...(baseline?{}:(({plan,mine,theirs})=>({bp:!!m.to_bp,moves:plan.moves.length,gain:Math.round(plan.score*100)/100,lethal:plan.lethal,mine:mine.length,theirs:theirs.length}))(strikes(null,value,true)))})
       }
       // slowest: najdłuższa własna tura (suma czasu decyzji), do sprawdzenia limitu czasu tury w pomiarach.
-      const took=Date.now()-start
+      const took=now()-start
       spent+=took
       if(own){stats.ms+=took;stats.slowest=Math.max(stats.slowest,spent)}
       if(move&&!move.off){
@@ -1231,7 +1233,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // rival: zamiast gracza druga strona to drugie AI ({library, strategy, level, baseline}); wtedy gra nie zatrzymuje się na pytaniach do gracza.
 // wary (domyślnie włączone): w symulacjach własnej tury AI zakłada, że gracz użyje jawnych interakcji w najgorszym dla AI momencie (false: gracz w symulacjach pasuje, do porównań).
 // placed: scenariusz startowy, karty położone w strefach przed rozdaniem [{code, player (0 AI, 1 gracz), location, sequence, position}].
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
     ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level])throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
@@ -1276,8 +1278,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
   }
   const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary})
+  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now})
+  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now})
   // Wpisy AI o decyzji zmienionej przez jawne interakcje gracza: wymieniają tylko jawne karty.
   const drain=()=>{for(const label of brain.thoughts())log.push({label,note:null,cards:[],meta:{line:null,phase,turn,open:true,thought:true}})}
   const table=openTable(setup,messages=>{

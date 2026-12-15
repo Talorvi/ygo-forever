@@ -878,22 +878,46 @@ test('Budowanie pola: z ręką z Tri-Brigade Fraktall AI kończy turę 1 polem n
 })
 test('Budowanie pola: przerwy między pokazanymi krokami (animacje, czekanie na gracza) nie skracają tury AI',()=>{
   const {manual}=fraktallLines()
-  const real=Date.now
+  // Wstrzyknięty zegar: każdy pokazany krok trwa na nim 2 s, więc tura zajmuje kilka minut, a limit czasu tury to 6,5 s czasu myślenia.
   let skew=0
-  try{
-    const quick=buildTurn([manual])
-    // Każdy pokazany krok trwa na zegarze 2 s: tura zajmuje kilka minut, a limit czasu tury to 6,5 s czasu myślenia.
-    Date.now=()=>real()+skew
-    const slow=buildTurn([manual],{},()=>{skew+=2000})
-    assert.equal(slow.cut,false)
-    assert.deepEqual(slow.log,quick.log)
-    assert.ok(slow.field>=manual.field)
-    // Wersja odniesienia liczyła zegar od początku tury i ucinała linię.
-    skew=0
-    const before=buildTurn([manual],{previous:true},()=>{skew+=2000})
-    assert.equal(before.cut,true)
-    assert.ok(before.field<slow.field,before.field+' vs '+slow.field)
-  }finally{Date.now=real}
+  const now=()=>Date.now()+skew
+  const quick=buildTurn([manual])
+  const slow=buildTurn([manual],{now},()=>{skew+=2000})
+  assert.equal(slow.cut,false)
+  assert.deepEqual(slow.log,quick.log)
+  assert.ok(slow.field>=manual.field)
+  // Wersja odniesienia liczyła zegar od początku tury i ucinała linię.
+  skew=0
+  const before=buildTurn([manual],{previous:true,now},()=>{skew+=2000})
+  assert.equal(before.cut,true)
+  assert.ok(before.field<slow.field,before.field+' vs '+slow.field)
+})
+test('Budowanie pola na talii Toon (ziarna 10 i 13): przerwy między krokami nie zmieniają pola, a pole po turze nie jest gorsze niż po ukończonej pierwszej linii',()=>{
+  const toon=decks.toon,lines=library('toon')
+  const turn=(seed,more={},onStep)=>{
+    const game=createTraining({ai:toon,player:decks.demo,seed,library:lines,first:'ai',...more})
+    try{
+      let state=game.begin(),first=null
+      for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported';n++){
+        state=state.status==='reaction'?game.answer(state.options.find(o=>o.pass).id,true):game.step(true)
+        // Pole w chwili, gdy pierwsza linia tury została ukończona.
+        if(first==null&&game.lines()[0]?.end==='complete')first=fieldCount(game.board())
+        onStep?.()
+      }
+      const trace=game.trace()
+      return {state,first,field:fieldCount(game.board()),cut:trace.some(e=>e.ev==='leave'&&e.why==='limit')||trace.some(e=>e.ev==='end'&&e.tired)}
+    }finally{game.close()}
+  }
+  for(const seed of [10,13]){
+    let skew=0
+    const quick=turn(seed),slow=turn(seed,{now:()=>Date.now()+skew},()=>{skew+=2000})
+    assert.deepEqual(quick.state,{status:'handed',issue:null})
+    assert.ok(quick.first!=null,'ziarno '+seed+': pierwsza linia nieukończona')
+    assert.deepEqual([slow.cut,slow.field],[false,quick.field],'ziarno '+seed)
+    assert.ok(quick.field>=quick.first,'ziarno '+seed+': '+quick.field+' < '+quick.first)
+    // Wersja odniesienia (4510f1c) dogrywała kolejne linie na ślepo i kończyła z gorszym polem.
+    assert.ok(quick.field>turn(seed,{previous:true}).field,'ziarno '+seed)
+  }
 })
 test('Podsumowanie tury AI w przebiegu: liczba interakcji pola i najlepsza znana linia dla ręki, bez kart',()=>{
   const {manual}=fraktallLines()
