@@ -363,7 +363,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Liczniki do pomiaru (npm run test:duel): przeszukiwania, ile razy dały coś lepszego niż zachłanny przebieg, sprawdzenia reakcji w silniku.
   // wary*: ile razy sprawdzono najgorszy przypadek, ile kopii pojedynku to kosztowało, ile razy zmieniło to decyzję (wabienie, inna linia), czas.
   const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
-    waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0}
+    waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0}
+  let spent=0
   let turn=0,own=false,phase=null,current=null,reason=null,summoned=null,answered=0,linkSerial=0,extra=0,made=0
   let acts=0,swings=0,clock=0,aim=null,strike=null,focus=null
   let searches=0,planned=false,checks=0,theirActs=0,lastKey=null
@@ -372,7 +373,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(m.type===M.NEW_TURN){
         turn++
         own=m.player===0
-        if(own)stats.turns++
+        if(own){stats.turns++;spent=0}
         // Nowa tura: linia z poprzedniej tury jest zamknięta, a limity i próby linii liczą się od zera.
         if(current)leave('turn-end')
         if(turn>1||!baseline){tried.clear();extra=made=acts=swings=0;used.clear()}
@@ -1080,7 +1081,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const start=Date.now()
       const move=own?(baseline?decide:decideNew)(m,value):react(m,value)
       made++
-      if(own)stats.ms+=Date.now()-start
+      // slowest: najdłuższa własna tura (suma czasu decyzji), do sprawdzenia limitu czasu tury w pomiarach.
+      if(own){const took=Date.now()-start;stats.ms+=took;spent+=took;stats.slowest=Math.max(stats.slowest,spent)}
       if(move&&!move.off){
         if(current?.search){move.line=null;move.search=true}
         else move.line=lines.indexOf(current)

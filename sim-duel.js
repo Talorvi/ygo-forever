@@ -93,11 +93,13 @@ export function playMatch({ai,player,seed,first='ai',turns=TURN_LIMIT,side={},ri
     return {state,info:game.info(),lines:game.lines(),rivalLines:game.rivalLines(),stats:game.stats(),unhandled:game.unhandled(),log:game.log(),fault:game.fault()}
   }finally{game.close()}
 }
-const tally=()=>({games:0,wins:0,turns:0,ms:0,lateTurns:0,lateDecisions:0,lateSkipped:0,searches:0,better:0,runs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0})
+const tally=()=>({games:0,wins:0,turns:0,ms:0,lateTurns:0,lateDecisions:0,lateSkipped:0,searches:0,better:0,runs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
+  waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0})
 function count(t,stats,lines,opening,won){
   t.games++
   if(won)t.wins++
-  for(const k of ['turns','ms','searches','better','runs','played','checks','useless','held','lethal','defended'])t[k]+=stats[k]
+  for(const k of ['turns','ms','searches','better','runs','played','checks','useless','held','lethal','defended','waryChecks','warySims','waryBaits','warySwitches','waryMs'])t[k]+=stats[k]
+  t.slowest=Math.max(t.slowest,stats.slowest??0)
   // Tury po pierwszej własnej turze: tam linie nagrane na pustym polu trafiają na pole po kilku turach gry.
   t.lateTurns+=Math.max(0,stats.turns-1)
   for(const l of lines)if(l.turn>opening){t.lateDecisions+=l.executed;t.lateSkipped+=l.skipped??0}
@@ -124,6 +126,25 @@ export function compare(seeds,pairs,report){
   }
   return total
 }
+// Jawne interakcje: to samo nowe AI z oceną najgorszego przypadku (wary) i bez niej, każda gra w obu wariantach startu i z zamianą stron.
+export function compareWary(seeds,pairs,report){
+  const total={games:0,stopped:0,limit:0,draws:0,wary:tally(),plain:tally(),unhandled:{},issues:[]}
+  for(const [x,y] of pairs)for(const seed of seeds)for(const first of ['ai','player'])for(const wary of ['ai','player']){
+    const start=Date.now()
+    const r=playMatch({ai:x,player:y,seed,first,side:{wary:wary==='ai'},rival:{wary:wary==='player'}})
+    total.games++
+    const bad=r.state.status!=='handed'||r.state.issue
+    if(bad){total.stopped++;total.issues.push(x+' vs '+y+' ziarno '+seed+' start '+first+' wary '+wary+': '+(r.state.issue??r.state.status)+(r.fault?' '+r.fault.split('\n')[0]:''))}
+    else if(r.info.end!=='win')total.limit++
+    else if(r.info.winner===2)total.draws++
+    const winner=bad||r.info.end!=='win'?null:r.info.winner===0?'ai':r.info.winner===1?'player':null
+    count(wary==='ai'?total.wary:total.plain,r.stats.ai,r.lines,first==='ai'?1:2,winner==='ai')
+    count(wary==='player'?total.wary:total.plain,r.stats.rival,r.rivalLines,first==='player'?1:2,winner==='player')
+    for(const [k,n] of Object.entries(r.unhandled))total.unhandled[k]=(total.unhandled[k]||0)+n
+    report?.(x,y,seed,first,wary,r,Date.now()-start)
+  }
+  return total
+}
 // Strategie między sobą na tej samej talii: każda para strategii, oba warianty startu i obie strony stołu.
 export function strategyTable(deck,seeds,ids=['combo','control','aggro','midrange'],report){
   const wins=Object.fromEntries(ids.map(id=>[id,{games:0,wins:0,against:{}}]))
@@ -142,7 +163,7 @@ export function strategyTable(deck,seeds,ids=['combo','control','aggro','midrang
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
   const args=process.argv.slice(2),start=Date.now(),verbose=args.includes('-v'),one=args.find(a=>/^\d+$/.test(a))
-  const only=['--skrypt','--porownanie','--strategie'].filter(a=>args.includes(a)),want=part=>!only.length||only.includes(part)
+  const only=['--skrypt','--porownanie','--strategie'].filter(a=>args.includes(a)),want=part=>only.length?only.includes(part):!args.includes('--jawne')
   const pct=(a,b)=>b?Math.round(100*a/b)+'%':'-',avg=(a,b,d=1)=>b?(a/b).toFixed(d):'-'
   let failed=false
   if(want('--skrypt')){
@@ -184,6 +205,26 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
       for(const [id,s] of Object.entries(t.wins))console.log('  ',id,'• wygrane',s.wins,'z',s.games,'('+pct(s.wins,s.games)+')','• z kim:',Object.entries(s.against).map(([k,n])=>k+' '+n).join(', ')||'-')
       if(t.stopped)failed=true
     }
+  }
+  // Tylko na żądanie (nie wchodzi do npm run test:duel): node sim-duel.js --jawne [--para toon,fraktall] [--ziarna 1,2,3]
+  if(args.includes('--jawne')){
+    const at=Date.now(),list=args[args.indexOf('--ziarna')+1],duo=args[args.indexOf('--para')+1]
+    const seeds=args.includes('--ziarna')?list.split(',').map(Number):one?[Number(one)]:[1,2,3,4,5,6]
+    const pairs=args.includes('--para')?[duo.split(',')]:[['toon','toon'],['demo','demo'],['fraktall','fraktall'],['toon','demo'],['toon','fraktall'],['demo','fraktall']]
+    console.log('== Jawne interakcje gracza w symulacjach: nowe AI z oceną najgorszego przypadku kontra to samo AI bez niej ==  pary',pairs.map(p=>p.join('-')).join(', '),'• ziarna',seeds.join(', '),'• oba warianty startu i zamiana stron')
+    const t=compareWary(seeds,pairs,(x,y,seed,first,wary,r,ms)=>{
+      if(!verbose)return
+      const s=wary==='ai'?r.stats.ai:r.stats.rival
+      console.log(x,'vs',y,'ziarno',seed,'• zaczyna',first,'• z oceną:',wary==='ai'?x:y,'•',r.state.issue??r.info.end,'• tura',r.info.turn,'• zwycięzca',r.info.winner??'-','• sprawdzenia',s.waryChecks,'kopie',s.warySims,'wabienie',s.waryBaits,'zmiana linii',s.warySwitches,'•',ms+' ms')
+      for(const e of r.log)if(e.thought)console.log('   T'+e.turn,e.label)
+    })
+    const decided=t.wary.wins+t.plain.wins
+    console.log('Gry',t.games,'• rozstrzygnięte',decided,'• limit tur',t.limit,'• remisy',t.draws,'• zatrzymane',t.stopped,'• nieobsłużone',JSON.stringify(t.unhandled),'• czas',((Date.now()-at)/1000).toFixed(1)+' s')
+    console.log('Wygrane z oceną najgorszego przypadku',t.wary.wins,'z',decided,'rozstrzygniętych ('+pct(t.wary.wins,decided)+') • bez niej',t.plain.wins)
+    for(const [label,s] of [['z oceną',t.wary],['bez oceny',t.plain]])console.log(label,'• tury AI',s.turns,'• średni czas tury',avg(s.ms,s.turns,0)+' ms','• najdłuższa tura',s.slowest+' ms','• przeszukiwania',s.searches,
+      '• sprawdzenia najgorszego przypadku',s.waryChecks,'(kopie pojedynku '+s.warySims+', czas '+s.waryMs+' ms)','• zmienione decyzje',s.waryBaits+s.warySwitches,'(wabienie '+s.waryBaits+', inna linia '+s.warySwitches+')')
+    for(const x of t.issues)console.log('ZATRZYMANA:',x)
+    if(t.stopped||Object.keys(t.unhandled).length)failed=true
   }
   console.log('Czas łącznie',((Date.now()-start)/1000).toFixed(1)+' s')
   if(failed)process.exit(1)
