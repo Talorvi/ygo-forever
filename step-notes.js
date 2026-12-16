@@ -351,7 +351,7 @@ export function stepMarkdown(frames,lookup){
  frames.forEach((f,i)=>{
    const texts=stepTexts(f.moves,f.notes,lookup,160)
    // Etap End Phase linii „do końca tury” (phase 'end') ma własną nazwę w wierszu numerowanym.
-   out.push((i+1)+'. '+(f.phase==='end'?'End Phase • '+(texts[0]||'bez decyzji'):texts[0]||'—'))
+   out.push((i+1)+'. '+(f.phase==='end'?'End Phase • '+(texts[0]||'bez decyzji'):f.phase==='battle'?'Battle Phase • '+(texts[0]||'bez ataków'):texts[0]||'—'))
    for(const s of texts.slice(1))out.push('   - '+s)
  })
  return out

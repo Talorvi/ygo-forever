@@ -394,7 +394,7 @@ function fillNotes(lines,done){
      if(m.type==='error')return finish(false)
      if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
      if(m.type==='ready')return w.postMessage({type:'parse',ydk:ydk(owner.deck)})
-     if(m.type==='parsed')return w.postMessage({type:'describe',lines:list.map(l=>({opening:l.opening,picks:l.picks,...(isEndLine(l)?{end:l.end}:{}),frames:l.frames.map(f=>({moves:f.moves}))}))})
+     if(m.type==='parsed')return w.postMessage({type:'describe',lines:list.map(l=>({opening:l.opening,picks:l.picks,...(isEndLine(l)?{end:l.end}:{}),...(isBattleLine(l)?{battle:l.battle,...(Number.isInteger(l.bp)?{bp:l.bp}:{}),...(isWinLine(l)?{win:true}:{})}:{}),frames:l.frames.map(f=>({moves:f.moves}))}))})
      if(m.type!=='described')return
      m.rows.forEach((r,i)=>{
        const l=list[i]
@@ -427,7 +427,7 @@ function noteStatus(parent,l){
 function stepList(parent,l){
  const fill=()=>{
    for(const n of parent.querySelectorAll(':scope>.action'))n.remove()
-   for(const [i,f] of l.frames.slice(0,-1).entries())el(parent,'div',(i+1)+'. '+(f.phase==='end'?'End Phase • '+(f.moves.length?'':'bez decyzji'):'')+stepTexts(f.moves,f.notes,cardOf,90).join(' → '),'action')
+   for(const [i,f] of l.frames.slice(0,-1).entries())el(parent,'div',(i+1)+'. '+(f.phase==='end'?'End Phase • '+(f.moves.length?'':'bez decyzji'):f.phase==='battle'?'Battle Phase • ':'')+stepTexts(f.moves,f.notes,cardOf,90).join(' → '),'action')
  }
  fill()
  if(noteState(l)==='wait')parent.addEventListener('toggle',()=>{
@@ -493,6 +493,7 @@ function endClear(){endFilter=null;draw()}
 function effectCount(parent,l,label,range){
  // Linia do końca tury: liczby dotyczą pola po End Phase.
  if(isEndLine(l))label+=' · po End Phase'
+ else if(isBattleLine(l))label+=' · po Battle Phase'
  const {interactions,towers,protection,notes,conditions}=boardEffects(end(l),id=>deck.cards[id])
  const box=el(parent,'details',null,'effect-count')
  condChips(parent,conditions)
@@ -552,7 +553,9 @@ function endStrip(parent){
    miniBoard(b,g.frame)
    el(b,'b',g.count+(g.count===1?' linia':g.count<5?' linie':' linii')+(g.key===mine?' · ta linia':''))
    if(g.lines.some(isEndLine))el(b,'span',g.lines.every(isEndLine)?'po End Phase':'także po End Phase','chip')
-   if(g.lines.some(isWinLine))el(b,'span','FTK','chip')
+   if(g.lines.some(l=>isWinLine(l)&&!isBattleLine(l)))el(b,'span','FTK','chip')
+   if(g.lines.some(l=>isWinLine(l)&&isBattleLine(l)))el(b,'span','OTK','chip')
+   else if(g.lines.some(isBattleLine))el(b,'span','po Battle Phase','chip')
    el(b,'span','najkrótsza • '+endRoute(g.shortest),'muted')
    endScore(b,g)
  }
@@ -567,15 +570,17 @@ function endboardsView(){
  el(box,'p','Identyczne pola końcowe z różnych otwarć są zgrupowane. O identyczności decydują ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii znalezionych w ograniczonym wyszukiwaniu, nie częstości w grze.')
  el(box,'p','Procent przy polu to udział jego linii we wszystkich liniach talii. Słupek porównuje liczbę linii z najczęstszym polem (pełny słupek = najczęstsze pole) i nie jest postępem żadnego liczenia ani nie zależy od wybranej kolejności.')
  el(box,'p','Interakcje i wieże to szacunek z tekstu kart dla stanu po linii. Gdy linie do tego samego pola kończą z inną ręką, cmentarzem lub wygnanymi, pokazujemy zakres, a sortujemy po linii z najwyższą liczbą. Wieża to potwór z pełną niewrażliwością na efekty; ochrona częściowa lub warunkowa liczy się w remisach po pełnych wieżach.')
- // Linie FTK (wariant „1.3 • FTK / obrażenia”): osobny kafel nad endboardami, bo ich wynikiem jest zwycięstwo, nie pole.
- const wins=deck.lines.filter(isWinLine)
+ // Linie FTK (wariant „1.3 • FTK / obrażenia”) i OTK (wariant „1.3 • OTK jako drugi”): osobne kafle nad endboardami, bo ich wynikiem jest zwycięstwo, nie pole.
+ for(const otk of [false,true]){
+ const wins=deck.lines.filter(l=>isWinLine(l)&&isBattleLine(l)===otk),kind=otk?'OTK':'FTK'
  if(wins.length){
    const tile=el(v,'section',null,'box rankcard endboard')
    const shortest=wins.reduce((a,b)=>lineCost(b)<lineCost(a)?b:a)
-   el(tile,'span','FTK · WYGRANA W TURZE 1','tag')
-   el(tile,'strong',wins.length+(wins.length===1?' linia FTK':wins.length<5?' linie FTK':' linii FTK')+' z '+new Set(wins.map(l=>l.opening.join())).size+' otwarć')
-   el(tile,'p','Najkrótsza • '+names(shortest.opening)+' · '+endRoute(shortest)+' · obrażenia '+shortest.damage)
-   button(tile,'Otwórz najkrótszą linię FTK',()=>{tab='Odtwarzacz';openLine(shortest)})
+   el(tile,'span',otk?'OTK · WYGRANA W TURZE 2 (JAKO DRUGI)':'FTK · WYGRANA W TURZE 1','tag')
+   el(tile,'strong',wins.length+(wins.length===1?' linia ':wins.length<5?' linie ':' linii ')+kind+' z '+new Set(wins.map(l=>l.opening.join())).size+' otwarć')
+   el(tile,'p','Najkrótsza • '+names(shortest.opening)+' · '+endRoute(shortest)+' · obrażenia '+shortest.damage+(otk?' · pole rywala: '+battleScenario(shortest.battle):''))
+   button(tile,'Otwórz najkrótszą linię '+kind,()=>{tab='Odtwarzacz';openLine(shortest)})
+ }
  }
  const bar=el(box,'div',null,'flex endbar')
  const sorts=[['count','Najwięcej linii'],['interactions','Najwięcej interakcji'],['towers','Najwięcej wież'],['openings','Najwięcej otwarć'],['cards','Najwięcej kart na polu'],...(hit.scores?[['score','Najwyższy wynik rankingu']]:[])]
@@ -601,7 +606,9 @@ function endboardsView(){
    el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
    if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
    if(g.lines.some(isEndLine))el(card,'span',g.lines.every(isEndLine)?'pole po End Phase':'pole osiągane także po End Phase','chip')
-   if(g.lines.some(isWinLine))el(card,'span','pole w chwili FTK','chip')
+   if(g.lines.some(l=>isWinLine(l)&&!isBattleLine(l)))el(card,'span','pole w chwili FTK','chip')
+   if(g.lines.some(l=>isWinLine(l)&&isBattleLine(l)))el(card,'span','pole w chwili OTK','chip')
+   else if(g.lines.some(isBattleLine))el(card,'span','pole po Battle Phase (tura 2)','chip')
    const share=percent(g.count/deck.lines.length)+' wszystkich linii talii'
    gauge(card,g.count,top,'Częstość pola: '+g.count+' linii, '+share+'. Słupek liczony względem najczęstszego pola ('+top+' linii).',
      'Długość słupka • liczba linii do tego pola ('+g.count+') względem najczęstszego pola ('+top+'). To porównanie pól, nie postęp liczenia.')
