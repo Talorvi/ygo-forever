@@ -45,6 +45,10 @@ test('Raport talii: statystyki na sztucznym pliku przykładowym',()=>{
   assert.deepEqual(f.fields.common.map(b=>[b.key,b.n,b.wins]),[['(puste pole)',20,5],['m'+X+'+ s'+Y+'-',20,15]])
   // Linie: z linią 30/40, bez 10/40.
   const line=r.lines.find(l=>l.key===String(X)),plan=r.lines.find(l=>l.key==='(plan bez linii z biblioteki)')
+  assert.equal(line.label,'Fallen of Albaz ('+X+')')
+  // Z biblioteką przebiegu linia jest podpisana kartami otwarcia.
+  const named=buildReport(games,{deck:{name:'example',main:[X],extra:[]},meta:null,sides:['a'],libraries:[{key:String(X),opening:[X,Y]}]})
+  assert.equal(named.lines.find(l=>l.key===String(X)).label,'Fallen of Albaz + Nadir Servant ['+X+']')
   assert.deepEqual([line.games,line.wins,line.without.n,line.without.wins,line.verdict],[40,30,40,10,'lepsza'])
   assert.deepEqual([plan.games,plan.wins,plan.verdict],[40,10,'gorsza'])
   // Lustro: dwie obserwacje na grę.

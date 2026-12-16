@@ -79,7 +79,8 @@ function firstTurn(obs){
   return {games:obs.length,wins:obs.reduce((s,o)=>s+o.won,0),plays,openers:{won:openers(1),lost:openers(0)},
     fields:{distinct:fields.length,common:fields.slice(0,15),ranked,byInteractions:[...byIx].sort((x,y)=>x[0]-y[0]).map(([ix,v])=>({interactions:ix,...rate(v.wins,v.n)}))}}
 }
-export function buildReport(games,{deck,meta,sides}){
+// libraries: linie bibliotek z katalogu przebiegu (library-a.json / library-b.json), do podpisania linii kartami otwarcia.
+export function buildReport(games,{deck,meta,sides,libraries=[]}){
   const all=games.length,crash=games.filter(g=>g.end==='crash').length,stopped=games.filter(g=>g.end==='stopped').length
   const obs=observations(games,sides)
   const role=r=>{const o=obs.filter(x=>x.role===r);return rate(o.reduce((s,x)=>s+x.won,0),o.length)}
@@ -115,7 +116,8 @@ export function buildReport(games,{deck,meta,sides}){
     for(const k of keys){const v=lineMap.get(k)??lineMap.set(k,{n:0,wins:0,starts:0}).get(k);v.n++;v.wins+=o.won}
     for(const l of o.lines)lineMap.get(l.k??'(plan bez linii z biblioteki)').starts++
   }
-  const lineLabel=k=>/^\d+$/.test(k)?name(Number(k))+' ('+k+')':k
+  const openings=new Map(libraries.filter(l=>l?.key!=null&&Array.isArray(l.opening)).map(l=>[String(l.key),l.opening]))
+  const lineLabel=k=>openings.has(k)?openings.get(k).map(name).join(' + ')+' ['+k+']':/^\d+$/.test(k)?name(Number(k))+' ('+k+')':k
   const lines=[...lineMap].map(([k,v])=>{
     const x=rate(v.wins,v.n),rest=obs.filter(o=>!o.lines.some(l=>(l.k??'(plan bez linii z biblioteki)')===k)),y=rate(rest.reduce((s,o)=>s+o.won,0),rest.length)
     return {key:k,label:lineLabel(k),games:v.n,starts:v.starts,...x,without:y,verdict:verdict(x,y)}
@@ -173,7 +175,8 @@ export function load(dir,deck){
   if(meta.deck.hash===h)sides.push('a')
   if(meta.rival.hash===h)sides.push('b')
   if(!sides.length)throw Error('Przebieg w '+dir+' nie zawiera talii '+deck.name+' ('+h+'): '+meta.deck.name+' kontra '+meta.rival.name+'.')
-  return {meta,sides,games:readGames(join(dir,'games.jsonl'))}
+  const libraries=sides.flatMap(s=>{const f=join(dir,'library-'+s+'.json');return existsSync(f)?JSON.parse(readFileSync(f,'utf8')):existsSync(join(dir,'library-a.json'))?JSON.parse(readFileSync(join(dir,'library-a.json'),'utf8')):[]})
+  return {meta,sides,libraries,games:readGames(join(dir,'games.jsonl'))}
 }
 function main(){
   const argv=process.argv.slice(2),o={}
@@ -188,9 +191,9 @@ function main(){
       throw Error('Brak przebiegu '+dir+'. '+(found.length?'Przebiegi tej talii: '+found.join(', ')+' (podaj --from).':'Najpierw: npm run selfplay -- --deck '+o.deck))
     }
   }
-  const {meta,sides,games}=load(dir,deck)
+  const {meta,sides,libraries,games}=load(dir,deck)
   if(!games.length)throw Error('Brak gier w '+join(dir,'games.jsonl'))
-  const r=buildReport(games,{deck,meta,sides}),file=join(dir,deck.name+'.report.json')
+  const r=buildReport(games,{deck,meta,sides,libraries}),file=join(dir,deck.name+'.report.json')
   writeFileSync(file,JSON.stringify(r,null,1)+'\n')
   console.log(formatReport(r))
   console.log('\nZapisano:',file)
