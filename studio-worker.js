@@ -265,7 +265,7 @@ self.onmessage=async({data})=>{
       l.hand={...got,base:known.base,gain:handGain(got,known.base),budget:data.budget,method}
     })
     const best=found.lines.map(l=>l.hand).sort((a,b)=>b.interactions-a.interactions||b.value-a.value)[0]??null
-    found.coverage.hand={base:known.base,known:known.known,seeds:deep?known.seeds.length:0,budget:data.budget,method,best:best&&{value:best.value,interactions:best.interactions,gain:best.gain}}
+    found.coverage.hand={base:known.base,known:known.known,complete:known.complete,seeds:deep?known.seeds.length:0,budget:data.budget,method,best:best&&{value:best.value,interactions:best.interactions,gain:best.gain}}
     return send({type:'handLines',...found})
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,full,progress)})

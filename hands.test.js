@@ -72,6 +72,8 @@ test('Zadanie ręki w workerze: linie ręki 3 kart z ziarnem pary z biblioteki, 
     const info=r.coverage.hand
     assert.deepEqual(info.base.opening,pair)
     assert.ok(info.seeds>=1&&info.method==='1.3'&&info.budget===2)
+    // Linia pary przechodzi w całości z trzecią kartą w ręce: punkt odniesienia z jej odtworzenia, bez oznaczenia „częściowo”.
+    assert.ok(info.complete>=1&&!info.base.partial)
     for(const [i,l] of r.lines.entries()){
       assert.equal(l.key,r.coverage.opening.join('-')+'_h'+i)
       assert.ok(isHandLine(l))

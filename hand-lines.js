@@ -1,4 +1,6 @@
-import {manualHand,manualSteps,goalSeed} from './manual.js'
+import {manualHand,manualSteps} from './manual.js'
+import {run} from './engine.js'
+import {choices,equal} from './decisions.js'
 import {fieldValue,interactions} from './evaluate.js'
 import {handOrder,handRest,handContains} from './hand-data.js'
 
@@ -6,36 +8,50 @@ import {handOrder,handRest,handContains} from './hand-data.js'
 // gracza jako drugiego, grana jak tura 1 (bez Battle Phase). Ziarnem przeszukiwania 1.3 są znane linie zawarte w ręce.
 export const HAND_SEEDS=6,HAND_LIBRARY=40
 export const handCards=(deck,ids)=>handOrder(deck.main,ids)
-// Pole linii z pozostałymi kartami ręki w ręce: tyle daje dziś zagranie znanej linii z tą ręką.
+// Pole linii z pozostałymi kartami ręki w ręce: tyle dałaby znana linia, gdyby reszta ręki niczego nie zmieniała.
 export function handBoard(board,rest){
  return {monsters:board.monsters,spells:board.spells,hand:[...board.hand,...rest],grave:board.grave,banished:board.banished,facedown:board.facedown}
 }
 export const handScore=b=>({value:fieldValue(b),interactions:interactions(b).length})
-// Znane linie zawarte w ręce (krótsze od niej): każda odtworzona sama (pole na jej końcu plus reszta ręki) i przeniesiona
-// na całą rękę (kroki prowadzone po znaczeniu, goalSeed). Najlepsza z nich to punkt odniesienia; do HAND_SEEDS najlepszych
-// (najwyżej dwie z tego samego otwarcia) to ziarna przeszukiwania.
+// Linia przeniesiona na całą rękę: kroki prowadzone po znaczeniu (ta sama decyzja albo ta sama etykieta, jak goalSeed),
+// do pierwszego kroku, którego z tą ręką nie ma; board = pole po ostatnim kroku, gdy przeszła cała.
+function carry(deck,hand,own){
+ const out=[]
+ let board=null
+ run(deck,hand,(m,snapshot)=>{
+   if(out.length===own.length){board=snapshot();return}
+   const want=own[out.length],options=choices(m,deck)
+   const step=options.find(c=>equal(c,want))??options.find(c=>c.label===want.label)
+   if(!step)return
+   out.push(step)
+   return step.response
+ })
+ return {steps:out,complete:out.length===own.length,board}
+}
+// Znane linie zawarte w ręce (krótsze od niej), każda przeniesiona na całą rękę. Linia, która przechodzi w całości, ma pole
+// z tego odtworzenia; inna (np. wyszukuje kartę, która jest teraz w ręce) tylko pole „linia + reszta ręki” i oznaczenie partial.
+// Punkt odniesienia: najlepsza linia przenoszona w całości, a gdy takiej nie ma, najlepsza z pozostałych (partial: true).
+// Ziarna: do HAND_SEEDS najlepszych (najpierw przenoszone w całości), najwyżej dwie z tego samego otwarcia.
 export function handSeeds(deck,hand,library,max=HAND_SEEDS){
  const known=[]
  const fit=(library||[]).filter(l=>Array.isArray(l?.opening)&&Array.isArray(l.picks)&&l.picks.length&&l.opening.length<hand.length&&handContains(hand,l.opening))
  for(const l of fit.slice(0,HAND_LIBRARY)){
-   let raw
-   try{raw=manualSteps(deck,manualHand(deck,l.opening),l.picks)}catch{continue}
-   known.push({line:l,...handScore(handBoard(raw.board,handRest(hand,l.opening)))})
+   let raw,moved
+   try{raw=manualSteps(deck,manualHand(deck,l.opening),l.picks);moved=carry(deck,hand,raw.steps)}catch{continue}
+   const full=moved.complete&&moved.board
+   known.push({line:l,steps:moved.steps,complete:!!full,...handScore(full?moved.board:handBoard(raw.board,handRest(hand,l.opening)))})
  }
- known.sort((a,b)=>b.value-a.value||b.interactions-a.interactions)
+ known.sort((a,b)=>Number(b.complete)-Number(a.complete)||b.value-a.value||b.interactions-a.interactions)
  const seeds=[],per=new Map()
  for(const k of known){
    if(seeds.length>=max)break
    const sig=k.line.opening.join()
-   if((per.get(sig)||0)>=2)continue
-   let steps=null
-   try{steps=goalSeed(deck,hand,k.line)}catch{}
-   if(!steps?.length)continue
+   if(!k.steps.length||(per.get(sig)||0)>=2)continue
    per.set(sig,(per.get(sig)||0)+1)
-   seeds.push({...k,steps})
+   seeds.push(k)
  }
  const top=known[0]
- return {seeds,base:top?{key:top.line.key??null,opening:top.line.opening,value:top.value,interactions:top.interactions}:null,known:known.length}
+ return {seeds,base:top?{key:top.line.key??null,opening:top.line.opening,value:top.value,interactions:top.interactions,...(top.complete?{}:{partial:true})}:null,known:known.length,complete:known.filter(k=>k.complete).length}
 }
 // Zysk ręki względem najlepszej znanej linii zawartej w niej (interakcje, potem wartość pola).
 export function handGain(found,base){

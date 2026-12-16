@@ -10020,35 +10020,47 @@ function handBoard(board, rest) {
   return { monsters: board.monsters, spells: board.spells, hand: [...board.hand, ...rest], grave: board.grave, banished: board.banished, facedown: board.facedown };
 }
 var handScore = (b2) => ({ value: fieldValue(b2), interactions: interactions(b2).length });
+function carry(deck, hand, own) {
+  const out = [];
+  let board = null;
+  run(deck, hand, (m2, snapshot) => {
+    if (out.length === own.length) {
+      board = snapshot();
+      return;
+    }
+    const want = own[out.length], options = choices(m2, deck);
+    const step = options.find((c) => equal(c, want)) ?? options.find((c) => c.label === want.label);
+    if (!step) return;
+    out.push(step);
+    return step.response;
+  });
+  return { steps: out, complete: out.length === own.length, board };
+}
 function handSeeds(deck, hand, library, max = HAND_SEEDS) {
   const known = [];
   const fit = (library || []).filter((l3) => Array.isArray(l3?.opening) && Array.isArray(l3.picks) && l3.picks.length && l3.opening.length < hand.length && handContains(hand, l3.opening));
   for (const l3 of fit.slice(0, HAND_LIBRARY)) {
-    let raw;
+    let raw, moved;
     try {
       raw = manualSteps(deck, manualHand(deck, l3.opening), l3.picks);
+      moved = carry(deck, hand, raw.steps);
     } catch {
       continue;
     }
-    known.push({ line: l3, ...handScore(handBoard(raw.board, handRest(hand, l3.opening))) });
+    const full = moved.complete && moved.board;
+    known.push({ line: l3, steps: moved.steps, complete: !!full, ...handScore(full ? moved.board : handBoard(raw.board, handRest(hand, l3.opening))) });
   }
-  known.sort((a, b2) => b2.value - a.value || b2.interactions - a.interactions);
+  known.sort((a, b2) => Number(b2.complete) - Number(a.complete) || b2.value - a.value || b2.interactions - a.interactions);
   const seeds = [], per = /* @__PURE__ */ new Map();
   for (const k of known) {
     if (seeds.length >= max) break;
     const sig = k.line.opening.join();
-    if ((per.get(sig) || 0) >= 2) continue;
-    let steps = null;
-    try {
-      steps = goalSeed(deck, hand, k.line);
-    } catch {
-    }
-    if (!steps?.length) continue;
+    if (!k.steps.length || (per.get(sig) || 0) >= 2) continue;
     per.set(sig, (per.get(sig) || 0) + 1);
-    seeds.push({ ...k, steps });
+    seeds.push(k);
   }
   const top = known[0];
-  return { seeds, base: top ? { key: top.line.key ?? null, opening: top.line.opening, value: top.value, interactions: top.interactions } : null, known: known.length };
+  return { seeds, base: top ? { key: top.line.key ?? null, opening: top.line.opening, value: top.value, interactions: top.interactions, ...top.complete ? {} : { partial: true } } : null, known: known.length, complete: known.filter((k) => k.complete).length };
 }
 function handGain(found, base) {
   if (!base) return null;
@@ -10319,7 +10331,7 @@ self.onmessage = async ({ data }) => {
         l3.hand = { ...got, base: known.base, gain: handGain(got, known.base), budget: data.budget, method };
       });
       const best = found.lines.map((l3) => l3.hand).sort((a, b2) => b2.interactions - a.interactions || b2.value - a.value)[0] ?? null;
-      found.coverage.hand = { base: known.base, known: known.known, seeds: deep ? known.seeds.length : 0, budget: data.budget, method, best: best && { value: best.value, interactions: best.interactions, gain: best.gain } };
+      found.coverage.hand = { base: known.base, known: known.known, complete: known.complete, seeds: deep ? known.seeds.length : 0, budget: data.budget, method, best: best && { value: best.value, interactions: best.interactions, gain: best.gain } };
       return send({ type: "handLines", ...found });
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, full, progress) });

@@ -43,5 +43,6 @@ export function handGainText(gain,base,name){
  const n=gain.interactions,a=Math.abs(n)
  const what=n?(n>0?'+':'−')+a+' '+(a===1?'interakcja':a%10>=2&&a%10<=4&&(a%100<12||a%100>14)?'interakcje':'interakcji'):'tyle samo interakcji'
  const v=gain.value?' (wartość pola '+(gain.value>0?'+':'−')+String(Math.abs(gain.value)).replace('.',',')+')':''
- return what+v+' względem '+(base.opening.length===1?'solo ':'pary ')+base.opening.map(name).join(' + ')
+ // partial: ta linia z pozostałymi kartami ręki nie odtwarza się w całości (np. wyszukuje kartę, która jest w ręce).
+ return what+v+' względem '+(base.opening.length===1?'solo ':'pary ')+base.opening.map(name).join(' + ')+(base.partial?' (ta linia nie przechodzi w całości z tą ręką)':'')
 }
