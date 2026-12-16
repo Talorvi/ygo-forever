@@ -264,6 +264,24 @@ assert.deepEqual(results.at(-1).next,endLine.next)
 await send({type:'describe',lines:[{opening:endLine.opening,picks:endLine.picks,end:endLine.end,frames:endLine.frames.map(f=>({moves:f.moves}))}]})
 assert.deepEqual(results.at(-1).rows[0].notes,endLine.frames.map(f=>f.notes))
 console.log('Do końca tury OK',{linie:ended.lines.length,etapy:endLine.frames.length-1,endPhase:endLine.frames.at(-2).moves})
+// Trening z AI dostaje linię do końca tury w całości (z polem end): gra rusza, AI przechodzi swoją turę razem z End Phase,
+// a wpisy End Phase w przebiegu należą do AI i nie odsłaniają jego ręki.
+await send({type:'train',op:'start',seed:4,player:read('branded.ydk'),library:[{key:endLine.key,opening:endLine.opening,picks:endLine.picks,end:endLine.end,score:10}],level:'fast'})
+{
+  let turn=results.at(-1)
+  assert.deepEqual([turn.state.status,turn.state.issue??null],['ready',null])
+  for(let n=0;n<3000&&!trainOver(turn)&&turn.info.turn<2;n++){
+    if(turn.state.status==='reaction')await send({type:'train',op:'answer',id:(turn.state.options.find(o=>o.pass)??turn.state.options[0]).id,single:false})
+    else await send({type:'train',op:'step',single:false})
+    turn=results.at(-1)
+    assert.ok(turn.view.ai.cards.every((c,i)=>c===0||turn.view.ai.peek[i]>0))
+  }
+  assert.deepEqual([turn.state.issue??null,turn.info.turn],[null,2])
+  const late=turn.log.filter(e=>!e.rival&&e.turn===1&&e.phase===512)
+  assert.ok(late.every(e=>!e.ep||typeof e.label==='string'))
+  console.log('Trening z AI, linia do końca tury OK',{endPhase:late.map(e=>e.label)})
+  await send({type:'train',op:'surrender'})
+}
 // Pary do celu: lista par ze strony (goal-data.js), otwarcia rozdawane po jednym z numerem zadania jak między wątki,
 // linia-ziarno z biblioteki prowadzona w parze, przerwanie z zachowaniem wyników.
 results.length=0

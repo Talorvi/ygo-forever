@@ -6736,19 +6736,24 @@ function key2(m2, step) {
 }
 function compile(deck, line) {
   if (!Array.isArray(line.picks) || line.picks.length > 512 || !line.picks.every(Number.isInteger)) throw Error("invalid-line");
-  const plan = [];
+  const plan = [], tail = [], end = isEndLine(line) ? line.end : -1;
   let i = 0, complete = false;
   run(deck, line.opening, (m2) => {
-    if (i === line.picks.length) {
-      complete = m2.type === z.SELECT_IDLECMD;
+    if (!m2) {
+      complete = end >= 0 && i === line.picks.length;
       return;
     }
-    const step = optionAt(m2, choices(m2, deck), line.picks[i++]);
+    if (i === line.picks.length) {
+      complete = end < 0 && m2.type === z.SELECT_IDLECMD;
+      return;
+    }
+    const at2 = i++, step = optionAtEnd(m2, choices(m2, deck), line.picks[at2], at2 === end);
     if (!step) return;
-    if (!m2.player) plan.push({ id: key2(m2, step), pass: m2.type === z.SELECT_CHAIN && step.response.index === null });
+    if (!m2.player && at2 !== end) (at2 > end && end >= 0 ? tail : plan).push({ id: key2(m2, step), pass: m2.type === z.SELECT_CHAIN && step.response.index === null });
     return step.response;
-  });
+  }, end >= 0 ? { stopOnTurn: 1 } : void 0);
   if (!complete || !plan.length) throw Error("invalid-line");
+  if (end >= 0) plan.tail = tail;
   return plan;
 }
 var QUIET = /^(Pas$|Strefa |Pozycja |Zachowaj kolejność)/;
@@ -7074,14 +7079,23 @@ var PLAN_RUNS = 2;
 var PLAN_DEPTH = 240;
 var PLAN_FIELD = 1;
 var PLAN_STEP = 2e-3;
+var END_PHASE = 512;
+var END_MS = 400;
+var END_WIDTH = 8;
+var END_DECISIONS = 96;
+var END_TAILS = 3;
+var END_QUEUE = 512;
 var NO_LINE = { key: null, opening: [], picks: [] };
-function createBrain({ deck, library, unknown = () => null, baseline = false, strategy = "midrange", level = "normal", fork = null, wary = false, previous = false, now = Date.now, whole = false, notify = null }) {
+function createBrain({ deck, library, unknown = () => null, baseline = false, strategy = "midrange", level = "normal", fork = null, wary = false, previous = false, now = Date.now, whole = false, notify = null, untimed = false, endPhase = true }) {
+  if (untimed) now = () => 0;
   const links = [], lines = [], tried = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Map(), replies = [], used = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], thoughts = [];
   const careful = wary && !baseline && !!fork;
   let drafted = false, replan = false;
   let bait = null;
+  let ending = null, endTried = false;
   const w2 = STRATEGIES[strategy] ?? STRATEGIES.midrange, think = LEVELS[level] ?? LEVELS.normal, turnMs = baseline ? AI_MS : AI_MS + think.ms;
   const old = baseline || previous || !fork, cap = old ? AI_DECISIONS : BUILD_DECISIONS;
+  const buildMs = old ? turnMs : turnMs - END_MS;
   const stats = {
     turns: 0,
     ms: 0,
@@ -7102,7 +7116,11 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     waryMs: 0,
     slowest: 0,
     lineSims: 0,
-    lineMs: 0
+    lineMs: 0,
+    endChecks: 0,
+    endRuns: 0,
+    endGains: 0,
+    endMs: 0
   };
   let spent = 0, began = now(), lineRounds = 0, linesOpen = true;
   const elapsed = () => previous ? now() - clock : spent + now() - began;
@@ -7134,6 +7152,8 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         lineRounds = 0;
         linesOpen = true;
         drafted = replan = false;
+        ending = null;
+        endTried = false;
         if (current) leave("turn-end");
         if (turn > 1 || !baseline) {
           tried.clear();
@@ -7252,7 +7272,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     const hits = [], per = /* @__PURE__ */ new Map();
     let owned = 0, compiled = 0;
     for (const { l: l3, fit } of pool) {
-      if (hits.length >= LINE_SIMS || elapsed() > turnMs - 600) break;
+      if (hits.length >= LINE_SIMS || elapsed() > buildMs - 600) break;
       const mine = isOwn(l3), sig = l3.opening.slice().sort((x2, y) => x2 - y).join(",") + (mine ? "o" : "");
       if ((per.get(sig) || 0) >= 2 || mine && owned >= 3) continue;
       if (!plans.has(l3) && ++compiled > LINE_COMPILES) break;
@@ -7284,12 +7304,12 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     return true;
   }
   function grow(m2, value2, legal) {
-    if (linesOpen && lineRounds < LINE_ROUNDS && elapsed() < turnMs - 600) {
+    if (linesOpen && lineRounds < LINE_ROUNDS && elapsed() < buildMs - 600) {
       lineRounds++;
       if (bestLine(m2, value2, legal)) return true;
       linesOpen = false;
     }
-    if (searches < BUILD_SEARCHES && elapsed() < turnMs - 400) {
+    if (searches < BUILD_SEARCHES && elapsed() < buildMs - 400) {
       const steps = search(value2);
       if (steps?.length) {
         current = { search: true, plan: steps, offset: 0, executed: 0, skipped: 0, drift: 0, turn };
@@ -7327,7 +7347,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   function search(value2, wide = null) {
     if (!wide) searches++;
     stats.searches++;
-    const start = now(), deadline = Date.now() + Math.max(0, wide ? wide.ms : Math.min(turnMs - 200 - elapsed(), think.ms));
+    const start = now(), deadline = untimed ? Infinity : Date.now() + Math.max(0, wide ? wide.ms : Math.min(buildMs - 200 - elapsed(), think.ms));
     const keysOf = /* @__PURE__ */ new WeakMap(), base = rate(stateOf(value2)), quiet = { k: 0, mine: false, used: false, busy: false, offers: /* @__PURE__ */ new Map() };
     let runs = 0, greedy = null;
     const runner = (d, o3, visit, settings) => {
@@ -7466,7 +7486,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     }
   }
   function draft(m2, value2, legal, rest = null) {
-    const start = now(), budget = Math.min(turnMs - elapsed() - 500, Math.round(turnMs * PLAN_SHARE));
+    const start = now(), budget = Math.min(buildMs - elapsed() - 500, Math.round(turnMs * PLAN_SHARE));
     if (budget < 500) return null;
     notify?.({ kind: "plan", ms: budget, again: !!rest });
     const hand = value2.hand(0), b2 = value2.snapshot(), near = /* @__PURE__ */ new Set([...hand, ...b2.monsters, ...b2.spells, ...b2.grave]);
@@ -7910,10 +7930,141 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     const step = fallback(m2, legal);
     return step && { step, off: true };
   }
+  function refuse2(m2, legal, v2) {
+    if (pass2(m2)) return legal.find((c) => c.response.index === null) ?? null;
+    if (m2.type === z.SELECT_EFFECTYN || m2.type === z.SELECT_YESNO) return legal.find((c) => c.response.yes === false) ?? legal[0] ?? null;
+    if (legal.length < 2) return legal[0] ?? null;
+    const r = offPlan(m2, legal, v2);
+    return r && legal.find((c) => equal(c.response, r)) || legal[0];
+  }
+  function endStep(seq, m2, legal) {
+    while (seq.steps[seq.offset]?.pass && m2.type !== z.SELECT_CHAIN) seq.offset++;
+    const keys = legal.map((c) => key2(m2, c)), to = seq.loose ? seq.steps.length : Math.min(seq.steps.length, seq.offset + 1);
+    for (let j2 = seq.offset; j2 < to; j2++) {
+      const s = seq.steps[j2];
+      if (s.pass && j2 > seq.offset) continue;
+      const i = keys.indexOf(s.id);
+      if (i < 0) continue;
+      seq.offset = j2 + 1;
+      if (!s.pass) seq.hit++;
+      return legal[i];
+    }
+    return null;
+  }
+  function endRun(choose, from = Infinity) {
+    const points = lp.slice(), st = { k: 0, mine: false, used: false, busy: false, offers: /* @__PURE__ */ new Map() }, done = [];
+    let turned = false;
+    const f = fork((ms) => {
+      for (const x2 of ms) {
+        lpFeed(points, x2);
+        if (x2.type === z.NEW_TURN || x2.type === z.WIN) turned = true;
+      }
+    });
+    try {
+      let v2 = f.value;
+      for (let n2 = 0; n2 < END_DECISIONS * 4 && v2 && !v2.over && !turned; n2++) {
+        const q2 = v2.msg;
+        let r;
+        if (q2.player === 1) r = simRival(q2, st);
+        else {
+          if (q2.type === z.SELECT_IDLECMD || q2.type === z.SELECT_BATTLECMD || done.length >= END_DECISIONS) return null;
+          const legal = choices(q2, deck), c = choose(q2, legal, done.length, v2);
+          if (!c) return null;
+          const pick = legal.indexOf(c);
+          let alts = [];
+          if (done.length >= from && legal.length > 1) {
+            const b2 = v2.snapshot(), seen = /* @__PURE__ */ new Set([key2(q2, c)]);
+            const rank = (x2) => {
+              try {
+                return priority(q2, x2, b2) + picked(q2, x2.response).reduce((sum2, k) => sum2 + 2 * traits(k.code).hand.worth + traits(k.code).board.worth, 0);
+              } catch {
+                return 0;
+              }
+            };
+            alts = legal.map((x2, i) => [i, rank(x2), key2(q2, x2)]).filter((x2) => !seen.has(x2[2]) && seen.add(x2[2])).sort((x2, y) => y[1] - x2[1] || x2[0] - y[0]).slice(0, END_WIDTH).map((x2) => x2[0]);
+          }
+          done.push({ pick, alts, id: key2(q2, c), pass: q2.type === z.SELECT_CHAIN && c.response.index === null });
+          r = c.response;
+        }
+        if (!r) return null;
+        v2 = f.next(r);
+      }
+      if (!v2 || !(turned || v2.over)) return null;
+      return { value: rate({ ...v2.snapshot(), duel: features2(v2, points) }), done };
+    } catch {
+      return null;
+    } finally {
+      f.close();
+    }
+  }
+  function endDraft(tired) {
+    const tails = [];
+    for (const rec of lines) if (rec.turn === turn) for (const l3 of [rec.line, ...rec.parts ?? []]) {
+      const steps = plans.get(l3)?.tail;
+      if (steps?.some((s) => !s.pass) && !tails.some((t) => t.l === l3)) tails.push({ l: l3, steps });
+    }
+    const follow2 = (t) => ({ steps: t.steps, offset: 0, hit: 0, loose: true, line: true });
+    if (old || tired) return tails[0] ? follow2(tails[0]) : null;
+    const start = now(), left = turnMs - 100 - elapsed();
+    const late = () => now() - start > left;
+    stats.endChecks++;
+    const base = endRun((q2, legal, i, v2) => refuse2(q2, legal, v2), 0);
+    let runs = 1, lead = null;
+    if (!base) {
+      stats.endRuns++;
+      stats.endMs += now() - start;
+      return null;
+    }
+    for (const t of tails.slice(0, END_TAILS)) {
+      if (late()) break;
+      const seq = follow2(t), r = endRun((q2, legal, i, v2) => endStep(seq, q2, legal) ?? refuse2(q2, legal, v2));
+      runs++;
+      if (r && seq.hit && r.value >= (lead ?? base).value) lead = { ...r, l: t.l };
+    }
+    const queue = [], grow2 = (prefix, r) => {
+      for (let i = prefix.length; i < r.done.length && queue.length < END_QUEUE; i++) for (const alt of r.done[i].alts) queue.push([...r.done.slice(0, i).map((d) => d.pick), alt]);
+    };
+    grow2([], base);
+    let best = base;
+    for (let n2 = 1; queue.length && n2 < think.build && !late(); n2++) {
+      const prefix = queue.shift(), r = endRun((q2, legal, i, v2) => i < prefix.length ? legal[prefix[i]] : refuse2(q2, legal, v2), prefix.length);
+      runs++;
+      if (!r) continue;
+      if (r.value > best.value) best = r;
+      grow2(prefix, r);
+    }
+    const pick = best.value > (lead ? lead.value + (isOwn(lead.l) ? OWN_EDGE : GAIN) : base.value) ? best : lead ?? base;
+    stats.endRuns += runs;
+    stats.endMs += now() - start;
+    if (pick !== base && pick.value > base.value) stats.endGains++;
+    mark("endphase", { base: base.value, best: best.value, value: pick.value, runs, kind: pick === base ? "refuse" : pick === lead ? "line" : "search", left: queue.length });
+    if (pick === base) return null;
+    thoughts.push({ label: pick === lead ? "AI odtwarza decyzje End Phase swojej linii" : "AI aktywuje efekty w End Phase: ocena pola po turze ro\u015Bnie", end: true });
+    return { steps: pick.done.map(({ id, pass: pass3 }) => ({ id, pass: pass3 })), offset: 0, hit: 0, line: pick === lead };
+  }
+  function endMove(m2, value2, legal) {
+    if (m2.type === z.SELECT_IDLECMD || m2.type === z.SELECT_BATTLECMD || !legal.length) return null;
+    if (!endTried && legal.length > 1) {
+      endTried = true;
+      ending = endPhase ? endDraft(made >= cap || elapsed() > turnMs) : null;
+    }
+    let c = null;
+    if (ending) {
+      c = endStep(ending, m2, legal);
+      if (!c && !pass2(m2) && legal.length > 1) ending = null;
+    }
+    const chosen = !!c;
+    c ??= refuse2(m2, legal, value2);
+    return c && { step: c, off: true, ...chosen ? { ep: true } : {} };
+  }
   function decideNew(m2, value2) {
     const legal = options(m2, value2), idle2 = m2.type === z.SELECT_IDLECMD;
     const tired = made >= cap || elapsed() > turnMs;
     if (tired && current) leave("limit");
+    if (phase === END_PHASE && !previous && links.at(-1)?.player !== 1) {
+      const hit = endMove(m2, value2, legal);
+      if (hit) return hit;
+    }
     if (replan && idle2 && phase === 4 && !tired) {
       replan = false;
       const next = draft(m2, value2, legal, current?.whole ? current : null);
@@ -8253,7 +8404,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats: () => ({ ...stats })
   };
 }
-function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null }) {
+function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true }) {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first) || strategy !== "auto" && !STRATEGIES[strategy] || !LEVELS[level]) throw Error("invalid-settings");
   for (const deck of [ai, player]) if (!Array.isArray(deck?.main) || deck.main.length < 5 || !Array.isArray(deck.extra)) throw Error("invalid-deck");
   const main = ai.main.slice(), opponentDeck = player.main.slice();
@@ -8302,11 +8453,12 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     return wanted && wanted !== "auto" ? { id: wanted, name: STRATEGIES[wanted].name, auto: false, reason: "wyb\xF3r r\u0119czny", found: auto.id } : { id: auto.id, name: auto.name, auto: true, reason: auto.reason, found: auto.id };
   };
   const plan = choose(ai, library, strategy), rivalPlan = rival && choose(player, rival.library ?? [], rival.strategy);
-  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false), baseline, previous, strategy: plan.id, level, fork, wary, now, whole, notify });
-  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true), baseline: !!rival.baseline, previous: !!rival.previous, strategy: rivalPlan.id, level: rival.level ?? level, fork: flipFork, wary: rival.wary ?? wary, now, whole: rival.whole ?? whole });
+  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false), baseline, previous, strategy: plan.id, level, fork, wary, now, whole, notify, untimed, endPhase });
+  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true), baseline: !!rival.baseline, previous: !!rival.previous, strategy: rivalPlan.id, level: rival.level ?? level, fork: flipFork, wary: rival.wary ?? wary, now, whole: rival.whole ?? whole, untimed, endPhase: rival.endPhase ?? endPhase });
   const drain = () => {
     for (const t of brain.thoughts()) {
       if (t.plan) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, drafted: true, runs: t.runs } });
+      else if (t.end) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true, ep: true } });
       else log.push({ label: t, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true } });
     }
   };
@@ -8527,6 +8679,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         const shown3 = note(m2, move.step, move);
         if (shown3 && move.against != null) Object.assign(log.at(-1).meta, { against: move.against, why: move.why });
         if (shown3 && move.open) log.at(-1).meta.open = true;
+        if (shown3 && move.ep) log.at(-1).meta.ep = true;
         if (shown3 && single && active === 0) paused = true;
       }
       return finish("step-limit", last);
@@ -8747,7 +8900,7 @@ self.onmessage = async ({ data }) => {
     if (!session) throw Error("Wczytaj tali\u0119 ponownie.");
     const { deck, all: all2 } = session;
     if (data.line && typeof data.line === "object") data.line = mainLine(data.line);
-    if (Array.isArray(data.library)) data.library = data.library.map(mainLine);
+    if (Array.isArray(data.library) && data.type !== "train") data.library = data.library.map(mainLine);
     if (data.type === "pressure") {
       const defense = fieldTrial(deck, data.line, progress);
       const report = pressure(deck, data.line, data.ids, data.policy, progress);

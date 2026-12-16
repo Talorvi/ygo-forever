@@ -96,7 +96,8 @@ self.onmessage=async({data})=>{
   const {deck,all}=session
   // Zadania prowadzące grę dalej z Main Phase dostają część Main Phase linii „do końca tury”; opisy (describe) całą linię.
   if(data.line&&typeof data.line==='object')data.line=mainLine(data.line)
-  if(Array.isArray(data.library))data.library=data.library.map(mainLine)
+  // Trening z AI dostaje linie w całości: AI odtwarza także ich decyzje End Phase.
+  if(Array.isArray(data.library)&&data.type!=='train')data.library=data.library.map(mainLine)
   if(data.type==='pressure'){
     const defense=fieldTrial(deck,data.line,progress)
     const report=pressure(deck,data.line,data.ids,data.policy,progress)
