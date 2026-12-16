@@ -12,6 +12,7 @@ import {card,name} from './cards.js'
 import {priority,deepen} from './discovery.js'
 import {traits} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
+import {knowledge,fieldBonus,lineBonus,boardRecord,deckHash} from './learn.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,respondsFast} from './sim-ai.js'
 
 // Trening z AI. Tura 1: AI prowadzi linię z biblioteki, gracz odpowiada w oknach reakcji.
@@ -398,8 +399,11 @@ const NO_LINE={key:null,opening:[],picks:[]}
 // reuse: skompilowane linie biblioteki wspólne dla kolejnych gier z tą samą talią (kompilacja zależy tylko od talii i linii).
 const compiledLines=new WeakMap()
 const compiledFor=deck=>compiledLines.get(deck)??compiledLines.set(deck,new WeakMap()).get(deck)
-function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false}){
+function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null}){
   if(untimed&&now===Date.now)now=()=>0
+  // learned: wiedza z raportu talii (learn.js knowledge), tylko gdy raport dotyczy tej talii; role: rola AI w tej grze (pierwszy / drugi).
+  const know=learned?knowledge(learned,deckHash(deck)):null
+  let role=null
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
   let drafted=false,replan=false
@@ -413,7 +417,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Liczniki do pomiaru (npm run test:duel): przeszukiwania, ile razy dały coś lepszego niż zachłanny przebieg, sprawdzenia reakcji w silniku.
   // wary*: ile razy sprawdzono najgorszy przypadek, ile kopii pojedynku to kosztowało, ile razy zmieniło to decyzję (wabienie, inna linia), czas.
   const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
-    waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0,endChecks:0,endRuns:0,endGains:0,endMs:0}
+    waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0,endChecks:0,endRuns:0,endGains:0,endMs:0,
+    learnedRates:0,learnedRounds:0,learnedSwitches:0}
   let spent=0,began=now(),lineRounds=0,linesOpen=true
   // Limit czasu tury dotyczy czasu myślenia AI (suma czasu jego decyzji w tej turze), a nie zegara: między decyzjami interfejs odtwarza
   // animacje i czeka na odpowiedzi gracza, co nie może skracać tury AI.
@@ -443,6 +448,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         turn++
         own=m.player===0
         if(own)stats.turns++
+        if(own&&stats.turns===1)role=turn===1?'first':'second'
         spent=0;lineRounds=0;linesOpen=true
         drafted=replan=false
         ending=null;endTried=false
@@ -583,7 +589,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     }
     stats.lineMs+=now()-start
     if(!hits.length)return false
-    hits.sort((a,b)=>b.value-a.value)
+    learnedOrder(hits,h=>h.value+lineWorth(h.l),h=>h.value)
     const first=hits.find(h=>isOwn(h.l)&&h.value>=hits[0].value-OWN_EDGE)??hits[0],order=[first,...hits.filter(h=>h!==first)]
     // Jawne interakcje rywala: najlepsze linie porównane dodatkowo najgorszym przypadkiem.
     const safe=careful&&exposed(value)?guard(value,order.slice(0,WARY_LINES+1).map(h=>({steps:h.p,from:h.at,h}))):null
@@ -621,13 +627,27 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       theirGrave:v.query(1,16).filter(Boolean).map(c=>c.code),theirBack:back.filter(c=>c.position&10).length,battle:turn>1&&phase===4}
   }
   const rated=new Map()
+  // learned: w pierwszej własnej turze do oceny dochodzi nauczony związek zgrubnego pola z wygraną i z przegraną w następnej turze
+  // rywala (z własnego pola, które AI zna w całości; nic o ukrytych kartach rywala).
   function rate(b){
-    const k=JSON.stringify(b)
+    const learn=know&&own&&stats.turns===1&&role
+    const k=(learn?'L':'')+JSON.stringify(b)
     if(!rated.has(k)){
       if(rated.size>4000)rated.clear()
-      rated.set(k,duelValue({...b.duel,board:b},w).total)
+      if(learn)stats.learnedRates++
+      rated.set(k,duelValue({...b.duel,board:b},w).total+(learn?fieldBonus(know,role,boardRecord(b)):0))
     }
     return rated.get(k)
+  }
+  // Nauczona wartość linii (learned): % wygranych gier z tą linią w raporcie, ściągnięty ku średniej talii w tej roli.
+  const lineWorth=l=>know&&role?lineBonus(know,role,l.key):0
+  function learnedOrder(list,score,raw){
+    if(!know||!role||list.length<2)return list.sort((x,y)=>raw(y)-raw(x))
+    stats.learnedRounds++
+    const top=list.reduce((x,y)=>raw(y)>raw(x)?y:x)
+    list.sort((x,y)=>score(y)-score(x))
+    if(list[0]!==top)stats.learnedSwitches++
+    return list
   }
   const stateOf=v=>({...v.snapshot(),duel:features(v)})
   // Przeszukiwanie od bieżącego stanu metodą 1.3: każda rozgrywka to kopia pojedynku odtworzona od początku z zapisanych odpowiedzi,
@@ -800,7 +820,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
           if(r&&r.keys.length>cur.keys.length&&r.peak>=cur.peak+GAIN)hits.push({...r,lead:cur.lead??l,parts:[...cur.parts,l],own})
         }
         if(hits.length){
-          hits.sort((x,y)=>y.peak-x.peak)
+          learnedOrder(hits,h=>h.peak+lineWorth(h.parts.at(-1)),h=>h.peak)
           cur=hits.find(h=>h.own&&h.peak>=hits[0].peak-OWN_EDGE)??hits[0]
           seeds.push(cur)
           continue
@@ -1623,8 +1643,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // w testach i zapisanych pomiarach; 2: rzetelne tasowanie dla nowych treningów i pomiarów (studio-worker.js, sim-duel.js).
 // reuse (domyślnie wyłączone; self-play): kopia pojedynku z pamięci silnika zamiast odtwarzania historii (gdy są zapasowe rdzenie,
 // engine.js spareCores) i skompilowane linie wspólne dla gier w tym samym wątku. Wynik gry ten sam, tylko szybciej.
+// learned (domyślnie wyłączone): raport talii w wersji 2 (report.js); gdy dotyczy talii AI, AI dolicza nauczoną wartość linii przy wyborze
+// linii z biblioteki i nauczoną wartość zgrubnego pola końca pierwszej własnej tury (learn.js). rival.learned: to samo dla drugiego AI.
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
     ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level]||!SHUFFLES.includes(version))throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
@@ -1683,8 +1705,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
   }
   const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse})
+  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse,learned})
+  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse,learned:rival.learned??null})
   // Wpisy AI o decyzji zmienionej przez jawne interakcje gracza: wymieniają tylko jawne karty.
   // Wpis o planie tury (plan:true) podaje tylko liczbę decyzji i liczbę sprawdzonych rozgrywek (bez czasu: przebieg jest powtarzalny).
   const drain=()=>{

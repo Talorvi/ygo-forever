@@ -1,10 +1,15 @@
 // Nauka z raportu talii (report.js): zgrubny klucz pola, poprawka Benjaminiego–Hochberga i wiedza AI z raportu (opcja learned).
 // Raport zawiera tylko statystyki zbiorcze z gier self-play; AI używa go wyłącznie do oceny własnego pola i własnych linii,
 // więc nie dowiaduje się niczego o ukrytych kartach rywala.
+import {createHash} from 'node:crypto'
 import {card} from './cards.js'
 import {boardEffects} from './board-effects.js'
 import {fieldKeys} from './studio-analysis.js'
 
+// Odcisk talii: kolejność kart w pliku nie ma znaczenia (talia i tak jest tasowana).
+export function deckHash(deck){
+  return createHash('sha256').update(JSON.stringify([deck.main.slice().sort((x,y)=>x-y),deck.extra.slice().sort((x,y)=>x-y)])).digest('hex').slice(0,12)
+}
 // Zapis pola jednej strony (selfplay.js): dokładne klucze pola, liczba interakcji i wież, karty z interakcjami, liczba kart w ręce.
 export function boardRecord(snap,lookup=card){
   const fx=boardEffects(snap,lookup)

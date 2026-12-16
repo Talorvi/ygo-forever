@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,appendFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {readDeck,deckHash,runGames,prepare,readGames,playSelfGame,firstOf,dataDir,runName} from './selfplay.js'
+import {readDeck,deckHash,runGames,prepare,readGames,playSelfGame,firstOf,dataDir,runName,learnedOf} from './selfplay.js'
+import {buildReport} from './report.js'
+import {knowledge,fieldBonus,PRIOR,LEARN_W} from './learn.js'
 import {createTraining} from './simulator.js'
 import {LEVELS} from './sim-ai.js'
 import {spareCores,twinStats} from './engine.js'
@@ -91,4 +93,39 @@ test('Self-play: kopia pojedynku z pamięci silnika (reuse) daje te same wiersze
   // Drugie ziarno korzysta już z linii skompilowanych w pierwszej grze.
   for(const seed of [7,8])assert.equal(row(deck,lib,seed,true),row(deck,lib,seed,false),'branded, ziarno '+seed)
   assert.ok(twinStats.made>before,'kopie z pamięci zostały użyte')
+})
+
+test('Self-play z raportem (learned): bez raportu tej talii gra jak dotąd, z raportem AI dolicza nauczoną ocenę pola',async()=>{
+  await spareCores(2)
+  const lib=JSON.parse(JSON.stringify(prepare({a:deck,b:deck,level:LEVEL,turns:TURNS,dir:mkdtempSync(join(tmpdir(),'selfplay-learned-'))}).libA))
+  const game=(seed,more={})=>playSelfGame({a:deck,b:deck,libA:lib,libB:lib,level:LEVEL,seed,turns:TURNS,...more})
+  const report=buildReport([7,8].map(seed=>game(seed)),{deck,meta:null,sides:['a','b']})
+  // Raport innej talii jest pomijany: ta sama gra, w wierszu tylko pole learned.
+  const plain=game(9),other=game(9,{learned:{...report,deck:{...report.deck,hash:'000000000000'}},learnedSide:'both'})
+  assert.equal(other.learned,'ab')
+  delete other.learned
+  assert.deepEqual(other,plain)
+  // Raport tej talii: obie strony liczą ocenę pola z dodatkiem z raportu w swojej pierwszej turze.
+  const t=createTraining({ai:deck,player:deck,seed:9,library:lib,turns:TURNS,first:'player',shuffle:2,untimed:true,level:LEVEL,rival:{library:lib,learned:report},learned:report,reuse:true})
+  try{
+    let s=t.begin();if(s.status==='ready')s=t.step()
+    const st=t.stats()
+    assert.ok(st.ai.learnedRates>0&&st.rival.learnedRates>0,JSON.stringify([st.ai.learnedRates,st.rival.learnedRates]))
+  }finally{t.close()}
+  // Bez learned licznik stoi.
+  const u=createTraining({ai:deck,player:deck,seed:9,library:lib,turns:2,first:'ai',shuffle:2,untimed:true,level:LEVEL,rival:{library:lib},reuse:true})
+  try{let s=u.begin();if(s.status==='ready')s=u.step();assert.equal(u.stats().ai.learnedRates,0)}finally{u.close()}
+  // Strona z raportem na przemian, niezależnie od tego, kto zaczyna (ziarno parzyste: a zaczyna).
+  assert.deepEqual([4,5,6,7].map(s=>learnedOf('alt',s)),['a','a','b','b'])
+  assert.deepEqual([4,5,6,7].map(firstOf),['a','b','a','b'])
+  // Estymata ściągnięta ku średniej roli: pole z próbą 0 nie zmienia oceny, z dużą próbą zbliża się do własnej średniej.
+  const k=knowledge({format:'tcg-deck-report',version:2,deck:{hash:'x'},learn:{first:{n:100,wins:40,lostNext:10,
+    fields:{'ix0 tw0 m0 neg0 atk0':{n:0,wins:0,lostNext:0},'ix2 tw0 m1 neg0 atk<3000':{n:270,wins:270,lostNext:0}},lines:{}}}},'x')
+  assert.equal(k.first.fields.get('ix0 tw0 m0 neg0 atk0').win,0)
+  const f=k.first.fields.get('ix2 tw0 m1 neg0 atk<3000')
+  assert.ok(Math.abs(f.win-((270+PRIOR*0.4)/(270+PRIOR)-0.4))<1e-9&&Math.abs(f.next-((0+PRIOR*0.1)/(270+PRIOR)-0.1))<1e-9)
+  assert.ok(Math.abs(fieldBonus(k,'first',{fk:[],ix:0,tw:0,ic:[],h:0}))<1e-12)
+  assert.ok(Math.abs(fieldBonus(k,'first',{fk:['m68468459+'],ix:2,tw:0,ic:[],h:0})-(LEARN_W.field*f.win-LEARN_W.next*f.next))<1e-9)
+  assert.equal(knowledge(report,'000000000000'),null)
+  assert.equal(knowledge({...report,version:1},null),null)
 })
