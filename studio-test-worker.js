@@ -284,6 +284,28 @@ console.log('Do końca tury OK',{linie:ended.lines.length,etapy:endLine.frames.l
   // dalsze bloki pracują na talii Branded
   await send({type:'parse',ydk:read('branded.ydk')})
 }
+// Wariant „1.3 • OTK jako drugi” na skull-servant.ydk: Foolish Burial solo przeciw 1 potworowi (2500 ATK w ataku) zadaje 1300 w Battle Phase.
+{
+  await send({type:'parse',ydk:read('skull-servant.ydk')})
+  const ids=[...new Set(results.at(-1).deck.main)],index=ids.indexOf(81439173)
+  assert.ok(index>=0)
+  await send({type:'job',index,scope:'solo',budget:2,deep:true,battle:'one',simulate:true})
+  const fought=results.at(-1)
+  assert.deepEqual(fought.coverage.issues,[])
+  assert.equal(fought.coverage.stats.damage,1300)
+  // linia OTK nie dostaje tury 3; etap Battle Phase z atakami, LP rywala na etapach
+  assert.ok(fought.lines.length&&fought.lines.every(l=>l.battle==='one'&&Number.isInteger(l.bp)&&l.next===undefined&&l.end===undefined))
+  const top=fought.lines[0]
+  assert.deepEqual([top.damage,top.lp,top.frames.at(-1).lp,top.frames.at(-2).phase],[1300,6700,6700,'battle'])
+  assert.deepEqual(top.frames.at(-2).attacks.map(a=>a.damage),[1300])
+  await send({type:'describe',lines:[{opening:top.opening,picks:top.picks,battle:top.battle,bp:top.bp,frames:top.frames.map(f=>({moves:f.moves}))}]})
+  assert.deepEqual(results.at(-1).rows[0].notes,top.frames.map(f=>f.notes))
+  // zadania liczone od tury 1 odmawiają linii OTK
+  await assert.rejects(async()=>send({type:'followup',line:top}),/OTK jako drugi/)
+  await assert.rejects(async()=>send({type:'job',index,scope:'solo',budget:2,deep:true,battle:'three'}),/scenariusz/)
+  console.log('OTK jako drugi OK',{linie:fought.lines.length,obrażenia:fought.lines.map(l=>l.damage)})
+  await send({type:'parse',ydk:read('branded.ydk')})
+}
 // Trening z AI dostaje linię do końca tury w całości (z polem end): gra rusza, AI przechodzi swoją turę razem z End Phase,
 // a wpisy End Phase w przebiegu należą do AI i nie odsłaniają jego ręki.
 await send({type:'train',op:'start',seed:4,player:read('branded.ydk'),library:[{key:endLine.key,opening:endLine.opening,picks:endLine.picks,end:endLine.end,score:10}],level:'fast'})

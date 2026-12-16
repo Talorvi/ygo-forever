@@ -670,7 +670,7 @@ function begin(text,title){
  function assign(w){
    if(next>=total)return
    track.assign(next,next<solo?'solo':'pair')
-   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,deep:result.deep,end:result.end===true,...(result.burn?{burn:true}:{}),simulate:result.simulate})
+   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,deep:result.deep,end:result.end===true,...(result.burn?{burn:true}:{}),...(result.battle?{battle:result.battle}:{}),simulate:result.simulate})
  }
  session(text,(w,m,spawn)=>{
    if(result)return assign(w)
@@ -694,7 +694,10 @@ function begin(text,title){
    const budget=select(c,[[2,'Szybki • 2 przebiegi'],[6,'Standard • 6 przebiegów'],[12,'Dokładny • 12 przebiegów'],[24,'Rozszerzony • 24 przebiegi']],'Budżet')
    budget.value='6'
    el(c,'label','Wyszukiwanie')
-   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę'],['deep','1.3 • pogłębianie, 8 rozgrywek na przebieg, kilka razy dłużej'],['end','1.3 • do końca tury, jak 1.3 i dalej przez End Phase (pole na początku tury rywala)'],['burn','1.3 • FTK / obrażenia, ocena po obrażeniach zadanych rywalowi w turze 1 (zwycięstwo najwyżej)']],'Metoda')
+   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę'],['deep','1.3 • pogłębianie, 8 rozgrywek na przebieg, kilka razy dłużej'],['end','1.3 • do końca tury, jak 1.3 i dalej przez End Phase (pole na początku tury rywala)'],['burn','1.3 • FTK / obrażenia, ocena po obrażeniach zadanych rywalowi w turze 1 (zwycięstwo najwyżej)'],['battle','1.3 • OTK jako drugi, tura 2 z Battle Phase przeciw wybranemu polu rywala (zwycięstwo najwyżej)']],'Metoda')
+   el(c,'label','Pole rywala (OTK jako drugi)')
+   // Rywal ma turę 1 bez zagrań i bez efektów; gracz gra turę 2 bez dobrania (ręka = otwarcie) przez Main Phase 1 i Battle Phase.
+   const field=select(c,[['empty','Puste pole • czysty sufit obrażeń'],['one','1 potwór • 2500 ATK w ataku'],['two','2 potwory • 2500 ATK w ataku + 2000 DEF w obronie']],'Pole rywala')
    el(c,'label','Zasoby w następnej turze')
    const future=select(c,[['later','Na żądanie w zakładce Strategia'],['now','Oblicz od razu dla wszystkich wyników']],'Symulacja tury 3')
    el(c,'label','Filtr wyników')
@@ -707,7 +710,7 @@ function begin(text,title){
    threads.value=String(auto)
    el(c,'p','Każdy wątek ładuje własną kopię silnika i danych. Do trzech pól na otwarcie z rankingu i do dwóch dodatkowych z najcięższym przywołaniem (na przykład potwór rytualny albo z Extra Decku), jeśli ranking ich nie pokazał. Filtr uwzględnia karty zakryte. W trybie par sprawdzamy też solo jako punkt odniesienia. Zamknięcie okna przerywa obliczenia.')
    button(c,'Analizuj talię',()=>{
-     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep'||mode.value==='end'||mode.value==='burn',...(mode.value==='end'?{end:true}:mode.value==='burn'?{burn:true}:{}),simulate:future.value==='now'}
+     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep'||mode.value==='end'||mode.value==='burn'||mode.value==='battle',...(mode.value==='end'?{end:true}:mode.value==='burn'?{burn:true}:mode.value==='battle'?{battle:field.value}:{}),simulate:future.value==='now'}
      total=result.scope==='solo'?m.solo:m.total
      solo=m.solo
      started=performance.now()

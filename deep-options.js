@@ -29,6 +29,11 @@ export function optionKey(m,c){
       return 'n'+m.options[r.value]
     case M.SELECT_OPTION:
       return 'o'+m.options[r.index]
+    // Battle Phase: atak tą samą kartą z tym samym ATK (pole `attack` dopisuje solver) i tym samym dostępem do ataku bezpośredniego to jeden wybór.
+    case M.SELECT_BATTLECMD:{
+      const x=r.action===1?m.attacks[r.index]:r.action===0?m.chains[r.index]:null
+      return x?'b'+r.action+':'+x.code+':'+(r.action===1?(x.attack??'')+':'+!!x.can_direct:x.description):'b'+r.action
+    }
     default:
       return c.label
   }

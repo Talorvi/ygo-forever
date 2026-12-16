@@ -28,9 +28,10 @@ export function run(deck,opening,visit,settings){
   }finally{duel.return()}
 }
 // rivalLP: LP rywala na starcie (domyślnie 8000; inne tylko w testach wariantu FTK).
-export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed,rivalLP}={}){
+// ownDraw: ile kart gracz dobiera na turę (wariant „OTK jako drugi”: 0, ręka w jego turze = samo otwarcie).
+export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed,rivalLP,ownDraw}={}){
   const errors=[]
-  const h=lib.createDuel({team1:{...team,startingDrawCount},team2:{...team,startingDrawCount:5,...(rivalLP?{startingLP:rivalLP}:{})},
+  const h=lib.createDuel({team1:{...team,startingDrawCount,...(ownDraw!=null?{drawCountPerTurn:ownDraw}:{})},team2:{...team,startingDrawCount:5,...(rivalLP?{startingLP:rivalLP}:{})},
     flags:D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER,
     seed,cardReader:card,scriptReader:read,
     errorHandler:(type,msg)=>errors.push(msg)})

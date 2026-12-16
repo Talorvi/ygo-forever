@@ -22,7 +22,16 @@ export function isEndLine(l){return Number.isInteger(l?.end)&&Array.isArray(l.pi
 // Linia wariantu „1.3 • FTK / obrażenia”: win = zwycięstwo w turze 1 (LP rywala 0, ostatni etap to pole w chwili zwycięstwa),
 // damage = obrażenia zadane rywalowi, lp na etapach = LP rywala na początku etapu.
 export function isWinLine(l){return l?.win===true}
+// Wariant „1.3 • OTK jako drugi”: scenariusze pola rywala (battle.js) i linia z polem `battle` (tura gracza jako drugiego,
+// `bp` = indeks kroku „Przejdź do Battle Phase” w picks; etap z phase 'battle' niesie decyzje Battle Phase i `attacks`).
+// Nazwa scenariusza albo null dla nieznanego (funkcja, nie stała: plik trafia też do strony jako zwykły skrypt).
+export function battleScenario(id){
+ const names={empty:'puste pole',one:'1 potwór',two:'2 potwory'}
+ return typeof id==='string'&&Object.hasOwn(names,id)?names[id]:null
+}
+export function isBattleLine(l){return !!battleScenario(l?.battle)}
 export function burnLabel(l){
+ if(isBattleLine(l))return (isWinLine(l)?'OTK • '+(l.frames?.[0]?.lp??8000):'Obrażenia • '+(l.damage||0))+' • '+battleScenario(l.battle)
  if(isWinLine(l))return 'FTK • '+(l.frames?.[0]?.lp??8000)
  return l?.damage>0?'Obrażenia • '+l.damage:null
 }

@@ -1,8 +1,8 @@
 import {cardMatchesOpcode,OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
-import {run} from './engine.js'
 import {card,name} from './cards.js'
 import {declareStep,bitChoices} from './declare.js'
 import {effectPlaceMatters,effectPlaceSign,effectPlaceAbout} from './board-effects.js'
+import {runnerFor} from './battle.js'
 
 function* groups(n,k,start=0,picked=[]){
   if(k===0){yield picked;return}
@@ -61,6 +61,23 @@ export const END_STEP={label:'Zakończ turę (End Phase)',response:{type:R.SELEC
 export const canEnd=m=>m.type===M.SELECT_IDLECMD&&m.player===0&&!!m.to_ep
 // Jak optionAt(), ale decyzję o indeksie `end` czyta jako przejście do End Phase.
 export const optionAtEnd=(m,options,pick,isEnd)=>isEnd?(canEnd(m)&&pick===options.length?END_STEP:undefined):optionAt(m,options,pick)
+// Linie „OTK jako drugi” (pole `battle` = scenariusz, `bp` = indeks kroku przejścia): przejście z Main Phase 1 do Battle Phase
+// jako krok linii, zapisany jak krok końca tury (indeks o jeden większy niż ostatnia opcja), i opcje SELECT_BATTLECMD.
+// Nie ma ich w choices(), bo z choices() korzysta też AI symulatora; linie tury 1 nigdy ich nie mają.
+export const BP_STEP={label:'Przejdź do Battle Phase',response:{type:R.SELECT_IDLECMD,action:6,index:null}}
+export const canBattle=m=>m.type===M.SELECT_IDLECMD&&m.player===0&&!!m.to_bp
+export function battleChoices(m){
+  const make=(label,action,index=null)=>({label,response:{type:R.SELECT_BATTLECMD,action,index}})
+  return [...m.attacks.map((c,i)=>make('Atak · '+name(c.code),1,i)),...m.chains.map((c,i)=>make('Aktywuj · '+name(c.code),0,i)),
+    ...(m.to_m2?[make('Zakończ Battle Phase',2)]:m.to_ep?[make('Zakończ turę (End Phase)',3)]:[])]
+}
+// choices() z opcjami Battle Phase gracza: dla linii solvera, odtwarzania i zapisu.
+export const lineChoices=(m,deck,want)=>m.type===M.SELECT_BATTLECMD&&m.player===0?battleChoices(m):choices(m,deck,want)
+// Krok linii o indeksie `at`: przejście (koniec tury albo Battle Phase), gdy to krok `end` / `bp` linii, inaczej zwykła opcja.
+export function optionAtLine(m,options,pick,at,line){
+  if(Number.isInteger(line?.bp)&&at===line.bp)return canBattle(m)&&pick===options.length?BP_STEP:undefined
+  return optionAtEnd(m,options,pick,Number.isInteger(line?.end)&&at===line.end)
+}
 // want: krok z zapisu linii; jego zadeklarowana nazwa spoza talii dołącza do listy, o ile filtr silnika ją dopuszcza.
 export function choices(m,deck,want){
   const type=R[M[m.type]]
@@ -211,12 +228,14 @@ export function burnTracker(start=8000){
 }
 export function replay(deck,opening,line,frames,settings){
   let i=0,ok=false
+  // Linia OTK jako drugi: tury 1 i 2 bez zagrań (battle.js), krok `bp` to przejście do Battle Phase, koniec w Main Phase 2 albo zwycięstwem.
+  const bp=Number.isInteger(line.bp)?line.bp:-1
   // Linia do końca tury: po kroku `end` gra toczy się w End Phase i kończy z turą (stopOnTurn).
   const end=line.end!=null
   // Linia FTK (win): kończy się zwycięstwem, pole = odczyt z komunikatem WIN; linia z `damage` ma zadać dokładnie tyle obrażeń.
   const burn=burnTracker(settings?.rivalLP),win=line.win===true
   const dealt=()=>line.damage==null||burn.dealt===line.damage
-  run(deck,opening,(m,snapshot)=>{
+  runnerFor(line)(deck,opening,(m,snapshot)=>{
     if(win&&burn.won){ok=i===line.steps.length&&dealt()&&equal(burn.won,line.board);return}
     if(!m){ok=end&&i===line.steps.length&&equal(snapshot(),line.board);return}
     if(frames&&m.type===M.SELECT_IDLECMD) frames.push({offset:i,board:snapshot()})
@@ -225,7 +244,7 @@ export function replay(deck,opening,line,frames,settings){
       return
     }
     const step=line.steps[i++]
-    if(end&&i-1===line.end?!(canEnd(m)&&equal(step,END_STEP)):!choices(m,deck,step).some(c=>equal(c,step))) throw Error('Rozbieżność decyzji')
+    if(end&&i-1===line.end?!(canEnd(m)&&equal(step,END_STEP)):i-1===bp?!(canBattle(m)&&equal(step,BP_STEP)):!lineChoices(m,deck,step).some(c=>equal(c,step))) throw Error('Rozbieżność decyzji')
     return step.response
   },{...settings,...(end?{stopOnTurn:1}:{}),onMessages(ms,snapshot){burn.feed(ms,snapshot);settings?.onMessages?.(ms,snapshot)}})
   // Zwycięstwo po ostatnim kroku bez kolejnej decyzji silnika.
