@@ -202,3 +202,43 @@ const gave=results.at(-1)
 assert.deepEqual([gave.state.status,gave.state.issue,gave.info.end,gave.info.winner],['handed',null,'surrender',0])
 assert.ok(gave.view&&gave.outcome)
 console.log('Trening z AI poddanie OK, tura',gave.info.turn)
+// Droga do celu: cel z pola linii solvera, jedno otwarcie i lista otwarć, postęp, linia w formacie biblioteki.
+await send({type:'parse',ydk:read('toon.ydk')})
+await send({type:'job',index:0,scope:'solo',budget:2,deep:true})
+const goalSource=results.at(-1).lines[0],goalEnd=goalSource.frames.at(-1)
+const goalCards=[...goalEnd.monsters.filter(Boolean).map(id=>({id,zone:'monsters',face:goalEnd.facedown.includes(id)?'down':'up'})),...goalEnd.spells.filter(Boolean).map(id=>({id,zone:'spells',face:goalEnd.facedown.includes(id)?'down':'up'}))]
+assert.ok(goalCards.length>0)
+results.length=0
+await send({type:'goal',scope:'opening',opening:goalSource.opening,budget:6,goal:{cards:goalCards}})
+const goalOne=results.filter(m=>m.type==='goalResult')
+assert.equal(goalOne.length,1)
+assert.deepEqual([results.at(-1).type,results.at(-1).total],['goalDone',1])
+assert.deepEqual([goalOne[0].result.reached,goalOne[0].result.fit,goalOne[0].result.missing,goalOne[0].result.issues],[true,1,[],[]])
+const goalSaved=goalOne[0].line
+assert.deepEqual([goalSaved.tags,goalSaved.source.kind,goalSaved.source.fit,goalSaved.opening],[['manual'],'goal',1,goalSource.opening])
+assert.equal(goalSaved.picks.length,goalOne[0].result.decisions)
+for(const c of goalCards)assert.ok(goalSaved.frames.at(-1)[c.zone].includes(c.id))
+const goalSteps=results.filter(m=>m.type==='progress'&&m.stage==='goal')
+assert.ok(goalSteps.length>2&&goalSteps.every((m,i)=>m.total===48&&(!i||m.done>=goalSteps[i-1].done))&&goalSteps.at(-1).done===48)
+// zapisana droga przechodzi przez zwykły zapis linii własnej i przez ziarno kolejnego szukania
+await send({type:'manualSave',hand:goalSaved.opening,picks:goalSaved.picks,extra:null})
+assert.deepEqual(results.at(-1).line.frames.at(-1).monsters,goalSaved.frames.at(-1).monsters)
+results.length=0
+await send({type:'goal',scope:'opening',opening:goalSource.opening,budget:2,goal:{cards:goalCards},seed:goalSaved.picks})
+assert.deepEqual([results.find(m=>m.type==='goalResult').result.reached,results.find(m=>m.type==='goalResult').result.reachedAt],[true,1])
+results.length=0
+await send({type:'goal',scope:'solo',budget:6,goal:{cards:goalCards.slice(0,1),monsters:1}})
+const goalAll=results.filter(m=>m.type==='goalResult')
+assert.equal(goalAll.length,25)
+assert.ok(goalAll.every(m=>m.result.reached?m.line&&!m.result.missing.length:m.result.missing.length>0),'wynik to droga albo braki')
+assert.ok(goalAll.some(m=>m.result.reached),'cel osiągnięty z choć jednego otwarcia solo: '+goalAll.map(m=>m.result.met).join(''))
+assert.ok(goalAll.some(m=>!m.result.reached),'są otwarcia solo bez celu')
+assert.deepEqual(goalAll.map(m=>m.done),goalAll.map((_,i)=>i+1))
+results.length=0
+await send({type:'goal',scope:'with',cards:goalSource.opening,budget:2,goal:{monsters:1}})
+const goalWith=results.filter(m=>m.type==='goalResult')
+assert.ok(goalWith.length>1&&goalWith.every(m=>m.result.opening.length<=2&&m.result.opening.includes(goalSource.opening[0])))
+await assert.rejects(async()=>send({type:'goal',scope:'solo',budget:3,goal:{monsters:1}}),/Nieznany budżet/)
+await assert.rejects(async()=>send({type:'goal',scope:'solo',budget:2,goal:{cards:[]}}),/żadnego wymagania/)
+await assert.rejects(async()=>send({type:'goal',scope:'x',budget:2,goal:{monsters:1}}),/Nieznany zakres/)
+console.log('Droga do celu OK',{decyzje:goalOne[0].result.decisions,rozgrywki:goalOne[0].result.runs,solo:goalAll.filter(m=>m.result.reached).length+'/25',pary:goalWith.length})

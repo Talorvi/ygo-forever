@@ -10,8 +10,10 @@ import {followup} from './followup.js'
 import {probe,defenses,rankRoutes} from './studio-probe.js'
 import {traps} from './interruptions.js'
 import {resilience} from './insight.js'
-import {manualState,manualLine,manualImport,manualImportList,assistedCombo,manualSteps,variantsAround} from './manual.js'
-import {score} from './discovery.js'
+import {manualState,manualLine,manualImport,manualImportList,assistedCombo,manualSteps,variantsAround,manualHand,goalLine} from './manual.js'
+import {goalPath,GOAL_BUDGETS} from './goal.js'
+import {goalNormalize} from './goal-data.js'
+import {score,DEEP_RUNS} from './discovery.js'
 import {createTraining} from './simulator.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
 import {boardEffects} from './board-effects.js'
@@ -175,6 +177,36 @@ self.onmessage=async({data})=>{
       study=[report]
     }catch(e){study=[{key,issue:e.message}]}
     return send({type:'insight',coverage,lines:[l],study,cards:lookup([...ids].filter(id=>!deck.main.includes(id)&&!deck.extra.includes(id)))})
+  }
+  // „Szukaj drogi do celu”: jedno otwarcie, wszystkie solo albo solo i pary zawierające wskazane karty. Wynik każdego
+  // otwarcia osobno (goalResult), na końcu goalDone; przerwanie to zamknięcie workera, a wyniki już wysłane zostają.
+  if(data.type==='goal'){
+    if(!GOAL_BUDGETS.includes(data.budget))throw Error('Nieznany budżet')
+    const goal=goalNormalize(data.goal)
+    let jobs
+    if(data.scope==='opening')jobs=[manualHand(deck,data.opening)]
+    else if(data.scope==='solo')jobs=all.filter(h=>h.length===1)
+    else if(data.scope==='with'){
+      if(!Array.isArray(data.cards)||!data.cards.length||data.cards.length>20||!data.cards.every(Number.isSafeInteger))throw Error('Wskaż karty otwarć.')
+      jobs=all.filter(h=>h.length<=2&&h.some(id=>data.cards.includes(id)))
+    }else throw Error('Nieznany zakres otwarć')
+    if(!jobs.length)throw Error('Brak otwarć')
+    // Linia-ziarno (zapis wyborów znanej linii) tylko dla jednego otwarcia.
+    const seed=data.scope==='opening'&&Array.isArray(data.seed)?manualSteps(deck,jobs[0],data.seed).steps:undefined
+    const limit=data.budget*DEEP_RUNS,total=jobs.length*limit
+    progress({stage:'goal',done:0,total})
+    jobs.forEach((opening,i)=>{
+      const at=Date.now()
+      const r=goalPath(deck,opening,goal,{budget:data.budget,seed,onRun:runs=>progress({stage:'goal',done:i*limit+Math.min(runs,limit-1),total})})
+      const issues=r.issues.slice()
+      let saved=null
+      if(r.line)try{saved=goalLine(deck,opening,r.line,r.goal,r.fit)}catch(e){issues.push(e.message)}
+      // Otwarcie zakończone przed limitem (cel osiągnięty): reszta jego rozgrywek liczy się jako pominięta.
+      progress({stage:'goal',done:(i+1)*limit,total})
+      send({type:'goalResult',done:i+1,total:jobs.length,result:{opening,fit:r.fit,met:r.met,total:r.total,reached:r.reached,missing:r.missing,
+        decisions:r.decisions,runs:r.runs,limit:r.limit,reachedAt:r.reachedAt,ms:Date.now()-at,issues},line:saved?.line??null,cards:saved?.cards??{}})
+    })
+    return send({type:'goalDone',goal,total:jobs.length})
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,data.line,progress)})
   if(data.type==='rank'){

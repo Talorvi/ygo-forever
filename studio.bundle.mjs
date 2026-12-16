@@ -3733,7 +3733,7 @@ function deepPriority(m2, c, b2, hint) {
   }
   return priority(m2, c, b2);
 }
-function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline } = {}) {
+function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline, until } = {}) {
   depth ??= DEEP_DEPTH;
   const limit = exact ?? budget * DEEP_RUNS, alternatives = 2 + Math.floor(Math.log2(Math.max(2, limit)));
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set(), groups2 = /* @__PURE__ */ new Map();
@@ -3851,7 +3851,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
   }
   const known = (x2) => x2 > -Infinity ? x2 : 0;
   let prefix = seed ?? [], origin2;
-  while (prefix && runs < limit && !(deadline && runs && Date.now() > deadline)) {
+  while (prefix && runs < limit && !(deadline && runs && Date.now() > deadline) && !until?.()) {
     const r = play(prefix, !!seed && runs === 0);
     onRun?.(runs, limit);
     if (origin2) {
@@ -6093,6 +6093,167 @@ function assistedCombo(deck, hand, text, progress2) {
   const { name: name2, steps } = combos[0];
   const { picks, meta, cur, stop, state } = textDrive(deck, hand, steps, progress2);
   return { state, guide: { text, name: name2, step: steps[stop.next ?? cur], stop, progress: { picks, meta, cur }, marks: textMarks(steps, meta) } };
+}
+function goalLine(deck, opening, raw, goal, fit) {
+  return record(deck, opening, raw, "g", { kind: "goal", goal, fit });
+}
+
+// goal-data.js
+var GOAL_ZONES = ["monsters", "spells", "grave", "banished", "hand", "any"];
+var GOAL_FACES = ["up", "down", "any"];
+var GOAL_LIMIT = 24;
+var GOAL_COPIES = 5;
+var GOAL_MONSTERS = 7;
+var goalOnField = (zone) => zone === "monsters" || zone === "spells";
+function goalNormalize(goal) {
+  const rows = /* @__PURE__ */ new Map();
+  if (!goal || !Array.isArray(goal.cards ?? [])) throw Error("Nieprawid\u0142owy cel.");
+  for (const r of goal.cards ?? []) {
+    const zone = r?.zone ?? "any", count = r?.count ?? 1;
+    if (!Number.isSafeInteger(r?.id) || r.id <= 0) throw Error("Nieprawid\u0142owa karta celu.");
+    if (!GOAL_ZONES.includes(zone)) throw Error("Nieznana strefa celu.");
+    const face = goalOnField(zone) ? r.face ?? "any" : "any";
+    if (!GOAL_FACES.includes(face)) throw Error("Nieznane u\u0142o\u017Cenie karty celu.");
+    if (!Number.isInteger(count) || count < 1 || count > GOAL_COPIES) throw Error("Liczba kopii w celu: od 1 do " + GOAL_COPIES + ".");
+    const key3 = r.id + "|" + zone + "|" + face, old = rows.get(key3);
+    if (old) old.count = Math.min(GOAL_COPIES, old.count + count);
+    else rows.set(key3, { id: r.id, zone, face, count });
+  }
+  const monsters = goal.monsters ?? 0;
+  if (!Number.isInteger(monsters) || monsters < 0 || monsters > GOAL_MONSTERS) throw Error("Liczba potwor\xF3w w celu: od 0 do " + GOAL_MONSTERS + ".");
+  if (rows.size > GOAL_LIMIT) throw Error("Cel ma najwy\u017Cej " + GOAL_LIMIT + " wymaga\u0144.");
+  if (!rows.size && !monsters) throw Error("Cel nie ma \u017Cadnego wymagania.");
+  const rank = (r) => (r.zone === "any" ? 2 : 0) + (r.face === "any" ? 1 : 0);
+  const order = GOAL_ZONES;
+  return { cards: [...rows.values()].sort((a, b2) => rank(a) - rank(b2) || order.indexOf(a.zone) - order.indexOf(b2.zone) || a.id - b2.id || (a.face < b2.face ? -1 : 1)), monsters };
+}
+function goalResources(board) {
+  const down = (board.facedown ?? []).slice(), out = [];
+  for (const zone of ["monsters", "spells"]) for (const id of board[zone] ?? []) {
+    if (!id) continue;
+    const i = down.indexOf(id);
+    out.push({ id, zone, face: i < 0 ? "up" : "down" });
+    if (i >= 0) down.splice(i, 1);
+  }
+  for (const zone of ["grave", "banished", "hand"]) for (const id of board[zone] ?? []) if (id) out.push({ id, zone, face: "any" });
+  return out;
+}
+function goalMatch(board, goal) {
+  const g = goal.cards && Number.isInteger(goal.monsters) && goal.cards.every((r) => r.count && r.face && r.zone) ? goal : goalNormalize(goal);
+  const pool = goalResources(board), missing = [];
+  let met = 0, total2 = 0;
+  for (const r of g.cards) {
+    let have = 0;
+    for (const c of pool) {
+      if (have >= r.count) break;
+      if (c.used || c.id !== r.id || r.zone !== "any" && c.zone !== r.zone || r.face !== "any" && c.face !== r.face) continue;
+      c.used = true;
+      have++;
+    }
+    total2 += r.count;
+    met += have;
+    if (have < r.count) missing.push({ ...r, have });
+  }
+  let part = 0;
+  if (g.monsters) {
+    const have = pool.filter((c) => c.zone === "monsters" && c.face === "up").length;
+    total2++;
+    if (have >= g.monsters) {
+      met++;
+      part = 1;
+    } else {
+      missing.push({ monsters: g.monsters, have });
+      part = have / g.monsters;
+    }
+  }
+  const whole = g.monsters && part < 1 ? met + part : met;
+  return { fit: total2 ? met / total2 : 1, met, total: total2, progress: total2 ? whole / total2 : 1, reached: met === total2, missing };
+}
+
+// goal.js
+var GOAL_BUDGETS = [2, 6, 12, 24, 48, 96];
+var START = { monsters: [], spells: [], grave: [], banished: [], facedown: [] };
+var usual = (b2) => value(b2) + 0.1 * score(b2);
+function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, settings, extra } = {}) {
+  const g = goalNormalize(goal), limit = budget * DEEP_RUNS;
+  const after = extra ?? Math.max(6, Math.ceil(limit / 4));
+  const unit = 10 / Math.max(1, goalMatch(START, g).total);
+  let done = 0, before = 0, reachedAt = 0;
+  const seen = (b2) => {
+    const m3 = goalMatch(b2, g);
+    if (m3.reached && !reachedAt) reachedAt = done + 1;
+    return m3;
+  };
+  const tell = (runs) => {
+    done = before + runs;
+    onRun?.(done, limit);
+  };
+  const order = (a, b2) => b2.m.met - a.m.met || b2.m.progress - a.m.progress || a.l.steps.length - b2.l.steps.length || b2.l.value - a.l.value || b2.l.score - a.l.score || a.i - b2.i;
+  const rows = [], issues = /* @__PURE__ */ new Set(), stats = [];
+  const keep = (found) => {
+    for (const l3 of found.lines) rows.push({ l: l3, i: rows.length, m: goalMatch(l3.board, g) });
+    for (const x2 of found.issues) issues.add(x2);
+    stats.push(found.stats);
+    before += found.runs;
+    done = before;
+  };
+  const first = Math.max(1, Math.floor(limit / 2));
+  keep(deepen(deck, opening, { runs: first, seed, deadline, settings, outcome: (b2) => {
+    seen(b2);
+    return usual(b2);
+  }, onRun: tell, until: () => reachedAt > 0 }));
+  const lead = rows.slice().sort(order)[0];
+  const left = reachedAt ? Math.min(after, limit - before) : limit - before;
+  if (left > 0 && !(deadline && Date.now() > deadline)) {
+    const stop = reachedAt ? 0 : after;
+    keep(deepen(deck, opening, {
+      runs: left,
+      seed: lead?.l.steps ?? seed,
+      deadline,
+      settings,
+      onRun: tell,
+      outcome: (b2) => {
+        const m3 = seen(b2), old = Math.max(0, usual(b2));
+        return 10 * m3.progress + 0.45 * unit * old / (old + 5);
+      },
+      until: () => stop > 0 && reachedAt > 0 && done >= reachedAt + stop
+    }));
+  }
+  rows.sort(order);
+  let best = null, tries = 0;
+  for (const r of rows) {
+    if (tries++ >= 8) break;
+    let ok2 = false;
+    try {
+      ok2 = replay(deck, opening, r.l, void 0, settings);
+    } catch (e2) {
+      issues.add(e2.message);
+    }
+    if (ok2) {
+      best = r;
+      break;
+    }
+    issues.add("Kontrolne odtworzenie da\u0142o inne pole.");
+  }
+  const start = goalMatch({ ...START, hand: opening }, g);
+  const m2 = best ? best.m : start;
+  return {
+    opening,
+    goal: g,
+    fit: m2.fit,
+    met: m2.met,
+    total: m2.total,
+    reached: m2.reached,
+    missing: m2.missing,
+    line: best ? { steps: best.l.steps, board: best.l.board, actions: best.l.actions } : null,
+    decisions: best ? best.l.steps.length : 0,
+    start: start.fit,
+    runs: before,
+    limit,
+    reachedAt,
+    stats,
+    issues: [...issues]
+  };
 }
 
 // trials.js
@@ -8532,6 +8693,48 @@ self.onmessage = async ({ data }) => {
         study = [{ key: key3, issue: e2.message }];
       }
       return send({ type: "insight", coverage, lines: [l3], study, cards: lookup([...ids2].filter((id) => !deck.main.includes(id) && !deck.extra.includes(id))) });
+    }
+    if (data.type === "goal") {
+      if (!GOAL_BUDGETS.includes(data.budget)) throw Error("Nieznany bud\u017Cet");
+      const goal = goalNormalize(data.goal);
+      let jobs2;
+      if (data.scope === "opening") jobs2 = [manualHand(deck, data.opening)];
+      else if (data.scope === "solo") jobs2 = all2.filter((h) => h.length === 1);
+      else if (data.scope === "with") {
+        if (!Array.isArray(data.cards) || !data.cards.length || data.cards.length > 20 || !data.cards.every(Number.isSafeInteger)) throw Error("Wska\u017C karty otwar\u0107.");
+        jobs2 = all2.filter((h) => h.length <= 2 && h.some((id) => data.cards.includes(id)));
+      } else throw Error("Nieznany zakres otwar\u0107");
+      if (!jobs2.length) throw Error("Brak otwar\u0107");
+      const seed = data.scope === "opening" && Array.isArray(data.seed) ? manualSteps(deck, jobs2[0], data.seed).steps : void 0;
+      const limit = data.budget * DEEP_RUNS, total2 = jobs2.length * limit;
+      progress({ stage: "goal", done: 0, total: total2 });
+      jobs2.forEach((opening, i) => {
+        const at2 = Date.now();
+        const r = goalPath(deck, opening, goal, { budget: data.budget, seed, onRun: (runs) => progress({ stage: "goal", done: i * limit + Math.min(runs, limit - 1), total: total2 }) });
+        const issues = r.issues.slice();
+        let saved = null;
+        if (r.line) try {
+          saved = goalLine(deck, opening, r.line, r.goal, r.fit);
+        } catch (e2) {
+          issues.push(e2.message);
+        }
+        progress({ stage: "goal", done: (i + 1) * limit, total: total2 });
+        send({ type: "goalResult", done: i + 1, total: jobs2.length, result: {
+          opening,
+          fit: r.fit,
+          met: r.met,
+          total: r.total,
+          reached: r.reached,
+          missing: r.missing,
+          decisions: r.decisions,
+          runs: r.runs,
+          limit: r.limit,
+          reachedAt: r.reachedAt,
+          ms: Date.now() - at2,
+          issues
+        }, line: saved?.line ?? null, cards: saved?.cards ?? {} });
+      });
+      return send({ type: "goalDone", goal, total: jobs2.length });
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, data.line, progress) });
     if (data.type === "rank") {

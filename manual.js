@@ -417,3 +417,9 @@ export function assistedCombo(deck,hand,text,progress){
  const {picks,meta,cur,stop,state}=textDrive(deck,hand,steps,progress)
  return {state,guide:{text,name,step:steps[stop.next??cur],stop,progress:{picks,meta,cur},marks:textMarks(steps,meta)}}
 }
+
+// Droga do wskazanego pola (goal.js) w formacie linii biblioteki, po kontrolnym odtworzeniu jak każda linia własna.
+// Pochodzenie „cel”: source {kind:'goal',goal,fit}; tag 'manual', więc działa w odtwarzaczu, treningu i jako linia dla AI.
+export function goalLine(deck,opening,raw,goal,fit){
+ return record(deck,opening,raw,'g',{kind:'goal',goal,fit})
+}
