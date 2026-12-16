@@ -94,6 +94,7 @@ function showList(){
   const t=goal(l)
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
   if(l.boss)el(b,'small','Pole z bossem • '+nm(l.boss),'ok ownbadge')
+  if(isEndLine(l))el(b,'small','Do końca tury • pole po End Phase','ok ownbadge')
   if(l.source)el(b,'small',l.source.kind==='variant'?'Wariant linii ręcznej':l.source.kind==='goal'?'Droga do celu':'Linia ręczna','ok ownbadge')
   el(b,'span',(l.frames.length-1)+' et.  ·  '+(t.length>39?t.slice(0,38)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
@@ -131,7 +132,7 @@ const pileCan=labels=>labels.some(t=>/Summon/.test(t))?'można teraz przywołać
 function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
- el(top,'span','MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
+ el(top,'span',f.phase==='end'?'MAIN PHASE 1 → END PHASE':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
  const grid=el(area,'div',null,'boardgrid')
  const slot=(col,row,data,label,loc,seq)=>{
    const n=data?tile(grid,data[0],data[1],loc):el(grid,'div',label,'slot')
@@ -194,8 +195,8 @@ function player(){
    const group=el(right,'div',null,'stepgroup'+(i===frame?' on':''))
    const b=button(group,'',()=>navigate(i),i===frame?'on':'')
    if(i===frame)b.setAttribute('aria-current','step')
-   el(b,'small',i===max?'WYNIK W MAIN PHASE':'ETAP '+i+' → '+(i+1)+(f.moves.length>1?' · decyzje: '+f.moves.length:''))
-   el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):goal(line))
+   el(b,'small',i===max?isEndLine(line)?'WYNIK PO END PHASE':'WYNIK W MAIN PHASE':(f.phase==='end'?'END PHASE':'ETAP '+i+' → '+(i+1))+(f.moves.length>1?' · decyzje: '+f.moves.length:''))
+   el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):i===max?goal(line):'Bez decyzji w End Phase')
    if(i===frame&&f.moves.length){
      const list=el(group,'div',null,'steps')
      f.moves.forEach((m,j)=>stepRow(list,m,f.notes?.[j]))
@@ -252,7 +253,7 @@ function practice(){
  const f=line.frames[frame],split=el(v,'div',null,'split')
  field(el(split,'div'),f)
  const pane=el(split,'div',null,'box')
- el(pane,'span','DECYZJA '+(quiz.index+1)+' / '+quiz.questions.length,'tag')
+ el(pane,'span','DECYZJA '+(quiz.index+1)+' / '+quiz.questions.length+(f.phase==='end'?' · END PHASE':''),'tag')
  el(pane,'h2','Co dalej w tej linii?')
  el(pane,'p','Plansza pokazuje początek etapu. Uwzględnij wykonane w nim decyzje.')
  noteStatus(pane,line)
@@ -536,7 +537,7 @@ function draw(){
    const row=el(head,'div',null,'row')
    el(row,'h1',names(line.opening))
    button(row,fav(line)?'★':'☆',favorite).title='Dodaj lub usuń z ulubionych'
-   el(head,'p','Cel • '+goal(line)+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
+   el(head,'p','Cel • '+goal(line)+(isEndLine(line)?' (pole po End Phase)':'')+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
    // Pochodzenie linii ręcznej lub wariantu oraz akcje, które zaczynają od zapisanych decyzji.
    if(line.source||line.picks){
      const origin=el(head,'div',null,'flex lineorigin')
@@ -661,7 +662,7 @@ function begin(text,title){
  function assign(w){
    if(next>=total)return
    track.assign(next,next<solo?'solo':'pair')
-   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,deep:result.deep,simulate:result.simulate})
+   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,deep:result.deep,end:result.end===true,simulate:result.simulate})
  }
  session(text,(w,m,spawn)=>{
    if(result)return assign(w)
@@ -685,7 +686,7 @@ function begin(text,title){
    const budget=select(c,[[2,'Szybki • 2 przebiegi'],[6,'Standard • 6 przebiegów'],[12,'Dokładny • 12 przebiegów'],[24,'Rozszerzony • 24 przebiegi']],'Budżet')
    budget.value='6'
    el(c,'label','Wyszukiwanie')
-   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę'],['deep','1.3 • pogłębianie, 8 rozgrywek na przebieg, kilka razy dłużej']],'Metoda')
+   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę'],['deep','1.3 • pogłębianie, 8 rozgrywek na przebieg, kilka razy dłużej'],['end','1.3 • do końca tury, jak 1.3 i dalej przez End Phase (pole na początku tury rywala)']],'Metoda')
    el(c,'label','Zasoby w następnej turze')
    const future=select(c,[['later','Na żądanie w zakładce Strategia'],['now','Oblicz od razu dla wszystkich wyników']],'Symulacja tury 3')
    el(c,'label','Filtr wyników')
@@ -698,7 +699,7 @@ function begin(text,title){
    threads.value=String(auto)
    el(c,'p','Każdy wątek ładuje własną kopię silnika i danych. Do trzech pól na otwarcie z rankingu i do dwóch dodatkowych z najcięższym przywołaniem (na przykład potwór rytualny albo z Extra Decku), jeśli ranking ich nie pokazał. Filtr uwzględnia karty zakryte. W trybie par sprawdzamy też solo jako punkt odniesienia. Zamknięcie okna przerywa obliczenia.')
    button(c,'Analizuj talię',()=>{
-     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep',simulate:future.value==='now'}
+     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep'||mode.value==='end',...(mode.value==='end'?{end:true}:{}),simulate:future.value==='now'}
      total=result.scope==='solo'?m.solo:m.total
      solo=m.solo
      started=performance.now()

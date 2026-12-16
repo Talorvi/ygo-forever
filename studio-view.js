@@ -394,7 +394,7 @@ function fillNotes(lines,done){
      if(m.type==='error')return finish(false)
      if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
      if(m.type==='ready')return w.postMessage({type:'parse',ydk:ydk(owner.deck)})
-     if(m.type==='parsed')return w.postMessage({type:'describe',lines:list.map(l=>({opening:l.opening,picks:l.picks,frames:l.frames.map(f=>({moves:f.moves}))}))})
+     if(m.type==='parsed')return w.postMessage({type:'describe',lines:list.map(l=>({opening:l.opening,picks:l.picks,...(isEndLine(l)?{end:l.end}:{}),frames:l.frames.map(f=>({moves:f.moves}))}))})
      if(m.type!=='described')return
      m.rows.forEach((r,i)=>{
        const l=list[i]
@@ -427,7 +427,7 @@ function noteStatus(parent,l){
 function stepList(parent,l){
  const fill=()=>{
    for(const n of parent.querySelectorAll(':scope>.action'))n.remove()
-   for(const [i,f] of l.frames.slice(0,-1).entries())el(parent,'div',(i+1)+'. '+stepTexts(f.moves,f.notes,cardOf,90).join(' → '),'action')
+   for(const [i,f] of l.frames.slice(0,-1).entries())el(parent,'div',(i+1)+'. '+(f.phase==='end'?'End Phase • '+(f.moves.length?'':'bez decyzji'):'')+stepTexts(f.moves,f.notes,cardOf,90).join(' → '),'action')
  }
  fill()
  if(noteState(l)==='wait')parent.addEventListener('toggle',()=>{
@@ -491,6 +491,8 @@ function endClear(){endFilter=null;draw()}
 // Cel linii i wszystkie pola końcowe tego otwarcia, nad planszą.
 // range: zakres po wszystkich liniach pola (endboards z licznikiem) albo nic, gdy opisujemy jedną linię.
 function effectCount(parent,l,label,range){
+ // Linia do końca tury: liczby dotyczą pola po End Phase.
+ if(isEndLine(l))label+=' · po End Phase'
  const {interactions,towers,protection,notes}=boardEffects(end(l),id=>deck.cards[id])
  const box=el(parent,'details',null,'effect-count')
  const summary=el(box,'summary')
@@ -520,7 +522,7 @@ function endStrip(parent){
  const groups=openingBoards(line.opening),mine=boardKey(end(line))
  const box=el(parent,'section',null,'box goalbar')
  const goal=el(box,'div',null,'goal')
- el(goal,'span','CEL LINII · DOKĄD ZMIERZAMY','tag')
+ el(goal,'span','CEL LINII · DOKĄD ZMIERZAMY'+(isEndLine(line)?' · POLE PO END PHASE':''),'tag')
  const progress=boardProgress(end(line),line.frames[frame])
  miniBoard(goal,end(line),progress)
  const done=progress.filter(x=>x[1]).length
@@ -539,6 +541,7 @@ function endStrip(parent){
    b.title=(on?'Wyłącz filtr':'Pokaż linie do tego pola i wczytaj najlepszą')+' • '+names([...g.frame.monsters,...g.frame.spells])
    miniBoard(b,g.frame)
    el(b,'b',g.count+(g.count===1?' linia':g.count<5?' linie':' linii')+(g.key===mine?' · ta linia':''))
+   if(g.lines.some(isEndLine))el(b,'span',g.lines.every(isEndLine)?'po End Phase':'także po End Phase','chip')
    el(b,'span','najkrótsza • '+endRoute(g.shortest),'muted')
    endScore(b,g)
  }
@@ -576,6 +579,7 @@ function endboardsView(){
    miniBoard(card,g.frame)
    el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
    if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
+   if(g.lines.some(isEndLine))el(card,'span',g.lines.every(isEndLine)?'pole po End Phase':'pole osiągane także po End Phase','chip')
    const share=percent(g.count/deck.lines.length)+' wszystkich linii talii'
    gauge(card,g.count,top,'Częstość pola: '+g.count+' linii, '+share+'. Słupek liczony względem najczęstszego pola ('+top+' linii).',
      'Długość słupka • liczba linii do tego pola ('+g.count+') względem najczęstszego pola ('+top+'). To porównanie pól, nie postęp liczenia.')
