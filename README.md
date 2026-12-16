@@ -343,6 +343,34 @@ Przed sklejaniem opcji i pozycji trzy interakcje pojawiały się dopiero przy bu
 
 Wzorzec gracza dla tego otwarcia ma 174 decyzje, z których 69 to rzeczywiste rozwidlenia po sklejeniu opcji, i kończy się polem z pięcioma interakcjami według obecnego licznika (dwa Funny Dark Rabbit, Double Dragon Lords, Evil Box, Ferrijit, Mind Scan, zakryty Toon Terror, Perfect Toon World). Metoda 1.3 tego pola nie znajduje: jej najlepsze pole ma 5 z 8 kart pola wzorca, linie zgadzają się ze wzorcem do decyzji 38, a 0.8 do decyzji 37. Wzorzec odbiega od domyślnej kolejności wyborów w 26 miejscach, z których kilka pogarsza pole na kilkanaście decyzji przed zyskiem. Sprawdzone i odrzucone jako niepoprawiające wyniku: nagroda za rozwinięcie linii (liczba efektów i kart wyciągniętych z talii) oraz losowane rozgrywki z uczoną polityką (NRPA, poziom 1 i 2). Na talii demo obie metody dają te same najlepsze pola.
 
+### Metoda 1.3 • do końca tury
+
+Czwarta pozycja listy „Metoda” przy imporcie YDK i w zadaniu „Przeszukaj otwarcia”. To wariant metody 1.3 dla talii, które zyskują zasoby dopiero w End Phase (na przykład Branded: potwory Fusion wysłane w turze na cmentarz wyszukują albo przywołują kartę w End Phase). Metody 0.8, „0.8 + 0.7” i zwykłe 1.3 działają bez zmian, a ich linie odtwarzają się jak dotąd.
+
+- Rozgrywka, której skończyły się akcje w Main Phase 1, przechodzi do End Phase (tura 1 nie ma Battle Phase) i gra ją do początku tury rywala. Pytania silnika w End Phase to zwykłe decyzje solvera z rozwidleniami: który efekt aktywować i w jakiej kolejności, jakie karty wybrać, dodać do ręki czy przywołać, co odrzucić do limitu ręki. Solver nie czyta przy tym tekstu kart i nie ma reguł dla konkretnej talii.
+- Wynikiem rozgrywki i polem linii jest stan po End Phase, więc karty czekające na cmentarzu liczą się tyle, ile faktycznie dają. Gdy rozgrywka minęła lepsze pole w Main Phase, niż to, na którym skończyła, tura jest dogrywana także z tamtego pola (dodatkowy przebieg poza limitem rozgrywek, raz na pozycję).
+- Zapis linii: po etapach Main Phase następuje etap „End Phase” z opisanymi krokami, a ostatni etap to pole po End Phase. Odtwarzacz, przebieg combo i trening pokazują ten etap, a cel linii i endboardy mają oznaczenie „po End Phase”. Linie zapisane wcześniej nie mają tego etapu i działają bez zmian.
+- Limity jak w 1.3: 8 rozgrywek na jednostkę budżetu, do 512 decyzji w Main Phase i do 96 kolejnych w End Phase.
+
+Kiedy używać: gdy talia ma karty z efektem „During the End Phase…”. Dla talii bez takich kart wynik jest zwykle taki sam jak w 1.3, a obliczenia trwają o 20–35% dłużej.
+
+Pomiar na otwarciach solo, najlepsza linia każdego otwarcia, jeden wątek (interakcje według `board-effects.js`, karty = pole + ręka na końcu linii; czas na otwarcie):
+
+| Talia | Budżet | Otwarcia | Interakcje 1.3 → do końca tury | Karty 1.3 → do końca tury | Zyskało / straciło | Czas 1.3 → do końca tury |
+|---|---|---|---|---|---|---|
+| branded.ydk | 6 | 24 | 0,33 → 0,38 | 1,50 → 1,71 | 5 / 0 | 0,33 s → 0,41 s |
+| branded.ydk | 12 | 24 | 0,42 → 0,46 | 1,54 → 1,79 | 5 / 1 | 0,67 s → 0,82 s |
+| unchained.ydk | 6 | 19 | 0,32 → 0,32 | 0,95 → 0,95 | 0 / 0 | 0,16 s → 0,20 s |
+| unchained.ydk | 12 | 19 | 0,32 → 0,32 | 1,00 → 1,00 | 0 / 0 | 0,41 s → 0,50 s |
+| skull-servant.ydk | 6 | 18 | 0,11 → 0,11 | 1,28 → 1,28 | 0 / 1 | 0,22 s → 0,30 s |
+| skull-servant.ydk | 12 | 18 | 0,11 → 0,11 | 1,39 → 1,44 | 1 / 0 | 0,39 s → 0,54 s |
+| toon.ydk (12 otwarć) | 6 | 12 | 0,67 → 0,67 | 1,75 → 1,75 | 0 / 0 | 0,45 s → 0,62 s |
+| ars-magna.ydk (12 otwarć) | 6 | 12 | 0,50 → 0,50 | 1,75 → 1,75 | 0 / 0 | 0,76 s → 0,98 s |
+
+Przykład z Branded: otwarcie Fallen of the White Dragon kończy Main Phase bez interakcji, a w End Phase The Dragon that Devours the Dogma z cmentarza wyszukuje Tri-Brigade Mercourier (przy budżecie 2 dodatkowo Branded in High Spirits wraca do ręki). Otwarcie Dogmatika Ecclesia kończy z Dogmatika Fleurdelis przywołaną w End Phase efektem Titaniklad the Ash Dragon (wartość pola 0,53 → 3,46).
+
+Ograniczenia. Przeszukiwanie kieruje się inną oceną niż zwykłe 1.3, więc pojedyncze otwarcie może skończyć nieco gorzej (w pomiarze dwa z 73 otwarć trzech talii, o 0,03 i 0,23 wartości pola). Na otwarciach solo Unchained i tej listy Skull Servant wariant niczego nie zyskuje: Unchained nie dochodzi z jednej karty do pola z Yamą albo Abomination, a lista Skull Servant nie ma karty z efektem End Phase. Symulacja tury 3, próby odporności, test handtrapu, obrona pola, warianty wokół linii, biblioteka linii AI w treningu i eksport linii liczą na razie część takiej linii do końca Main Phase. „Własne combo” nie prowadzi jeszcze przez End Phase, a zadanie „Ranking linii” i poradnik używają metody 0.8.
+
 ## Analiza otwarć i obrony pola
 
 Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema etapami i przejdź do zakładki „Analiza”. W tym przykładzie Foolish Burial wysyła Kitt, która wysyła Fraktalla. Po Normal Summon Nervall wyklucza oba potwory, aby przywołać Ancient Warriors Oath - Double Dragon Lords. Ash Blossom zagrana na Foolish Burial albo na Kitt uniemożliwiła solverowi znalezienie tego pola w przewidzianym limicie.
