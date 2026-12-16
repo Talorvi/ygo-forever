@@ -394,7 +394,7 @@ function fillNotes(lines,done){
      if(m.type==='error')return finish(false)
      if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
      if(m.type==='ready')return w.postMessage({type:'parse',ydk:ydk(owner.deck)})
-     if(m.type==='parsed')return w.postMessage({type:'describe',lines:list.map(l=>({opening:l.opening,picks:l.picks,...(isEndLine(l)?{end:l.end}:{}),...(isBattleLine(l)?{battle:l.battle,...(Number.isInteger(l.bp)?{bp:l.bp}:{}),...(isWinLine(l)?{win:true}:{})}:{}),frames:l.frames.map(f=>({moves:f.moves}))}))})
+     if(m.type==='parsed')return w.postMessage({type:'describe',lines:list.map(l=>({opening:l.opening,picks:l.picks,...(isEndLine(l)?{end:l.end}:{}),...(isBattleLine(l)?{battle:l.battle,...(Number.isInteger(l.bp)?{bp:l.bp}:{}),...(isWinLine(l)?{win:true}:{})}:{}),...(isRivalLine(l)?{rival:l.rival}:{}),frames:l.frames.map(f=>({moves:f.moves}))}))})
      if(m.type!=='described')return
      m.rows.forEach((r,i)=>{
        const l=list[i]
@@ -427,7 +427,7 @@ function noteStatus(parent,l){
 function stepList(parent,l){
  const fill=()=>{
    for(const n of parent.querySelectorAll(':scope>.action'))n.remove()
-   for(const [i,f] of l.frames.slice(0,-1).entries())el(parent,'div',(i+1)+'. '+(f.phase==='end'?'End Phase • '+(f.moves.length?'':'bez decyzji'):f.phase==='battle'?'Battle Phase • ':'')+stepTexts(f.moves,f.notes,cardOf,90).join(' → '),'action')
+   for(const [i,f] of l.frames.slice(0,-1).entries())el(parent,'div',(i+1)+'. '+(f.phase==='end'?'End Phase • '+(f.moves.length?'':'bez decyzji'):f.phase==='rival'?'Tura rywala • '+(f.moves.length?'':'bez odpowiedzi'):f.phase==='battle'?'Battle Phase • ':'')+stepTexts(f.moves,f.notes,cardOf,90).join(' → '),'action')
  }
  fill()
  if(noteState(l)==='wait')parent.addEventListener('toggle',()=>{
@@ -492,7 +492,8 @@ function endClear(){endFilter=null;draw()}
 // range: zakres po wszystkich liniach pola (endboards z licznikiem) albo nic, gdy opisujemy jedną linię.
 function effectCount(parent,l,label,range){
  // Linia do końca tury: liczby dotyczą pola po End Phase.
- if(isEndLine(l))label+=' · po End Phase'
+ if(isRivalLine(l))label+=' · po turze rywala'
+ else if(isEndLine(l))label+=' · po End Phase'
  else if(isBattleLine(l))label+=' · po Battle Phase'
  const {interactions,towers,protection,notes,conditions}=boardEffects(end(l),id=>deck.cards[id])
  const box=el(parent,'details',null,'effect-count')
@@ -533,7 +534,7 @@ function endStrip(parent){
  const groups=openingBoards(line.opening),mine=boardKey(end(line))
  const box=el(parent,'section',null,'box goalbar')
  const goal=el(box,'div',null,'goal')
- el(goal,'span','CEL LINII · DOKĄD ZMIERZAMY'+(isEndLine(line)?' · POLE PO END PHASE':''),'tag')
+ el(goal,'span','CEL LINII · DOKĄD ZMIERZAMY'+(isRivalLine(line)?' · POLE PO TURZE RYWALA':isEndLine(line)?' · POLE PO END PHASE':''),'tag')
  const progress=boardProgress(end(line),line.frames[frame])
  miniBoard(goal,end(line),progress)
  const done=progress.filter(x=>x[1]).length
@@ -552,7 +553,8 @@ function endStrip(parent){
    b.title=(on?'Wyłącz filtr':'Pokaż linie do tego pola i wczytaj najlepszą')+' • '+names([...g.frame.monsters,...g.frame.spells])
    miniBoard(b,g.frame)
    el(b,'b',g.count+(g.count===1?' linia':g.count<5?' linie':' linii')+(g.key===mine?' · ta linia':''))
-   if(g.lines.some(isEndLine))el(b,'span',g.lines.every(isEndLine)?'po End Phase':'także po End Phase','chip')
+   if(g.lines.some(isRivalLine))el(b,'span',g.lines.every(isRivalLine)?'po turze rywala':'także po turze rywala','chip')
+   else if(g.lines.some(isEndLine))el(b,'span',g.lines.every(isEndLine)?'po End Phase':'także po End Phase','chip')
    if(g.lines.some(l=>isWinLine(l)&&!isBattleLine(l)))el(b,'span','FTK','chip')
    if(g.lines.some(l=>isWinLine(l)&&isBattleLine(l)))el(b,'span','OTK','chip')
    else if(g.lines.some(isBattleLine))el(b,'span','po Battle Phase','chip')
@@ -605,7 +607,8 @@ function endboardsView(){
    miniBoard(card,g.frame)
    el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
    if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
-   if(g.lines.some(isEndLine))el(card,'span',g.lines.every(isEndLine)?'pole po End Phase':'pole osiągane także po End Phase','chip')
+   if(g.lines.some(isRivalLine))el(card,'span',g.lines.every(isRivalLine)?'pole po turze rywala':'pole osiągane także po turze rywala','chip')
+   else if(g.lines.some(isEndLine))el(card,'span',g.lines.every(isEndLine)?'pole po End Phase':'pole osiągane także po End Phase','chip')
    if(g.lines.some(l=>isWinLine(l)&&!isBattleLine(l)))el(card,'span','pole w chwili FTK','chip')
    if(g.lines.some(l=>isWinLine(l)&&isBattleLine(l)))el(card,'span','pole w chwili OTK','chip')
    else if(g.lines.some(isBattleLine))el(card,'span','pole po Battle Phase (tura 2)','chip')

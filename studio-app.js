@@ -94,7 +94,8 @@ function showList(){
   const t=goal(l)
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
   if(l.boss)el(b,'small','Pole z bossem • '+nm(l.boss),'ok ownbadge')
-  if(isEndLine(l))el(b,'small','Do końca tury • pole po End Phase','ok ownbadge')
+  if(isRivalLine(l))el(b,'small',rivalLabel(l),'ok ownbadge')
+  else if(isEndLine(l))el(b,'small','Do końca tury • pole po End Phase','ok ownbadge')
   if(isBattleLine(l))el(b,'small','Jako drugi • tura 2 z Battle Phase','ok ownbadge')
   const burn=burnLabel(l)
   if(burn)el(b,'small',burn,'ok ownbadge')
@@ -135,17 +136,24 @@ const pileCan=labels=>labels.some(t=>/Summon/.test(t))?'można teraz przywołać
 function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
- el(top,'span',f.label?f.label:f.phase==='end'?'MAIN PHASE 1 → END PHASE':f.phase==='battle'?'MAIN PHASE 1 → BATTLE PHASE':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':isBattleLine(line)&&f===line.frames.at(-1)?(isWinLine(line)?'WYGRANA W TURZE 2':'MAIN PHASE 2 · PO BATTLE PHASE'):isWinLine(line)&&f===line.frames.at(-1)?'WYGRANA W TURZE 1':isBattleLine(line)?'MAIN PHASE 1 · TURA 2':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
+ el(top,'span',f.label?f.label:f.phase==='end'?'MAIN PHASE 1 → END PHASE':f.phase==='rival'?'TURA RYWALA · POLE PO END PHASE':f.phase==='battle'?'MAIN PHASE 1 → BATTLE PHASE':isRivalLine(line)&&f===line.frames.at(-1)?'PO TURZE RYWALA · POCZĄTEK TURY 3':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':isBattleLine(line)&&f===line.frames.at(-1)?(isWinLine(line)?'WYGRANA W TURZE 2':'MAIN PHASE 2 · PO BATTLE PHASE'):isWinLine(line)&&f===line.frames.at(-1)?'WYGRANA W TURZE 1':isBattleLine(line)?'MAIN PHASE 1 · TURA 2':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
  // Licznik LP rywala (linie z obrażeniami): zmiana względem poprzedniego etapu, gdy krok zadał obrażenia.
  if(Number.isFinite(f.lp)){
    const before=line?.frames?.[at-1]?.lp,drop=line?.frames?.[at]===f&&Number.isFinite(before)&&before>f.lp
    const lp=el(top,'span','LP rywala • '+(drop?before+' → ':'')+f.lp,drop?'tag':'muted')
    lp.setAttribute('role','status')
  }
- // Linia OTK jako drugi: strefy potworów rywala nad planszą gracza (scenariusz pola rywala).
+ // Linia przez turę rywala: LP obu stron na początku etapu, ze zmianą względem poprzedniego etapu.
+ if(Array.isArray(f.lps)){
+   const before=line?.frames?.[at-1]?.lps,mine=line?.frames?.[at]===f&&Array.isArray(before)
+   const show=(k,who)=>who+' • '+(mine&&before[k]!==f.lps[k]?before[k]+' → ':'')+f.lps[k]
+   const lp=el(top,'span',show(0,'LP gracza')+'  ·  '+show(1,'LP rywala'),mine&&(before[0]!==f.lps[0]||before[1]!==f.lps[1])?'tag':'muted')
+   lp.setAttribute('role','status')
+ }
+ // Linia OTK jako drugi i linia przez turę rywala: strefy potworów rywala nad planszą gracza.
  if(Array.isArray(f.rival)){
    const left=f.rival.filter(Boolean).length
-   el(area,'label','POLE RYWALA  ·  scenariusz: '+battleScenario(line?.battle)+'  ·  potworów na polu: '+left)
+   el(area,'label','POLE RYWALA  ·  '+(isRivalLine(line)?'tura rywala: '+rivalScenario(line.rival):'scenariusz: '+battleScenario(line?.battle))+'  ·  potworów na polu: '+left)
    const rg=el(area,'div',null,'boardgrid rivalgrid')
    for(let j=0;j<5;j++){
      const data=f.rival[4-j],n=data?tile(rg,data[0],data[1],4):el(rg,'div','M'+(5-j),'slot')
@@ -215,11 +223,15 @@ function player(){
    const group=el(right,'div',null,'stepgroup'+(i===frame?' on':''))
    const b=button(group,'',()=>navigate(i),i===frame?'on':'')
    if(i===frame)b.setAttribute('aria-current','step')
-   el(b,'small',i===max?isEndLine(line)?'WYNIK PO END PHASE':isBattleLine(line)?(isWinLine(line)?'WYGRANA W TURZE 2':'WYNIK PO BATTLE PHASE'):isWinLine(line)?'WYGRANA W TURZE 1':'WYNIK W MAIN PHASE':(f.phase==='end'?'END PHASE':f.phase==='battle'?'BATTLE PHASE':'ETAP '+i+' → '+(i+1))+(f.moves.length>1?' · decyzje: '+f.moves.length:'')+(stageDamage(line,i)?' · obrażenia '+stageDamage(line,i):''))
-   el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):i===max?goal(line):'Bez decyzji w End Phase')
-   if(i===frame&&f.moves.length){
+   el(b,'small',i===max?isRivalLine(line)?'PO TURZE RYWALA':isEndLine(line)?'WYNIK PO END PHASE':isBattleLine(line)?(isWinLine(line)?'WYGRANA W TURZE 2':'WYNIK PO BATTLE PHASE'):isWinLine(line)?'WYGRANA W TURZE 1':'WYNIK W MAIN PHASE':(f.phase==='end'?'END PHASE':f.phase==='rival'?'TURA RYWALA':f.phase==='battle'?'BATTLE PHASE':'ETAP '+i+' → '+(i+1))+(f.moves.length>1?' · decyzje: '+f.moves.length:'')+(stageDamage(line,i)?' · obrażenia '+stageDamage(line,i):''))
+   el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):i===max?goal(line):f.phase==='rival'?(f.rivalMoves?.[0]?.label||'Bez odpowiedzi w turze rywala'):'Bez decyzji w End Phase')
+   // Etap tury rywala: zagrania rywala (według scenariusza) przeplecione z odpowiedziami gracza w kolejności pojedynku.
+   const theirs=i===frame&&f.phase==='rival'?f.rivalMoves||[]:[]
+   if(i===frame&&(f.moves.length||theirs.length)){
      const list=el(group,'div',null,'steps')
-     f.moves.forEach((m,j)=>stepRow(list,m,f.notes?.[j]))
+     const rival=at=>{for(const x of theirs)if(x.at===at)el(list,'p','↯ '+x.label,'muted rivalstep')}
+     f.moves.forEach((m,j)=>{rival(j);stepRow(list,m,f.notes?.[j])})
+     rival(f.moves.length)
    }
    // Etap Battle Phase: kto zaatakował co i ile obrażeń zadał każdy atak.
    if(i===frame&&f.attacks?.length){
@@ -562,15 +574,15 @@ function draw(){
    const row=el(head,'div',null,'row')
    el(row,'h1',names(line.opening))
    button(row,fav(line)?'★':'☆',favorite).title='Dodaj lub usuń z ulubionych'
-   el(head,'p','Cel • '+goal(line)+(isEndLine(line)?' (pole po End Phase)':'')+(isBattleLine(line)?'   ·   Jako drugi, pole rywala: '+battleScenario(line.battle)+(isWinLine(line)?'   ·   OTK: LP rywala '+line.frames[0].lp+' → 0, obrażenia '+line.damage:'   ·   Obrażenia rywala: '+(line.damage||0)+' (LP '+line.frames[0].lp+' → '+line.lp+')'):isWinLine(line)?'   ·   FTK: LP rywala '+line.frames[0].lp+' → 0, obrażenia '+line.damage:line.damage>0?'   ·   Obrażenia rywala: '+line.damage+' (LP '+line.frames[0].lp+' → '+line.lp+')':'')+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
+   el(head,'p','Cel • '+goal(line)+(isRivalLine(line)?' (pole po turze rywala)   ·   Tura rywala: '+rivalScenario(line.rival)+'   ·   usunięte karty rywala: '+(line.removed||0)+', na jego polu: '+line.theirs+', własne karty (pole + ręka): '+line.kept+'   ·   LP '+line.lps.join(' / '):isEndLine(line)?' (pole po End Phase)':'')+(isBattleLine(line)?'   ·   Jako drugi, pole rywala: '+battleScenario(line.battle)+(isWinLine(line)?'   ·   OTK: LP rywala '+line.frames[0].lp+' → 0, obrażenia '+line.damage:'   ·   Obrażenia rywala: '+(line.damage||0)+' (LP '+line.frames[0].lp+' → '+line.lp+')'):isWinLine(line)?'   ·   FTK: LP rywala '+line.frames[0].lp+' → 0, obrażenia '+line.damage:line.damage>0?'   ·   Obrażenia rywala: '+line.damage+' (LP '+line.frames[0].lp+' → '+line.lp+')':'')+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
    // Pochodzenie linii ręcznej lub wariantu oraz akcje, które zaczynają od zapisanych decyzji.
    if(line.source||line.picks){
      const origin=el(head,'div',null,'flex lineorigin')
      if(line.source)el(origin,'span','Pochodzenie • '+lineOrigin(line),'chip')
      const from=line.source?.kind==='variant'&&deck.lines.find(l=>l.key===line.source.from)
      if(from)button(origin,'Linia źródłowa',()=>openLine(from),'plain')
-     // Linia OTK jako drugi: warianty i eksport liczą od tury 1, więc tej linii nie obsługują.
-     if(line.picks&&typeof Worker==='function'&&!isBattleLine(line)){
+     // Linia OTK jako drugi i linia przez turę rywala: warianty i eksport liczą od tury 1, więc tych linii nie obsługują.
+     if(line.picks&&typeof Worker==='function'&&!isBattleLine(line)&&!isRivalLine(line)){
        button(origin,'Szukaj wariantów wokół tej linii',()=>runVariants(line),'plain').title='Metoda 1.3 zaczyna od decyzji tej linii i szuka lepszych zakończeń oraz krótszych dróg do tego samego pola'
        button(origin,'Eksport linii JSON',()=>ownExport(line),'plain')
      }
@@ -688,7 +700,7 @@ function begin(text,title){
  function assign(w){
    if(next>=total)return
    track.assign(next,next<solo?'solo':'pair')
-   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,deep:result.deep,end:result.end===true,...(result.burn?{burn:true}:{}),...(result.battle?{battle:result.battle}:{}),simulate:result.simulate})
+   w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,deep:result.deep,end:result.end===true,...(result.burn?{burn:true}:{}),...(result.battle?{battle:result.battle}:{}),...(result.rival?{rival:result.rival}:{}),simulate:result.simulate})
  }
  session(text,(w,m,spawn)=>{
    if(result)return assign(w)
@@ -712,10 +724,13 @@ function begin(text,title){
    const budget=select(c,[[2,'Szybki • 2 przebiegi'],[6,'Standard • 6 przebiegów'],[12,'Dokładny • 12 przebiegów'],[24,'Rozszerzony • 24 przebiegi']],'Budżet')
    budget.value='6'
    el(c,'label','Wyszukiwanie')
-   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę'],['deep','1.3 • pogłębianie, 8 rozgrywek na przebieg, kilka razy dłużej'],['end','1.3 • do końca tury, jak 1.3 i dalej przez End Phase (pole na początku tury rywala)'],['burn','1.3 • FTK / obrażenia, ocena po obrażeniach zadanych rywalowi w turze 1 (zwycięstwo najwyżej)'],['battle','1.3 • OTK jako drugi, tura 2 z Battle Phase przeciw wybranemu polu rywala (zwycięstwo najwyżej)']],'Metoda')
+   const mode=select(c,[['new','0.8 • wznawianie gałęzi'],['both','0.8 + 0.7 • oddzielny budżet na każdą metodę'],['deep','1.3 • pogłębianie, 8 rozgrywek na przebieg, kilka razy dłużej'],['end','1.3 • do końca tury, jak 1.3 i dalej przez End Phase (pole na początku tury rywala)'],['burn','1.3 • FTK / obrażenia, ocena po obrażeniach zadanych rywalowi w turze 1 (zwycięstwo najwyżej)'],['battle','1.3 • OTK jako drugi, tura 2 z Battle Phase przeciw wybranemu polu rywala (zwycięstwo najwyżej)'],['rival','1.3 • przez turę rywala, tura 1 do końca, potem tura rywala według scenariusza (ocena po turze rywala)']],'Metoda')
    el(c,'label','Pole rywala (OTK jako drugi)')
    // Rywal ma turę 1 bez zagrań i bez efektów; gracz gra turę 2 bez dobrania (ręka = otwarcie) przez Main Phase 1 i Battle Phase.
    const field=select(c,[['empty','Puste pole • czysty sufit obrażeń'],['one','1 potwór • 2500 ATK w ataku'],['two','2 potwory • 2500 ATK w ataku + 2000 DEF w obronie']],'Pole rywala')
+   el(c,'label','Tura rywala (przez turę rywala)')
+   // Rywal bez efektów i handtrapów gra stały skrypt; gracz odpowiada w jego turze, linia kończy się na początku tury 3.
+   const turn=select(c,[['special','Ancient Rules → Special Summon 2500, Normal Summon 2000, atak'],['summon','Normal Summon 2000, atak']],'Tura rywala')
    el(c,'label','Zasoby w następnej turze')
    const future=select(c,[['later','Na żądanie w zakładce Strategia'],['now','Oblicz od razu dla wszystkich wyników']],'Symulacja tury 3')
    el(c,'label','Filtr wyników')
@@ -728,7 +743,7 @@ function begin(text,title){
    threads.value=String(auto)
    el(c,'p','Każdy wątek ładuje własną kopię silnika i danych. Do trzech pól na otwarcie z rankingu i do dwóch dodatkowych z najcięższym przywołaniem (na przykład potwór rytualny albo z Extra Decku), jeśli ranking ich nie pokazał. Filtr uwzględnia karty zakryte. W trybie par sprawdzamy też solo jako punkt odniesienia. Zamknięcie okna przerywa obliczenia.')
    button(c,'Analizuj talię',()=>{
-     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep'||mode.value==='end'||mode.value==='burn'||mode.value==='battle',...(mode.value==='end'?{end:true}:mode.value==='burn'?{burn:true}:mode.value==='battle'?{battle:field.value}:{}),simulate:future.value==='now'}
+     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep'||mode.value==='end'||mode.value==='burn'||mode.value==='battle'||mode.value==='rival',...(mode.value==='end'?{end:true}:mode.value==='burn'?{burn:true}:mode.value==='battle'?{battle:field.value}:mode.value==='rival'?{rival:turn.value}:{}),simulate:future.value==='now'}
      total=result.scope==='solo'?m.solo:m.total
      solo=m.solo
      started=performance.now()

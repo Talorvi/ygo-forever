@@ -66,7 +66,7 @@ async function desktopHome(){
        el(title,'strong',job.title)
        el(title,'span',({running:'W TOKU',paused:'PAUZA',failed:'BŁĄD',done:'GOTOWE',queued:'OCZEKUJE'})[job.state],job.state==='failed'?'err':'tag')
        const opt=job.kind==='opt',ins=job.kind==='insight'
-       const label=ins?'Ranking linii · '+({all:'solo i pary',solo:'solo'})[job.scope]+' · '+(job.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+job.routes+' dodatkowych dróg'+(job.end?' · do końca tury':''):opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]+(job.target?' · wymagana karta na polu: '+job.target:'')+(job.burn?' · 1.3 FTK / obrażenia':'')+(job.battle?' · 1.3 OTK jako drugi · '+battleScenario(job.battle):'')
+       const label=ins?'Ranking linii · '+({all:'solo i pary',solo:'solo'})[job.scope]+' · '+(job.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+job.routes+' dodatkowych dróg'+(job.end?' · do końca tury':''):opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]+(job.target?' · wymagana karta na polu: '+job.target:'')+(job.burn?' · 1.3 FTK / obrażenia':'')+(job.battle?' · 1.3 OTK jako drugi · '+battleScenario(job.battle):'')+(job.rival?' · 1.3 przez turę rywala · '+rivalScenario(job.rival):'')
        el(card,'p',label+' · budżet '+job.budget+' · '+new Date(job.created).toLocaleString('pl-PL'))
        const bar=progressBar(card,'Postęp zadania '+job.title)
        bar.show(job.progress)
@@ -156,13 +156,15 @@ function jobForm(kind,machine){
    el(c,'p','Jedno otwarcie zajmuje zwykle od kilku sekund do kilku minut. Zacznij od solo i szybkiego zestawu. Pary i pełny zestaw warto zostawić na dłuższą sesję.','muted')
  }else{
    const scope=menu('Zakres',[['all','Solo i pary'],['solo','Tylko solo'],['pairs','Pary z kontrolą solo']])
-   const mode=menu('Metoda',[[0,'0.8'],[1,'0.8 + 0.7'],[2,'1.3 • pogłębianie'],[3,'1.3 • do końca tury'],[4,'1.3 • FTK / obrażenia'],[5,'1.3 • OTK jako drugi']])
+   const mode=menu('Metoda',[[0,'0.8'],[1,'0.8 + 0.7'],[2,'1.3 • pogłębianie'],[3,'1.3 • do końca tury'],[4,'1.3 • FTK / obrażenia'],[5,'1.3 • OTK jako drugi'],[6,'1.3 • przez turę rywala']])
    // Pole rywala dla „OTK jako drugi”: rywal ma turę 1 bez zagrań, gracz gra turę 2 z Battle Phase przeciw temu polu.
    const field=menu('Pole rywala (OTK jako drugi)',[['empty','Puste pole'],['one','1 potwór • 2500 ATK w ataku'],['two','2 potwory • 2500 ATK w ataku + 2000 DEF w obronie']])
+   // Scenariusz dla „przez turę rywala”: po turze gracza rywal gra stały skrypt (bez efektów), gracz odpowiada w jego turze.
+   const turn=menu('Tura rywala (przez turę rywala)',[['special','Ancient Rules → Special Summon 2500, Normal Summon 2000, atak'],['summon','Normal Summon 2000, atak']])
    const future=menu('Symuluj turę 3',[[1,'Tak'],[0,'Nie']])
    el(c,'label','Filtr wyników')
    const target=select(c,[[0,'Dowolny układ pola'],...[...new Set([...deck.deck.extra,...deck.deck.main])].map(id=>[id,nm(id)])],'Wymagana karta na polu')
-   config=()=>({scope:scope.value,dual:+mode.value===1,deep:+mode.value>=2,end:+mode.value===3,burn:+mode.value===4,...(+mode.value===5?{battle:field.value}:{}),simulate:!!+future.value,target:+target.value})
+   config=()=>({scope:scope.value,dual:+mode.value===1,deep:+mode.value>=2,end:+mode.value===3,burn:+mode.value===4,...(+mode.value===5?{battle:field.value}:{}),...(+mode.value===6?{rival:turn.value}:{}),simulate:!!+future.value,target:+target.value})
    el(c,'p','Zapisz do pięciu zweryfikowanych pól na otwarcie: trzy z rankingu i do dwóch z najcięższym przywołaniem (na przykład potwór rytualny), których ranking nie pokazał. Filtr zostawia tylko pola z wybraną kartą i uwzględnia karty zakryte. Wyniki otworzysz w odtwarzaczu i treningu. Połączenie metod przydziela osobny budżet każdej z nich. Metoda 1.3 wykonuje 8 pełnych rozgrywek na jednostkę budżetu, do 512 decyzji, i wybiera pola według interakcji. Liczy się kilka razy dłużej. Wariant „do końca tury” dogrywa każdą rozgrywkę przez End Phase i ocenia pole na początku tury rywala: wybierz go dla talii, które zyskują zasoby w End Phase. Wariant „FTK / obrażenia” ocenia rozgrywkę po obrażeniach zadanych rywalowi efektami w turze 1 (zwycięstwo, czyli 8000, najwyżej), a pole rozstrzyga remisy: wybierz go dla talii FTK. Wariant „OTK jako drugi” gra turę gracza jako drugiego (rywal w turze 1 nic nie robi, pole rywala według wyboru, bez jego efektów i handtrapów; gracz nie dobiera, ręka = otwarcie) przez Main Phase 1 i Battle Phase i ocenia ją po zwycięstwie, potem obrażeniach (bitewnych i z efektów), potem polu: wybierz go dla talii OTK. Symulacja tury 3 i pozostałe testy takiej linii liczą jej część do końca Main Phase.')
  }
  const msg=el(c,'p','','err')

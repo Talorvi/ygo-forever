@@ -3160,7 +3160,7 @@ function* drive(lib2, h, errors, { stopOnTurn, turns, onDraw, onMessages }, st, 
       if (turns) {
         st.turn += messages.filter((m2) => m2.type === z.NEW_TURN).length;
         if (st.turn > turns || state === w.END || messages.some((m2) => m2.type === z.WIN)) {
-          yield { over: true, snapshot, hand, query };
+          yield { over: true, snapshot, hand, query, layout };
           return;
         }
       }
@@ -3420,7 +3420,7 @@ var heavier = (a, b2) => b2.w[0] - a.w[0] || b2.w[1] - a.w[1] || a.at - b2.at ||
 function pickFields(lines, lookup2, { limit = FIELDS, boss = BOSS_FIELDS, usable = () => true } = {}) {
   const layouts = /* @__PURE__ */ new Map();
   for (const l3 of lines) {
-    const keys = fieldKeys(l3.board), k = (l3.damage != null ? (l3.win ? "win" : "") + l3.damage + "|" : "") + keys.join(), group = layouts.get(k);
+    const keys = fieldKeys(l3.board), k = (l3.damage != null ? (l3.win ? "win" : "") + l3.damage + "|" : "") + (l3.rival ? "r" + l3.removed + "/" + l3.theirs + "|" : "") + keys.join(), group = layouts.get(k);
     if (!group) layouts.set(k, { keys, best: l3 });
     else if (group.best.end != null && l3.value < group.best.value) continue;
     else if (l3.actions < group.best.actions || l3.actions === group.best.actions && l3.steps.length < group.best.steps.length) group.best = l3;
@@ -3444,12 +3444,12 @@ function pickFields(lines, lookup2, { limit = FIELDS, boss = BOSS_FIELDS, usable
   bosses.sort(heavier);
   const skip2 = /* @__PURE__ */ new Set();
   for (let n2 = 0; n2 < boss; n2++) {
-    const shown3 = new Set(chosen.flatMap(up)), kinds = new Set(bosses.filter((x2) => shown3.has(x2.id)).map((x2) => x2.kind));
+    const shown4 = new Set(chosen.flatMap(up)), kinds = new Set(bosses.filter((x2) => shown4.has(x2.id)).map((x2) => x2.kind));
     const first = /* @__PURE__ */ new Set();
     const want = bosses.find((x2, i) => {
       const lead = !first.has(x2.kind);
       first.add(x2.kind);
-      return !shown3.has(x2.id) && !skip2.has(x2.id) && (i === 0 || lead && !kinds.has(x2.kind));
+      return !shown4.has(x2.id) && !skip2.has(x2.id) && (i === 0 || lead && !kinds.has(x2.kind));
     });
     if (!want) break;
     const g = rest.find((g2) => !chosen.some((c) => c.keys === g2.keys) && up(g2).includes(want.id) && usable(g2));
@@ -3858,13 +3858,21 @@ function battleScenario(id) {
 function isBattleLine(l3) {
   return !!battleScenario(l3?.battle);
 }
+function rivalScenario(id) {
+  const names2 = { summon: "Normal Summon 2000 i atak", special: "Ancient Rules \u2192 Special Summon 2500, Normal Summon 2000 i atak" };
+  return typeof id === "string" && Object.hasOwn(names2, id) ? names2[id] : null;
+}
+function isRivalLine(l3) {
+  return !!rivalScenario(l3?.rival);
+}
 function mainLine(l3) {
   if (!isEndLine(l3)) return l3;
-  const { end, ...rest } = l3;
+  const { end, rival, removed, kept, theirs, lps, ...rest } = l3;
   const out = { ...rest, picks: l3.picks.slice(0, end) };
   if (Array.isArray(l3.frames) && l3.frames.length > 1) {
-    const { phase, ...last } = l3.frames.at(-2);
-    out.frames = [...l3.frames.slice(0, -2), { ...last, moves: [], ...last.notes ? { notes: [] } : {}, ...last.quizzes ? { quizzes: [] } : {} }];
+    const at2 = isRivalLine(l3) ? l3.frames.findIndex((f) => f.phase === "end") : l3.frames.length - 2;
+    const { phase, ...last } = l3.frames[at2];
+    out.frames = [...l3.frames.slice(0, at2), { ...last, moves: [], ...last.notes ? { notes: [] } : {}, ...last.quizzes ? { quizzes: [] } : {} }];
   }
   return out;
 }
@@ -3881,14 +3889,115 @@ function cleanRemarks(list2, limit = Infinity) {
   return out.sort((a, b2) => a[0] - b2[0]);
 }
 
-// battle.js
+// rival.js
+var ANCIENT_RULES = 10667321;
 var SUMMONED_SKULL = 70781052;
+var WARWOLF = 69247929;
 var MYSTICAL_ELF = 15025844;
 var RIVAL_DECK = Array(40).fill(MYSTICAL_ELF);
+var HANDS = { summon: [WARWOLF], special: [ANCIENT_RULES, SUMMONED_SKULL, WARWOLF] };
+var isRivalScenario = (s) => !!rivalScenario(s) && Object.hasOwn(HANDS, s);
+var shown = (c) => c ? c.position & 1 ? c.attack : c.position & 4 ? c.defense : 0 : 0;
+var beats = (atk, c) => c.position & 8 || c.position & 2 ? true : c.position & 1 ? atk > c.attack : atk > c.defense;
+function rivalMove(m2, query, state = {}) {
+  const answer = (response, label2 = null) => ({ response, label: label2 });
+  switch (m2.type) {
+    case z.SELECT_IDLECMD: {
+      const rules = m2.activates.findIndex((c) => c.code === ANCIENT_RULES);
+      if (rules >= 0) return answer({ type: Z.SELECT_IDLECMD, action: 5, index: rules }, "Rywal aktywuje \xB7 " + name(ANCIENT_RULES));
+      const summon = m2.summons.findIndex((c) => c.code === WARWOLF);
+      if (summon >= 0) return answer({ type: Z.SELECT_IDLECMD, action: 0, index: summon }, "Rywal: Normal Summon \xB7 " + name(WARWOLF));
+      if (m2.to_bp) return answer({ type: Z.SELECT_IDLECMD, action: 6, index: null }, "Rywal przechodzi do Battle Phase");
+      return answer({ type: Z.SELECT_IDLECMD, action: 7, index: null }, "Rywal ko\u0144czy tur\u0119 (End Phase)");
+    }
+    case z.SELECT_BATTLECMD: {
+      const mine = query(0, 4, 771).filter(Boolean), theirs = query(1, 4, 771);
+      for (const [index2, a] of m2.attacks.entries()) {
+        const atk = theirs[a.sequence]?.attack ?? 0;
+        state.atk = atk;
+        if (!mine.length) return answer({ type: Z.SELECT_BATTLECMD, action: 1, index: index2 }, "Rywal atakuje bezpo\u015Brednio \xB7 " + name(a.code));
+        if (mine.some((c) => beats(atk, c))) return answer({ type: Z.SELECT_BATTLECMD, action: 1, index: index2 }, "Rywal atakuje \xB7 " + name(a.code));
+      }
+      return answer({ type: Z.SELECT_BATTLECMD, action: m2.to_m2 ? 2 : 3, index: null }, m2.to_m2 ? "Rywal ko\u0144czy Battle Phase" : "Rywal ko\u0144czy tur\u0119 (End Phase)");
+    }
+    case z.SELECT_CARD: {
+      if (m2.min === 1 && m2.selects.length && m2.selects.every((c) => c.controller === 0 && c.location === 4)) {
+        const mine = query(0, 4, 771), all2 = m2.selects.map((c, i) => ({ i, c }));
+        const fit = all2.filter((x2) => mine[x2.c.sequence] && beats(state.atk ?? 0, mine[x2.c.sequence]));
+        const best = (fit.length ? fit : all2).sort((a, b2) => shown(mine[b2.c.sequence]) - shown(mine[a.c.sequence]) || a.i - b2.i)[0];
+        return answer({ type: Z.SELECT_CARD, indicies: [best.i] }, "Cel ataku \xB7 " + name(best.c.code));
+      }
+      return answer({ type: Z.SELECT_CARD, indicies: [...Array(m2.min).keys()] });
+    }
+    case z.SELECT_PLACE:
+      for (let i = 0; i < 32; i++) if (!(m2.field_mask & 1 << i)) return answer({ type: Z.SELECT_PLACE, places: [{ player: i >> 4 ^ m2.player, location: i & 8 ? 8 : 4, sequence: i % 8 }] });
+      throw Error("Rywal: brak wolnej strefy");
+    case z.SELECT_POSITION:
+      return answer({ type: Z.SELECT_POSITION, position: [1, 4, 8, 2].find((x2) => x2 & m2.positions) });
+    case z.SELECT_CHAIN:
+      return answer({ type: Z.SELECT_CHAIN, index: m2.forced ? 0 : null });
+    case z.SELECT_EFFECTYN:
+    case z.SELECT_YESNO:
+      return answer({ type: Z[z[m2.type]], yes: false });
+    case z.SELECT_OPTION:
+      return answer({ type: Z.SELECT_OPTION, index: 0 });
+    case z.SELECT_TRIBUTE:
+      return answer({ type: Z.SELECT_TRIBUTE, indicies: [...Array(m2.min).keys()] });
+    case z.SELECT_UNSELECT_CARD:
+      return answer({ type: Z.SELECT_UNSELECT_CARD, index: m2.can_finish ? null : 0 });
+    case z.SORT_CARD:
+    case z.SORT_CHAIN:
+      return answer({ type: Z.SORT_CARD, order: null });
+    default:
+      throw Error("Tura rywala: nieobs\u0142u\u017Cone " + (z[m2.type] ?? m2.type));
+  }
+}
+function runRival(scenario, { onRival } = {}) {
+  if (!isRivalScenario(scenario)) throw Error("Nieznany scenariusz tury rywala");
+  return (deck, opening, visit, settings = {}) => {
+    let turn = 0;
+    const state = {};
+    const { stopOnTurn, ...rest } = settings;
+    const placed = HANDS[scenario].map((code) => ({ code, location: 2, player: 1, sequence: 0, position: 8 }));
+    run(deck, opening, (m2, snapshot, extra, layout, query) => {
+      if (m2 && turn === 2 && m2.player === 1) {
+        const x2 = rivalMove(m2, query, state);
+        if (x2.label) onRival?.(x2.label);
+        return x2.response;
+      }
+      return visit(m2, snapshot, extra, layout, query);
+    }, { ...rest, opponentDeck: RIVAL_DECK, placed, ownDraw: 0, turns: 2, onMessages(ms, snapshot, layout) {
+      for (const x2 of ms) if (x2.type === z.NEW_TURN) turn++;
+      rest.onMessages?.(ms, snapshot, layout);
+    } });
+  };
+}
+function rivalTracker() {
+  const t = { turn: 0, removed: 0, lps: [8e3, 8e3], feed(ms) {
+    for (const m2 of ms) {
+      if (m2.type === z.NEW_TURN) t.turn++;
+      else if (m2.type === z.MOVE && m2.from.controller === 1 && (m2.from.location === 4 || m2.from.location === 8 && m2.reason & 1) && !(m2.to.controller === 1 && (m2.to.location === 4 || m2.to.location === 8))) t.removed++;
+      else if ((m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) && (m2.player === 0 || m2.player === 1)) t.lps[m2.player] = Math.max(0, t.lps[m2.player] - m2.amount);
+      else if (m2.type === z.RECOVER && (m2.player === 0 || m2.player === 1)) t.lps[m2.player] += m2.amount;
+      else if (m2.type === z.LPUPDATE && (m2.player === 0 || m2.player === 1) && Number.isFinite(m2.lp)) t.lps[m2.player] = m2.lp;
+    }
+  } };
+  return t;
+}
+var rivalField = (query) => [...query(1, 4, 1), ...query(1, 8, 1)].filter(Boolean).length;
+function rivalSummary(board, theirs, tracker2) {
+  return { removed: tracker2.removed, kept: board.monsters.length + board.spells.length + board.hand.length, theirs, lps: tracker2.lps.slice() };
+}
+var rivalEdge = (l3) => l3.kept - l3.theirs;
+
+// battle.js
+var SUMMONED_SKULL2 = 70781052;
+var MYSTICAL_ELF2 = 15025844;
+var RIVAL_DECK2 = Array(40).fill(MYSTICAL_ELF2);
 var FIELDS2 = {
   empty: [],
-  one: [{ code: SUMMONED_SKULL, location: 4, player: 1, sequence: 2, position: 1 }],
-  two: [{ code: SUMMONED_SKULL, location: 4, player: 1, sequence: 2, position: 1 }, { code: MYSTICAL_ELF, location: 4, player: 1, sequence: 1, position: 4 }]
+  one: [{ code: SUMMONED_SKULL2, location: 4, player: 1, sequence: 2, position: 1 }],
+  two: [{ code: SUMMONED_SKULL2, location: 4, player: 1, sequence: 2, position: 1 }, { code: MYSTICAL_ELF2, location: 4, player: 1, sequence: 1, position: 4 }]
 };
 var isScenario = (s) => !!battleScenario(s) && Object.hasOwn(FIELDS2, s);
 var ALL = 771;
@@ -3905,7 +4014,7 @@ function runSecond(scenario) {
     let turn = 0;
     run(deck, opening, (m2, ...rest) => m2 && turn < 3 ? quiet(m2) : visit(m2, ...rest), {
       ...settings,
-      opponentDeck: RIVAL_DECK,
+      opponentDeck: RIVAL_DECK2,
       placed: FIELDS2[scenario],
       ownDraw: 0,
       onMessages(ms, snapshot, layout) {
@@ -3915,7 +4024,7 @@ function runSecond(scenario) {
     });
   };
 }
-var runnerFor = (line) => isScenario(line?.battle) ? runSecond(line.battle) : run;
+var runnerFor = (line, options) => isScenario(line?.battle) ? runSecond(line.battle) : isRivalScenario(line?.rival) ? runRival(line.rival, options) : run;
 function fieldMonsters(query, p2) {
   return query(p2, 4, ALL).map((c, sequence2) => c && { sequence: sequence2, position: c.position, code: c.code, attack: c.attack, defense: c.defense }).filter(Boolean);
 }
@@ -4158,13 +4267,14 @@ function replay(deck, opening, line, frames, settings) {
   const end = line.end != null;
   const burn = burnTracker(settings?.rivalLP), win = line.win === true;
   const dealt = () => line.damage == null || burn.dealt === line.damage;
-  runnerFor(line)(deck, opening, (m2, snapshot) => {
+  const rival = line.rival != null ? rivalTracker() : null;
+  runnerFor(line)(deck, opening, (m2, snapshot, extra, layout, query) => {
     if (win && burn.won) {
       ok2 = i === line.steps.length && dealt() && equal(burn.won, line.board);
       return;
     }
     if (!m2) {
-      ok2 = end && i === line.steps.length && equal(snapshot(), line.board);
+      ok2 = end && i === line.steps.length && equal(snapshot(), line.board) && (!rival || rival.removed === line.removed && rivalField(query) === line.theirs);
       return;
     }
     if (frames && m2.type === z.SELECT_IDLECMD) frames.push({ offset: i, board: snapshot() });
@@ -4177,6 +4287,7 @@ function replay(deck, opening, line, frames, settings) {
     return step.response;
   }, { ...settings, ...end ? { stopOnTurn: 1 } : {}, onMessages(ms, snapshot) {
     burn.feed(ms, snapshot);
+    rival?.feed(ms);
     settings?.onMessages?.(ms, snapshot);
   } });
   if (win && !ok2 && burn.won) ok2 = i === line.steps.length && dealt() && equal(burn.won, line.board);
@@ -4229,7 +4340,8 @@ function optionKey(m2, c) {
   const r = c.response;
   switch (m2.type) {
     case z.SELECT_IDLECMD: {
-      const x2 = { 5: m2.activates, 0: m2.summons, 1: m2.special_summons, 4: m2.spell_sets }[r.action][r.index];
+      const x2 = { 5: m2.activates, 0: m2.summons, 1: m2.special_summons, 4: m2.spell_sets }[r.action]?.[r.index];
+      if (!x2) return "i" + r.action;
       return "i" + r.action + ":" + at(x2) + (r.action === 5 ? ":" + x2.description : "");
     }
     case z.SELECT_CHAIN:
@@ -4355,8 +4467,8 @@ function priority(m2, c, b2) {
   }
   return 5;
 }
-function discover(deck, opening, { budget = 10, width = 4, depth, settings, variants = false, optimize = true, method, endTurn = false, burn = false, battle: battle2 } = {}) {
-  if (method === "deep") return deepen(deck, opening, { budget, depth, settings, variants, endTurn, ...burn ? { burn } : {}, ...battle2 ? { battle: battle2 } : {} });
+function discover(deck, opening, { budget = 10, width = 4, depth, settings, variants = false, optimize = true, method, endTurn = false, burn = false, battle: battle2, rival } = {}) {
+  if (method === "deep") return deepen(deck, opening, { budget, depth, settings, variants, endTurn, ...burn ? { burn } : {}, ...battle2 ? { battle: battle2 } : {}, ...rival ? { rival } : {} });
   depth ??= 128;
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set();
   const root = { children: /* @__PURE__ */ new Map() }, positions = /* @__PURE__ */ new Map();
@@ -4580,6 +4692,16 @@ function battlePriority(m2, c, b2, hint, ctx, order, swing) {
   if (swing && m2.type === z.SELECT_YESNO && Number(m2.description) === 31) return r.yes === (swing.target == null) ? 8 : 3;
   return burnPriority(m2, c, b2, hint, ctx);
 }
+function rivalPriority(m2, c, b2, hint, foes) {
+  const r = c.response;
+  if (m2.type === z.SELECT_CHAIN) return r.index === null ? 5 : foes ? 7 : 4;
+  if (m2.type === z.SELECT_EFFECTYN) return r.yes ? 7 : 3;
+  const base = deepPriority(m2, c, b2, hint);
+  if ((m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD) && r.index !== null && (r.indicies ?? [r.index]).some((i) => (m2.selects ?? m2.select_cards)[i]?.controller === 1)) return base + 3;
+  return base;
+}
+var RIVAL_END = 3;
+var RIVAL_UNIT = 2;
 function deepPriority(m2, c, b2, hint) {
   const r = c.response;
   if (m2.type === z.SELECT_IDLECMD && r.action === 5) {
@@ -4590,15 +4712,18 @@ function deepPriority(m2, c, b2, hint) {
   }
   return priority(m2, c, b2);
 }
-function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline, until, endTurn = false, burn = false, battle: battle2 } = {}) {
+function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline, until, endTurn = false, burn = false, battle: battle2, rival } = {}) {
+  if (rival && (burn || battle2 || !isRivalScenario(rival))) throw Error("Wariant przez tur\u0119 rywala: nieznany scenariusz albo inny wariant naraz");
+  if (rival) endTurn = true;
   if (burn && endTurn) throw Error("Wariant FTK nie \u0142\u0105czy si\u0119 z \u201Edo ko\u0144ca tury\u201D");
   if (battle2 && (burn || endTurn || !isScenario(battle2))) throw Error("Wariant OTK jako drugi: nieznany scenariusz albo inny wariant naraz");
   const track = burn || !!battle2, exit = endTurn ? END_STEP : battle2 ? BP_STEP : null, canExit = endTurn ? canEnd : canBattle;
   if (battle2) start = runSecond(battle2);
+  if (rival) start = runRival(rival);
   depth ??= DEEP_DEPTH;
   const limit = exact ?? budget * DEEP_RUNS, alternatives = 2 + Math.floor(Math.log2(Math.max(2, limit)));
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set(), groups2 = /* @__PURE__ */ new Map();
-  const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0, merged: 0, ...exit ? { finishes: 0 } : {}, ...track ? { damage: 0, wins: 0 } : {} };
+  const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0, merged: 0, ...exit ? { finishes: 0 } : {}, ...track ? { damage: 0, wins: 0 } : {}, ...rival ? { removed: 0 } : {} };
   const pool = [], learned = /* @__PURE__ */ new Map(), failed = /* @__PURE__ */ new Map();
   const states = /* @__PURE__ */ new Map(), decisions = /* @__PURE__ */ new Map();
   const seedPlaces = /* @__PURE__ */ new Map(), shortcuts = [];
@@ -4614,12 +4739,15 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     const sign = (m2, c) => m2.type + "|" + c.label + "|" + (m2.type === z.SELECT_IDLECMD ? "" : chain);
     let dealt = 0, lp = settings?.rivalLP ?? START_LP, won = null;
     let reach = 0, order = null, swing = null;
+    const tracker2 = rival ? rivalTracker() : null;
+    let theirs = 0, acted = 0;
     const rated = (b2) => track ? rate(b2) + (dealt + (won || battle2 && endAt >= 0 ? 0 : BURN_POTENTIAL * (burnPotential(b2) + reach))) / BURN_UNIT + (won ? BURN_WIN : 0) : rate(b2);
     try {
       start(deck, opening, (m2, snapshot, extra, layout, query) => {
         if (won) return;
         if (!m2) {
           final = snapshot();
+          if (rival) theirs = rivalField(query);
           return;
         }
         const idle2 = m2.type === z.SELECT_IDLECMD;
@@ -4641,9 +4769,11 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
             swing = null;
           }
         }
-        const room = endAt < 0 ? depth : depth + END_DEPTH;
-        const available = steps.length < room ? battle2 ? lineChoices(m2, deck) : choices(m2, deck) : [];
-        if (available.cut) issues.add(cutIssue(m2));
+        const later = rival && tracker2.turn >= 2;
+        const room = endAt < 0 ? depth : depth + END_DEPTH * (later ? 2 : 1);
+        const listed = steps.length < room ? battle2 ? lineChoices(m2, deck) : choices(m2, deck) : [];
+        if (listed.cut) issues.add(cutIssue(m2));
+        const available = rival && idle2 && endAt < 0 && listed.length && canExit(m2) ? [...listed, exit] : listed;
         if (idle2 && active) {
           visits++;
           const key3 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current) + (track ? "|" + dealt : "");
@@ -4686,7 +4816,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
           if (open && steps.length <= prefix2.length) seedPlaces.set(place, steps.length);
         }
         let next = prefix2[steps.length];
-        if (exit && endAt < 0 && canExit(m2) && (next ? equal(next, exit) : !available.length)) {
+        if (exit && endAt < 0 && canExit(m2) && (next ? equal(next, exit) : !listed.length)) {
           endAt = steps.length;
           since.push(endTurn ? "end" : "bp");
           steps.push(exit);
@@ -4703,7 +4833,8 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         }
         if (next && !available.some((c) => equal(c, next))) throw Error("Rozbie\u017Cno\u015B\u0107 prefiksu");
         if (!next || open) {
-          const ranked2 = available.map((c) => ({ c, value: (battle2 ? battlePriority(m2, c, current, hint, ctx, order, swing) : burn ? burnPriority(m2, c, current, hint, ctx) : deepPriority(m2, c, current, hint)) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
+          const foes = later && m2.type === z.SELECT_CHAIN && query(1, 4, 1).some(Boolean);
+          const ranked2 = available.map((c) => ({ c, value: (c === exit ? RIVAL_END : battle2 ? battlePriority(m2, c, current, hint, ctx, order, swing) : later ? rivalPriority(m2, c, current, hint, foes) : burn ? burnPriority(m2, c, current, hint, ctx) : deepPriority(m2, c, current, hint)) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
           let options = distinct(m2, ranked2.map((x2) => x2.c)).map((c) => ranked2.find((x2) => x2.c === c));
           stats.merged += ranked2.length - options.length;
           cut += ranked2.length - options.length;
@@ -4715,13 +4846,20 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
           const where = place + "|" + since.join(">");
           options.forEach((x2, i) => {
             if (i === 0) return;
-            if (i > alternatives || repeatsOrder(m2, x2.c) || m2.type === z.SELECT_PLACE && x2.value < options[0].value) {
+            if (i > alternatives && x2.c !== exit || repeatsOrder(m2, x2.c) || m2.type === z.SELECT_PLACE && x2.value < options[0].value) {
               cut++;
               return;
             }
             const seeded = open && steps.length < prefix2.length, gap = x2.value - options[0].value;
             forks.push({ at: steps.length, far: seed ? Math.abs(seed.length - steps.length) : steps.length, c: x2.c, gap: seeded ? Math.min(0, gap) : gap, where, idle: idle2, sign: sign(m2, x2.c) });
           });
+        }
+        if (rival && next === exit) {
+          endAt = steps.length;
+          since.push("end");
+          steps.push(exit);
+          hint = void 0;
+          return exit.response;
         }
         if (available.length > 1) since.push(optionKey(m2, next));
         if (idle2) active++;
@@ -4730,8 +4868,12 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         steps.push(next);
         hint = void 0;
         return next.response;
-      }, { ...settings, ...endTurn ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => {
+      }, { ...settings, ...endTurn && !rival ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => {
         settings?.onMessages?.(ms);
+        if (rival) for (const x2 of ms) {
+          tracker2.feed([x2]);
+          if (x2.type === z.CHAINING && x2.triggering_controller === 0 && tracker2.turn >= 2) acted++;
+        }
         if (track) for (const m2 of ms) {
           if (m2.type === z.DAMAGE && m2.player === 1) {
             dealt += m2.amount;
@@ -4793,14 +4935,16 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
       bestAt = 0;
       bestKey = "";
       for (const t of trail) t.q = -Infinity;
-      if (final && active) {
-        const key3 = JSON.stringify(variants ? [final, steps.map((s) => s.label)] : final);
-        const line = { board: final, steps: steps.slice(), actions: active, score: score(final), value: fieldValue(final), end: endAt };
+      if (final && (active || rival && acted)) {
+        const after = rival ? rivalSummary(final, theirs, tracker2) : null;
+        const key3 = JSON.stringify(variants ? [final, steps.map((s) => s.label)] : final) + (after ? "|" + JSON.stringify(after) : "");
+        const line = { board: final, steps: steps.slice(), actions: active, score: score(final), value: fieldValue(final), end: endAt, ...after ? { rival, ...after } : {} };
         const old = boards.get(key3);
         if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
-        best = rate(final);
+        best = rate(final) + (after ? RIVAL_UNIT * rivalEdge(after) + (after.lps[0] - START_LP) / START_LP : 0);
         bestAt = endAt;
-        bestKey = JSON.stringify(final);
+        bestKey = after ? key3 : JSON.stringify(final);
+        if (after) stats.removed = Math.max(stats.removed, after.removed);
       }
     }
     let tail = joined?.tail ?? -Infinity, tailKey = joined?.key ?? "";
@@ -4897,7 +5041,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     origin2 = f;
   }
   cut += pool.length;
-  const lines = [...boards.values()].sort((a, b2) => (track ? Number(!!b2.win) - Number(!!a.win) || b2.damage - a.damage : 0) || b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
+  const lines = [...boards.values()].sort((a, b2) => (rival ? rivalEdge(b2) - rivalEdge(a) : 0) || (track ? Number(!!b2.win) - Number(!!a.win) || b2.damage - a.damage : 0) || b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
   stats.positions = states.size;
   return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen], shortcuts };
 }
@@ -5576,7 +5720,7 @@ function lookup(ids2) {
   }
   return cards;
 }
-var shown = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
+var shown2 = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
 function lesson(deck, opening, line, settings = {}, onChoice) {
   const frames = [], draws = [], picks = [];
   let pos = 0, ok2 = false;
@@ -5587,6 +5731,9 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
   const lps = [];
   const battle2 = typeof line.battle === "string", bp = Number.isInteger(line.bp) ? line.bp : -1;
   let fighting = null, swing = null;
+  const rivalLine = typeof line.rival === "string", rv = rivalLine ? rivalTracker() : null, both = [];
+  let theirs = 0;
+  const seen = battle2 || rivalLine;
   const close = () => {
     if (!ok2 && win && winFrame && pos === line.steps.length && equal(burn.won, line.board)) {
       frames.push(winFrame);
@@ -5594,24 +5741,32 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
       ok2 = true;
     }
   };
-  runnerFor(line)(deck, opening, (m2, snapshot, extra, layout) => {
+  runnerFor(line, { onRival: (label2) => {
+    const f = frames.at(-1);
+    if (f?.phase === "rival") f.rivalMoves.push({ at: f.moves.length, label: label2 });
+  } })(deck, opening, (m2, snapshot, extra, layout, query) => {
     if (win && burn.won) {
       close();
       return;
     }
     if (!m2) {
       ok2 = end && pos === line.steps.length && equal(snapshot(), line.board);
-      frames.push({ ...layout(), ...snapshot(), ...battle2 ? { rival: layout(1).m } : {}, moves: [], notes: [], quizzes: [] });
+      frames.push({ ...layout(), ...snapshot(), ...seen ? { rival: layout(1).m } : {}, moves: [], notes: [], quizzes: [] });
       lps.push(burn.lp);
+      if (rv) {
+        both.push(rv.lps.slice());
+        theirs = rivalField(query);
+      }
       return;
     }
     const step = line.steps[pos];
     const opts = lineChoices(m2, deck, step);
     if (m2.type === z.SELECT_IDLECMD) {
       fighting = null;
-      const frame = { ...layout(), ...snapshot(), ...battle2 ? { rival: layout(1).m } : {}, moves: [], notes: [], quizzes: [] };
+      const frame = { ...layout(), ...snapshot(), ...seen ? { rival: layout(1).m } : {}, moves: [], notes: [], quizzes: [] };
       frames.push(frame);
       lps.push(burn.lp);
+      if (rv) both.push(rv.lps.slice());
     }
     if (!step) {
       ok2 = !end && !win && m2.type === z.SELECT_IDLECMD && equal(snapshot(), line.board);
@@ -5639,8 +5794,8 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
     onChoice?.(m2, step);
     const note = track.decide(m2, step);
     const f = frames.at(-1);
-    if (f && shown(step)) {
-      const unique = [...new Set(opts.filter(shown).map((c) => c.label))];
+    if (f && shown2(step)) {
+      const unique = [...new Set(opts.filter(shown2).map((c) => c.label))];
       if (unique.length > 1) {
         const alternatives = unique.filter((v2) => v2 !== step.label).slice(0, 3);
         f.quizzes.push({ at: f.moves.length, options: [step.label, ...alternatives], notes: alternatives.map((v2) => track.option(m2, opts.find((c) => c.label === v2))) });
@@ -5652,6 +5807,15 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
     return step.response;
   }, { ...settings, ...end ? { stopOnTurn: 1 } : {}, onMessages(ms, snapshot, layout) {
     track.feed(ms);
+    if (rv) {
+      const before = rv.turn;
+      rv.feed(ms);
+      if (before < 2 && rv.turn >= 2 && frames.at(-1)?.phase === "end") {
+        frames.push({ ...layout(), ...snapshot(), rival: layout(1).m, phase: "rival", moves: [], notes: [], quizzes: [], rivalMoves: [] });
+        lps.push(burn.lp);
+        both.push(rv.lps.slice());
+      }
+    }
     if (fighting) for (const x2 of ms) {
       if (x2.type === z.ATTACK) {
         const at2 = (c, p2) => c && c.location === 4 ? layout(p2).m[c.sequence]?.[0] ?? null : null;
@@ -5670,7 +5834,21 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
   if (burn.dealt || battle2) frames.forEach((f, i) => {
     f.lp = lps[i];
   });
-  return { opening, frames, draws, picks, score: line.score, ...end ? { end: line.end } : {}, ...battle2 ? { battle: line.battle, ...bp >= 0 ? { bp } : {} } : {}, ...burn.dealt || battle2 ? { damage: burn.dealt, lp: burn.lp } : {}, ...win ? { win: true } : {} };
+  if (rv) frames.forEach((f, i) => {
+    f.lps = both[i];
+  });
+  return {
+    opening,
+    frames,
+    draws,
+    picks,
+    score: line.score,
+    ...end ? { end: line.end } : {},
+    ...battle2 ? { battle: line.battle, ...bp >= 0 ? { bp } : {} } : {},
+    ...burn.dealt || battle2 ? { damage: burn.dealt, lp: burn.lp } : {},
+    ...win ? { win: true } : {},
+    ...rv ? { rival: line.rival, ...rivalSummary(frames.at(-1), theirs, rv) } : {}
+  };
 }
 function annotate(deck, line) {
   const steps = [], end = Number.isInteger(line.end), win = line.win === true, burn = burnTracker(), battle2 = typeof line.battle === "string";
@@ -5695,7 +5873,7 @@ function annotate(deck, line) {
   }, { ...end ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => burn.feed(ms, snapshot) });
   if (win && !board && burn.won && steps.length === line.picks.length) board = burn.won;
   if (!board) throw Error("Brak zapisanej decyzji");
-  const fresh = lesson(deck, line.opening, { steps, board, ...end ? { end: line.end } : {}, ...battle2 ? { battle: line.battle, ...Number.isInteger(line.bp) ? { bp: line.bp } : {} } : {}, ...win ? { win: true } : {} });
+  const fresh = lesson(deck, line.opening, { steps, board, ...end ? { end: line.end } : {}, ...typeof line.rival === "string" ? { rival: line.rival } : {}, ...battle2 ? { battle: line.battle, ...Number.isInteger(line.bp) ? { bp: line.bp } : {} } : {}, ...win ? { win: true } : {} });
   if (fresh.frames.length !== line.frames.length || fresh.frames.some((f, i) => !equal(f.moves, line.frames[i].moves))) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia");
   return { notes: fresh.frames.map((f) => f.notes), alts: fresh.frames.map((f) => f.quizzes.map((q2) => q2.notes)) };
 }
@@ -6928,7 +7106,7 @@ var hash = (picks) => {
   for (const p2 of picks) h = Math.imul(h ^ p2 + 1, 16777619) >>> 0;
   return h.toString(36);
 };
-var shown2 = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
+var shown3 = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
 function record(deck, opening, raw, tag, source, extra) {
   extra ??= {};
   if (!replay(deck, opening, raw)) throw Error("Kontrolne odtworzenie da\u0142o inne pole.");
@@ -6936,7 +7114,7 @@ function record(deck, opening, raw, tag, source, extra) {
   let total2 = 0;
   const route = lesson(deck, opening, { ...raw, score: score(raw.board) }, {}, (m2, step) => {
     at2.push(total2);
-    if (shown2(step)) total2++;
+    if (shown3(step)) total2++;
   });
   if (raw.end != null) at2.splice(raw.end, 0, at2[raw.end] ?? total2);
   const said = /* @__PURE__ */ new Map();
@@ -7152,16 +7330,16 @@ function followMoves(deck, opening, moves, hint, endMove = null) {
       return;
     }
     const h = aligned && hint[steps.length] !== void 0 ? optionAt(m2, options, hint[steps.length]) : null;
-    let step = h && (!shown2(h) || h.label === moves[k]) ? h : null;
+    let step = h && (!shown3(h) || h.label === moves[k]) ? h : null;
     if (!step) {
       aligned = false;
-      step = options.find((c) => shown2(c) && c.label === moves[k]) ?? (m2.type === z.ANNOUNCE_CARD && !m2.player && /^Zadeklaruj · /.test(moves[k] ?? "") ? declareNamed(m2, moves[k].slice(13)) : null) ?? options.find((c) => !shown2(c));
+      step = options.find((c) => shown3(c) && c.label === moves[k]) ?? (m2.type === z.ANNOUNCE_CARD && !m2.player && /^Zadeklaruj · /.test(moves[k] ?? "") ? declareNamed(m2, moves[k].slice(13)) : null) ?? options.find((c) => !shown3(c));
     }
     if (!step || steps.length >= MANUAL_STEPS) {
       fail = steps.length + 1;
       return;
     }
-    if (shown2(step)) k++;
+    if (shown3(step)) k++;
     steps.push(step);
     return step.response;
   }, endMove != null ? { stopOnTurn: 1 } : void 0);
@@ -7198,7 +7376,7 @@ function importEntry(deck, e2, fileDeck) {
       throw refuse("illegal", err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/, "decyzja nielegalna w kroku $1"));
     }
     if (moves) {
-      const mine = raw.steps.filter((s, i2) => shown2(s) && i2 !== raw.end), i = mine.findIndex((s, i2) => s.label !== moves[i2]);
+      const mine = raw.steps.filter((s, i2) => shown3(s) && i2 !== raw.end), i = mine.findIndex((s, i2) => s.label !== moves[i2]);
       if (i >= 0 || mine.length !== moves.length) {
         const j2 = i < 0 ? Math.min(mine.length, moves.length) : i;
         throw refuse("illegal", "decyzja nielegalna w kroku " + (mine[j2] ? raw.steps.indexOf(mine[j2]) + 1 : raw.steps.length) + " \u2022 w tej talii znaczy \u201E" + (mine[j2]?.label ?? "koniec") + "\u201D, w pliku \u201E" + (moves[j2] ?? "koniec") + "\u201D");
@@ -8103,12 +8281,12 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   };
   const potential = /* @__PURE__ */ new Map();
   let dealt = -1;
-  const shown3 = /* @__PURE__ */ new Map(), show = (code) => {
-    if (code) shown3.set(code, (shown3.get(code) || 0) + 1);
+  const shown4 = /* @__PURE__ */ new Map(), show = (code) => {
+    if (code) shown4.set(code, (shown4.get(code) || 0) + 1);
   };
   function options(m2, value2) {
     if (m2.type !== z.ANNOUNCE_CARD) return choices(m2, deck);
-    const counts = new Map(shown3);
+    const counts = new Map(shown4);
     for (const location of [2, 4, 8, 16, 32]) for (const c of value2.query(1, location)) if (c && (location === 16 || (location === 2 ? c.isPublic : !(c.position & 10) || c.isPublic))) counts.set(c.code, (counts.get(c.code) || 0) + 2);
     const step = declareGuess(m2, deck, counts);
     return step ? [step] : choices(m2, deck);
@@ -9495,12 +9673,12 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       }
       if (m2.type === z.CHAIN_END) aiFresh.clear();
       if (m2.type === z.CONFIRM_CARDS && m2.player === 1) {
-        const shown3 = m2.cards.filter((c) => c.controller === 0 && c.location === 2 && c.code);
-        for (const c of shown3) {
+        const shown4 = m2.cards.filter((c) => c.controller === 0 && c.location === 2 && c.code);
+        for (const c of shown4) {
           aiSeen.add(c.sequence);
           aiPublic.add(c.code);
         }
-        const cards = shown3.filter((c) => !aiFresh.has(c.code));
+        const cards = shown4.filter((c) => !aiFresh.has(c.code));
         if (cards.length) log.push({ label: "AI pokazuje " + (cards.length > 1 ? "karty" : "kart\u0119") + " z r\u0119ki \xB7 " + cards.map((c) => name(c.code)).join(" + "), note: null, cards: [], meta: { line: null, phase, turn, open: true, reveal: true, codes: cards.map((c) => c.code) } });
       }
       if (m2.type === z.CHAIN_END) chain.length = 0;
@@ -9672,11 +9850,11 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         if (!move) return finish(z[m2.type] ?? "ai-prompt", last);
         response = move.step.response;
         if (move.silent) continue;
-        const shown3 = note(m2, move.step, move);
-        if (shown3 && move.against != null) Object.assign(log.at(-1).meta, { against: move.against, why: move.why });
-        if (shown3 && move.open) log.at(-1).meta.open = true;
-        if (shown3 && move.ep) log.at(-1).meta.ep = true;
-        if (shown3 && single && active === 0) paused = true;
+        const shown4 = note(m2, move.step, move);
+        if (shown4 && move.against != null) Object.assign(log.at(-1).meta, { against: move.against, why: move.why });
+        if (shown4 && move.open) log.at(-1).meta.open = true;
+        if (shown4 && move.ep) log.at(-1).meta.ep = true;
+        if (shown4 && single && active === 0) paused = true;
       }
       return finish("step-limit", last);
     } catch (e2) {
@@ -9840,10 +10018,11 @@ async function init(data) {
   globalThis.scripts = scripts;
   send({ type: "ready" });
 }
-function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false, burn = false, battle2 = null) {
+function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false, burn = false, battle2 = null, rival = null) {
   if (battle2 != null && !battleScenario(battle2)) throw Error("Nieznany scenariusz pola rywala");
-  const otk = deep && battle2 ? battle2 : null;
-  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0, endTurn: deep && endTurn && !burn && !otk, ...deep && burn && !otk ? { burn: true } : {}, ...otk ? { battle: otk } : {} });
+  if (rival != null && !rivalScenario(rival)) throw Error("Nieznany scenariusz tury rywala");
+  const otk = deep && battle2 ? battle2 : null, through = deep && rival && !otk ? rival : null;
+  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0, endTurn: deep && endTurn && !burn && !otk && !through, ...deep && burn && !otk && !through ? { burn: true } : {}, ...otk ? { battle: otk } : {}, ...through ? { rival: through } : {} });
   if (dual && !deep) {
     const old = discover(deck, opening, { budget, width: 4, optimize: false });
     r.runs += old.runs;
@@ -9869,8 +10048,8 @@ function analyze(deck, opening, budget, target, reference, dual = false, simulat
   };
   if (!reference) for (const { best: l3, boss } of pickFields(r.lines, card, { usable })) {
     const route = routes.get(l3);
-    if (simulate3 && !route.win && !route.battle) route.next = followup(deck, route);
-    for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]) ids2.add(id);
+    if (simulate3 && !route.win && !route.battle && !route.rival) route.next = followup(deck, route);
+    for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished, ...(f.rival || []).filter(Boolean).map((x2) => x2[0])]) ids2.add(id);
     lines.push({ ...route, key: opening.join("-") + "_" + lines.length, tags: [], ...boss ? { boss } : {} });
   }
   const coverage = { opening, runs: r.runs, issues: r.issues, stats: r.stats };
@@ -9899,7 +10078,8 @@ self.onmessage = async ({ data }) => {
     const { deck, all: all2 } = session;
     const full = data.line;
     if (isBattleLine(full) && data.type !== "describe") throw Error("Linia OTK jako drugi: to zadanie dzia\u0142a tylko na liniach tury 1.");
-    if (Array.isArray(data.library)) data.library = data.library.filter((l3) => !isBattleLine(l3));
+    if (isRivalLine(full) && data.type !== "describe") throw Error("Linia przez tur\u0119 rywala: to zadanie dzia\u0142a tylko na liniach tury 1.");
+    if (Array.isArray(data.library)) data.library = data.library.filter((l3) => !isBattleLine(l3) && !isRivalLine(l3));
     if (data.line && typeof data.line === "object") data.line = mainLine(data.line);
     if (Array.isArray(data.library) && data.type !== "train") data.library = data.library.map(mainLine);
     if (data.type === "pressure") {
@@ -10083,7 +10263,7 @@ self.onmessage = async ({ data }) => {
     if (data.type === "job") {
       const opening = all2[data.index];
       if (!opening) throw Error("Brak otwarcia");
-      return send({ type: "result", index: data.index, ...analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate, data.deep === true, data.end === true, data.burn === true, data.deep === true && data.battle != null ? data.battle : null) });
+      return send({ type: "result", index: data.index, ...analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate, data.deep === true, data.end === true, data.burn === true, data.deep === true && data.battle != null ? data.battle : null, data.deep === true && data.rival != null ? data.rival : null) });
     }
     if (data.type !== "go") throw Error("Nieznane zadanie");
     const jobs = all2.filter((h) => scope === "all" || scope === "solo" && h.length === 1 || scope === "pairs" && h.length === 2);
