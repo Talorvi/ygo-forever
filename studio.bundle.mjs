@@ -5790,21 +5790,38 @@ function optionCards(m2, r) {
   else if (m2.type === z.SELECT_UNSELECT_CARD) list2 = [m2.select_cards[r.index]];
   return list2.map(at2).filter(Boolean);
 }
-function manualState(deck, hand, picks = []) {
+function closing(m2, options) {
+  if (m2.type === z.SELECT_CHAIN && !m2.forced) return options.find((c) => c.response.index === null);
+  if (m2.type === z.SELECT_EFFECTYN || m2.type === z.SELECT_YESNO) return options.find((c) => c.response.yes === false) ?? options[0];
+  return options[0];
+}
+var endOf = (picks, end) => {
+  if (end == null) return null;
+  if (!Number.isInteger(end) || end < 0 || end >= picks.length) throw Error("Nieprawid\u0142owy zapis decyzji.");
+  return end;
+};
+function manualState(deck, hand, picks = [], end = null) {
   const opening = manualHand(deck, hand);
   checkPicks(picks);
+  end = endOf(picks, end);
   const track = stepTracker(), motion = motionRecorder(z), done = [], trail = [], ids2 = /* @__PURE__ */ new Set();
   let frame = null, prompt = null, issue = null, stages = 0, stats = null;
   run(deck, opening, (m2, snapshot, extra, layout, query) => {
+    if (!m2) {
+      frame = { ...layout(), ...snapshot() };
+      stats = boardStats([{ m: query(0, 4, boardFlags()), s: query(0, 8, boardFlags()) }], card)[0];
+      prompt = { type: null, idle: false, over: true, title: "Koniec tury \u2022 pole po End Phase", min: null, max: null, toEnd: null, options: [] };
+      return;
+    }
     const options = choices(m2, deck), idle2 = m2.type === z.SELECT_IDLECMD;
-    const n2 = done.length;
+    const n2 = done.length, late = end != null && n2 > end;
     let index2 = picks[n2];
     const declare = m2.type === z.ANNOUNCE_CARD && !m2.player;
     if (index2 === void 0 && !idle2 && !declare && options.length === 1 && n2 < MANUAL_STEPS) index2 = 0;
     if (index2 !== void 0) {
-      const step = optionAt(m2, options, index2);
-      if (!step) throw Error(index2 < 0 ? "Decyzja " + (n2 + 1) + ": tej nazwy karty nie mo\u017Cna tu zadeklarowa\u0107." : "Decyzja " + (n2 + 1) + " nie ma opcji nr " + (index2 + 1) + ".");
-      trail.push({ label: step.label, note: track.decide(m2, step), forced: !idle2 && !declare && options.length === 1, idle: idle2, stage: stages, ...m2.player ? { rival: true } : {} });
+      const turn = end === n2, step = optionAtEnd(m2, options, index2, turn);
+      if (!step) throw Error(turn ? "Decyzja " + (n2 + 1) + ": w tym miejscu nie mo\u017Cna zako\u0144czy\u0107 tury." : index2 < 0 ? "Decyzja " + (n2 + 1) + ": tej nazwy karty nie mo\u017Cna tu zadeklarowa\u0107." : "Decyzja " + (n2 + 1) + " nie ma opcji nr " + (index2 + 1) + ".");
+      trail.push({ label: step.label, note: turn ? null : track.decide(m2, step), forced: !idle2 && !declare && options.length === 1, idle: idle2, stage: stages, ...m2.player ? { rival: true } : {}, ...turn ? { end: true } : {}, ...late ? { late: true } : {} });
       if (idle2) stages++;
       if (idle2 || declare || options.length !== 1) motion.reset();
       motion.mark(n2);
@@ -5818,9 +5835,10 @@ function manualState(deck, hand, picks = []) {
     prompt = {
       type: m2.type,
       idle: idle2,
-      title: TITLES[m2.type] || "Decyzja silnika",
+      title: (late ? "End Phase \u2022 " : "") + (TITLES[m2.type] || "Decyzja silnika"),
       min: m2.min ?? null,
       max: m2.max ?? null,
+      toEnd: end == null && !issue && stages > 0 && canEnd(m2) ? options.length : null,
       // Deklaracja nazwy: filtr silnika dla wyszukiwarki i jawne karty drugiej strony jako skróty.
       ...declare && !issue ? { declare: { opcodes: m2.opcodes.map(String), seen: declareSeen(m2, seenCounts(snapshot(1))) } } : {},
       options: issue ? [] : options.map((c, index3) => ({ index: index3, label: c.label, note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
@@ -5828,7 +5846,7 @@ function manualState(deck, hand, picks = []) {
   }, { onMessages: (ms) => {
     track.feed(ms);
     motion.feed(ms);
-  } });
+  }, ...end != null ? { stopOnTurn: 1 } : {} });
   if (!frame) throw Error("Silnik zako\u0144czy\u0142 rozgrywk\u0119 przed kolejn\u0105 decyzj\u0105.");
   for (const key3 of ["monsters", "spells", "hand", "grave", "banished", "x"]) for (const id of frame[key3]) ids2.add(id);
   for (const t of trail) for (const id of [t.note?.c, ...t.note?.ids || [], t.note?.e?.[0], t.note?.q?.[0]]) if (id) ids2.add(id);
@@ -5844,8 +5862,11 @@ function manualState(deck, hand, picks = []) {
     issue,
     stages,
     events: done.length ? motion.take() : [],
-    // Zakończyć można tylko w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji.
-    canEnd: prompt.idle && stages > 0,
+    // Zakończyć można w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji, albo po przejściu do End Phase
+    // (w jej trakcie reszta decyzji dogrywa się odmową, a linia kończy się z turą).
+    canEnd: end != null || prompt.idle && stages > 0,
+    end,
+    over: !!prompt.over,
     value: value(frame),
     interactions: boardEffects(frame, card).interactions.length,
     cards: lookup([...ids2].filter((id) => !known.has(id)))
@@ -5863,23 +5884,34 @@ function seenCounts(b2) {
   }
   return counts;
 }
-function manualSteps(deck, opening, picks) {
+function manualSteps(deck, opening, picks, end = null, finish = false) {
   checkPicks(picks);
+  end = endOf(picks, end);
   const steps = [];
   let board;
   run(deck, opening, (m2, snapshot) => {
-    if (steps.length === picks.length) {
-      if (m2.type !== z.SELECT_IDLECMD) throw Error("Linia nie ko\u0144czy si\u0119 w swobodnej decyzji Main Phase 1.");
-      board = snapshot();
+    if (!m2) {
+      if (end != null && steps.length >= picks.length) board = snapshot();
       return;
     }
-    const step = optionAt(m2, choices(m2, deck), picks[steps.length]);
+    if (steps.length >= picks.length) {
+      if (end == null) {
+        if (m2.type !== z.SELECT_IDLECMD) throw Error("Linia nie ko\u0144czy si\u0119 w swobodnej decyzji Main Phase 1.");
+        board = snapshot();
+        return;
+      }
+      const step2 = finish && steps.length < MANUAL_STEPS ? closing(m2, choices(m2, deck)) : null;
+      if (!step2) throw Error("Linia do ko\u0144ca tury nie dochodzi do ko\u0144ca End Phase.");
+      steps.push(step2);
+      return step2.response;
+    }
+    const step = optionAtEnd(m2, choices(m2, deck), picks[steps.length], end === steps.length);
     if (!step) throw Error("Decyzja " + (steps.length + 1) + " nie jest legalna w silniku.");
     steps.push(step);
     return step.response;
-  });
+  }, end != null ? { stopOnTurn: 1 } : void 0);
   if (!board) throw Error("Silnik zako\u0144czy\u0142 rozgrywk\u0119 przed ko\u0144cem linii.");
-  return { steps, board };
+  return { steps, board, ...end != null ? { end } : {} };
 }
 var hash = (picks) => {
   let h = 2166136261;
@@ -5896,6 +5928,7 @@ function record(deck, opening, raw, tag, source, extra) {
     at2.push(total2);
     if (shown2(step)) total2++;
   });
+  if (raw.end != null) at2.splice(raw.end, 0, at2[raw.end] ?? total2);
   const said = /* @__PURE__ */ new Map();
   const notes = [...cleanRemarks(extra.remarks, total2), ...cleanRemarks(extra.marks, at2.length).map(([i, t]) => [Math.min(at2[i], total2 - 1), t])].sort((a, b2) => a[0] - b2[0]);
   for (const [i, t] of notes) said.set(i, said.has(i) ? (said.get(i) + " / " + t).slice(0, 600) : t);
@@ -5914,10 +5947,10 @@ function record(deck, opening, raw, tag, source, extra) {
     cards: lookup([...ids2].filter((id) => !known.has(id)))
   };
 }
-function manualLine(deck, hand, picks, source = { kind: "manual" }, extra) {
+function manualLine(deck, hand, picks, source = { kind: "manual" }, extra, end = null) {
   const opening = manualHand(deck, hand);
   if (!picks.length) throw Error("Linia nie ma \u017Cadnej decyzji.");
-  return record(deck, opening, manualSteps(deck, opening, picks), "m", source, extra);
+  return record(deck, opening, manualSteps(deck, opening, picks, end, true), "m", source, extra);
 }
 function manualImport(deck, text) {
   let data;
@@ -5931,7 +5964,8 @@ function manualImport(deck, text) {
   if (!data.opening.every(Number.isInteger)) throw Error("Nieprawid\u0142owa r\u0119ka startowa.");
   const opening = manualHand(deck, data.opening);
   if (!data.picks.length) throw Error("Linia nie ma \u017Cadnej decyzji.");
-  const raw = manualSteps(deck, opening, data.picks);
+  if (data.end != null && !Number.isInteger(data.end)) throw Error("Nieprawid\u0142owy zapis kroku End Phase (end).");
+  const raw = manualSteps(deck, opening, data.picks, data.end ?? null);
   if (Array.isArray(data.labels)) {
     const i = raw.steps.findIndex((s, i2) => s.label !== data.labels[i2]);
     if (i >= 0 || data.labels.length !== raw.steps.length) throw Error("Decyzja " + ((i < 0 ? raw.steps.length : i) + 1) + " znaczy w tej talii co\u015B innego ni\u017C w pliku (" + (raw.steps[i]?.label ?? "koniec") + " zamiast " + (data.labels[i] ?? "koniec") + ").");
@@ -6022,12 +6056,26 @@ function variantsAround(deck, line, { budget = 6, better: better2 = 3, shorter =
 var LIST_VERSION = 2;
 var refuse = (code, reason) => Object.assign(Error(reason), { code });
 var sorted = (ids2) => ids2.filter(Boolean).sort((a, b2) => a - b2);
-function followMoves(deck, opening, moves, hint) {
+function followMoves(deck, opening, moves, hint, endMove = null) {
   const steps = [];
-  let board, k = 0, aligned = true, fail = null;
+  let board, k = 0, aligned = true, fail = null, end = null;
   run(deck, opening, (m2, snapshot) => {
+    if (!m2) {
+      if (end != null && k === moves.length) board = snapshot();
+      return;
+    }
     const options = choices(m2, deck);
-    if (k === moves.length && m2.type === z.SELECT_IDLECMD) {
+    if (endMove != null && end == null && k === endMove && m2.type === z.SELECT_IDLECMD) {
+      if (!canEnd(m2) || steps.length >= MANUAL_STEPS) {
+        fail = steps.length + 1;
+        return;
+      }
+      end = steps.length;
+      aligned = false;
+      steps.push(END_STEP);
+      return END_STEP.response;
+    }
+    if (endMove == null && k === moves.length && m2.type === z.SELECT_IDLECMD) {
       board = snapshot();
       return;
     }
@@ -6044,14 +6092,15 @@ function followMoves(deck, opening, moves, hint) {
     if (shown2(step)) k++;
     steps.push(step);
     return step.response;
-  });
-  if (!board) throw refuse("illegal", "decyzja nielegalna w kroku " + (fail ?? steps.length + 1) + (moves[k] ? " \u2022 plik oczekuje \u201E" + moves[k] + "\u201D" : " \u2022 linia nie ko\u0144czy si\u0119 w swobodnej decyzji"));
-  return { steps, board };
+  }, endMove != null ? { stopOnTurn: 1 } : void 0);
+  if (!board) throw refuse("illegal", "decyzja nielegalna w kroku " + (fail ?? steps.length + 1) + (moves[k] ? " \u2022 plik oczekuje \u201E" + moves[k] + "\u201D" : endMove != null ? " \u2022 linia nie ko\u0144czy si\u0119 z tur\u0105" : " \u2022 linia nie ko\u0144czy si\u0119 w swobodnej decyzji"));
+  return { steps, board, ...end != null ? { end } : {} };
 }
 function importEntry(deck, e2, fileDeck) {
   if (!e2 || !Array.isArray(e2.opening) || !Array.isArray(e2.picks) || !e2.opening.every(Number.isInteger)) throw refuse("format", "brak r\u0119ki startowej (opening) lub decyzji (picks)");
   if (!e2.picks.length) throw refuse("format", "linia nie ma \u017Cadnej decyzji");
   checkPicks(e2.picks);
+  if (e2.end != null && !(Number.isInteger(e2.end) && e2.end >= 0 && e2.end < e2.picks.length)) throw refuse("format", "nieprawid\u0142owy zapis kroku End Phase (end)");
   if (e2.labels || !e2.moves && e2.frames) return { ...manualImport(deck, e2), how: "exact" };
   const have = /* @__PURE__ */ new Set([...deck.main, ...deck.extra]);
   const used = [.../* @__PURE__ */ new Set([...e2.opening, ...Array.isArray(e2.cards) ? e2.cards.filter(Number.isInteger) : []])];
@@ -6072,21 +6121,21 @@ function importEntry(deck, e2, fileDeck) {
   let raw, how = "exact";
   try {
     try {
-      raw = manualSteps(deck, opening, e2.picks);
+      raw = manualSteps(deck, opening, e2.picks, e2.end ?? null);
     } catch (err) {
       throw refuse("illegal", err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/, "decyzja nielegalna w kroku $1"));
     }
     if (moves) {
-      const mine = raw.steps.filter(shown2), i = mine.findIndex((s, i2) => s.label !== moves[i2]);
+      const mine = raw.steps.filter((s, i2) => shown2(s) && i2 !== raw.end), i = mine.findIndex((s, i2) => s.label !== moves[i2]);
       if (i >= 0 || mine.length !== moves.length) {
         const j2 = i < 0 ? Math.min(mine.length, moves.length) : i;
         throw refuse("illegal", "decyzja nielegalna w kroku " + (mine[j2] ? raw.steps.indexOf(mine[j2]) + 1 : raw.steps.length) + " \u2022 w tej talii znaczy \u201E" + (mine[j2]?.label ?? "koniec") + "\u201D, w pliku \u201E" + (moves[j2] ?? "koniec") + "\u201D");
       }
     }
   } catch (err) {
-    if (!differs || !e2.field || !moves?.length || !moves.every((x2) => typeof x2 === "string")) throw err;
+    if (!differs || !e2.field || !moves?.length || !moves.every((x2) => typeof x2 === "string") || e2.end != null && !Number.isInteger(e2.endMove)) throw err;
     try {
-      raw = followMoves(deck, opening, moves, e2.picks);
+      raw = followMoves(deck, opening, moves, e2.picks, e2.end != null ? e2.endMove : null);
     } catch (again) {
       throw refuse(again.code || "illegal", again.message + (differs ? " \u2022 lista talii r\xF3\u017Cni si\u0119 od tej z pliku" : ""));
     }
@@ -6121,9 +6170,11 @@ function manualImportList(deck, text) {
   });
   return { version: Number(data.version) || 1, title: typeof data.deck?.title === "string" ? data.deck.title.slice(0, 120) : "", results };
 }
-function textDrive(deck, hand, texts, { picks = [], meta = [], cur = 0, pick, auto = true, autoPass = true } = {}) {
+var END_TEXT = /\bend phase\b|\bkoniec tury\b|zako[nń]cz(?:enie|yć)? tur/i;
+function textDrive(deck, hand, texts, { picks = [], meta = [], cur = 0, pick, auto = true, autoPass = true, end = null } = {}) {
   const opening = manualHand(deck, hand);
   checkPicks(picks);
+  let ended = endOf(picks, end);
   if (!Array.isArray(texts) || !texts.length || texts.length > 120) throw Error("Combo z tekstu ma od 1 do 120 krok\xF3w.");
   const matcher = cardMatcher([.../* @__PURE__ */ new Set([...deck.main, ...deck.extra])].map((id) => ({ id, name: card(id)?.name })));
   const steps = comboSteps(texts.map((t) => String(t).slice(0, 300)), matcher);
@@ -6135,12 +6186,16 @@ function textDrive(deck, hand, texts, { picks = [], meta = [], cur = 0, pick, au
     return -1;
   };
   run(deck, opening, (m2, snapshot) => {
+    if (!m2) {
+      stop = { why: "end", options: [] };
+      return;
+    }
     const options = choices(m2, deck), idle2 = m2.type === z.SELECT_IDLECMD, n2 = done.length;
     const take = (index2, how) => {
-      const step = optionAt(m2, options, index2);
+      const turn = ended === n2, step = optionAtEnd(m2, options, index2, turn);
       if (!step) throw Error("Decyzja " + (n2 + 1) + " nie ma opcji nr " + (index2 + 1) + ".");
       if (how !== "forced") used[at2].add(step.label);
-      track.decide(m2, step);
+      if (!turn) track.decide(m2, step);
       done.push(index2);
       marks.push({ how, step: at2 });
       return step.response;
@@ -6157,6 +6212,13 @@ function textDrive(deck, hand, texts, { picks = [], meta = [], cur = 0, pick, au
     if (n2 === picks.length && picks.length) at2 = Math.max(0, Math.min(last, cur | 0));
     if (!idle2 && options.length === 1) return take(0, "forced");
     const view = options.map((c, index2) => ({ index: index2, label: c.label, note: track.preview(m2, c) }));
+    if (manual != null && manual === options.length && idle2 && ended == null && canEnd(m2)) {
+      manual = null;
+      ended = n2;
+      const to = steps.findIndex((s, i) => i >= at2 && END_TEXT.test(s.text));
+      if (to >= 0) at2 = to;
+      return take(options.length, "manual");
+    }
     if (manual != null) {
       const o3 = view[manual], next2 = ahead();
       manual = null;
@@ -6176,19 +6238,26 @@ function textDrive(deck, hand, texts, { picks = [], meta = [], cur = 0, pick, au
       stop = { why: "many", options: r.many, ...r.next ? { next } : {} };
       return;
     }
+    const toEnd = END_TEXT.test(steps[at2].text) ? at2 : at2 < last && (used[at2].size || !steps[at2].mentions.length) && END_TEXT.test(steps[at2 + 1].text) ? at2 + 1 : -1;
+    if (idle2 && ended == null && n2 > 0 && toEnd >= 0 && canEnd(m2)) {
+      at2 = toEnd;
+      ended = n2;
+      return take(options.length, "text");
+    }
     const out = m2.type === z.SELECT_CHAIN ? options.findIndex((c) => c.label === "Pas") : m2.type === z.SELECT_UNSELECT_CARD ? options.findIndex((c) => c.label === "Zatwierd\u017A") : -1;
     if (autoPass && out >= 0) return take(out, "default");
     stop = { why: idle2 && at2 >= last && used[at2].size ? "end" : "none", options: [] };
-  }, { onMessages: (ms) => track.feed(ms) });
+  }, { onMessages: (ms) => track.feed(ms), stopOnTurn: 1 });
   const count = (how) => marks.filter((x2) => x2.how === how).length;
   return {
     picks: done,
     meta: marks,
     cur: at2,
+    end: ended,
     stop: stop || { why: "none", options: [] },
     steps: steps.map((s) => ({ text: s.text, cards: [...new Set(s.mentions.flatMap((x2) => x2.ids))] })),
     stats: { decisions: done.length, forced: count("forced"), text: count("text"), defaults: count("default"), manual: count("manual") },
-    state: manualState(deck, opening, done)
+    state: manualState(deck, opening, done, ended)
   };
 }
 function textMarks(texts, meta) {
@@ -6211,8 +6280,8 @@ function assistedCombo(deck, hand, text, progress2) {
   const combos = parseComboText(text);
   if (combos.length !== 1) throw Error("Wklej jedno combo z numerowanymi krokami.");
   const { name: name2, steps } = combos[0];
-  const { picks, meta, cur, stop, state } = textDrive(deck, hand, steps, progress2);
-  return { state, guide: { text, name: name2, step: steps[stop.next ?? cur], stop, progress: { picks, meta, cur }, marks: textMarks(steps, meta) } };
+  const { picks, meta, cur, stop, state, end } = textDrive(deck, hand, steps, progress2);
+  return { state, guide: { text, name: name2, step: steps[stop.next ?? cur], stop, progress: { picks, meta, cur, ...end != null ? { end } : {} }, marks: textMarks(steps, meta) } };
 }
 function goalLine(deck, opening, raw, goal, fit) {
   return record(deck, opening, raw, "g", { kind: "goal", goal, fit });
@@ -8933,10 +9002,10 @@ self.onmessage = async ({ data }) => {
       for (const [id, c] of Object.entries(lookup([...Object.values(deck).flat(), ...data.ids || []]))) if (c.strings) strings[id] = c.strings;
       return send({ type: "described", rows, strings });
     }
-    if (data.type === "manual") return send({ type: "manual", state: manualState(deck, data.hand, data.picks) });
+    if (data.type === "manual") return send({ type: "manual", state: manualState(deck, data.hand, data.picks, data.end ?? null) });
     if (data.type === "manualList") return send({ type: "manualList", ...manualImportList(deck, data.text) });
     if (data.type === "manualText") return send({ type: "manualText", ...assistedCombo(deck, data.hand, data.text, data.progress) });
-    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text) : manualLine(deck, data.hand, data.picks, data.extra ? { kind: "text" } : void 0, data.extra) });
+    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text) : manualLine(deck, data.hand, data.picks, data.extra ? { kind: "text" } : void 0, data.extra, data.end ?? null) });
     if (data.type === "names") {
       if (!Array.isArray(data.opcodes) || data.opcodes.length > 400 || !data.opcodes.every((x2) => /^\d{1,20}$/.test(x2))) throw Error("Nieprawid\u0142owy filtr deklaracji.");
       const list2 = declareNames(data.opcodes.map(BigInt), String(data.query ?? "").slice(0, 80), 20);

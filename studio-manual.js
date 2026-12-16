@@ -60,13 +60,14 @@ function ownPaint(){
  const s=v.querySelector('.ownstatus')
  if(s)s.textContent=ownEngine?.ready?'Silnik odtwarza linię od początku…':'Wczytywanie silnika i bazy kart…'
 }
-async function ownStep(picks,hand=ownHand,guide=null){
+// end: indeks kroku „Zakończ turę (End Phase)” w picks, gdy linia jest już w End Phase.
+async function ownStep(picks,hand=ownHand,guide=null,end=null){
  if(ownBusy)return
  const owner=deck,was=ownState
  motionStop()
  ownBusy=true;ownIssue='';ownImporting=false;ownFocus=null;ownPaint()
  try{
-   const m=await ownCall(guide?{type:'manualText',hand,...guide}:{type:'manual',hand,picks})
+   const m=await ownCall(guide?{type:'manualText',hand,...guide}:{type:'manual',hand,picks,...(end!=null?{end}:{})})
    if(deck!==owner)return
    // Animacja tylko dla kroku naprzód w tej samej linii; cofnięcie i nowa ręka pokazują planszę od razu.
    const ahead=was&&tab===OWN_TAB&&m.state.opening.join()===was.opening.join()&&m.state.picks.length>was.picks.length&&was.picks.every((x,i)=>x===m.state.picks[i])
@@ -204,7 +205,7 @@ function ownSaved(){
    button(bar,'Odtwarzacz',()=>ownOpen(l,'Odtwarzacz'),'primary')
    button(bar,'Trening',()=>ownOpen(l,'Trening'))
    button(bar,'Szukaj wariantów',()=>runVariants(l))
-   if(isManual(l))button(bar,'Prowadź dalej',()=>ownStep(l.picks,l.opening)).title='Wczytaj tę linię do edycji: cofnij decyzje albo dograj kolejne'
+   if(isManual(l))button(bar,'Prowadź dalej',()=>ownStep(l.picks,l.opening,null,isEndLine(l)?l.end:null)).title='Wczytaj tę linię do edycji: cofnij decyzje albo dograj kolejne'
    button(bar,'Eksport JSON',()=>ownExport(l))
    button(bar,'Usuń',()=>ownRemove(l),'plain')
  }
@@ -295,6 +296,8 @@ function ownImportBox(){
 }
 function ownEditor(){
  const s=ownState,stage=el(v,'div',null,'stage')
+ // Krok przejścia do End Phase zostaje w zapisie, dopóki leży przed końcem listy wyborów.
+ const go=picks=>ownStep(picks,s.opening,null,s.end!=null&&s.end<picks.length?s.end:null)
  const work=el(stage,'div',null,'manualwork ownlock')
  const left=el(work,'div',null,'boardcol')
  const spot=c=>c[1]+':'+c[2]
@@ -304,7 +307,8 @@ function ownEditor(){
    byCard.get(spot(c)).push(o)
  }
  let fill
- field(left,s.frame,s.stages,s.stages,(node,loc,seq)=>{
+ // Plansza prowadzonej linii po kroku przejścia: End Phase, a po ostatniej decyzji pole po End Phase.
+ field(left,s.end!=null?{...s.frame,label:s.over?'PO END PHASE · TURA RYWALA':'END PHASE'}:s.frame,s.stages,s.stages,(node,loc,seq)=>{
    const key=loc+':'+seq,list=byCard.get(key)
    if(!list)return
    node.classList.add('pick')
@@ -322,8 +326,8 @@ function ownEditor(){
  motionControl(left)
  el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const ask=el(work,'section',null,'box manualask')
- el(ask,'span','DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
- el(ask,'h2',s.prompt.idle?'Co zagrywasz?':s.prompt.declare?'Zadeklaruj nazwę karty':'Wybierz jedną z opcji')
+ el(ask,'span',s.over?s.prompt.title.toUpperCase():'DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
+ el(ask,'h2',s.over?'Tura zakończona • pole po End Phase':s.prompt.idle?'Co zagrywasz?':s.prompt.declare?'Zadeklaruj nazwę karty':s.end!=null?'End Phase • wybierz jedną z opcji':'Wybierz jedną z opcji')
  if(ownGuide){
    el(ask,'strong',ownGuide.step)
    el(ask,'p',ownGuide.stop.why==='many'?'Pasuje kilka opcji. Wybierz ręcznie.':ownGuide.stop.why==='end'?'Koniec tekstu. Zakończ linię lub graj dalej.':'Brak jednoznacznego dopasowania. Wybierz ręcznie.')
@@ -344,7 +348,7 @@ function ownEditor(){
    }
    for(const o of list){
      const i=all.indexOf(o),x=stepInfo(o.label,o.note,150)
-     const b=button(opts,'',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):ownStep([...s.picks,o.index]),'manualopt')
+     const b=button(opts,'',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index]),'manualopt')
      const ids=o.cards.length?o.cards.map(c=>c[0]):o.note?.ids||(o.note?.c?[o.note.c]:[])
      if(ids.length)thumbs(b,ids.slice(0,4))
      // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
@@ -356,7 +360,7 @@ function ownEditor(){
  }
  fill()
  if(s.prompt.declare){
-   const d=s.prompt.declare,pick=id=>ownStep([...s.picks,-id])
+   const d=s.prompt.declare,pick=id=>go([...s.picks,-id])
    el(ask,'p','Opcja powyżej to wybór domyślny solvera. Możesz zadeklarować dowolną nazwę z bazy, którą ten efekt dopuszcza.','muted')
    if(d.seen.length){
      el(ask,'span','JAWNE KARTY PRZECIWNIKA','tag')
@@ -370,29 +374,36 @@ function ownEditor(){
    declareBox(ask,d.opcodes,pick)
  }
  if(s.issue)el(ask,'p',s.issue,'err')
- else if(!s.prompt.options.length)el(ask,'p','Silnik nie oferuje już żadnej akcji w Main Phase 1. Zakończ linię albo cofnij decyzję.')
+ else if(s.over)el(ask,'p','End Phase jest rozegrana, zaczyna się tura rywala. Zakończ linię, aby zapisać ją z etapem End Phase, albo cofnij decyzję.')
+ else if(!s.prompt.options.length)el(ask,'p','Silnik nie oferuje już żadnej akcji w Main Phase 1. Zakończ linię, zakończ turę albo cofnij decyzję.')
  if(ownIssue)el(ask,'p',ownIssue,'err')
  const bar=el(ask,'div',null,'flex')
- button(bar,'Zakończ linię tutaj',()=>ownSave({hand:s.opening,picks:s.picks}),'primary').disabled=!s.canEnd
- button(bar,'← Cofnij decyzję',()=>ownStep(undoPicks(s))).disabled=!s.picks.length
+ button(bar,'Zakończ linię tutaj',()=>ownSave({hand:s.opening,picks:s.picks,...(s.end!=null?{end:s.end}:{})}),'primary').disabled=!s.canEnd
+ // Przejście do End Phase jako krok linii: potem decyzje End Phase klika się jak zwykłe kroki.
+ if(s.end==null){
+   const turn=button(bar,'Zakończ turę (End Phase)',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:s.prompt.toEnd}}):ownStep([...s.picks,s.prompt.toEnd],s.opening,null,s.picks.length))
+   turn.disabled=s.prompt.toEnd==null
+   turn.title='Przejdź z Main Phase 1 do End Phase. Efekty End Phase wybierasz potem jak zwykłe kroki, a linia zapisze się z etapem END PHASE i polem po End Phase'
+ }
+ button(bar,'← Cofnij decyzję',()=>go(undoPicks(s))).disabled=!s.picks.length
  button(bar,'Od początku',()=>ownStep([])).disabled=!s.picks.length
  button(bar,'Zmień rękę',()=>{
    if(s.picks.length&&!confirm('Porzucić tę linię i wybrać rękę od nowa?'))return
    ownGuide=null;ownState=null;ownIssue='';content()
  },'plain')
- el(ask,'p',s.canEnd?'Linię można zakończyć w każdej swobodnej decyzji Main Phase 1. Silnik odtworzy ją wtedy kontrolnie od początku i zapisze w bibliotece talii.':'Zakończenie jest możliwe w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji. Rywal pasuje, jak w liniach solvera.','muted')
+ el(ask,'p',s.over?'Linia kończy się razem z turą: zapisze się z etapem END PHASE i polem po End Phase.':s.end!=null?'Jesteś w End Phase. Linię można zakończyć także teraz: pozostałe decyzje End Phase silnik dogra odmową (pas, „Nie”, pierwsza opcja wyboru obowiązkowego) i zapisze linię z polem po End Phase.':s.canEnd?'Linię można zakończyć w każdej swobodnej decyzji Main Phase 1 albo przejść do End Phase i poprowadzić ją do końca tury. Silnik odtworzy ją kontrolnie od początku i zapisze w bibliotece talii.':'Zakończenie jest możliwe w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji. Rywal pasuje, jak w liniach solvera.','muted')
  const trail=el(work,'section',null,'box manualtrail')
  trail.setAttribute('aria-label','Przebieg linii')
  el(trail,'div','PRZEBIEG  ·  '+s.trail.length+' DECYZJI  ·  '+s.trail.filter(t=>!t.forced).length+' TWOICH','tag')
  if(!s.trail.length)el(trail,'p','Tu pojawią się kolejne decyzje. Wybory wymuszone (jedna możliwość) silnik wykonuje sam i oznacza jako „auto”.')
  s.trail.forEach((t,i)=>{
-   if(t.idle)el(trail,'small','ETAP '+(t.stage+1),'manualstage')
+   if(t.idle)el(trail,'small',t.end?'END PHASE':'ETAP '+(t.stage+1),'manualstage')
    const row=el(trail,'div',null,'manualstep'+(t.forced?' auto':''))
    row.dataset.row=i
    el(row,'small',String(i+1))
    stepRow(row,t.label,t.note)
    if(t.forced)el(row,'span','auto','chip').title='Jedyna możliwość: silnik wykonał ją sam'
-   else button(row,'↩ Wróć tutaj',()=>ownStep(s.picks.slice(0,i)),'plain').title='Wróć do stanu sprzed tej decyzji; późniejsze decyzje znikną'
+   else button(row,'↩ Wróć tutaj',()=>go(s.picks.slice(0,i)),'plain').title='Wróć do stanu sprzed tej decyzji; późniejsze decyzje znikną'
  })
  trail.scrollTop=trail.scrollHeight
  if(picked==null||!cardOf(picked))picked=s.opening[0]

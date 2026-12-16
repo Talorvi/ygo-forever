@@ -1,6 +1,6 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal,replay,optionAt} from './decisions.js'
+import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn} from './decisions.js'
 import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
@@ -47,24 +47,46 @@ function optionCards(m,r){
  else if(m.type===M.SELECT_UNSELECT_CARD)list=[m.select_cards[r.index]]
  return list.map(at).filter(Boolean)
 }
+// Wybór domykający End Phase bez decyzji gracza: pas, odmowa efektu, pierwsza opcja wyboru obowiązkowego.
+function closing(m,options){
+ if(m.type===M.SELECT_CHAIN&&!m.forced)return options.find(c=>c.response.index===null)
+ if(m.type===M.SELECT_EFFECTYN||m.type===M.SELECT_YESNO)return options.find(c=>c.response.yes===false)??options[0]
+ return options[0]
+}
+const endOf=(picks,end)=>{
+ if(end==null)return null
+ if(!Number.isInteger(end)||end<0||end>=picks.length)throw Error('Nieprawidłowy zapis decyzji.')
+ return end
+}
 // Odtwarza `picks`, potem sam przechodzi przez wybory wymuszone (jedna opcja poza swobodną decyzją)
 // i zatrzymuje się na pierwszej decyzji gracza. Zwraca planszę, opcje z notatkami step-notes i przebieg.
-export function manualState(deck,hand,picks=[]){
+// end: indeks decyzji „Zakończ turę (End Phase)” w picks (krok END_STEP); po nim gracz klika decyzje End Phase,
+// a koniec tury (prompt.over) to pole po End Phase. prompt.toEnd: wybór, którym ten krok zapisuje się w picks.
+export function manualState(deck,hand,picks=[],end=null){
  const opening=manualHand(deck,hand)
  checkPicks(picks)
+ end=endOf(picks,end)
  const track=stepTracker(),motion=motionRecorder(M),done=[],trail=[],ids=new Set()
  let frame=null,prompt=null,issue=null,stages=0,stats=null
  run(deck,opening,(m,snapshot,extra,layout,query)=>{
+   if(!m){
+     // Koniec tury po End Phase: pole, z którym zaczyna się tura rywala.
+     frame={...layout(),...snapshot()}
+     stats=boardStats([{m:query(0,4,boardFlags()),s:query(0,8,boardFlags())}],card)[0]
+     prompt={type:null,idle:false,over:true,title:'Koniec tury • pole po End Phase',min:null,max:null,toEnd:null,options:[]}
+     return
+   }
    const options=choices(m,deck),idle=m.type===M.SELECT_IDLECMD
-   const n=done.length
+   const n=done.length,late=end!=null&&n>end
    let index=picks[n]
    const declare=m.type===M.ANNOUNCE_CARD&&!m.player
    if(index===undefined&&!idle&&!declare&&options.length===1&&n<MANUAL_STEPS)index=0
    if(index!==undefined){
-     const step=optionAt(m,options,index)
-     if(!step)throw Error(index<0?'Decyzja '+(n+1)+': tej nazwy karty nie można tu zadeklarować.':'Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
+     const turn=end===n,step=optionAtEnd(m,options,index,turn)
+     if(!step)throw Error(turn?'Decyzja '+(n+1)+': w tym miejscu nie można zakończyć tury.':index<0?'Decyzja '+(n+1)+': tej nazwy karty nie można tu zadeklarować.':'Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
      // forced: jedyna możliwość; stage: numer swobodnej decyzji, od której liczy się etap linii.
-     trail.push({label:step.label,note:track.decide(m,step),forced:!idle&&!declare&&options.length===1,idle,stage:stages,...(m.player?{rival:true}:{})})
+     // end: krok przejścia do End Phase; late: decyzja w End Phase.
+     trail.push({label:step.label,note:turn?null:track.decide(m,step),forced:!idle&&!declare&&options.length===1,idle,stage:stages,...(m.player?{rival:true}:{}),...(turn?{end:true}:{}),...(late?{late:true}:{})})
      if(idle)stages++
      // Zdarzenia planszy do animacji: skutki ostatniej niewymuszonej decyzji i wyborów wymuszonych po niej,
      // żeby ten sam stan z pełnego zapisu dawał te same zdarzenia.
@@ -78,20 +100,22 @@ export function manualState(deck,hand,picks=[]){
    stats=boardStats([{m:query(0,4,boardFlags()),s:query(0,8,boardFlags())}],card)[0]
    if(!options.length&&!idle)issue='Silnik pyta o decyzję, której aplikacja nie obsługuje ('+(M[m.type]??m.type)+'). Cofnij ostatni wybór.'
    else if(n>=MANUAL_STEPS)issue='Limit '+MANUAL_STEPS+' decyzji w jednej linii.'
-   prompt={type:m.type,idle,title:TITLES[m.type]||'Decyzja silnika',
+   prompt={type:m.type,idle,title:(late?'End Phase • ':'')+(TITLES[m.type]||'Decyzja silnika'),
      min:m.min??null,max:m.max??null,
+     toEnd:end==null&&!issue&&stages>0&&canTurn(m)?options.length:null,
      // Deklaracja nazwy: filtr silnika dla wyszukiwarki i jawne karty drugiej strony jako skróty.
      ...(declare&&!issue?{declare:{opcodes:m.opcodes.map(String),seen:declareSeen(m,seenCounts(snapshot(1)))}}:{}),
      options:issue?[]:options.map((c,index)=>({index,label:c.label,note:track.preview(m,c),cards:optionCards(m,c.response)}))}
- },{onMessages:ms=>{track.feed(ms);motion.feed(ms)}})
+ },{onMessages:ms=>{track.feed(ms);motion.feed(ms)},...(end!=null?{stopOnTurn:1}:{})})
  if(!frame)throw Error('Silnik zakończył rozgrywkę przed kolejną decyzją.')
  for(const key of ['monsters','spells','hand','grave','banished','x'])for(const id of frame[key])ids.add(id)
  for(const t of trail)for(const id of [t.note?.c,...(t.note?.ids||[]),t.note?.e?.[0],t.note?.q?.[0]])if(id)ids.add(id)
  for(const o of prompt.options)for(const id of [o.note?.c,...(o.note?.ids||[]),o.note?.e?.[0],o.note?.q?.[0]])if(id)ids.add(id)
  const known=new Set([...deck.main,...deck.extra])
  return {opening,picks:done,trail,frame,stats,prompt,issue,stages,events:done.length?motion.take():[],
-   // Zakończyć można tylko w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji.
-   canEnd:prompt.idle&&stages>0,
+   // Zakończyć można w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji, albo po przejściu do End Phase
+   // (w jej trakcie reszta decyzji dogrywa się odmową, a linia kończy się z turą).
+   canEnd:end!=null||prompt.idle&&stages>0,end,over:!!prompt.over,
    value:boardValue(frame),interactions:boardEffects(frame,card).interactions.length,
    cards:lookup([...ids].filter(id=>!known.has(id)))}
 }
@@ -106,24 +130,36 @@ function seenCounts(b){
  return counts
 }
 export {undoPicks as manualUndo}
-// Kroki i pole z zapisu wyborów. Linia musi kończyć się w swobodnej decyzji.
-export function manualSteps(deck,opening,picks){
+// Kroki i pole z zapisu wyborów. Linia musi kończyć się w swobodnej decyzji, a linia do końca tury (end: indeks kroku
+// „Zakończ turę” w picks) razem z turą: pole to stan po End Phase. finish: brakujące decyzje End Phase dogrywa odmowa.
+export function manualSteps(deck,opening,picks,end=null,finish=false){
  checkPicks(picks)
+ end=endOf(picks,end)
  const steps=[]
  let board
  run(deck,opening,(m,snapshot)=>{
-   if(steps.length===picks.length){
-     if(m.type!==M.SELECT_IDLECMD)throw Error('Linia nie kończy się w swobodnej decyzji Main Phase 1.')
-     board=snapshot()
+   if(!m){
+     if(end!=null&&steps.length>=picks.length)board=snapshot()
      return
    }
-   const step=optionAt(m,choices(m,deck),picks[steps.length])
+   if(steps.length>=picks.length){
+     if(end==null){
+       if(m.type!==M.SELECT_IDLECMD)throw Error('Linia nie kończy się w swobodnej decyzji Main Phase 1.')
+       board=snapshot()
+       return
+     }
+     const step=finish&&steps.length<MANUAL_STEPS?closing(m,choices(m,deck)):null
+     if(!step)throw Error('Linia do końca tury nie dochodzi do końca End Phase.')
+     steps.push(step)
+     return step.response
+   }
+   const step=optionAtEnd(m,choices(m,deck),picks[steps.length],end===steps.length)
    if(!step)throw Error('Decyzja '+(steps.length+1)+' nie jest legalna w silniku.')
    steps.push(step)
    return step.response
- })
+ },end!=null?{stopOnTurn:1}:undefined)
  if(!board)throw Error('Silnik zakończył rozgrywkę przed końcem linii.')
- return {steps,board}
+ return {steps,board,...(end!=null?{end}:{})}
 }
 const hash=picks=>{
  let h=2166136261
@@ -141,6 +177,8 @@ function record(deck,opening,raw,tag,source,extra){
  const at=[]
  let total=0
  const route=lesson(deck,opening,{...raw,score:score(raw.board)},{},(m,step)=>{at.push(total);if(shown(step))total++})
+ // Krok przejścia do End Phase nie ma własnego wiersza: notatka przy nim przechodzi do pierwszego kroku End Phase.
+ if(raw.end!=null)at.splice(raw.end,0,at[raw.end]??total)
  // Notatka przy decyzji bez własnego wiersza (pas, strefa) przechodzi do najbliższego pokazanego kroku.
  const said=new Map()
  const notes=[...cleanRemarks(extra.remarks,total),...cleanRemarks(extra.marks,at.length).map(([i,t])=>[Math.min(at[i],total-1),t])].sort((a,b)=>a[0]-b[0])
@@ -158,10 +196,11 @@ function record(deck,opening,raw,tag,source,extra){
  return {line:{...route,key:opening.join('-')+'_'+tag+route.picks.length+'-'+hash(route.picks),tags:[source.kind==='variant'?'variant':'manual'],source},
    cards:lookup([...ids].filter(id=>!known.has(id)))}
 }
-export function manualLine(deck,hand,picks,source={kind:'manual'},extra){
+// end: indeks kroku „Zakończ turę” w picks; linia przerwana w trakcie End Phase jest dogrywana odmową do końca tury.
+export function manualLine(deck,hand,picks,source={kind:'manual'},extra,end=null){
  const opening=manualHand(deck,hand)
  if(!picks.length)throw Error('Linia nie ma żadnej decyzji.')
- return record(deck,opening,manualSteps(deck,opening,picks),'m',source,extra)
+ return record(deck,opening,manualSteps(deck,opening,picks,end,true),'m',source,extra)
 }
 // Import pliku linii (lineFile z manual-data.js albo pełny zapis linii): wszystko sprawdza silnik na bieżącej talii.
 export function manualImport(deck,text){
@@ -172,7 +211,8 @@ export function manualImport(deck,text){
  if(!data.opening.every(Number.isInteger))throw Error('Nieprawidłowa ręka startowa.')
  const opening=manualHand(deck,data.opening)
  if(!data.picks.length)throw Error('Linia nie ma żadnej decyzji.')
- const raw=manualSteps(deck,opening,data.picks)
+ if(data.end!=null&&!Number.isInteger(data.end))throw Error('Nieprawidłowy zapis kroku End Phase (end).')
+ const raw=manualSteps(deck,opening,data.picks,data.end??null)
  // Etykiety z pliku (albo etapy pełnego zapisu) muszą zgadzać się z tym, co pokazuje silnik dla tej talii.
  if(Array.isArray(data.labels)){
    const i=raw.steps.findIndex((s,i)=>s.label!==data.labels[i])
@@ -262,12 +302,23 @@ const refuse=(code,reason)=>Object.assign(Error(reason),{code})
 const sorted=ids=>ids.filter(Boolean).sort((a,b)=>a-b)
 // Odtwarza linię po znaczeniu, gdy indeksy opcji się przesunęły: kolejne etykiety pokazywanych kroków muszą
 // być legalne, a pasy, strefy i pozycje silnik podaje sam. `hint` to wybory z pliku, używane, dopóki pasują.
-function followMoves(deck,opening,moves,hint){
+// endMove: ile pokazywanych kroków poprzedza End Phase (linia do końca tury); wtedy linia kończy się z turą.
+function followMoves(deck,opening,moves,hint,endMove=null){
  const steps=[]
- let board,k=0,aligned=true,fail=null
+ let board,k=0,aligned=true,fail=null,end=null
  run(deck,opening,(m,snapshot)=>{
+   if(!m){
+     if(end!=null&&k===moves.length)board=snapshot()
+     return
+   }
    const options=choices(m,deck)
-   if(k===moves.length&&m.type===M.SELECT_IDLECMD){board=snapshot();return}
+   if(endMove!=null&&end==null&&k===endMove&&m.type===M.SELECT_IDLECMD){
+     if(!canTurn(m)||steps.length>=MANUAL_STEPS){fail=steps.length+1;return}
+     end=steps.length;aligned=false
+     steps.push(END_STEP)
+     return END_STEP.response
+   }
+   if(endMove==null&&k===moves.length&&m.type===M.SELECT_IDLECMD){board=snapshot();return}
    const h=aligned&&hint[steps.length]!==undefined?optionAt(m,options,hint[steps.length]):null
    let step=h&&(!shown(h)||h.label===moves[k])?h:null
    if(!step){
@@ -278,14 +329,15 @@ function followMoves(deck,opening,moves,hint){
    if(shown(step))k++
    steps.push(step)
    return step.response
- })
- if(!board)throw refuse('illegal','decyzja nielegalna w kroku '+(fail??steps.length+1)+(moves[k]?' • plik oczekuje „'+moves[k]+'”':' • linia nie kończy się w swobodnej decyzji'))
- return {steps,board}
+ },endMove!=null?{stopOnTurn:1}:undefined)
+ if(!board)throw refuse('illegal','decyzja nielegalna w kroku '+(fail??steps.length+1)+(moves[k]?' • plik oczekuje „'+moves[k]+'”':endMove!=null?' • linia nie kończy się z turą':' • linia nie kończy się w swobodnej decyzji'))
+ return {steps,board,...(end!=null?{end}:{})}
 }
 function importEntry(deck,e,fileDeck){
  if(!e||!Array.isArray(e.opening)||!Array.isArray(e.picks)||!e.opening.every(Number.isInteger))throw refuse('format','brak ręki startowej (opening) lub decyzji (picks)')
  if(!e.picks.length)throw refuse('format','linia nie ma żadnej decyzji')
  checkPicks(e.picks)
+ if(e.end!=null&&!(Number.isInteger(e.end)&&e.end>=0&&e.end<e.picks.length))throw refuse('format','nieprawidłowy zapis kroku End Phase (end)')
  if(e.labels||(!e.moves&&e.frames))return {...manualImport(deck,e),how:'exact'}
  const have=new Set([...deck.main,...deck.extra])
  const used=[...new Set([...e.opening,...(Array.isArray(e.cards)?e.cards.filter(Number.isInteger):[])])]
@@ -301,18 +353,19 @@ function importEntry(deck,e,fileDeck){
  const differs=fileDeck&&!(equal(fileDeck.main,deck.main)&&equal(fileDeck.extra,deck.extra))
  let raw,how='exact'
  try{
-   try{raw=manualSteps(deck,opening,e.picks)}catch(err){throw refuse('illegal',err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/,'decyzja nielegalna w kroku $1'))}
+   try{raw=manualSteps(deck,opening,e.picks,e.end??null)}catch(err){throw refuse('illegal',err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/,'decyzja nielegalna w kroku $1'))}
    if(moves){
-     const mine=raw.steps.filter(shown),i=mine.findIndex((s,i)=>s.label!==moves[i])
+     // Krok przejścia do End Phase nie jest pokazywanym krokiem zapisu.
+     const mine=raw.steps.filter((s,i)=>shown(s)&&i!==raw.end),i=mine.findIndex((s,i)=>s.label!==moves[i])
      if(i>=0||mine.length!==moves.length){
        const j=i<0?Math.min(mine.length,moves.length):i
        throw refuse('illegal','decyzja nielegalna w kroku '+(mine[j]?raw.steps.indexOf(mine[j])+1:raw.steps.length)+' • w tej talii znaczy „'+(mine[j]?.label??'koniec')+'”, w pliku „'+(moves[j]??'koniec')+'”')
      }
    }
  }catch(err){
-   if(!differs||!e.field||!moves?.length||!moves.every(x=>typeof x==='string'))throw err
+   if(!differs||!e.field||!moves?.length||!moves.every(x=>typeof x==='string')||e.end!=null&&!Number.isInteger(e.endMove))throw err
    // Lista talii różni się od tej z pliku albo wybory są przesunięte: próba po etykietach, przyjęta tylko z tym samym polem.
-   try{raw=followMoves(deck,opening,moves,e.picks)}catch(again){throw refuse(again.code||'illegal',again.message+(differs?' • lista talii różni się od tej z pliku':''))}
+   try{raw=followMoves(deck,opening,moves,e.picks,e.end!=null?e.endMove:null)}catch(again){throw refuse(again.code||'illegal',again.message+(differs?' • lista talii różni się od tej z pliku':''))}
    how='adapted'
  }
  const f=e.field
@@ -343,9 +396,13 @@ export function manualImportList(deck,text){
 // wskaźnik kroku się przesuwa). meta[i] = {how,step}: forced jedyna możliwość, text dopasowanie do tekstu,
 // default pas lub zatwierdzenie bez wzmianki w tekście (tylko przy autoPass), manual wybór gracza.
 // Zatrzymuje się, gdy pasuje kilka opcji albo żadna; `pick` to wybór gracza w miejscu zatrzymania.
-export function textDrive(deck,hand,texts,{picks=[],meta=[],cur=0,pick,auto=true,autoPass=true}={}){
+// end: indeks kroku „Zakończ turę” w picks. Krok tekstu ze słowami „End Phase” (albo „koniec tury”) przechodzi do End Phase,
+// gdy żadna opcja Main Phase do niego nie pasuje; gracz może też wybrać przejście ręcznie (pick = liczba opcji).
+const END_TEXT=/\bend phase\b|\bkoniec tury\b|zako[nń]cz(?:enie|yć)? tur/i
+export function textDrive(deck,hand,texts,{picks=[],meta=[],cur=0,pick,auto=true,autoPass=true,end=null}={}){
  const opening=manualHand(deck,hand)
  checkPicks(picks)
+ let ended=endOf(picks,end)
  if(!Array.isArray(texts)||!texts.length||texts.length>120)throw Error('Combo z tekstu ma od 1 do 120 kroków.')
  const matcher=cardMatcher([...new Set([...deck.main,...deck.extra])].map(id=>({id,name:card(id)?.name})))
  const steps=comboSteps(texts.map(t=>String(t).slice(0,300)),matcher)
@@ -355,12 +412,13 @@ export function textDrive(deck,hand,texts,{picks=[],meta=[],cur=0,pick,auto=true
  // Następny krok z rozpoznaną kartą; kroki bez kart (komentarze) są pomijane.
  const ahead=()=>{for(let i=at+1;i<=last&&i<=at+3;i++)if(steps[i].mentions.length)return i;return -1}
  run(deck,opening,(m,snapshot)=>{
+   if(!m){stop={why:'end',options:[]};return}
    const options=choices(m,deck),idle=m.type===M.SELECT_IDLECMD,n=done.length
    const take=(index,how)=>{
-     const step=optionAt(m,options,index)
+     const turn=ended===n,step=optionAtEnd(m,options,index,turn)
      if(!step)throw Error('Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
      if(how!=='forced')used[at].add(step.label)
-     track.decide(m,step)
+     if(!turn)track.decide(m,step)
      done.push(index);marks.push({how,step:at})
      return step.response
    }
@@ -374,6 +432,13 @@ export function textDrive(deck,hand,texts,{picks=[],meta=[],cur=0,pick,auto=true
    if(n===picks.length&&picks.length)at=Math.max(0,Math.min(last,cur|0))
    if(!idle&&options.length===1)return take(0,'forced')
    const view=options.map((c,index)=>({index,label:c.label,note:track.preview(m,c)}))
+   if(manual!=null&&manual===options.length&&idle&&ended==null&&canTurn(m)){
+     manual=null;ended=n
+     // Dalsze decyzje należą do kroku tekstu o End Phase, jeśli tekst taki ma.
+     const to=steps.findIndex((s,i)=>i>=at&&END_TEXT.test(s.text))
+     if(to>=0)at=to
+     return take(options.length,'manual')
+   }
    if(manual!=null){
      const o=view[manual],next=ahead()
      manual=null
@@ -387,15 +452,21 @@ export function textDrive(deck,hand,texts,{picks=[],meta=[],cur=0,pick,auto=true
      return take(r.index,'text')
    }
    if(r){stop={why:'many',options:r.many,...(r.next?{next}:{})};return}
+   // Tekst przechodzi do End Phase: bieżący krok mówi o End Phase albo jest już zagrany, a mówi o niej następny.
+   const toEnd=END_TEXT.test(steps[at].text)?at:at<last&&(used[at].size||!steps[at].mentions.length)&&END_TEXT.test(steps[at+1].text)?at+1:-1
+   if(idle&&ended==null&&n>0&&toEnd>=0&&canTurn(m)){
+     at=toEnd;ended=n
+     return take(options.length,'text')
+   }
    // Gracze nie zapisują pasów ani zatwierdzeń: bez wzmianki w tekście przyjmujemy je domyślnie.
    const out=m.type===M.SELECT_CHAIN?options.findIndex(c=>c.label==='Pas'):m.type===M.SELECT_UNSELECT_CARD?options.findIndex(c=>c.label==='Zatwierdź'):-1
    if(autoPass&&out>=0)return take(out,'default')
    stop={why:idle&&at>=last&&used[at].size?'end':'none',options:[]}
- },{onMessages:ms=>track.feed(ms)})
+ },{onMessages:ms=>track.feed(ms),stopOnTurn:1})
  const count=how=>marks.filter(x=>x.how===how).length
- return {picks:done,meta:marks,cur:at,stop:stop||{why:'none',options:[]},steps:steps.map(s=>({text:s.text,cards:[...new Set(s.mentions.flatMap(x=>x.ids))]})),
+ return {picks:done,meta:marks,cur:at,end:ended,stop:stop||{why:'none',options:[]},steps:steps.map(s=>({text:s.text,cards:[...new Set(s.mentions.flatMap(x=>x.ids))]})),
    stats:{decisions:done.length,forced:count('forced'),text:count('text'),defaults:count('default'),manual:count('manual')},
-   state:manualState(deck,opening,done)}
+   state:manualState(deck,opening,done,ended)}
 }
 // Notatki z kroków tekstu: tekst kroku staje przy pierwszej decyzji, którą mu przypisano; kroki bez decyzji dołączają do następnego.
 export function textMarks(texts,meta){
@@ -414,8 +485,8 @@ export function assistedCombo(deck,hand,text,progress){
  const combos=parseComboText(text)
  if(combos.length!==1)throw Error('Wklej jedno combo z numerowanymi krokami.')
  const {name,steps}=combos[0]
- const {picks,meta,cur,stop,state}=textDrive(deck,hand,steps,progress)
- return {state,guide:{text,name,step:steps[stop.next??cur],stop,progress:{picks,meta,cur},marks:textMarks(steps,meta)}}
+ const {picks,meta,cur,stop,state,end}=textDrive(deck,hand,steps,progress)
+ return {state,guide:{text,name,step:steps[stop.next??cur],stop,progress:{picks,meta,cur,...(end!=null?{end}:{})},marks:textMarks(steps,meta)}}
 }
 
 // Droga do wskazanego pola (goal.js) w formacie linii biblioteki, po kontrolnym odtworzeniu jak każda linia własna.

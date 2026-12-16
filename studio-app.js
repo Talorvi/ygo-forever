@@ -132,7 +132,7 @@ const pileCan=labels=>labels.some(t=>/Summon/.test(t))?'można teraz przywołać
 function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
- el(top,'span',f.phase==='end'?'MAIN PHASE 1 → END PHASE':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
+ el(top,'span',f.label?f.label:f.phase==='end'?'MAIN PHASE 1 → END PHASE':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
  const grid=el(area,'div',null,'boardgrid')
  const slot=(col,row,data,label,loc,seq)=>{
    const n=data?tile(grid,data[0],data[1],loc):el(grid,'div',label,'slot')

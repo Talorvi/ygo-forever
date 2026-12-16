@@ -44,13 +44,16 @@ export function cleanRemarks(list,limit=Infinity){
 }
 // Lista własnych combo talii w jednym pliku (wersja formatu 2). Dla każdej linii: nazwa, ręka, wybory,
 // etykiety pokazywanych kroków i pole końcowe do kontroli, użyte karty i notatki gracza. Resztę odtwarza silnik.
+// Linia do końca tury ma dodatkowo end (indeks kroku „Zakończ turę” w picks) i endMove (ile pokazywanych kroków
+// poprzedza End Phase); jej pole kontrolne to pole po End Phase. Linie bez End Phase mają zapis jak dotąd.
 export function listFile(deck,title,lines){
  const known=new Set([...deck.main,...deck.extra])
  const flat=x=>[...new Set(x.filter(id=>known.has(id)))]
  return {app:'TCG Explorer',kind:'lines',version:2,deck:{title:cleanText(title,120),main:deck.main,extra:deck.extra},
-   lines:lines.filter(l=>l.picks).map(mainLine).map(l=>{
+   lines:lines.filter(l=>l.picks).map(l=>{
      const end=l.frames.at(-1),name=cleanText(l.title,120)
-     return {key:l.key,...(name?{name}:{}),origin:l.source?.kind||'solver',opening:l.opening,picks:l.picks,moves:l.frames.flatMap(f=>f.moves),
+     return {key:l.key,...(name?{name}:{}),origin:l.source?.kind||'solver',opening:l.opening,picks:l.picks,
+       ...(isEndLine(l)?{end:l.end,endMove:l.frames.slice(0,-2).reduce((n,f)=>n+f.moves.length,0)}:{}),moves:l.frames.flatMap(f=>f.moves),
        cards:flat(l.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]).filter(Boolean)),
        field:{monsters:end.monsters.filter(Boolean).sort((a,b)=>a-b),spells:end.spells.filter(Boolean).sort((a,b)=>a-b)},
        ...(cleanRemarks(l.remarks).length?{remarks:cleanRemarks(l.remarks)}:{})}
@@ -58,16 +61,17 @@ export function listFile(deck,title,lines){
 }
 export function isManual(l){return !!l?.tags?.includes('manual')}
 // Plik linii do eksportu i importu: ręka, wybory i etykiety etapów do kontroli. Resztę odtwarza silnik.
-export function lineFile(deck,line){
- // Plik linii to zapis dla „Własnego combo”, które kończy w Main Phase: linia do końca tury idzie bez etapu End Phase.
- const l=mainLine(line)
+export function lineFile(deck,l){
+ // Linia do końca tury zachowuje pole end; etapy z pliku obejmują wtedy etap End Phase i pole po niej.
  return {app:'TCG Explorer',kind:'line',version:1,key:l.key,origin:lineOrigin(l)||'znaleziona przez solver',opening:l.opening,picks:l.picks,
+   ...(isEndLine(l)?{end:l.end}:{}),
    ...(l.title?{name:l.title}:{}),...(l.remarks?{remarks:cleanRemarks(l.remarks)}:{}),
    frames:l.frames.map(f=>({moves:f.moves})),deck:{main:deck.main,extra:deck.extra}}
 }
 // Linie ręczne talii w zwartej postaci dla zadania „Ranking linii” w kolejce.
 export function manualBrief(lines,limit=12){
- return lines.filter(l=>isManual(l)&&l.picks).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:l.picks,source:l.source}))
+ // „Ranking linii” prowadzi grę dalej z Main Phase, więc linia do końca tury idzie tam bez End Phase.
+ return lines.filter(l=>isManual(l)&&l.picks).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:mainLine(l).picks,source:l.source}))
 }
 // Liczba kopii każdej karty Main Decku wolnych po odjęciu wybranej ręki.
 export function handLeft(main,hand){

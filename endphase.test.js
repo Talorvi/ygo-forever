@@ -7,7 +7,8 @@ import {discover} from './discovery.js'
 import {replay,END_STEP} from './decisions.js'
 import {lesson,annotate} from './studio-engine.js'
 import {followup} from './followup.js'
-import {isEndLine,mainLine,lineFile} from './manual-data.js'
+import {isEndLine,mainLine,lineFile,listFile,manualBrief,undoPicks} from './manual-data.js'
+import {manualState,manualLine,manualSteps,manualImport,manualImportList,textDrive,textMarks} from './manual.js'
 import {stepMarkdown} from './step-notes.js'
 import {plan} from './desktop-plan.js'
 import {interactions} from './evaluate.js'
@@ -86,7 +87,9 @@ test('Zapis linii do końca tury: etap End Phase po etapach Main Phase, opisy kr
   const told2=annotate(branded,{opening:main.opening,picks:main.picks,frames:main.frames.map(f=>({moves:f.moves}))})
   assert.deepEqual(told2.notes.slice(0,-1),route.frames.slice(0,-2).map(f=>f.notes))
   assert.equal(followup(branded,main).issue,undefined)
-  assert.deepEqual(lineFile(branded,{...route,key:'k'}).picks,main.picks)
+  // plik linii zachowuje całą linię razem z polem end
+  assert.deepEqual([lineFile(branded,{...route,key:'k'}).picks,lineFile(branded,{...route,key:'k'}).end],[route.picks,route.end])
+  assert.equal(lineFile(branded,{...main,key:'k'}).end,undefined)
   // linia bez etapu End Phase przechodzi przez mainLine bez zmian
   assert.equal(mainLine(main),main)
 })
@@ -196,4 +199,166 @@ test('AI w End Phase: linia z biblioteki z polem end jest odtwarzana razem z dec
   const whole=aiTurn({library:[line]})
   assert.deepEqual(whole.state,{status:'handed',issue:null})
   assert.ok(whole.found[0].value>whole.found[0].base&&whole.ep.length>0)
+})
+
+// „Własne combo” prowadzone przez End Phase (krok END_STEP), zapis w formacie linii z polem end, eksport i import.
+const solved=()=>lesson(branded,[WHITE],discover(branded,[WHITE],{budget:2,method:'deep',endTurn:true}).lines[0])
+const DOGMA_YES='The Dragon that Devours the Dogma · Tak',TURN='Zakończ turę (End Phase)'
+// Prowadzi linię tak jak gracz: po jednej decyzji, wybory wymuszone silnik dogrywa sam.
+function lead(route,until=route.picks.length){
+  let s=manualState(branded,[WHITE])
+  for(let n=0;n<200&&s.picks.length<until&&!s.over;n++){
+    const at=s.picks.length,turn=at===route.end
+    if(turn)assert.equal(s.prompt.toEnd,route.picks[at])
+    const end=turn?at:s.end
+    s=manualState(branded,[WHITE],[...s.picks,route.picks[at]],end)
+  }
+  return s
+}
+test('Własne combo przez End Phase: krok „Zakończ turę”, decyzje End Phase klikane jak zwykłe kroki, zapis z polem end i etapem END PHASE',()=>{
+  const route=solved(),start=manualState(branded,[WHITE])
+  // Przed pierwszą akcją nie ma ani końca linii, ani końca tury.
+  assert.deepEqual([start.canEnd,start.prompt.toEnd,start.end,start.over],[false,null,null,false])
+  const main=lead(route,route.end)
+  assert.deepEqual(main.picks,route.picks.slice(0,route.end))
+  // Swobodna decyzja Main Phase: krok przejścia to wybór o numerze „liczba opcji”, którego nie ma na liście opcji.
+  assert.ok(main.prompt.idle&&main.canEnd&&main.end===null)
+  assert.equal(main.prompt.toEnd,main.prompt.options.length)
+  assert.ok(!main.prompt.options.some(o=>o.label===TURN))
+  // Po kroku przejścia: pytanie End Phase z opcjami silnika, w przebiegu wiersz kroku END PHASE.
+  const asked=manualState(branded,[WHITE],[...main.picks,main.prompt.toEnd],main.picks.length)
+  assert.equal(asked.end,route.end)
+  assert.deepEqual([asked.trail[route.end].label,asked.trail[route.end].end,asked.trail[route.end].idle],[TURN,true,true])
+  assert.ok(!asked.prompt.idle&&!asked.over&&asked.prompt.toEnd===null&&asked.canEnd)
+  assert.ok(asked.prompt.title.startsWith('End Phase • '),asked.prompt.title)
+  assert.deepEqual(asked.prompt.options.map(o=>o.label),[DOGMA_YES,'The Dragon that Devours the Dogma · Nie'])
+  assert.ok(asked.trail.slice(route.end+1).every(t=>t.late&&t.forced))
+  // Kliknięte decyzje End Phase prowadzą do końca tury: pole po End Phase z wyszukaną kartą w ręce.
+  const over=lead(route)
+  assert.deepEqual(over.picks,route.picks)
+  assert.deepEqual([over.over,over.end,over.canEnd,over.prompt.options,over.prompt.toEnd],[true,route.end,true,[],null])
+  assert.ok(over.frame.hand.includes(MERCOURIER)&&!main.frame.hand.includes(MERCOURIER))
+  assert.ok(over.trail.some(t=>t.late&&!t.forced&&t.label===DOGMA_YES))
+  assert.ok(over.trail.some(t=>t.late&&t.label==='Wybierz · '+name(MERCOURIER)))
+  // Zapis: ten sam format co linia solvera do końca tury, pochodzenie „wprowadzona ręcznie”.
+  const {line}=manualLine(branded,[WHITE],over.picks,undefined,null,over.end)
+  assert.ok(isEndLine(line))
+  assert.deepEqual([line.end,line.picks,line.tags,line.source],[route.end,route.picks,['manual'],{kind:'manual'}])
+  assert.deepEqual(line.frames.map(f=>[f.phase,f.moves]),route.frames.map(f=>[f.phase,f.moves]))
+  assert.equal(line.frames.at(-2).phase,'end')
+  assert.ok(line.frames.at(-1).hand.includes(MERCOURIER))
+  assert.ok(replay(branded,[WHITE],{steps:manualSteps(branded,[WHITE],line.picks,line.end).steps,board:manualSteps(branded,[WHITE],line.picks,line.end).board,end:line.end}))
+  // Odtworzenie zapisu („Prowadź dalej”): ten sam stan końca tury.
+  const again=manualState(branded,[WHITE],line.picks,line.end)
+  assert.deepEqual([again.over,again.frame.hand,again.trail.map(t=>t.label)],[true,over.frame.hand,over.trail.map(t=>t.label)])
+  // Część Main Phase tej linii to zwykła linia, jak dotąd.
+  assert.deepEqual(mainLine(line).picks,main.picks)
+})
+test('Własne combo: „Zakończ linię tutaj” działa w Main Phase i w trakcie End Phase, cofanie zdejmuje krok przejścia',()=>{
+  const route=solved(),main=lead(route,route.end)
+  // Main Phase: linia bez pola end, jak dotąd.
+  const plain=manualLine(branded,[WHITE],main.picks).line
+  assert.deepEqual([plain.end,isEndLine(plain),plain.picks],[undefined,false,main.picks])
+  assert.ok(plain.frames.every(f=>!f.phase))
+  // W trakcie End Phase (pytanie o efekt jeszcze bez odpowiedzi): reszta dogrywa się odmową i linia kończy się z turą.
+  const asked=manualState(branded,[WHITE],[...main.picks,main.prompt.toEnd],main.picks.length)
+  const early=manualLine(branded,[WHITE],asked.picks,undefined,null,asked.end).line
+  assert.ok(isEndLine(early)&&early.end===route.end&&early.picks.length>asked.picks.length)
+  assert.deepEqual(early.picks.slice(0,asked.picks.length),asked.picks)
+  assert.equal(early.frames.at(-2).phase,'end')
+  assert.ok(early.frames.at(-2).moves.includes('The Dragon that Devours the Dogma · Nie'))
+  assert.ok(!early.frames.at(-1).hand.includes(MERCOURIER))
+  assert.notEqual(early.key,plain.key)
+  // Po jednej klikniętej decyzji End Phase („Tak”) zapis zachowuje ją, a wybór karty dogrywa pierwsza opcja.
+  const yes=manualState(branded,[WHITE],[...asked.picks,0],asked.end)
+  assert.ok(!yes.over&&yes.prompt.options.length>1)
+  const mid=manualLine(branded,[WHITE],yes.picks,undefined,null,yes.end).line
+  assert.ok(mid.frames.at(-2).moves.includes(DOGMA_YES)&&mid.frames.at(-1).hand.length>early.frames.at(-1).hand.length)
+  // Bez kroku przejścia zapis urwany w End Phase nie istnieje, a zły indeks kroku jest odrzucany.
+  assert.throws(()=>manualLine(branded,[WHITE],asked.picks),/nie ma opcji|nie jest legalna/)
+  assert.throws(()=>manualState(branded,[WHITE],main.picks,main.picks.length),/Nieprawidłowy zapis/)
+  assert.throws(()=>manualState(branded,[WHITE],asked.picks,0),/nie można zakończyć tury/)
+  assert.throws(()=>manualSteps(branded,[WHITE],asked.picks,asked.end),/nie dochodzi do końca End Phase/)
+  // Cofnięcie: z końca tury do ostatniej własnej decyzji End Phase, potem przed krok przejścia (znów Main Phase).
+  const over=lead(route)
+  const back=undoPicks(over)
+  assert.ok(back.length<over.picks.length&&back.length>over.end)
+  const late=manualState(branded,[WHITE],back,over.end)
+  assert.ok(!late.over&&late.end===over.end&&!late.prompt.idle)
+  const before=manualState(branded,[WHITE],over.picks.slice(0,over.end))
+  assert.deepEqual([before.end,before.prompt.idle,before.prompt.toEnd!=null,before.picks],[null,true,true,main.picks])
+})
+test('Lista combo (JSON v2), plik linii i import tekstowy zachowują pole end, a zapisy bez end działają jak dotąd',()=>{
+  const route=solved(),over=lead(route)
+  const ended=manualLine(branded,[WHITE],over.picks,undefined,{title:'Do końca tury',remarks:[[0,'start']]},over.end).line
+  const plain=manualLine(branded,[WHITE],over.picks.slice(0,over.end)).line
+  const stage=ended.frames.at(-2),mainMoves=ended.frames.slice(0,-2).flatMap(f=>f.moves).length
+  // Eksport listy: linia do końca tury niesie end i endMove, zwykła linia ma zapis bez tych pól.
+  const file=JSON.parse(JSON.stringify(listFile(branded,'Branded',[ended,plain])))
+  assert.deepEqual([file.kind,file.version,file.lines.length],['lines',2,2])
+  const [a,b]=file.lines
+  assert.deepEqual([a.end,a.endMove,a.picks,a.name],[ended.end,mainMoves,ended.picks,'Do końca tury'])
+  assert.deepEqual(a.moves,ended.frames.flatMap(f=>f.moves))
+  assert.deepEqual(a.moves.slice(mainMoves),stage.moves)
+  assert.ok(!a.moves.includes(TURN))
+  assert.deepEqual(a.field.monsters,ended.frames.at(-1).monsters.filter(Boolean).sort((x,y)=>x-y))
+  assert.ok(!('end' in b)&&!('endMove' in b))
+  assert.deepEqual(b.picks,plain.picks)
+  // Ponowny import listy: obie linie wracają, pierwsza z etapem End Phase i polem po End Phase.
+  const back=manualImportList(branded,file)
+  assert.deepEqual(back.results.map(r=>[r.ok,r.how]),[[true,'exact'],[true,'exact']])
+  const [x,y]=back.results.map(r=>r.line)
+  assert.deepEqual([x.end,x.picks,x.title,x.remarks,x.source.kind,x.source.was],[ended.end,ended.picks,'Do końca tury',[[0,'start']],'import','manual'])
+  assert.deepEqual(x.frames.map(f=>[f.phase,f.moves,f.hand]),ended.frames.map(f=>[f.phase,f.moves,f.hand]))
+  assert.ok(isEndLine(x)&&x.frames.at(-2).phase==='end'&&x.frames.at(-1).hand.includes(MERCOURIER))
+  assert.deepEqual([y.end,y.picks,isEndLine(y)],[undefined,plain.picks,false])
+  // Drugi obieg eksportu i importu daje ten sam zapis.
+  const twice=manualImportList(branded,JSON.parse(JSON.stringify(listFile(branded,'Branded',[x,y]))))
+  assert.deepEqual(twice.results.map(r=>[r.line.end,r.line.picks]),[[x.end,x.picks],[y.end,y.picks]])
+  // Uszkodzony zapis: bez pola end linia urywa się w End Phase, zły indeks nie przechodzi.
+  const {end,endMove,...cut}=a
+  const bad=manualImportList(branded,{...file,lines:[cut,{...a,end:a.end-1},{...a,end:a.picks.length},{...a,end:'x'}]})
+  assert.deepEqual(bad.results.map(r=>r.ok),[false,false,false,false])
+  assert.deepEqual(bad.results.map(r=>r.code),['illegal','illegal','format','format'])
+  // Inna lista talii i przesunięte wybory: import po etykietach przechodzi przez End Phase dzięki endMove.
+  const other={...file,deck:{...file.deck,main:file.deck.main.slice().reverse()},lines:[{...a,picks:a.picks.map((p,i)=>i===0?p+1:p)}]}
+  const adapted=manualImportList(branded,other).results[0]
+  assert.deepEqual([adapted.ok,adapted.how,adapted.line?.end,adapted.line?.picks],[true,'adapted',ended.end,ended.picks])
+  // Plik pojedynczej linii.
+  const single=JSON.parse(JSON.stringify(lineFile(branded,ended)))
+  assert.deepEqual([single.end,single.picks,single.frames.length],[ended.end,ended.picks,ended.frames.length])
+  const one=manualImport(branded,JSON.stringify(single)).line
+  assert.deepEqual([one.end,one.picks,one.frames.at(-2).phase],[ended.end,ended.picks,'end'])
+  const old=JSON.parse(JSON.stringify(lineFile(branded,plain)))
+  assert.ok(!('end' in old))
+  assert.deepEqual([manualImport(branded,old).line.end,manualImport(branded,old).line.picks],[undefined,plain.picks])
+  assert.throws(()=>manualImport(branded,{...single,end:undefined}),/nie ma opcji|nie jest legalna|Rozbieżność/)
+  // Zadanie „Ranking linii” dostaje część Main Phase.
+  assert.deepEqual(manualBrief([ended]).map(l=>l.picks),[plain.picks])
+  // Import tekstowy: krok „End Phase: …” przechodzi do End Phase, a postęp i zapis niosą pole end.
+  const texts=[...ended.frames.slice(0,-2).flatMap(f=>f.moves),'End Phase: '+stage.moves.join(', ')]
+  let r=textDrive(branded,[WHITE],texts)
+  for(let n=0;n<80&&!r.state.over;n++){
+    // Gdzie tekst nie rozstrzyga, gracz klika to samo co w linii (krok przejścia to wybór „liczba opcji”).
+    const at=r.picks.length,pick=at===ended.end?r.state.prompt.toEnd:ended.picks[at]
+    r=textDrive(branded,[WHITE],texts,{picks:r.picks,meta:r.meta,cur:r.cur,end:r.end,pick})
+  }
+  assert.ok(r.state.over)
+  assert.deepEqual([r.end,r.picks,r.state.end],[ended.end,ended.picks,ended.end])
+  assert.ok(['text','manual'].includes(r.meta[ended.end].how))
+  assert.equal(r.meta[ended.end].step,texts.length-1)
+  // Wskaźnik tekstu na kroku „End Phase: …” w swobodnej decyzji Main Phase: przejście wykonuje się samo, z tekstu.
+  const auto=textDrive(branded,[WHITE],texts,{picks:ended.picks.slice(0,ended.end),cur:texts.length-1})
+  assert.deepEqual([auto.end,auto.meta[ended.end].how,auto.state.end],[ended.end,'text',ended.end])
+  assert.deepEqual(auto.picks.slice(0,ended.end+1),ended.picks.slice(0,ended.end+1))
+  // Wznowienie z zapisanego postępu (kolejne kliknięcie w prowadzeniu z tekstu) zachowuje krok przejścia.
+  const resumed=textDrive(branded,[WHITE],texts,{picks:r.picks,meta:r.meta,cur:r.cur,end:r.end})
+  assert.deepEqual([resumed.end,resumed.picks,resumed.state.over],[r.end,r.picks,true])
+  const typed=manualLine(branded,[WHITE],r.picks,{kind:'text'},{title:'Z tekstu',marks:textMarks(texts,r.meta)},r.end).line
+  assert.deepEqual([typed.end,typed.picks,typed.source.kind,typed.title],[ended.end,ended.picks,'text','Z tekstu'])
+  assert.ok(typed.remarks.some(([,t])=>t.includes('End Phase: ')))
+  assert.ok(typed.frames.at(-2).remarks?.some(t=>t?.includes('End Phase: ')))
+  // Tekst bez End Phase prowadzi jak dotąd: bez pola end.
+  const short=textDrive(branded,[WHITE],texts.slice(0,1))
+  assert.deepEqual([short.end,short.state.end,short.state.over],[null,null,false])
 })

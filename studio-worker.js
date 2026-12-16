@@ -126,10 +126,10 @@ self.onmessage=async({data})=>{
     return send({type:'described',rows,strings})
   }
   // Tryb „Własne combo”: stan po wyborach, zapis po kontrolnym odtworzeniu, import pliku, warianty wokół linii.
-  if(data.type==='manual')return send({type:'manual',state:manualState(deck,data.hand,data.picks)})
+  if(data.type==='manual')return send({type:'manual',state:manualState(deck,data.hand,data.picks,data.end??null)})
   if(data.type==='manualList')return send({type:'manualList',...manualImportList(deck,data.text)})
   if(data.type==='manualText')return send({type:'manualText',...assistedCombo(deck,data.hand,data.text,data.progress)})
-  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra))})
+  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra,data.end??null))})
   // Wyszukiwarka nazw przy deklaracji: nazwy z całej bazy dopuszczone przez filtr silnika (opcode jako tekst).
   if(data.type==='names'){
     if(!Array.isArray(data.opcodes)||data.opcodes.length>400||!data.opcodes.every(x=>/^\d{1,20}$/.test(x)))throw Error('Nieprawidłowy filtr deklaracji.')

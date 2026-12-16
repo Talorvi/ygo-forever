@@ -282,6 +282,32 @@ await send({type:'train',op:'start',seed:4,player:read('branded.ydk'),library:[{
   console.log('Trening z AI, linia do końca tury OK',{endPhase:late.map(e=>e.label)})
   await send({type:'train',op:'surrender'})
 }
+// „Własne combo” przez End Phase: krok przejścia z workera, decyzje End Phase, koniec tury i zapis linii z polem end.
+{
+  const hand=endLine.opening,before=endLine.picks.slice(0,endLine.end)
+  await send({type:'manual',hand,picks:before})
+  const idle=results.at(-1).state
+  assert.deepEqual([idle.prompt.idle,idle.prompt.toEnd,idle.end,idle.over],[true,idle.prompt.options.length,null,false])
+  await send({type:'manual',hand,picks:[...idle.picks,idle.prompt.toEnd],end:idle.picks.length})
+  const asked=results.at(-1).state
+  assert.ok(asked.end===endLine.end&&!asked.over&&asked.canEnd&&asked.prompt.options.length>1&&asked.trail[asked.end].end)
+  await send({type:'manual',hand,picks:endLine.picks,end:endLine.end})
+  const over=results.at(-1).state
+  assert.ok(over.over&&over.frame.hand.includes(MERCOURIER)&&!over.prompt.options.length)
+  await send({type:'manualSave',hand,picks:over.picks,end:over.end,extra:null})
+  const kept=results.at(-1).line
+  assert.deepEqual([kept.end,kept.picks,kept.frames.at(-2).phase,kept.source.kind],[endLine.end,endLine.picks,'end','manual'])
+  // Zakończenie w trakcie End Phase: reszta dogrywa się odmową.
+  await send({type:'manualSave',hand,picks:asked.picks,end:asked.end,extra:null})
+  const early=results.at(-1).line
+  assert.ok(early.end===endLine.end&&early.frames.at(-2).phase==='end'&&!early.frames.at(-1).hand.includes(MERCOURIER))
+  // Eksport listy i ponowny import zachowują End Phase.
+  const {listFile}=await import('./manual-data.js')
+  await send({type:'manualList',text:JSON.stringify(listFile(brandedDeck,'Branded',[kept]))})
+  const back=results.at(-1).results[0]
+  assert.deepEqual([back.ok,back.line.end,back.line.picks,back.line.frames.at(-2).phase],[true,kept.end,kept.picks,'end'])
+  console.log('Własne combo przez End Phase OK',{decyzje:kept.picks.length,end:kept.end,endPhase:kept.frames.at(-2).moves})
+}
 // Pary do celu: lista par ze strony (goal-data.js), otwarcia rozdawane po jednym z numerem zadania jak między wątki,
 // linia-ziarno z biblioteki prowadzona w parze, przerwanie z zachowaniem wyników.
 results.length=0
