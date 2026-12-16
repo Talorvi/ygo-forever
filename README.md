@@ -383,11 +383,33 @@ Piąta pozycja listy „Metoda” przy imporcie YDK i w zadaniu „Przeszukaj ot
 - Solver czyta źródła obrażeń z tekstu kart: „za każdym razem, gdy aktywowany jest Normal Spell, zadaj N” i „poświęć potwora: zadaj N”. Ocena liczy też obrażenia, które pole może jeszcze zadać: źródło na polu razy pasujące karty w ręce albo razy potwory na polu. Ranking przywołuje źródło wcześnie i zostawia Normal Spelle na później, aż źródło stanie na polu. Efekt „poświęć: zadaj” idzie na koniec. Talia bez takich kart jest szeregowana jak w zwykłym 1.3. Nie ma tu nazw kart.
 - Gdy LP rywala spadnie do 0, linia kończy się krokiem, który wygrał, jako „FTK”. Jej ostatni etap to pole w chwili zwycięstwa. Silnik odtwarza taką linię i sprawdza zwycięstwo oraz dokładną liczbę obrażeń.
 - Lista linii oznacza linię znaczkiem „FTK • 8000” albo „Obrażenia • N”. Odtwarzacz pokazuje LP rywala na planszy i jego spadek po kroku z obrażeniami. Ostatni etap linii FTK nazywa się „WYGRANA W TURZE 1”. Endboardy pokazują linie FTK w osobnym kaflu nad polami.
-- Gracz zaczynający nie ma Battle Phase w turze 1, więc liczą się tylko obrażenia z efektów. OTK przez atak jako drugi gracz nie należy do tego wariantu.
+- Gracz zaczynający nie ma Battle Phase w turze 1, więc liczą się tylko obrażenia z efektów. OTK przez atak jako drugi gracz liczy wariant „1.3 • OTK jako drugi” (niżej).
 - „Własne combo” kończy linię razem ze zwycięstwem („Wygrana w turze 1 • LP rywala 0”) i pokazuje obrażenia w przebiegu. Eksport i import JSON przenoszą pola `win` i `damage`, a import odrzuca plik, którego zwycięstwa albo liczby obrażeń silnik nie odtwarza. „Szukaj wariantów” od linii z obrażeniami szuka w tym wariancie: lepsza linia to wygrana, potem więcej obrażeń, a krótsza to ten sam wynik w mniej decyzjach.
 - `toon-ftk-8000.json` (lista do importu w „Własnym combo”) to FTK Funny Dark Rabbit + Blue-Eyes Toon Dragon zagrane ręcznie w silniku. Ma 248 decyzji: 6 × 1000 z Dark Eradicator Warlock (5 × Toon Table of Contents, 1 × Toon Bookmark) i 4 × 500 z Toon Cannon Soldier, razem dokładnie 8000.
 
 Pomiar na `toon-ftk.ydk` (22 otwarcia solo i 43 pary z Funny Dark Rabbit lub Blue-Eyes Toon Dragon). Od zera solver nie znajduje FTK przy budżecie 24 ani 96. Obrażenia zadaje 9 z 22 otwarć solo przy obu budżetach i 31 z 43 par (przed tym etapem: 1 / 8 otwarć solo i 2 / 18 par). Najwięcej to 3000 (Funny Dark Rabbit + Toon Bookmark: Warlock i Toon Cannon Soldier), przed tym etapem 1500. Para Funny Dark Rabbit + Blue-Eyes Toon Dragon daje 1000 przy budżecie 24 i 2000 przy 96. Najlepsze linie odchodzą od ręcznego FTK już przy pierwszym efekcie Funny Dark Rabbit (Perfect Toon World do ręki zamiast na pole). Żadna linia nie ma z nim wspólnych więcej niż 16 pierwszych decyzji. Dalej ranking wybiera inne wyszukania (Evil Box zamiast Animimicat) i odmawia wygnania przez Perfect Toon World, od którego zależy pętla. Gdy „Szukaj wariantów” zacznie od pierwszych 160 decyzji ręcznego FTK (3000 obrażeń), solver sam dogrywa zwycięstwo z dokładnie 8000. `skull-servant.ydk` i `cyber-dragon.ydk` nie zadają obrażeń z efektów w turze 1 (pomiar poprzedniego etapu, budżet 12).
+
+### Metoda 1.3 • OTK jako drugi
+
+Szósta pozycja listy „Metoda” przy imporcie YDK i w zadaniu „Przeszukaj otwarcia”, z osobnym wyborem „Pole rywala”. Wariant gra turę gracza, który zaczyna jako drugi: rywal ma turę 1 bez zagrań, a gracz gra turę 2 przez Main Phase 1 i Battle Phase.
+
+- Pole rywala: puste (czysty sufit obrażeń), 1 potwór (Summoned Skull, 2500 ATK w ataku) albo 2 potwory (do tego Mystical Elf, 2000 DEF w obronie). To potwory vanilla położone przed startem pojedynku. Rywal nie ma efektów ani handtrapów i pasuje wszystko.
+- Gracz nie dobiera karty w turze 2: ręka to samo otwarcie, jak w pozostałych metodach. Dzięki temu wynik zależy tylko od otwarcia, a nie od losowej szóstej karty.
+- Ataki, cele ataku i koniec Battle Phase to zwykłe decyzje solvera z rozwidleniami. Równe ataki (ta sama karta z tym samym ATK) liczą się jako jeden wybór. Kolejność podpowiada najlepszy podział atakujących na potwory rywala. Pole w Main Phase 1 jest oceniane także po obrażeniach, które może zadać w ataku. Gdy rozgrywka minęła lepsze pole do ataku, solver wchodzi do Battle Phase także z niego.
+- Linia kończy się zwycięstwem albo na początku Main Phase 2. Ranking: zwycięstwo, potem suma obrażeń (z walki i z efektów), potem pole. Linia zapisuje obrażenia, LP rywala i pole rywala. Ostatni cios liczy pełne obrażenia, więc linia OTK może pokazać więcej niż 8000.
+- Lista linii: znaczki „Jako drugi • tura 2 z Battle Phase” oraz „OTK • 8000 • puste pole” albo „Obrażenia • N • 1 potwór”. Odtwarzacz pokazuje pole rywala nad planszą i licznik LP rywala. Etap „BATTLE PHASE” wypisuje ataki (kto atakuje co, obrażenia, zniszczenie). Ostatni etap to „WYGRANA W TURZE 2” albo „MAIN PHASE 2 · PO BATTLE PHASE”. Endboardy mają osobny kafel OTK.
+- Takie linie nie trafiają do zadań liczonych od tury 1 (tura 3, presja, sondy, warianty, eksport, ranking dróg) ani do biblioteki Treningu z AI.
+
+Pomiar (otwarcia solo i wszystkie pary, przy 18 procesach równolegle, więc czasy są zawyżone). Kolumna „OTK” podaje liczbę otwarć z wygraną w turze 2:
+
+| Talia | Otwarcia | Budżet | Puste pole | 1 potwór | 2 potwory | Czas na otwarcie |
+|---|---|---|---|---|---|---|
+| cyber-dragon | solo (22) | 12 / 24 | 1 / 1 | 2 / 4 | 1 / 2 | 1,6–1,8 s / 3,1–3,3 s |
+| cyber-dragon | pary (242) | 12 / 24 | 45 / 49 | 55 / 70 | 21 / 35 | 3,2–3,7 s / 5,0–6,3 s |
+| skull-servant | solo (18) | 12 / 24 | 0 / 0 | 0 / 0 | 0 / 0 | 1,6–2,0 s / 2,9–3,3 s |
+| skull-servant | pary (166) | 12 / 24 | 9 / 13 | 7 / 9 | 2 / 2 | 4,0–4,2 s / 6,7–7,0 s |
+
+Toon i Branded (solo, budżet 12, puste pole) nie mają OTK: najlepsze wyniki to 7100 i 7500. Cyber Dragon częściej wygrywa przy jednym potworze rywala niż przy pustym polu, bo część jego przywołań wymaga potwora po stronie rywala. W Skull Servant 22 pary przy budżecie 24 kończą na 6000–7600 bez wygranej (np. dwa King of the Skull Servants i Vampire Sucker). Nie sprawdzono, czy z tych rąk da się w ogóle zadać 8000.
 
 ## Analiza otwarć i obrony pola
 
