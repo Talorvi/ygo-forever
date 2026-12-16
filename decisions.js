@@ -197,20 +197,38 @@ export function endFeed(deck,raw){
   feed.messages=turn.feed
   return feed
 }
+// Obrażenia zadane rywalowi w pojedynku: suma DAMAGE, LP rywala, pole odczytane z komunikatem WIN gracza (wariant FTK).
+export function burnTracker(start=8000){
+  const t={dealt:0,lp:start,won:null,feed(ms,snapshot){
+    for(const m of ms){
+      if(m.type===M.DAMAGE&&m.player===1){t.dealt+=m.amount;t.lp=Math.max(0,t.lp-m.amount)}
+      else if(m.type===M.RECOVER&&m.player===1)t.lp+=m.amount
+      else if(m.type===M.LPUPDATE&&m.player===1&&Number.isFinite(m.lp))t.lp=m.lp
+      else if(m.type===M.WIN&&m.player===0&&!t.won)t.won=snapshot()
+    }
+  }}
+  return t
+}
 export function replay(deck,opening,line,frames,settings){
   let i=0,ok=false
   // Linia do końca tury: po kroku `end` gra toczy się w End Phase i kończy z turą (stopOnTurn).
   const end=line.end!=null
+  // Linia FTK (win): kończy się zwycięstwem, pole = odczyt z komunikatem WIN; linia z `damage` ma zadać dokładnie tyle obrażeń.
+  const burn=burnTracker(settings?.rivalLP),win=line.win===true
+  const dealt=()=>line.damage==null||burn.dealt===line.damage
   run(deck,opening,(m,snapshot)=>{
+    if(win&&burn.won){ok=i===line.steps.length&&dealt()&&equal(burn.won,line.board);return}
     if(!m){ok=end&&i===line.steps.length&&equal(snapshot(),line.board);return}
     if(frames&&m.type===M.SELECT_IDLECMD) frames.push({offset:i,board:snapshot()})
     if(i===line.steps.length){
-      ok=!end&&m.type===M.SELECT_IDLECMD && equal(snapshot(),line.board)
+      ok=!end&&!win&&m.type===M.SELECT_IDLECMD && equal(snapshot(),line.board)&&dealt()
       return
     }
     const step=line.steps[i++]
     if(end&&i-1===line.end?!(canEnd(m)&&equal(step,END_STEP)):!choices(m,deck,step).some(c=>equal(c,step))) throw Error('Rozbieżność decyzji')
     return step.response
-  },end?{...settings,stopOnTurn:1}:settings)
+  },{...settings,...(end?{stopOnTurn:1}:{}),onMessages(ms,snapshot){burn.feed(ms,snapshot);settings?.onMessages?.(ms,snapshot)}})
+  // Zwycięstwo po ostatnim kroku bez kolejnej decyzji silnika.
+  if(win&&!ok&&burn.won)ok=i===line.steps.length&&dealt()&&equal(burn.won,line.board)
   return ok
 }

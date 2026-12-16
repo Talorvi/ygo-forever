@@ -3033,11 +3033,11 @@ function run(deck, opening, visit, settings) {
     duel.return();
   }
 }
-function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, opponentExtra = [], seed = [1n, 2n, 3n, 4n], onDraw, onMessages, opponentSpell, opponentDeck, placed } = {}) {
+function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, opponentExtra = [], seed = [1n, 2n, 3n, 4n], onDraw, onMessages, opponentSpell, opponentDeck, placed, rivalLP } = {}) {
   const errors = [];
   const h = lib.createDuel({
     team1: { ...team, startingDrawCount },
-    team2: { ...team, startingDrawCount: 5 },
+    team2: { ...team, startingDrawCount: 5, ...rivalLP ? { startingLP: rivalLP } : {} },
     flags: p.MODE_MR5 | p.TCG_SEGOC_NONPUBLIC | p.TCG_SEGOC_FIRSTTRIGGER,
     seed,
     cardReader: card,
@@ -3097,7 +3097,7 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     for (let i = 0; i < (turns ? 2e5 : 5e3); i++) {
       const state = lib.duelProcess(h);
       const messages = lib.duelGetMessage(h);
-      onMessages?.(messages, snapshot);
+      onMessages?.(messages, snapshot, layout);
       for (const m2 of messages) if (m2.type === z.HINT && m2.hint_type === 3) hint = Number(m2.hint);
       if (onDraw) {
         for (const m2 of messages) if (m2.type === z.DRAW && m2.player === 0) onDraw(m2.drawn);
@@ -3493,23 +3493,46 @@ function endFeed(deck, raw) {
   feed.messages = turn.feed;
   return feed;
 }
+function burnTracker(start = 8e3) {
+  const t = { dealt: 0, lp: start, won: null, feed(ms, snapshot) {
+    for (const m2 of ms) {
+      if (m2.type === z.DAMAGE && m2.player === 1) {
+        t.dealt += m2.amount;
+        t.lp = Math.max(0, t.lp - m2.amount);
+      } else if (m2.type === z.RECOVER && m2.player === 1) t.lp += m2.amount;
+      else if (m2.type === z.LPUPDATE && m2.player === 1 && Number.isFinite(m2.lp)) t.lp = m2.lp;
+      else if (m2.type === z.WIN && m2.player === 0 && !t.won) t.won = snapshot();
+    }
+  } };
+  return t;
+}
 function replay(deck, opening, line, frames, settings) {
   let i = 0, ok2 = false;
   const end = line.end != null;
+  const burn = burnTracker(settings?.rivalLP), win = line.win === true;
+  const dealt = () => line.damage == null || burn.dealt === line.damage;
   run(deck, opening, (m2, snapshot) => {
+    if (win && burn.won) {
+      ok2 = i === line.steps.length && dealt() && equal(burn.won, line.board);
+      return;
+    }
     if (!m2) {
       ok2 = end && i === line.steps.length && equal(snapshot(), line.board);
       return;
     }
     if (frames && m2.type === z.SELECT_IDLECMD) frames.push({ offset: i, board: snapshot() });
     if (i === line.steps.length) {
-      ok2 = !end && m2.type === z.SELECT_IDLECMD && equal(snapshot(), line.board);
+      ok2 = !end && !win && m2.type === z.SELECT_IDLECMD && equal(snapshot(), line.board) && dealt();
       return;
     }
     const step = line.steps[i++];
     if (end && i - 1 === line.end ? !(canEnd(m2) && equal(step, END_STEP)) : !choices(m2, deck, step).some((c) => equal(c, step))) throw Error("Rozbie\u017Cno\u015B\u0107 decyzji");
     return step.response;
-  }, end ? { ...settings, stopOnTurn: 1 } : settings);
+  }, { ...settings, ...end ? { stopOnTurn: 1 } : {}, onMessages(ms, snapshot) {
+    burn.feed(ms, snapshot);
+    settings?.onMessages?.(ms, snapshot);
+  } });
+  if (win && !ok2 && burn.won) ok2 = i === line.steps.length && dealt() && equal(burn.won, line.board);
   return ok2;
 }
 
@@ -3594,7 +3617,7 @@ var heavier = (a, b2) => b2.w[0] - a.w[0] || b2.w[1] - a.w[1] || a.at - b2.at ||
 function pickFields(lines, lookup2, { limit = FIELDS, boss = BOSS_FIELDS, usable = () => true } = {}) {
   const layouts = /* @__PURE__ */ new Map();
   for (const l3 of lines) {
-    const keys = fieldKeys(l3.board), k = keys.join(), group = layouts.get(k);
+    const keys = fieldKeys(l3.board), k = (l3.damage != null ? (l3.win ? "win" : "") + l3.damage + "|" : "") + keys.join(), group = layouts.get(k);
     if (!group) layouts.set(k, { keys, best: l3 });
     else if (group.best.end != null && l3.value < group.best.value) continue;
     else if (l3.actions < group.best.actions || l3.actions === group.best.actions && l3.steps.length < group.best.steps.length) group.best = l3;
@@ -3839,8 +3862,8 @@ function priority(m2, c, b2) {
   }
   return 5;
 }
-function discover(deck, opening, { budget = 10, width = 4, depth, settings, variants = false, optimize = true, method, endTurn = false } = {}) {
-  if (method === "deep") return deepen(deck, opening, { budget, depth, settings, variants, endTurn });
+function discover(deck, opening, { budget = 10, width = 4, depth, settings, variants = false, optimize = true, method, endTurn = false, burn = false } = {}) {
+  if (method === "deep") return deepen(deck, opening, { budget, depth, settings, variants, endTurn, ...burn ? { burn } : {} });
   depth ??= 128;
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set();
   const root = { children: /* @__PURE__ */ new Map() }, positions = /* @__PURE__ */ new Map();
@@ -3957,6 +3980,9 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
 var DEEP_RUNS = 8;
 var DEEP_DEPTH = 512;
 var END_DEPTH = 96;
+var START_LP = 8e3;
+var BURN_UNIT = 250;
+var BURN_WIN = 40;
 var HINT_TOGRAVE = 504n;
 var outcome = (b2) => value(b2) + 0.1 * score(b2);
 function deepPriority(m2, c, b2, hint) {
@@ -3969,11 +3995,12 @@ function deepPriority(m2, c, b2, hint) {
   }
   return priority(m2, c, b2);
 }
-function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline, until, endTurn = false } = {}) {
+function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline, until, endTurn = false, burn = false } = {}) {
+  if (burn && endTurn) throw Error("Wariant FTK nie \u0142\u0105czy si\u0119 z \u201Edo ko\u0144ca tury\u201D");
   depth ??= DEEP_DEPTH;
   const limit = exact ?? budget * DEEP_RUNS, alternatives = 2 + Math.floor(Math.log2(Math.max(2, limit)));
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set(), groups2 = /* @__PURE__ */ new Map();
-  const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0, merged: 0, ...endTurn ? { finishes: 0 } : {} };
+  const stats = { prefixHits: 0, positions: 0, revisits: 0, resumed: 0, deepest: 0, outcome: 0, merged: 0, ...endTurn ? { finishes: 0 } : {}, ...burn ? { damage: 0, wins: 0 } : {} };
   const pool = [], learned = /* @__PURE__ */ new Map(), failed = /* @__PURE__ */ new Map();
   const states = /* @__PURE__ */ new Map(), decisions = /* @__PURE__ */ new Map();
   const seedPlaces = /* @__PURE__ */ new Map(), shortcuts = [];
@@ -3986,8 +4013,11 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     let endAt = -1, final = null, lastQ = -Infinity, peakPlace = "";
     let topV = -Infinity, topAt = 0, topPlace = "", lastV = -Infinity;
     const sign = (m2, c) => m2.type + "|" + c.label + "|" + (m2.type === z.SELECT_IDLECMD ? "" : chain);
+    let dealt = 0, lp = settings?.rivalLP ?? START_LP, won = null;
+    const rated = (b2) => burn ? rate(b2) + dealt / BURN_UNIT + (won ? BURN_WIN : 0) : rate(b2);
     try {
       start(deck, opening, (m2, snapshot, extra, layout) => {
+        if (won) return;
         if (!m2) {
           final = snapshot();
           return;
@@ -3999,8 +4029,8 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         if (available.cut) issues.add(cutIssue(m2));
         if (idle2 && active) {
           visits++;
-          const key3 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current);
-          const q2 = rate(current);
+          const key3 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current) + (burn ? "|" + dealt : "");
+          const q2 = rated(current);
           lastQ = q2;
           if (q2 > best) {
             best = q2;
@@ -4017,13 +4047,13 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
             }
           }
           if (!endTurn && steps.length >= prefix2.length) {
-            const line = { board: current, steps: steps.slice(), actions: active, score: score(current), value: fieldValue(current) };
+            const line = { board: current, steps: steps.slice(), actions: active, score: score(current), value: fieldValue(current), ...burn ? { damage: dealt, lp } : {} };
             const old = boards.get(key3);
             if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
           }
         }
         if (idle2) {
-          place = position(current, layout(), available.map((c) => c.label), used);
+          place = position(current, layout(), available.map((c) => c.label), used) + (burn ? "|" + dealt : "");
           since = [];
           const old = states.get(place);
           if (old && prefix2.length && steps.length >= prefix2.length) {
@@ -4033,7 +4063,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
             if (at2 > steps.length) shortcuts.push({ steps: steps.slice(), at: at2 });
             return;
           }
-          trail.push({ place, q: active ? rate(current) : -Infinity, key: JSON.stringify(current), at: steps.length, v: endTurn && active ? lastV : -Infinity });
+          trail.push({ place, q: active ? rated(current) : -Infinity, key: JSON.stringify(current), at: steps.length, v: endTurn && active ? lastV : -Infinity });
           if (bestAt === steps.length && !peakPlace) peakPlace = place;
           if (topAt === steps.length && !topPlace) topPlace = place;
           if (open && steps.length <= prefix2.length) seedPlaces.set(place, steps.length);
@@ -4081,8 +4111,16 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         steps.push(next);
         hint = void 0;
         return next.response;
-      }, { ...settings, ...endTurn ? { stopOnTurn: 1 } : {}, onMessages: (ms) => {
+      }, { ...settings, ...endTurn ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => {
         settings?.onMessages?.(ms);
+        if (burn) for (const m2 of ms) {
+          if (m2.type === z.DAMAGE && m2.player === 1) {
+            dealt += m2.amount;
+            lp = Math.max(0, lp - m2.amount);
+          } else if (m2.type === z.RECOVER && m2.player === 1) lp += m2.amount;
+          else if (m2.type === z.LPUPDATE && m2.player === 1 && Number.isFinite(m2.lp)) lp = m2.lp;
+          else if (m2.type === z.WIN && m2.player === 0 && !won) won = snapshot();
+        }
         for (const m2 of ms) {
           if (m2.type === z.HINT && m2.hint_type === 3 && m2.player === 0) hint = m2.hint;
           else if (m2.type === z.CHAINING) {
@@ -4095,6 +4133,22 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
       issues.add(e2.message);
     }
     stats.deepest = Math.max(stats.deepest, steps.length);
+    if (burn) {
+      stats.damage = Math.max(stats.damage, dealt);
+      if (won) {
+        stats.wins++;
+        const key3 = JSON.stringify(variants ? [won, steps.map((s) => s.label)] : won) + "|" + dealt + "|win";
+        const line = { board: won, steps: steps.slice(), actions: active, score: score(won), value: fieldValue(won), damage: dealt, lp: 0, win: true };
+        const old = boards.get(key3);
+        if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
+        const q2 = rated(won);
+        if (q2 > best) {
+          best = q2;
+          bestAt = steps.length;
+          bestKey = key3;
+        }
+      }
+    }
     const peak = { q: best, at: bestAt, place: peakPlace, last: lastQ }, top = { q: topV, at: topAt, place: topPlace, last: lastV, known: joined?.top ?? -Infinity };
     if (endTurn) {
       best = -Infinity;
@@ -4205,7 +4259,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     origin2 = f;
   }
   cut += pool.length;
-  const lines = [...boards.values()].sort((a, b2) => b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
+  const lines = [...boards.values()].sort((a, b2) => (burn ? Number(!!b2.win) - Number(!!a.win) || b2.damage - a.damage : 0) || b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
   stats.positions = states.size;
   return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen], shortcuts };
 }
@@ -4920,10 +4974,25 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
   let pos = 0, ok2 = false;
   const track = stepTracker();
   const end = line.end != null;
+  const win = line.win === true, burn = burnTracker(settings.rivalLP);
+  let winFrame = null;
+  const lps = [];
+  const close = () => {
+    if (!ok2 && win && winFrame && pos === line.steps.length && equal(burn.won, line.board)) {
+      frames.push(winFrame);
+      lps.push(burn.lp);
+      ok2 = true;
+    }
+  };
   run(deck, opening, (m2, snapshot, extra, layout) => {
+    if (win && burn.won) {
+      close();
+      return;
+    }
     if (!m2) {
       ok2 = end && pos === line.steps.length && equal(snapshot(), line.board);
       frames.push({ ...layout(), ...snapshot(), moves: [], notes: [], quizzes: [] });
+      lps.push(burn.lp);
       return;
     }
     const step = line.steps[pos];
@@ -4931,9 +5000,10 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
     if (m2.type === z.SELECT_IDLECMD) {
       const frame = { ...layout(), ...snapshot(), moves: [], notes: [], quizzes: [] };
       frames.push(frame);
+      lps.push(burn.lp);
     }
     if (!step) {
-      ok2 = !end && m2.type === z.SELECT_IDLECMD && equal(snapshot(), line.board);
+      ok2 = !end && !win && m2.type === z.SELECT_IDLECMD && equal(snapshot(), line.board);
       return;
     }
     if (end && pos === line.end) {
@@ -4960,17 +5030,28 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
     }
     pos++;
     return step.response;
-  }, { ...settings, ...end ? { stopOnTurn: 1 } : {}, onMessages(ms) {
+  }, { ...settings, ...end ? { stopOnTurn: 1 } : {}, onMessages(ms, snapshot, layout) {
     track.feed(ms);
+    const had = burn.won;
+    burn.feed(ms, snapshot);
+    if (!had && burn.won) winFrame = { ...layout(), ...burn.won, moves: [], notes: [], quizzes: [] };
     settings.onMessages?.(ms);
   }, onDraw: (cards) => draws.push(...cards.map((c) => c.code)) });
+  close();
   if (!ok2 || frames.length < 2) throw Error("Nie uda\u0142o si\u0119 potwierdzi\u0107 pola");
-  return { opening, frames, draws, picks, score: line.score, ...end ? { end: line.end } : {} };
+  if (burn.dealt) frames.forEach((f, i) => {
+    f.lp = lps[i];
+  });
+  return { opening, frames, draws, picks, score: line.score, ...end ? { end: line.end } : {}, ...burn.dealt ? { damage: burn.dealt, lp: burn.lp } : {}, ...win ? { win: true } : {} };
 }
 function annotate(deck, line) {
-  const steps = [], end = Number.isInteger(line.end);
+  const steps = [], end = Number.isInteger(line.end), win = line.win === true, burn = burnTracker();
   let board;
   run(deck, line.opening, (m2, snapshot) => {
+    if (win && burn.won) {
+      if (steps.length === line.picks.length) board = burn.won;
+      return;
+    }
     if (!m2) {
       board = snapshot();
       return;
@@ -4983,9 +5064,10 @@ function annotate(deck, line) {
     if (!step) throw Error("Brak zapisanej decyzji");
     steps.push(step);
     return step.response;
-  }, end ? { stopOnTurn: 1 } : void 0);
+  }, { ...end ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => burn.feed(ms, snapshot) });
+  if (win && !board && burn.won && steps.length === line.picks.length) board = burn.won;
   if (!board) throw Error("Brak zapisanej decyzji");
-  const fresh = lesson(deck, line.opening, { steps, board, ...end ? { end: line.end } : {} });
+  const fresh = lesson(deck, line.opening, { steps, board, ...end ? { end: line.end } : {}, ...win ? { win: true } : {} });
   if (fresh.frames.length !== line.frames.length || fresh.frames.some((f, i) => !equal(f.moves, line.frames[i].moves))) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia");
   return { notes: fresh.frames.map((f) => f.notes), alts: fresh.frames.map((f) => f.quizzes.map((q2) => q2.notes)) };
 }
@@ -9228,8 +9310,8 @@ async function init(data) {
   globalThis.scripts = scripts;
   send({ type: "ready" });
 }
-function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false) {
-  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0, endTurn: deep && endTurn });
+function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false, burn = false) {
+  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0, endTurn: deep && endTurn && !burn, ...deep && burn ? { burn: true } : {} });
   if (dual && !deep) {
     const old = discover(deck, opening, { budget, width: 4, optimize: false });
     r.runs += old.runs;
@@ -9255,7 +9337,7 @@ function analyze(deck, opening, budget, target, reference, dual = false, simulat
   };
   if (!reference) for (const { best: l3, boss } of pickFields(r.lines, card, { usable })) {
     const route = routes.get(l3);
-    if (simulate3) route.next = followup(deck, route);
+    if (simulate3 && !route.win) route.next = followup(deck, route);
     for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]) ids2.add(id);
     lines.push({ ...route, key: opening.join("-") + "_" + lines.length, tags: [], ...boss ? { boss } : {} });
   }
@@ -9465,7 +9547,7 @@ self.onmessage = async ({ data }) => {
     if (data.type === "job") {
       const opening = all2[data.index];
       if (!opening) throw Error("Brak otwarcia");
-      return send({ type: "result", index: data.index, ...analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate, data.deep === true, data.end === true) });
+      return send({ type: "result", index: data.index, ...analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate, data.deep === true, data.end === true, data.burn === true) });
     }
     if (data.type !== "go") throw Error("Nieznane zadanie");
     const jobs = all2.filter((h) => scope === "all" || scope === "solo" && h.length === 1 || scope === "pairs" && h.length === 2);

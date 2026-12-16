@@ -27,9 +27,10 @@ export function run(deck,opening,visit,settings){
     }
   }finally{duel.return()}
 }
-export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed}={}){
+// rivalLP: LP rywala na starcie (domyślnie 8000; inne tylko w testach wariantu FTK).
+export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed,rivalLP}={}){
   const errors=[]
-  const h=lib.createDuel({team1:{...team,startingDrawCount},team2:{...team,startingDrawCount:5},
+  const h=lib.createDuel({team1:{...team,startingDrawCount},team2:{...team,startingDrawCount:5,...(rivalLP?{startingLP:rivalLP}:{})},
     flags:D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER,
     seed,cardReader:card,scriptReader:read,
     errorHandler:(type,msg)=>errors.push(msg)})
@@ -77,7 +78,7 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     for(let i=0;i<(turns?200000:5000);i++){
       const state=lib.duelProcess(h)
       const messages=lib.duelGetMessage(h)
-      onMessages?.(messages,snapshot)
+      onMessages?.(messages,snapshot,layout)
       for(const m of messages)if(m.type===M.HINT&&m.hint_type===3)hint=Number(m.hint)
       if(onDraw)for(const m of messages)if(m.type===M.DRAW&&m.player===0)onDraw(m.drawn)
       if(errors.length) throw Error(errors[0])

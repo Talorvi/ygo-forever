@@ -74,8 +74,8 @@ export function priority(m,c,b){
   }
   return 5
 }
-export function discover(deck,opening,{budget=10,width=4,depth,settings,variants=false,optimize=true,method,endTurn=false}={}){
-  if(method==='deep')return deepen(deck,opening,{budget,depth,settings,variants,endTurn})
+export function discover(deck,opening,{budget=10,width=4,depth,settings,variants=false,optimize=true,method,endTurn=false,burn=false}={}){
+  if(method==='deep')return deepen(deck,opening,{budget,depth,settings,variants,endTurn,...(burn?{burn}:{})})
   depth??=128
   const boards=new Map(),seen=new Set(),issues=new Set()
   // Only an identical decision history in this search may reuse a result.
@@ -192,6 +192,8 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
 // failed in one place stands lower wherever the same prompt returns.
 // Nothing here names a card, a deck or a sequence.
 export const DEEP_RUNS=8,DEEP_DEPTH=512,END_DEPTH=96
+// Wariant „1.3 • FTK / obrażenia”: LP rywala na starcie, ile obrażeń daje punkt oceny rozgrywki i premia za zwycięstwo.
+export const START_LP=8000,BURN_UNIT=250,BURN_WIN=40
 const HINT_TOGRAVE=504n
 const outcome=b=>boardValue(b)+0.1*score(b)
 function deepPriority(m,c,b,hint){
@@ -219,11 +221,17 @@ function deepPriority(m,c,b,hint){
 // the step that leaves the Main Phase), so cards waiting for the End Phase count for what they then give. When the
 // playout passed a better Main Phase board than the one it ended on, the turn is also ended from that board (one
 // more run, not counted in the limit). No text of any card is read for this.
-export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until,endTurn=false}={}){
+// `burn` (the variant "1.3 • FTK / obrażenia", not with endTurn): every playout counts the damage dealt to the opponent
+// (DAMAGE messages) and their LP; a board is rated by its damage (BURN_UNIT per point, BURN_WIN more for a win) on top of
+// its outcome, and the damage is part of the position. A playout that brings the opponent's LP to 0 stops there: its line
+// ends with the winning step, its board is the one read with the WIN message (`win: true`). Lines carry `damage` and `lp`
+// and are ranked by win, then damage, then the board.
+export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until,endTurn=false,burn=false}={}){
+  if(burn&&endTurn)throw Error('Wariant FTK nie łączy się z „do końca tury”')
   depth??=DEEP_DEPTH
   const limit=exact??budget*DEEP_RUNS,alternatives=2+Math.floor(Math.log2(Math.max(2,limit)))
   const boards=new Map(),seen=new Set(),issues=new Set(),groups=new Map()
-  const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0,merged:0,...(endTurn?{finishes:0}:{})}
+  const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0,merged:0,...(endTurn?{finishes:0}:{}),...(burn?{damage:0,wins:0}:{})}
   // Learned within this search only, per prompt and option, wherever the prompt
   // returns: a choice that raised the outcome as the single change to a playout
   // is preferred by later playouts; one that did not is branched to later.
@@ -245,8 +253,12 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     // endTurn: the same for the value that ranks the lines (fieldValue), which may prefer another board than the search does.
     let topV=-Infinity,topAt=0,topPlace='',lastV=-Infinity
     const sign=(m,c)=>m.type+'|'+c.label+'|'+(m.type===M.SELECT_IDLECMD?'':chain)
+    // burn: damage dealt to the opponent in this playout, their LP, and the board read with the WIN message.
+    let dealt=0,lp=settings?.rivalLP??START_LP,won=null
+    const rated=b=>burn?rate(b)+dealt/BURN_UNIT+(won?BURN_WIN:0):rate(b)
     try{
       start(deck,opening,(m,snapshot,extra,layout)=>{
+        if(won)return
         if(!m){final=snapshot();return}
         const idle=m.type===M.SELECT_IDLECMD
         if(idle||!current)current=snapshot()
@@ -255,8 +267,8 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         if(available.cut)issues.add(cutIssue(m))
         if(idle&&active){
           visits++
-          const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current)
-          const q=rate(current)
+          const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current)+(burn?'|'+dealt:'')
+          const q=rated(current)
           lastQ=q
           if(q>best){best=q;bestAt=steps.length;bestKey=key;peakPlace=''}
           if(endTurn){
@@ -264,14 +276,14 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
             if(lastV>topV){topV=lastV;topAt=steps.length;topPlace=''}
           }
           if(!endTurn&&steps.length>=prefix.length){
-            const line={board:current,steps:steps.slice(),actions:active,score:score(current),value:fieldValue(current)}
+            const line={board:current,steps:steps.slice(),actions:active,score:score(current),value:fieldValue(current),...(burn?{damage:dealt,lp}:{})}
             const old=boards.get(key)
             if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
             seen.add(fingerprint(line))
           }
         }
         if(idle){
-          place=position(current,layout(),available.map(c=>c.label),used)
+          place=position(current,layout(),available.map(c=>c.label),used)+(burn?'|'+dealt:'')
           since=[]
           const old=states.get(place)
           if(old&&prefix.length&&steps.length>=prefix.length){
@@ -282,7 +294,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
             if(at>steps.length)shortcuts.push({steps:steps.slice(),at})
             return
           }
-          trail.push({place,q:active?rate(current):-Infinity,key:JSON.stringify(current),at:steps.length,v:endTurn&&active?lastV:-Infinity})
+          trail.push({place,q:active?rated(current):-Infinity,key:JSON.stringify(current),at:steps.length,v:endTurn&&active?lastV:-Infinity})
           if(bestAt===steps.length&&!peakPlace)peakPlace=place
           if(topAt===steps.length&&!topPlace)topPlace=place
           if(open&&steps.length<=prefix.length)seedPlaces.set(place,steps.length)
@@ -329,8 +341,14 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         steps.push(next)
         hint=undefined
         return next.response
-      },{...settings,...(endTurn?{stopOnTurn:1}:{}),onMessages:ms=>{
+      },{...settings,...(endTurn?{stopOnTurn:1}:{}),onMessages:(ms,snapshot)=>{
         settings?.onMessages?.(ms)
+        if(burn)for(const m of ms){
+          if(m.type===M.DAMAGE&&m.player===1){dealt+=m.amount;lp=Math.max(0,lp-m.amount)}
+          else if(m.type===M.RECOVER&&m.player===1)lp+=m.amount
+          else if(m.type===M.LPUPDATE&&m.player===1&&Number.isFinite(m.lp))lp=m.lp
+          else if(m.type===M.WIN&&m.player===0&&!won)won=snapshot()
+        }
         for(const m of ms){
           if(m.type===M.HINT&&m.hint_type===3&&m.player===0)hint=m.hint
           else if(m.type===M.CHAINING){
@@ -341,6 +359,20 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
       }})
     }catch(e){issues.add(e.message)}
     stats.deepest=Math.max(stats.deepest,steps.length)
+    if(burn){
+      stats.damage=Math.max(stats.damage,dealt)
+      // The win ends the line: the board is the one read with the WIN message, rated above any board without a win.
+      if(won){
+        stats.wins++
+        const key=JSON.stringify(variants?[won,steps.map(s=>s.label)]:won)+'|'+dealt+'|win'
+        const line={board:won,steps:steps.slice(),actions:active,score:score(won),value:fieldValue(won),damage:dealt,lp:0,win:true}
+        const old=boards.get(key)
+        if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
+        seen.add(fingerprint(line))
+        const q=rated(won)
+        if(q>best){best=q;bestAt=steps.length;bestKey=key}
+      }
+    }
     // endTurn: the only rated board is the one the turn ended on; the best Main Phase board passed is kept as `peak`.
     const peak={q:best,at:bestAt,place:peakPlace,last:lastQ},top={q:topV,at:topAt,place:topPlace,last:lastV,known:joined?.top??-Infinity}
     if(endTurn){
@@ -436,7 +468,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     origin=f
   }
   cut+=pool.length
-  const lines=[...boards.values()].sort((a,b)=>b.value-a.value||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
+  const lines=[...boards.values()].sort((a,b)=>(burn?Number(!!b.win)-Number(!!a.win)||b.damage-a.damage:0)||b.value-a.value||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
   stats.positions=states.size
   return {opening,runs,cut,visits,stats,issues:[...issues],lines,hashes:[...seen],shortcuts}
 }

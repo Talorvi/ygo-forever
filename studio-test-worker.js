@@ -264,6 +264,26 @@ assert.deepEqual(results.at(-1).next,endLine.next)
 await send({type:'describe',lines:[{opening:endLine.opening,picks:endLine.picks,end:endLine.end,frames:endLine.frames.map(f=>({moves:f.moves}))}]})
 assert.deepEqual(results.at(-1).rows[0].notes,endLine.frames.map(f=>f.notes))
 console.log('Do końca tury OK',{linie:ended.lines.length,etapy:endLine.frames.length-1,endPhase:endLine.frames.at(-2).moves})
+// Wariant „1.3 • FTK / obrażenia” na toon-ftk.ydk: Funny Dark Rabbit + Toon Cannon Soldier zadaje 1000 (dwa poświęcenia po 500).
+{
+  await send({type:'parse',ydk:read('toon-ftk.ydk')})
+  const ids=[...new Set(results.at(-1).deck.main)],main=results.at(-1).deck.main
+  const pairs=[...ids.map(a=>[a]),...ids.flatMap((a,i)=>ids.slice(i).filter(b=>a!==b||main.indexOf(a)!==main.lastIndexOf(a)).map(b=>[a,b]))]
+  const index=pairs.findIndex(o=>o.length===2&&o.includes(45536531)&&o.includes(79875176))
+  assert.ok(index>=0)
+  await send({type:'job',index,scope:'all',budget:12,deep:true,burn:true,simulate:true})
+  const burned=results.at(-1)
+  assert.deepEqual(burned.coverage.issues,[])
+  assert.equal(burned.coverage.stats.damage,1000)
+  // trasa niesie obrażenia tylko wtedy, gdy je zadaje
+  assert.ok(burned.lines.length&&burned.lines.every(l=>(l.damage===undefined||l.damage>0)&&l.end===undefined&&!l.win))
+  assert.deepEqual([burned.lines[0].damage,burned.lines[0].lp,burned.lines[0].frames.at(-1).lp],[1000,7000,7000])
+  await send({type:'describe',lines:[{opening:burned.lines[0].opening,picks:burned.lines[0].picks,frames:burned.lines[0].frames.map(f=>({moves:f.moves}))}]})
+  assert.deepEqual(results.at(-1).rows[0].notes,burned.lines[0].frames.map(f=>f.notes))
+  console.log('FTK / obrażenia OK',{linie:burned.lines.length,obrażenia:burned.lines.map(l=>l.damage)})
+  // dalsze bloki pracują na talii Branded
+  await send({type:'parse',ydk:read('branded.ydk')})
+}
 // Trening z AI dostaje linię do końca tury w całości (z polem end): gra rusza, AI przechodzi swoją turę razem z End Phase,
 // a wpisy End Phase w przebiegu należą do AI i nie odsłaniają jego ręki.
 await send({type:'train',op:'start',seed:4,player:read('branded.ydk'),library:[{key:endLine.key,opening:endLine.opening,picks:endLine.picks,end:endLine.end,score:10}],level:'fast'})

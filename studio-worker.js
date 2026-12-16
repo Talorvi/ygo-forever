@@ -50,9 +50,10 @@ async function init(data){
  globalThis.scripts=scripts
  send({type:'ready'})
 }
-function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false,endTurn=false){
- // Metoda 1.3 zastępuje 0.8; wynik sortuje według interakcji pola. endTurn: wariant „1.3 • do końca tury”.
- const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined,endTurn:deep&&endTurn})
+function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false,endTurn=false,burn=false){
+ // Metoda 1.3 zastępuje 0.8; wynik sortuje według interakcji pola. endTurn: wariant „1.3 • do końca tury”;
+ // burn: wariant „1.3 • FTK / obrażenia” (ranking według zwycięstwa i obrażeń, pole rozstrzyga remisy).
+ const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined,endTurn:deep&&endTurn&&!burn,...(deep&&burn?{burn:true}:{})})
  if(dual&&!deep){
    const old=discover(deck,opening,{budget,width:4,optimize:false})
    r.runs+=old.runs
@@ -72,7 +73,8 @@ function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,
  }
  if(!reference)for(const {best:l,boss} of pickFields(r.lines,card,{usable})){
    const route=routes.get(l)
-   if(simulate)route.next=followup(deck,route)
+   // Linia FTK kończy pojedynek: nie ma tury 3.
+   if(simulate&&!route.win)route.next=followup(deck,route)
    for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
    // Pole dodane poza rankingiem: gwarantowane miejsce dla najcięższego przywołania otwarcia.
    lines.push({...route,key:opening.join('-')+'_'+lines.length,tags:[],...(boss?{boss}:{})})
@@ -264,7 +266,7 @@ self.onmessage=async({data})=>{
   if(data.type==='job'){
     const opening=all[data.index]
     if(!opening)throw Error('Brak otwarcia')
-    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true,data.end===true)})
+    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true,data.end===true,data.burn===true)})
   }
   if(data.type!=='go')throw Error('Nieznane zadanie')
   const jobs=all.filter(h=>scope==='all'||scope==='solo'&&h.length===1||scope==='pairs'&&h.length===2)

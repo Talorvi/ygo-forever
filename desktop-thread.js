@@ -19,7 +19,7 @@ parentPort.on('message',async({idx,winner})=>{
  try{
    let result
    if(p.kind==='scan'){
-     const {coverage,lines,cards}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,target:p.target||0,dual:p.dual,deep:p.deep,end:p.end===true,simulate:p.simulate})
+     const {coverage,lines,cards}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,target:p.target||0,dual:p.dual,deep:p.deep,end:p.end===true,...(p.burn?{burn:true}:{}),simulate:p.simulate})
      result={coverage,lines,cards}
    }else if(p.kind==='insight'){
      const options={traps:p.traps,routes:p.routes,search:p.search,defense:p.defense}
