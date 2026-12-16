@@ -259,14 +259,30 @@ function trainBoard(parent,view,lp,spots,onSpot){
    // Statystyki tylko dla odkrytej karty: zakryta karta AI nie ma ich w danych, a własnej zakrytej nie pokazujemy.
    if(data?.[0])statStrip(n,(loc===4?sides[p].st?.m:sides[p].st?.s)?.[seq],data[1])
  }
- const stack=(p,col,row,short,title,ids)=>{
-   const known=ids.filter(Boolean)
-   const b=button(grid,short+'\n'+ids.length,()=>pile(title+(known.length<ids.length?' • zakryte '+(ids.length-known.length):''),known),'slot pile')
-   b.title=title+' • '+ids.length;b.setAttribute('aria-label',b.title)
-   b.style.gridColumn=col;b.style.gridRow=row
-   b.dataset.zone=p+':'+(short==='GY'?16:32);b.dataset.pre=short+'\n'
+ // Karty stosu gracza z legalną opcją silnika (spots: strona:strefa:numer), do zaznaczenia w podglądzie.
+ const live=(p,loc)=>{
+   const marks=new Map()
+   for(const [key,list] of spots||[]){const [q,l,i]=key.split(':').map(Number);if(q===p&&l===loc)marks.set(i,pileCan(list.map(o=>o.raw||o.label)))}
+   return marks
  }
- // Talia i Extra Deck: sam licznik (podgląd Extra Decku nie należy do tego widoku).
+ const stack=(p,col,row,short,title,ids)=>{
+   const known=ids.filter(Boolean),loc=short==='GY'?16:32,marks=known.length===ids.length?live(p,loc):new Map()
+   const b=button(grid,short+'\n'+ids.length,()=>pile(title+(known.length<ids.length?' • zakryte '+(ids.length-known.length):''),known,{marks,note:marks.size?'Zaznaczone karty mają teraz legalną opcję w silniku. Wybierz ją z listy opcji.':null}),'slot pile'+(marks.size?' live':''))
+   b.title=title+' • '+ids.length+' • kliknij, aby zobaczyć karty';b.setAttribute('aria-label',b.title)
+   b.style.gridColumn=col;b.style.gridRow=row
+   b.dataset.zone=p+':'+loc;b.dataset.pre=short+'\n'
+ }
+ // Extra Deck: własny jest jawny dla gracza (karty z legalnym przywołaniem zaznaczone); Extra Deck AI jest niejawny,
+ // więc podgląd pokazuje liczbę kart i tylko te karty, które AI już ujawniło w tej grze (view.ai.xseen).
+ const extra=(p,col,row)=>{
+   const n=sides[p].extra,marks=p?live(1,64):new Map(),seen=sides[0].xseen||[]
+   const b=button(grid,'EXTRA\n'+n,()=>p?pile('Extra Deck • Twój',sides[1].x||[],{marks,note:marks.size?'Zaznaczone karty silnik pozwala teraz przywołać. Wybierz przywołanie z listy opcji.':'Silnik nie pozwala teraz przywołać żadnej z tych kart.',empty:'Extra Deck jest pusty.'})
+     :pile('Extra Deck • AI • kart '+n+' • ujawnione',seen,{note:'Extra Deck AI jest niejawny: widzisz liczbę kart ('+n+') i tylko te karty, które AI już pokazało w tej grze (przywołane, na cmentarzu albo wygnane).',empty:'AI nie ujawniło jeszcze żadnej karty z Extra Decku.'}),'slot pile'+(marks.size?' live':''))
+   b.title=(p?'Extra Deck • Twój • '+n+(marks.size?' • do przywołania teraz: '+marks.size:''):'Extra Deck • AI • '+n+' • ujawnione: '+seen.length)+' • kliknij, aby zobaczyć karty';b.setAttribute('aria-label',b.title)
+   b.style.gridColumn=col;b.style.gridRow=row
+   b.dataset.zone=p+':64';b.dataset.pre='EXTRA\n'
+ }
+ // Talia: sam licznik.
  const heap=(p,col,row,short,title,n,loc)=>{
    const d=el(grid,'div',short+'\n'+n,'slot pile heap')
    d.title=title+' • '+n;d.setAttribute('role','img');d.setAttribute('aria-label',d.title)
@@ -279,7 +295,7 @@ function trainBoard(parent,view,lp,spots,onSpot){
    const mrow=p?4:2,srow=p?5:1,near=p?1:7,far=p?7:1,who=p?'Twoje':'AI'
    for(let j=0;j<5;j++){slot(p,4,j,mrow,'M'+(j+1));slot(p,8,j,srow,'S/T '+(j+1))}
    slot(p,8,5,mrow,'FIELD')
-   heap(p,near,srow,'EXTRA','Extra Deck • '+who,sides[p].extra,64)
+   extra(p,near,srow)
    heap(p,far,srow,'DECK','Talia • '+who,sides[p].deck,1)
    stack(p,far,mrow,'GY','Cmentarz • '+who,sides[p].grave)
    stack(p,far,3,'OUT','Wygnane • '+who,sides[p].banished)

@@ -130,6 +130,12 @@ aside .row #deckinfo{flex:1;min-width:0}
 .stat .def{margin-left:-4px}.stat .def::before{content:'/';color:var(--dim)}.stat .lv,.stat .mk{color:var(--dim)}
 .stat .up{color:var(--l-condition)}.stat .down{color:var(--l-cost)}.stat .chg{color:var(--c-hopt)}.mo-hold+.stat{visibility:hidden}
 @container (max-width:560px){.stat .off:not(.up,.down){display:none}.stat .def{margin-left:0}}
+/* Podgląd stosu: miniatura + nazwa, karta z legalną opcją ma ramkę i dopisek ze znakiem ✓ */
+.pilelist{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px;margin:8px 0}
+.pilecard{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 8px;align-items:center;text-align:left;padding:5px 8px 5px 5px;background:var(--well);color:var(--fg);font-size:13px;overflow-wrap:anywhere}
+.pilecard .thumb{width:34px;grid-row:1/span 2}.pilecard small{grid-column:2;color:var(--c-hopt);font-size:11px}
+.pilecard.can{border-color:var(--c-hopt)}.pilecard[aria-pressed=true]{border-color:var(--hi);background:var(--focus);color:var(--fg)}
+.pilepane:not(:empty){margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.slot.pile.live{border-color:var(--c-hopt)}
 .statnote{margin:4px 0;padding:4px 8px;border-left:3px solid var(--c-hopt);background:var(--well);color:var(--fg);font-size:13px}
 .tile.hiddenCard::after{content:'';position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--focus) 70%,transparent) 6px 12px)}
 .cardtop{display:grid;grid-template-columns:minmax(96px,40%) minmax(0,1fr);gap:12px;margin:10px 0;align-items:start}.cardtop.roomy{grid-template-columns:minmax(120px,46%) minmax(0,1fr)}

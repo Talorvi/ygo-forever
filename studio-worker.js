@@ -27,7 +27,7 @@ const TRAIN_TURNS=40
 // Trening z AI: do strony trafia tylko widok gracza. Interakcje pola liczymy tutaj z pełnego pola AI i wysyłamy samą liczbę.
 function trainReport(state){
  const game=training,view=game.view(),log=game.log(),ids=new Set(),over=state.status==='handed'||state.status==='unsupported'
- for(const side of view?[view.ai,view.you]:[])for(const id of [...side.m,...side.s].filter(Boolean).map(c=>c[0]).concat(side.grave,side.banished,side.cards||[]))ids.add(id)
+ for(const side of view?[view.ai,view.you]:[])for(const id of [...side.m,...side.s].filter(Boolean).map(c=>c[0]).concat(side.grave,side.banished,side.cards||[],side.x||[],side.xseen||[]))ids.add(id)
  const noted=n=>[n?.c,...(n?.ids||[]),n?.e?.[0],n?.q?.[0]]
  for(const e of log)for(const id of [...noted(e.note),...(e.codes||[]),e.against])ids.add(id)
  const replies=game.replies()

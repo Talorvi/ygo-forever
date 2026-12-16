@@ -7964,6 +7964,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   let fault = null, turn = 0, active = null, winner = null, built = null, gave = false, played = false, recap = 0;
   const aiShown = /* @__PURE__ */ new Map();
   const aiPublic = /* @__PURE__ */ new Set();
+  const aiExtra = /* @__PURE__ */ new Set();
   function unknown(m2, rival2) {
     const response = defaults(m2);
     if (!response) return null;
@@ -8032,6 +8033,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       if (m2.type === z.MOVE && m2.card && (m2.from.controller === 0 || m2.to.controller === 0)) {
         const to = m2.to;
         if (to.location & 16 || to.location & 44 && to.position & 5 || m2.from.controller === 0 && to.controller === 0 && m2.from.location === 1 && to.location === 2) aiPublic.add(m2.card);
+        const open2 = (at2) => !!(at2.location & 16 || at2.location & 44 && at2.position & 5);
+        if (m2.from.controller === 0 && m2.from.location & 64 && open2(to) || to.controller === 0 && to.location & 64 && open2(m2.from)) aiExtra.add(m2.card);
       }
       if (m2.type === z.CHAIN_END) chain.length = 0;
       if (m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) lp[m2.player] = Math.max(0, lp[m2.player] - m2.amount);
@@ -8055,7 +8058,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       };
     };
     const st = boardStats([0, 1].map((p2) => ({ m: query(p2, 4, boardFlags()), s: query(p2, 8, boardFlags()) })), card);
-    return { ai: { ...side(0), st: st[0] }, you: { ...side(1), cards: hand(1), st: st[1] } };
+    return { ai: { ...side(0), st: st[0], xseen: [...aiExtra] }, you: { ...side(1), cards: hand(1), st: st[1], x: query(1, 64).filter(Boolean).map((c) => c.code) } };
   }
   function close() {
     ended = true;
@@ -8332,7 +8335,7 @@ var training = null;
 var TRAIN_TURNS = 40;
 function trainReport(state) {
   const game = training, view = game.view(), log = game.log(), ids2 = /* @__PURE__ */ new Set(), over = state.status === "handed" || state.status === "unsupported";
-  for (const side of view ? [view.ai, view.you] : []) for (const id of [...side.m, ...side.s].filter(Boolean).map((c) => c[0]).concat(side.grave, side.banished, side.cards || [])) ids2.add(id);
+  for (const side of view ? [view.ai, view.you] : []) for (const id of [...side.m, ...side.s].filter(Boolean).map((c) => c[0]).concat(side.grave, side.banished, side.cards || [], side.x || [], side.xseen || [])) ids2.add(id);
   const noted = (n2) => [n2?.c, ...n2?.ids || [], n2?.e?.[0], n2?.q?.[0]];
   for (const e2 of log) for (const id of [...noted(e2.note), ...e2.codes || [], e2.against]) ids2.add(id);
   const replies = game.replies();

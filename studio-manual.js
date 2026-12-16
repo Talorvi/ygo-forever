@@ -313,7 +313,12 @@ function ownEditor(){
    node.setAttribute('aria-label',node.title)
    const show=node.onclick
    node.onclick=e=>{show(e);ownFocus=ownFocus===key?null:key;fill(true)}
- },s.stats)
+ },s.stats,loc=>{
+   // Karty stosu z legalną opcją silnika (np. Special Summon z Extra Decku).
+   const marks=new Map()
+   for(const [key,list] of byCard){const [l,i]=key.split(':').map(Number);if(l===loc)marks.set(i,pileCan(list.map(o=>o.label)))}
+   return marks
+ })
  motionControl(left)
  el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const ask=el(work,'section',null,'box manualask')

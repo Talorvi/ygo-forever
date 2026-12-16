@@ -104,15 +104,31 @@ function showList(){
 }
 $('query').oninput=showList
 $('sort').onclick=()=>{sort=(sort+1)%3;$('sort').textContent=['Sortuj ↓','Najkrótsze ↑','Tura 3 ↓'][sort];showList()}
-function pile(title,ids){
+// Podgląd stosu (cmentarz, wygnane, Extra Deck): miniatury z nazwami, klik pokazuje panel karty z PSCT pod listą.
+// marks: Map indeks karty → opis legalnej opcji z silnika (np. „można teraz przywołać”); note: zdanie nad listą.
+function pile(title,ids,{marks,note,empty}={}){
  modal(title+' · '+ids.length)
- if(!ids.length)el(c,'p','Strefa jest pusta.')
- const cards=el(c,'div',null,'rowcards')
- ids.forEach(id=>tile(cards,id))
+ if(note)el(c,'p',note,'muted')
+ if(!ids.length)el(c,'p',empty||'Strefa jest pusta.')
+ const list=el(c,'div',null,'pilelist'),pane=el(c,'div',null,'pilepane')
+ ids.forEach((id,i)=>{
+   const can=marks?.get(i)
+   const b=button(list,'',()=>{
+     for(const x of list.children)x.setAttribute('aria-pressed',x===b)
+     cardPanel(pane,id,true)
+     pane.scrollIntoView({block:'nearest'})
+   },'pilecard'+(can?' can':''))
+   b.setAttribute('aria-pressed','false')
+   thumb(b,id);el(b,'span',nm(id))
+   if(can)el(b,'small','✓ '+can)
+ })
 }
+// Opis legalnej opcji dla karty w stosie z etykiet opcji silnika: przywołanie nazywamy wprost.
+const pileCan=labels=>labels.some(t=>/Summon/.test(t))?'można teraz przywołać':'legalna opcja teraz'
 // mark(node,strefa,numer): wywoływane dla każdej karty na polu i w ręce (tryb „Własne combo”).
 // stats: bieżące statystyki kart z silnika ({m,s} z boardStats); bez nich (zapis etapu linii) potwory mają wartości z bazy kart.
-function field(parent,f,at=frame,total=line.frames.length-1,mark,stats){
+// can(strefa): Map indeks → opis legalnej opcji dla kart stosu (Extra Deck, cmentarz, wygnane), do zaznaczenia w podglądzie.
+function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
  el(top,'span','MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
@@ -126,9 +142,11 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats){
    if(data&&mark)mark(n,loc,seq)
  }
  function stack(col,row,short,title,ids,n=ids.length){
-   const b=button(grid,short+'\n'+n,()=>pile(title,ids),'slot pile')
+   const loc={OUT:32,GY:16,DECK:1,EXTRA:64}[short],marks=can?.(loc)
+   const b=button(grid,short+'\n'+n,()=>pile(title,ids,{marks,note:marks?.size?'Zaznaczone karty mają teraz legalną opcję w silniku. Wybierz ją z listy decyzji.':null}),'slot pile'+(marks?.size?' live':''))
    b.style.gridColumn=col;b.style.gridRow=row
-   b.dataset.zone='0:'+{OUT:32,GY:16,DECK:1,EXTRA:64}[short];b.dataset.pre=short+'\n'
+   b.title=title+' • '+n+(marks?.size?' • z legalną opcją: '+marks.size:'')+(short==='DECK'?'':' • kliknij, aby zobaczyć karty');b.setAttribute('aria-label',b.title)
+   b.dataset.zone='0:'+loc;b.dataset.pre=short+'\n'
    if(short==='DECK')b.disabled=true
  }
  slot(3,1,f.m[5],'EX 1',4,5);slot(5,1,f.m[6],'EX 2',4,6)

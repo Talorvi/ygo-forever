@@ -1470,6 +1470,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   const aiShown=new Map()
   // Kody kart AI, które były w tej grze jawne dla gracza: od nich zależy, czy widok gracza może nazwać linię po kartach otwarcia.
   const aiPublic=new Set()
+  // Karty Extra Decku AI, które stały się jawne: wyszły z niego odkryte na pole, na cmentarz albo do odkrytych wygnanych,
+  // albo wróciły do niego z jawnego miejsca. Tylko je gracz widzi w podglądzie Extra Decku AI.
+  const aiExtra=new Set()
   function unknown(m,rival){
     const response=defaults(m)
     if(!response)return null
@@ -1537,6 +1540,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       if(m.type===M.MOVE&&m.card&&(m.from.controller===0||m.to.controller===0)){
         const to=m.to
         if(to.location&16||to.location&44&&to.position&5||m.from.controller===0&&to.controller===0&&m.from.location===1&&to.location===2)aiPublic.add(m.card)
+        const open=at=>!!(at.location&16||at.location&44&&at.position&5)
+        if(m.from.controller===0&&m.from.location&64&&open(to)||to.controller===0&&to.location&64&&open(m.from))aiExtra.add(m.card)
       }
       if(m.type===M.CHAIN_END)chain.length=0
       if(m.type===M.DAMAGE||m.type===M.PAY_LPCOST)lp[m.player]=Math.max(0,lp[m.player]-m.amount)
@@ -1555,7 +1560,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     }
     // st: statystyki odkrytych kart na polu (boardStats); zakryta karta żadnej strony ich nie ma.
     const st=boardStats([0,1].map(p=>({m:query(p,4,boardFlags()),s:query(p,8,boardFlags())})),card)
-    return {ai:{...side(0),st:st[0]},you:{...side(1),cards:hand(1),st:st[1]}}
+    // x: własny Extra Deck gracza w kolejności silnika (indeks = numer karty w strefie 64); xseen: jawne karty Extra Decku AI.
+    return {ai:{...side(0),st:st[0],xseen:[...aiExtra]},you:{...side(1),cards:hand(1),st:st[1],x:query(1,64).filter(Boolean).map(c=>c.code)}}
   }
   function close(){ended=true;waiting=null;resume=null;table.close()}
   function finish(problem=null,value){

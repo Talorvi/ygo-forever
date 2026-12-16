@@ -100,3 +100,34 @@ test('Statystyki nad kartami: widok gracza w treningu ma ATK aktualny i oryginal
   }finally{game.close?.()}
  }
 })
+// Podgląd Extra Decku: własny jest jawny dla gracza, Extra Deck AI to liczba kart i tylko karty już ujawnione w tej grze.
+const demo=parse(readFileSync('demo.ydk','utf8'))
+const seedLines=JSON.parse(readFileSync('studio-seed.json','utf8')).lines.filter(l=>l.picks?.length).map(l=>({key:l.key,opening:l.opening,picks:l.picks,score:l.score}))
+test('Podgląd Extra Decku: gracz dostaje własny Extra Deck, a z Extra Decku AI tylko liczbę kart i karty, które stały się jawne; nieujawnione kody nie trafiają do stanu, widoku, przebiegu ani zdarzeń',()=>{
+ assert.ok(!toon.extra.some(id=>demo.extra.includes(id)||demo.main.includes(id)))
+ let revealed=0
+ for(const seed of [4,7]){
+  const game=createTraining({ai:toon,player:demo,seed,library:seedLines,turns:2})
+  try{
+   let state=game.begin()
+   // Jawne karty AI liczone niezależnie: odkryte na polu, cmentarz, odkryte wygnane (z widoku) i karty nazwane w przebiegu AI.
+   const open=new Set()
+   assert.deepEqual(game.view().ai.xseen,[])
+   for(let n=0;n<3000&&state.status!=='handed'&&state.status!=='unsupported'&&game.info().turn<2;n++){
+    const v=game.view(),log=game.log()
+    for(const side of [v.ai,v.you])for(const id of [...side.m,...side.s].filter(Boolean).map(c=>c[0]).concat(side.grave,side.banished))if(id)open.add(id)
+    for(const e of log)if(!e.rival)for(const id of [e.note?.c,...(e.note?.ids||[])])if(id)open.add(id)
+    assert.equal(typeof v.ai.extra,'number')
+    assert.ok(!('x' in v.ai))
+    assert.deepEqual(v.you.x.slice().sort(),demo.extra.slice().sort())
+    for(const id of v.ai.xseen)assert.ok(toon.extra.includes(id)&&open.has(id),'ujawniona karta '+id+' nie była jawna (ziarno '+seed+', krok '+n+')')
+    assert.ok(v.ai.extra+v.ai.xseen.length>=toon.extra.length-v.ai.xseen.length)
+    const text=JSON.stringify([state,v,log,game.events(),game.shown()],(k,x)=>typeof x==='bigint'?String(x):x)
+    for(const id of toon.extra)if(!open.has(id))assert.ok(!text.includes(String(id)),'wyciek karty Extra Decku AI '+id+' (ziarno '+seed+', krok '+n+')')
+    state=state.status==='reaction'?game.answer((state.options.find(o=>o.pass)??state.options[0]).id,true):game.step(true)
+   }
+   revealed+=game.view()?.ai.xseen.length??0
+  }finally{game.close()}
+ }
+ assert.ok(revealed>0,'AI nie ujawniło żadnej karty z Extra Decku w obu rozdaniach')
+})
