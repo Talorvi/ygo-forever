@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {parse,openings,name} from './cards.js'
+import {parse,openings,name,card} from './cards.js'
 import {search} from './search.js'
 import {discover} from './discovery.js'
 import {replay,END_STEP} from './decisions.js'
@@ -13,6 +13,10 @@ import {stepMarkdown} from './step-notes.js'
 import {plan} from './desktop-plan.js'
 import {interactions} from './evaluate.js'
 import {createTraining} from './simulator.js'
+import {reconstruct} from './studio-probe.js'
+import {probe,RAIGEKI} from './probe-field.js'
+import {resilience} from './insight.js'
+import {insightReport} from './insight-data.js'
 
 const load=file=>parse(readFileSync(file,'utf8'))
 test('Talie Branded, Unchained i Skull Servant importują się i silnik wczytuje ich skrypty',()=>{
@@ -333,8 +337,13 @@ test('Lista combo (JSON v2), plik linii i import tekstowy zachowują pole end, a
   assert.ok(!('end' in old))
   assert.deepEqual([manualImport(branded,old).line.end,manualImport(branded,old).line.picks],[undefined,plain.picks])
   assert.throws(()=>manualImport(branded,{...single,end:undefined}),/nie ma opcji|nie jest legalna|Rozbieżność/)
-  // Zadanie „Ranking linii” dostaje część Main Phase.
-  assert.deepEqual(manualBrief([ended]).map(l=>l.picks),[plain.picks])
+  // Zadanie „Ranking linii” dostaje całą linię razem z krokiem End Phase; plan kolejki sprawdza ten krok.
+  assert.deepEqual(manualBrief([ended]).map(l=>[l.picks,l.end]),[[ended.picks,ended.end]])
+  assert.ok(!('end' in manualBrief([{...ended,end:undefined}])[0]))
+  const job={kind:'insight',scope:'solo',threads:1,budget:2,ydk:readFileSync('branded.ydk','utf8')}
+  assert.equal(plan({...job,manual:manualBrief([ended])}).manual[0].end,ended.end)
+  assert.throws(()=>plan({...job,manual:[{...manualBrief([ended])[0],end:ended.picks.length}]}),/End Phase/)
+  assert.deepEqual([plan({...job,end:true}).end,plan(job).end],[true,undefined])
   // Import tekstowy: krok „End Phase: …” przechodzi do End Phase, a postęp i zapis niosą pole end.
   const texts=[...ended.frames.slice(0,-2).flatMap(f=>f.moves),'End Phase: '+stage.moves.join(', ')]
   let r=textDrive(branded,[WHITE],texts)
@@ -361,4 +370,61 @@ test('Lista combo (JSON v2), plik linii i import tekstowy zachowują pole end, a
   // Tekst bez End Phase prowadzi jak dotąd: bez pola end.
   const short=textDrive(branded,[WHITE],texts.slice(0,1))
   assert.deepEqual([short.end,short.state.end,short.state.over],[null,null,false])
+})
+
+test('Ranking linii: linia do końca tury liczona od pola po End Phase, handtrapy na części Main Phase',()=>{
+  const ECCLESIA=byName('Dogmatika Ecclesia, the Virtuous'),FLEUR=byName('Dogmatika Fleurdelis, the Knighted')
+  const found=discover(branded,[ECCLESIA],{budget:6,method:'deep',endTurn:true})
+  const full=found.lines.map(l=>lesson(branded,[ECCLESIA],l)).find(l=>l.frames.at(-1).monsters.includes(FLEUR)&&!l.frames.at(-2).monsters.includes(FLEUR))
+  assert.ok(full&&isEndLine(full))
+  const main=mainLine(full)
+  // Odtworzenie razem z decyzjami End Phase: pole po End Phase i osobno część Main Phase.
+  const raw=reconstruct(branded,full)
+  assert.equal(raw.end,full.end)
+  assert.equal(raw.steps.length,full.picks.length)
+  assert.deepEqual(raw.board.monsters,full.frames.at(-1).monsters)
+  assert.deepEqual([raw.main.steps.length,raw.main.board],[full.end,reconstruct(branded,main).board])
+  assert.equal(reconstruct(branded,main).main,undefined)
+  // Zaklęcie rywala w jego turze trafia w pole po End Phase, a nie w pole końca Main Phase.
+  const hit=probe(branded,[ECCLESIA],raw,RAIGEKI,false),old=probe(branded,[ECCLESIA],reconstruct(branded,main),RAIGEKI,false)
+  assert.ok(hit.before.monsters.includes(FLEUR)&&!old.before.monsters.includes(FLEUR))
+  assert.equal(hit.before.hand.length,full.frames.at(-1).hand.length)
+  const rate=line=>{
+    const s=resilience(branded,line,{traps:3,routes:1,search:12}),key='k'
+    const cards=Object.fromEntries(line.frames.flatMap(f=>[...f.monsters,...f.spells]).map(id=>[id,{name:name(id),text:card(id).text}]))
+    const lines=[{...line,key,next:s.routes[0].next}]
+    const entry={key,opening:line.opening,runs:s.runs,warnings:s.warnings,routes:s.routes.map(({line:l,next,index,...rest})=>{
+      if(index)lines.push({...l,key:key+'~'+index,next})
+      return {index,key:index?key+'~'+index:key,...rest}
+    })}
+    return {s,row:insightReport({title:'t',deck:branded,cards,lines,insight:{version:1,config:{},entries:[entry]}}).rows[0]}
+  }
+  const a=rate(full),b=rate(main)
+  // Pole, interakcje, ręka i długość z pola po End Phase; obrona pola sprawdzona na polu po End Phase.
+  assert.deepEqual(a.row.field,[...full.frames.at(-1).monsters,...full.frames.at(-1).spells])
+  assert.ok(a.row.detail.interaction.length>b.row.detail.interaction.length,a.row.detail.interaction.length+' > '+b.row.detail.interaction.length)
+  assert.ok(a.row.parts.field>b.row.parts.field)
+  assert.equal(a.row.detail.hand,full.frames.at(-1).hand.length)
+  assert.equal(a.row.detail.decisions,full.frames.reduce((n,f)=>n+f.moves.length,0))
+  assert.ok(a.row.detail.decisions>b.row.detail.decisions)
+  assert.ok(a.row.detail.defended&&a.row.detail.sources.every(Number.isInteger),JSON.stringify(a.s.routes[0].defense))
+  assert.equal(a.row.detail.goal,a.row.field.length)
+  // Handtrapy działają w Main Phase: te same okna i wyniki co dla części Main Phase.
+  assert.deepEqual(a.row.traps.map(t=>[t.trap,t.status,t.total,t.windows]),b.row.traps.map(t=>[t.trap,t.status,t.total,t.windows]))
+  // Inne drogi tylko z tą samą końcówką End Phase, każda jako linia do końca tury z tym samym polem po End Phase.
+  for(const r of a.s.routes.slice(1)){
+    assert.ok(isEndLine(r.line))
+    assert.deepEqual(r.line.frames.at(-1).monsters,full.frames.at(-1).monsters)
+  }
+})
+const EXPECTED_TOON='[[0,[[14558127,"closed",0,0],[10045474,"held",2,0],[97268402,"held",2,0]],[[1,0,0],[1,0,0]]]]'
+test('Ranking linii: linie bez End Phase dają te same wyniki co przed zmianą (toon.ydk)',()=>{
+  const toon=load('toon.ydk')
+  const opening=openings(toon.main).filter(h=>h.length===1)[0]
+  const line=lesson(toon,opening,discover(toon,opening,{budget:2,width:4}).lines[0])
+  assert.equal(reconstruct(toon,line).main,undefined)
+  const s=resilience(toon,line,{traps:3,routes:1,search:12})
+  assert.ok(s.routes.every(r=>!r.line||!isEndLine(r.line)))
+  // Odcisk policzony na kodzie sprzed zmiany (91a938d): skrypt .gg/endphase3/d3.mjs, pierwsze otwarcie solo toon.ydk.
+  assert.equal(JSON.stringify(s.routes.map(r=>[r.index,r.traps.map(t=>[t.trap,t.status,t.total,t.misses]),r.defense?.map?.(g=>[g.verified,g.best?.independent,g.preserved?.kept])])),EXPECTED_TOON)
 })

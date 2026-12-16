@@ -307,6 +307,19 @@ await send({type:'train',op:'start',seed:4,player:read('branded.ydk'),library:[{
   const back=results.at(-1).results[0]
   assert.deepEqual([back.ok,back.line.end,back.line.picks,back.line.frames.at(-2).phase],[true,kept.end,kept.picks,'end'])
   console.log('Własne combo przez End Phase OK',{decyzje:kept.picks.length,end:kept.end,endPhase:kept.frames.at(-2).moves})
+  // „Ranking linii”: linia ręczna z polem end liczona od pola po End Phase (ręka z Mercourierem, obrona pola po End Phase).
+  const {manualBrief}=await import('./manual-data.js')
+  await send({type:'insightLine',line:manualBrief([kept])[0],options:{traps:3,routes:0,search:12,defense:true}})
+  const rankedEnd=results.at(-1)
+  assert.equal(rankedEnd.type,'insight')
+  assert.deepEqual([rankedEnd.lines[0].end,rankedEnd.lines[0].picks],[kept.end,kept.picks])
+  assert.ok(rankedEnd.lines[0].frames.at(-1).hand.includes(MERCOURIER))
+  assert.ok(Array.isArray(rankedEnd.study[0].routes[0].defense)&&rankedEnd.study[0].routes[0].defense.every(g=>g.verified>0),JSON.stringify(rankedEnd.study[0].routes?.[0]?.defense))
+  // Zadanie rankingu z metodą „1.3 • do końca tury”: linie otwarcia z polem end.
+  await send({type:'insight',index:endIndex,budget:2,end:true,options:{traps:3,routes:0,search:12,defense:false}})
+  const rankedAll=results.at(-1)
+  assert.ok(rankedAll.lines.length&&rankedAll.lines.every(l=>Number.isInteger(l.end))&&rankedAll.study.every(s=>!s.issue),JSON.stringify(rankedAll.study.map(s=>s.issue)))
+  console.log('Ranking linii po End Phase OK',{linie:rankedAll.lines.length,ręka:rankedEnd.lines[0].frames.at(-1).hand.length})
 }
 // Pary do celu: lista par ze strony (goal-data.js), otwarcia rozdawane po jednym z numerem zadania jak między wątki,
 // linia-ziarno z biblioteki prowadzona w parze, przerwanie z zachowaniem wyników.

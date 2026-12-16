@@ -2524,7 +2524,7 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     for (let i = 0; i < (turns ? 2e5 : 5e3); i++) {
       const state = lib.duelProcess(h);
       const messages = lib.duelGetMessage(h);
-      onMessages?.(messages);
+      onMessages?.(messages, snapshot);
       if (onDraw) {
         for (const m2 of messages) if (m2.type === z.DRAW && m2.player === 0) onDraw(m2.drawn);
       }
@@ -2862,6 +2862,38 @@ function choices(m2, deck, want) {
   }
 }
 var equal = (a, b2) => JSON.stringify(a) === JSON.stringify(b2);
+function turnBoard() {
+  const w2 = { board: null, feed(messages, snapshot) {
+    if (!w2.board && messages.some((m2) => m2.type === z.NEW_TURN && m2.player === 1)) w2.board = snapshot();
+  } };
+  return w2;
+}
+var rivalWindow = (m2) => m2.type === z.SELECT_CHAIN && m2.player === 1 && !m2.forced;
+var rivalPass = (s) => s.label === "Przeciwnik pasuje";
+var PASS = { type: Z.SELECT_CHAIN, index: null };
+function endFeed(deck, raw) {
+  let at2 = 0, done = false;
+  const turn = turnBoard();
+  const feed = (m2) => {
+    if (done) return null;
+    while (at2 < raw.steps.length && rivalPass(raw.steps[at2]) && !rivalWindow(m2)) at2++;
+    if (at2 < raw.steps.length) {
+      if (rivalWindow(m2) && !rivalPass(raw.steps[at2])) return PASS;
+      const s = raw.steps[at2++];
+      if (equal(s, END_STEP) ? !canEnd(m2) : !choices(m2, deck, s).some((c) => equal(c, s))) throw Error("Rozbie\u017Cno\u015B\u0107 drogi do pola");
+      return s.response;
+    }
+    if (!turn.board) {
+      if (rivalWindow(m2)) return PASS;
+      throw Error("Nie mo\u017Cna zako\u0144czy\u0107 tury");
+    }
+    if (!equal(turn.board, raw.board)) throw Error("Pole po End Phase r\xF3\u017Cni si\u0119 od zapisu");
+    done = true;
+    return null;
+  };
+  feed.messages = turn.feed;
+  return feed;
+}
 function replay(deck, opening, line, frames, settings) {
   let i = 0, ok2 = false;
   const end = line.end != null;
@@ -4557,7 +4589,9 @@ var ALMIRAJ = 60303245;
 function probe(deck, opening, line, spell, respond = true) {
   let i = 0, ended = false, launched = false, active = false;
   const result = { spell, negated: false, reply: null, offered: [] };
-  const settings = { opponentSpell: spell, onMessages(messages) {
+  const feed = line.end != null ? endFeed(deck, line) : null;
+  const settings = { opponentSpell: spell, onMessages(messages, snapshot) {
+    feed?.messages(messages, snapshot);
     for (const m2 of messages) {
       if (m2.type === z.CHAINING && m2.controller === 1 && m2.code === spell) active = true;
       if (m2.type === z.CHAIN_NEGATED && active && m2.chain_size === 1) result.negated = true;
@@ -4566,7 +4600,13 @@ function probe(deck, opening, line, spell, respond = true) {
     }
   } };
   run(deck, opening, (m2, snapshot, extra) => {
-    if (i < line.steps.length) {
+    if (feed && !ended) {
+      const r = feed(m2);
+      if (r) return r;
+      ended = true;
+      result.extraDelta = deck.extra.length - extra().length;
+    }
+    if (!feed && i < line.steps.length) {
       const step = line.steps[i++];
       if (!choices(m2, deck, step).some((c) => equal(c, step))) throw Error("Prefiks " + i);
       return step.response;
@@ -4630,6 +4670,36 @@ function probe(deck, opening, line, spell, respond = true) {
   }, settings);
   if (!result.status) throw Error("Brak wyniku testu");
   return result;
+}
+
+// manual-data.js
+function isOwn(l3) {
+  return !!(l3?.source && l3.picks);
+}
+function isEndLine(l3) {
+  return Number.isInteger(l3?.end) && Array.isArray(l3.picks) && l3.end < l3.picks.length;
+}
+function mainLine(l3) {
+  if (!isEndLine(l3)) return l3;
+  const { end, ...rest } = l3;
+  const out = { ...rest, picks: l3.picks.slice(0, end) };
+  if (Array.isArray(l3.frames) && l3.frames.length > 1) {
+    const { phase, ...last } = l3.frames.at(-2);
+    out.frames = [...l3.frames.slice(0, -2), { ...last, moves: [], ...last.notes ? { notes: [] } : {}, ...last.quizzes ? { quizzes: [] } : {} }];
+  }
+  return out;
+}
+function cleanText(s, max) {
+  return typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
+function cleanRemarks(list2, limit = Infinity) {
+  if (!Array.isArray(list2)) return [];
+  const out = [];
+  for (const r of list2.slice(0, 600)) {
+    const at2 = r?.[0], text = cleanText(r?.[1], 600);
+    if (Number.isInteger(at2) && at2 >= 0 && at2 < limit && text) out.push([at2, text]);
+  }
+  return out.sort((a, b2) => a[0] - b2[0]);
 }
 
 // studio-engine.js
@@ -4721,7 +4791,9 @@ function annotate(deck, line) {
 }
 
 // studio-probe.js
-function reconstruct(deck, { opening, picks, frames }) {
+function reconstruct(deck, line) {
+  if (isEndLine(line)) return reconstructEnd(deck, line);
+  const { opening, picks, frames } = line;
   let board;
   const steps = [];
   run(deck, opening, (m2, snapshot) => {
@@ -4739,12 +4811,33 @@ function reconstruct(deck, { opening, picks, frames }) {
     throw Error("Pole kontrolne r\xF3\u017Cni si\u0119 od zapisu");
   return { steps, board };
 }
+function reconstructEnd(deck, { opening, picks, frames, end }) {
+  let board, before;
+  const steps = [];
+  run(deck, opening, (m2, snapshot) => {
+    if (!m2) {
+      if (steps.length === picks.length) board = snapshot();
+      return;
+    }
+    if (steps.length === picks.length) throw Error("Niepe\u0142ny zapis decyzji");
+    if (steps.length === end) before = snapshot();
+    const step = optionAtEnd(m2, choices(m2, deck), picks[steps.length], steps.length === end);
+    if (!step) throw Error("Brak zapisanej decyzji");
+    steps.push(step);
+    return step.response;
+  }, { stopOnTurn: 1 });
+  const same = (b2, f) => b2 && f && Object.keys(b2).every((k) => equal(b2[k], f[k]));
+  if (!same(board, frames.at(-1)) || !same(before, frames.at(-2))) throw Error("Pole kontrolne r\xF3\u017Cni si\u0119 od zapisu");
+  return { steps, board, end, main: { steps: steps.slice(0, end), board: before } };
+}
 function findVariants(deck, selected, { limit = 3, budget = 24 } = {}) {
   const { opening } = selected;
   const original = reconstruct(deck, selected);
-  const field = fieldKeys(original.board);
+  const base = original.main ?? original, tail = original.main ? original.steps.slice(original.end) : null;
+  const field = fieldKeys(base.board);
   if (!field.length) throw Error("Wybierz lini\u0119 z co najmniej jedn\u0105 kart\u0105 na polu.");
-  const routes = [{ raw: original, line: selected }], warnings = /* @__PURE__ */ new Set();
+  const routes = [{ raw: base, line: selected }], warnings = /* @__PURE__ */ new Set();
+  let unmatched = 0;
   const labels = (l3) => JSON.stringify(l3.frames.map((f) => f.moves));
   const seen = /* @__PURE__ */ new Set([labels(selected)]);
   const result = discover(deck, opening, { budget, width: 4, variants: true });
@@ -4754,7 +4847,15 @@ function findVariants(deck, selected, { limit = 3, budget = 24 } = {}) {
   for (const raw of same) {
     if (routes.length >= limit) break;
     try {
-      const line = lesson(deck, opening, raw);
+      let line;
+      if (tail) {
+        try {
+          line = lesson(deck, opening, { steps: [...raw.steps, ...tail], board: original.board, end: raw.steps.length, score: raw.score });
+        } catch {
+          unmatched++;
+          continue;
+        }
+      } else line = lesson(deck, opening, raw);
       const id = labels(line);
       if (seen.has(id)) continue;
       seen.add(id);
@@ -4763,6 +4864,7 @@ function findVariants(deck, selected, { limit = 3, budget = 24 } = {}) {
       warnings.add(e2.message);
     }
   }
+  if (unmatched) warnings.add("Inne drogi bez tej samej ko\u0144c\xF3wki End Phase (pomini\u0119te): " + unmatched);
   return { routes, warnings: [...warnings], runs: result.runs, field };
 }
 function scout(deck, selected, variants, trap) {
@@ -4842,7 +4944,7 @@ function rankRoutes(deck, selected, count = 3, progress2, options) {
     safe: 0,
     unknown: 0,
     draws: 0,
-    next: followup(deck, line)
+    next: followup(deck, mainLine(line))
   }));
   const reports = [], list2 = traps.slice(0, count);
   const plans = progress2 && list2.map((trap) => scout(deck, selected, variants, trap));
@@ -5106,13 +5208,19 @@ function pressure(deck, line, ids2, { budget = 6, second = 1, last = false, same
 function sequence(deck, opening, raw, order, plan) {
   let cursor = 0, ended = false, active = false, current = null, final;
   const events = [], trace = [];
+  const feed = raw.end != null ? endFeed(deck, raw) : null;
   run(deck, opening, (m2, snapshot) => {
     if (trace.length >= 320) throw Error("Limit 320 decyzji");
     function send2(r) {
       trace.push(r);
       return r;
     }
-    if (cursor < raw.steps.length) {
+    if (feed && !ended) {
+      const r = feed(m2);
+      if (r) return send2(r);
+      ended = true;
+    }
+    if (!feed && cursor < raw.steps.length) {
       const step = raw.steps[cursor++];
       if (!choices(m2, deck, step).some((c) => equal(c, step))) throw Error("Rozbie\u017Cno\u015B\u0107 drogi do pola");
       return send2(step.response);
@@ -5171,7 +5279,8 @@ function sequence(deck, opening, raw, order, plan) {
     throw Error("Nieobs\u0142ugiwana decyzja " + z[m2.type]);
   }, {
     opponentDeck: opponent(...order),
-    onMessages(messages) {
+    onMessages(messages, snapshot) {
+      feed?.messages(messages, snapshot);
       if (!current) return;
       for (const m2 of messages) {
         if (m2.type === z.CHAINING && m2.controller === 1 && m2.code === current.spell && m2.chain_size === 1) {
@@ -5344,36 +5453,6 @@ function handTest(list2, config, index2) {
   }
   entry.stalled = !r.issues.length && !r.lines.some((l3) => l3.steps.some((s) => [0, 1, 5].includes(s.response.action)));
   return entry;
-}
-
-// manual-data.js
-function isOwn(l3) {
-  return !!(l3?.source && l3.picks);
-}
-function isEndLine(l3) {
-  return Number.isInteger(l3?.end) && Array.isArray(l3.picks) && l3.end < l3.picks.length;
-}
-function mainLine(l3) {
-  if (!isEndLine(l3)) return l3;
-  const { end, ...rest } = l3;
-  const out = { ...rest, picks: l3.picks.slice(0, end) };
-  if (Array.isArray(l3.frames) && l3.frames.length > 1) {
-    const { phase, ...last } = l3.frames.at(-2);
-    out.frames = [...l3.frames.slice(0, -2), { ...last, moves: [], ...last.notes ? { notes: [] } : {}, ...last.quizzes ? { quizzes: [] } : {} }];
-  }
-  return out;
-}
-function cleanText(s, max) {
-  return typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "";
-}
-function cleanRemarks(list2, limit = Infinity) {
-  if (!Array.isArray(list2)) return [];
-  const out = [];
-  for (const r of list2.slice(0, 600)) {
-    const at2 = r?.[0], text = cleanText(r?.[1], 600);
-    if (Number.isInteger(at2) && at2 >= 0 && at2 < limit && text) out.push([at2, text]);
-  }
-  return out.sort((a, b2) => a[0] - b2[0]);
 }
 
 // insight.js
@@ -8968,10 +9047,11 @@ self.onmessage = async ({ data }) => {
     }
     if (!session) throw Error("Wczytaj tali\u0119 ponownie.");
     const { deck, all: all2 } = session;
+    const full = data.line;
     if (data.line && typeof data.line === "object") data.line = mainLine(data.line);
     if (Array.isArray(data.library) && data.type !== "train") data.library = data.library.map(mainLine);
     if (data.type === "pressure") {
-      const defense = fieldTrial(deck, data.line, progress);
+      const defense = fieldTrial(deck, full, progress);
       const report = pressure(deck, data.line, data.ids, data.policy, progress);
       const ids2 = /* @__PURE__ */ new Set();
       for (const g of report.groups) for (const r of g.rows) for (const f of r.result?.frames || []) {
@@ -9042,8 +9122,8 @@ self.onmessage = async ({ data }) => {
       return send({ type: "variants", report: variantsAround(deck, data.line, { budget: data.budget }, progress) });
     }
     if (data.type === "insightLine") {
-      const { key: key3, opening, picks, source } = data.line;
-      const raw = manualSteps(deck, opening, picks);
+      const { key: key3, opening, picks, source, end } = full;
+      const raw = manualSteps(deck, opening, picks, Number.isInteger(end) ? end : null);
       const l3 = { ...lesson(deck, opening, { ...raw, score: score(raw.board) }), key: key3, tags: ["manual"], source };
       const ids2 = new Set(l3.frames.flatMap((f) => [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]));
       const coverage = { opening, runs: 0, issues: [], manual: true };
@@ -9116,10 +9196,10 @@ self.onmessage = async ({ data }) => {
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, data.line, progress) });
     if (data.type === "rank") {
-      const ranking = rankRoutes(deck, data.line, data.count, progress);
+      const ranking = rankRoutes(deck, full, data.count, progress);
       return send({ type: "ranked", ranking });
     }
-    if (data.type === "defense") return send({ type: "defense", rows: defenses(deck, data.line, progress) });
+    if (data.type === "defense") return send({ type: "defense", rows: defenses(deck, full, progress) });
     if (data.type === "probe") {
       const report = probe2(deck, data.line, data.trap, progress);
       return send({ type: "report", report });
@@ -9129,7 +9209,7 @@ self.onmessage = async ({ data }) => {
     if (data.type === "insight") {
       const opening = all2[data.index];
       if (!opening) throw Error("Brak otwarcia");
-      const found = analyze(deck, opening, budget, 0, false, false, false);
+      const found = data.end === true ? analyze(deck, opening, budget, 0, false, false, false, true, true) : analyze(deck, opening, budget, 0, false, false, false);
       const ids2 = /* @__PURE__ */ new Set();
       const study = found.lines.map((l3) => {
         try {

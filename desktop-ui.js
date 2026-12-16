@@ -66,7 +66,7 @@ async function desktopHome(){
        el(title,'strong',job.title)
        el(title,'span',({running:'W TOKU',paused:'PAUZA',failed:'BŁĄD',done:'GOTOWE',queued:'OCZEKUJE'})[job.state],job.state==='failed'?'err':'tag')
        const opt=job.kind==='opt',ins=job.kind==='insight'
-       const label=ins?'Ranking linii · '+({all:'solo i pary',solo:'solo'})[job.scope]+' · '+(job.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+job.routes+' dodatkowych dróg':opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]+(job.target?' · wymagana karta na polu: '+job.target:'')
+       const label=ins?'Ranking linii · '+({all:'solo i pary',solo:'solo'})[job.scope]+' · '+(job.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+job.routes+' dodatkowych dróg'+(job.end?' · do końca tury':''):opt?'Optymalizacja · '+job.variants+' zmian · '+job.n+' rąk na listę · '+job.hold+' par kontrolnych':'Otwarcia · '+({all:'solo i pary',pairs:'pary z kontrolą solo',solo:'solo'})[job.scope]+(job.target?' · wymagana karta na polu: '+job.target:'')
        el(card,'p',label+' · budżet '+job.budget+' · '+new Date(job.created).toLocaleString('pl-PL'))
        const bar=progressBar(card,'Postęp zadania '+job.title)
        bar.show(job.progress)
@@ -147,10 +147,12 @@ function jobForm(kind,machine){
    const routes=menu('Dodatkowe drogi',[[0,'Bez porównania'],[1,'Do 1'],[2,'Do 2'],[3,'Do 3'],[4,'Do 4']],2)
    const search=menu('Budżet dróg',[[12,'12 przebiegów'],[24,'24 przebiegi'],[48,'48 przebiegów']],24)
    const defense=menu('Obrona pola',[[1,'Tak'],[0,'Nie']])
+   const method=menu('Metoda',[[0,'0.8 • pole w Main Phase'],[1,'1.3 • do końca tury']])
    const own=manualBrief(deck.lines)
-   config=()=>({scope:scope.value,traps:+traps.value,routes:+routes.value,search:+search.value,defense:!!+defense.value,manual:own})
+   config=()=>({scope:scope.value,traps:+traps.value,routes:+routes.value,search:+search.value,defense:!!+defense.value,end:!!+method.value,manual:own})
    if(own.length)el(c,'p','Do rankingu dołączymy linie wprowadzone ręcznie w tej talii • '+own.length+'. Silnik odtworzy każdą z zapisanych decyzji i sprawdzi ją tak samo jak linie znalezione przez solver.','ok')
    el(c,'p','Dla każdego otwarcia zadanie wyszukuje do pięciu pól (trzy z rankingu i do dwóch z najcięższym przywołaniem, których ranking nie pokazał), szuka innych dróg do każdego z nich i sprawdza je handtrapami, próbą Raigeki i Harpie’s Feather Duster oraz symulacją tury 3. Wynikiem jest ranking linii, choke pointy talii, poradnik i rekomendacja pierwszej linii do nauki.')
+   el(c,'p','Metoda „1.3 • do końca tury” dogrywa linie przez End Phase: pole, ręka, obrona pola i tura 3 liczą się od pola po End Phase, a handtrapy (działające w Main Phase) od części Main Phase. Liczy się kilka razy dłużej niż 0.8.','muted')
    el(c,'p','Jedno otwarcie zajmuje zwykle od kilku sekund do kilku minut. Zacznij od solo i szybkiego zestawu. Pary i pełny zestaw warto zostawić na dłuższą sesję.','muted')
  }else{
    const scope=menu('Zakres',[['all','Solo i pary'],['solo','Tylko solo'],['pairs','Pary z kontrolą solo']])

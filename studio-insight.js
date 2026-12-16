@@ -65,7 +65,7 @@ function learnFirst(report){
  const box=el(v,'section',null,'box inspect learnfirst')
  el(box,'span','NAUCZ SIĘ NAJPIERW TEJ LINII','tag')
  el(box,'h2',names(r.opening))
- el(box,'p','Pole • '+names(r.field)+(r.facedown.length?' · zakryte • '+names(r.facedown):''))
+ el(box,'p',(isEndLine(learnLine(r.key))?'Pole po End Phase • ':'Pole • ')+names(r.field)+(r.facedown.length?' · zakryte • '+names(r.facedown):''))
  lineArt(box,learnLine(r.key))
  learnMetrics(box,[[learnNumber(r.total),'wynik linii / 100'],[d.safe+' / '+d.count,'handtrapy bez utraty pola'],
    [percent(r.odds),'otwarcie w ręce startowej'],[learnNumber(pick.value),'wartość nauki']])
@@ -124,7 +124,10 @@ function learnRanking(report){
  function append(){
    for(const r of rows.slice(shown,shown+100)){
      const tr=el(body,'tr',null,r.id===learnPick?'on':'')
-     button(el(tr,'td'),(r.place?r.place+'. ':'— ')+names(r.opening)+' → '+names(r.field),()=>{learnPick=r.id;content()},'plain')
+     const cell=el(tr,'td')
+     button(cell,(r.place?r.place+'. ':'— ')+names(r.opening)+' → '+names(r.field),()=>{learnPick=r.id;content()},'plain')
+     // Linia do końca tury: pole, ręka, obrona i tura 3 liczone od pola po End Phase.
+     if(isEndLine(learnLine(r.key)))el(cell,'span','po End Phase','chip')
      for(const x of [learnNumber(r.total),learnNumber(r.parts.traps),learnNumber(r.parts.field),learnNumber(r.parts.resources),learnNumber(r.parts.length),
        r.incomplete||'—',percent(r.odds),places.has(r.id)?'#'+places.get(r.id):r.eligible?'—':'bez rozwinięcia'])el(tr,'td',x)
    }
@@ -147,6 +150,7 @@ function learnDetail(box,report,r){
  const d=r.detail,w=report.weights,line=learnLine(r.key)
  el(box,'span',r.place?'MIEJSCE '+r.place+' Z '+report.ranked:'POZA RANKINGIEM  /  BEZ ROZWINIĘCIA','tag')
  el(box,'h2',names(r.opening)+' → '+names(r.field))
+ if(isEndLine(line))el(box,'span','po End Phase','chip')
  lineArt(box,line)
  const actions=el(box,'div',null,'flex')
  button(actions,'Odtwórz',()=>learnOpen(r.key,'Odtwarzacz'),'primary')

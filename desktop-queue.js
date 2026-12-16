@@ -83,7 +83,7 @@ export class Queue{
    }
    return rows.reverse().map(({config,eta,worked,plan,...row})=>{
      const {kind,title,total,budget,threads,train,available,changes,scope,n,hold,traps,routes,target}=plan
-     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,traps,routes,target:target?name(target):undefined,
+     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,traps,routes,target:target?name(target):undefined,...(plan.end?{end:true}:{}),
        summary:kind==='insight'&&row.state==='done'?this.summary(row.id):undefined,
        active:this.live?.id===row.id?this.live.pool.length:0}
    })

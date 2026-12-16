@@ -1,13 +1,16 @@
 import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal} from './decisions.js'
+import {choices,equal,endFeed} from './decisions.js'
 
 export const RAIGEKI=12580477,DUSTER=18144506
 const TERROR=53094821,ALMIRAJ=60303245
 export function probe(deck,opening,line,spell,respond=true){
   let i=0,ended=false,launched=false,active=false
   const result={spell,negated:false,reply:null,offered:[]}
-  const settings={opponentSpell:spell,onMessages(messages){
+  // Linia do końca tury (line.end): kroki obejmują już End Phase, test zaczyna się od pola po End Phase.
+  const feed=line.end!=null?endFeed(deck,line):null
+  const settings={opponentSpell:spell,onMessages(messages,snapshot){
+    feed?.messages(messages,snapshot)
     for(const m of messages){
       if(m.type===M.CHAINING&&m.controller===1&&m.code===spell)active=true
       if(m.type===M.CHAIN_NEGATED&&active&&m.chain_size===1)result.negated=true
@@ -16,7 +19,13 @@ export function probe(deck,opening,line,spell,respond=true){
     }
   }}
   run(deck,opening,(m,snapshot,extra)=>{
-    if(i<line.steps.length){
+    if(feed&&!ended){
+      const r=feed(m)
+      if(r)return r
+      ended=true
+      result.extraDelta=deck.extra.length-extra().length
+    }
+    if(!feed&&i<line.steps.length){
       const step=line.steps[i++]
       if(!choices(m,deck,step).some(c=>equal(c,step)))throw Error('Prefiks '+i)
       return step.response

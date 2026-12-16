@@ -138,6 +138,42 @@ export function choices(m,deck,want){
   }
 }
 export const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+// Test tury rywala dla linii do końca tury: pole po End Phase odczytane w paczce z pierwszym NEW_TURN rywala,
+// tam gdzie `stopOnTurn: 1` robi ostatni odczyt w replay() i lesson().
+export function turnBoard(){
+  const w={board:null,feed(messages,snapshot){if(!w.board&&messages.some(m=>m.type===M.NEW_TURN&&m.player===1))w.board=snapshot()}}
+  return w
+}
+const rivalWindow=m=>m.type===M.SELECT_CHAIN&&m.player===1&&!m.forced
+const rivalPass=s=>s.label==='Przeciwnik pasuje'
+const PASS={type:R.SELECT_CHAIN,index:null}
+// Kroki linii do końca tury (raw z reconstruct: steps z przejściem i End Phase, board po End Phase) w teście z inną talią
+// rywala. Okna rywala zależą od jego kart: krok „Przeciwnik pasuje” bez okna jest pomijany, okno bez kroku dostaje pas.
+// feed(m) zwraca odpowiedź albo null, gdy linia jest odtworzona, a pole po End Phase zgadza się z zapisem;
+// feed.messages trzeba podać do onMessages pojedynku.
+export function endFeed(deck,raw){
+  let at=0,done=false
+  const turn=turnBoard()
+  const feed=m=>{
+    if(done)return null
+    while(at<raw.steps.length&&rivalPass(raw.steps[at])&&!rivalWindow(m))at++
+    if(at<raw.steps.length){
+      if(rivalWindow(m)&&!rivalPass(raw.steps[at]))return PASS
+      const s=raw.steps[at++]
+      if(equal(s,END_STEP)?!canEnd(m):!choices(m,deck,s).some(c=>equal(c,s)))throw Error('Rozbieżność drogi do pola')
+      return s.response
+    }
+    if(!turn.board){
+      if(rivalWindow(m))return PASS
+      throw Error('Nie można zakończyć tury')
+    }
+    if(!equal(turn.board,raw.board))throw Error('Pole po End Phase różni się od zapisu')
+    done=true
+    return null
+  }
+  feed.messages=turn.feed
+  return feed
+}
 export function replay(deck,opening,line,frames,settings){
   let i=0,ok=false
   // Linia do końca tury: po kroku `end` gra toczy się w End Phase i kończy z turą (stopOnTurn).

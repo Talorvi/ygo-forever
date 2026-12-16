@@ -76,10 +76,12 @@ export function plan(input){
      if(l.opening.length<1||l.opening.length>5||l.opening.some(id=>!deck.main.includes(id)))throw Error('Linia ręczna spoza tej talii')
      if(!l.picks.length||l.picks.length>512||l.picks.some(x=>!pickOk(x)))throw Error('Nieprawidłowy zapis decyzji linii ręcznej')
      const kind=['manual','import'].includes(l.source?.kind)?l.source.kind:'manual'
-     return {key:l.key,opening:l.opening,picks:l.picks,source:{kind}}
+     // end: linia do końca tury (indeks kroku przejścia do End Phase w picks).
+     if(l.end!=null&&(!Number.isInteger(l.end)||l.end<0||l.end>=l.picks.length))throw Error('Nieprawidłowy krok End Phase linii ręcznej')
+     return {key:l.key,opening:l.opening,picks:l.picks,source:{kind},...(l.end!=null?{end:l.end}:{})}
    })
    if(manual.length>12||new Set(manual.map(l=>l.key)).size!==manual.length)throw Error('Najwyżej 12 różnych linii ręcznych w jednym zadaniu')
-   return {...p,scope,total:found+manual.length,traps,routes,search,defense:input.defense!==false,...(manual.length?{manual}:{})}
+   return {...p,scope,total:found+manual.length,traps,routes,search,defense:input.defense!==false,...(input.end?{end:true}:{}),...(manual.length?{manual}:{})}
  }
  if(kind!=='opt')throw Error('Nieznany typ zadania')
  number(seed,0,4294967295)
@@ -139,7 +141,7 @@ export function reopenInsight(id,p,records){
  const data=reopen(id,p,records)
  const solos=new Map(data.references.map(r=>[r.opening[0],r]))
  const {budget,scope,traps,routes,search,defense}=p
- data.insight={version:1,config:{budget,scope,traps,routes,search,defense},entries:[]}
+ data.insight={version:1,config:{budget,scope,traps,routes,search,defense,...(p.end?{end:true}:{})},entries:[]}
  for(const r of records)for(const s of r.study){
    const entry={key:s.key,opening:r.coverage.opening}
    data.insight.entries.push(entry)

@@ -2,13 +2,16 @@ import {followup} from './followup.js'
 import {probe as challenge,RAIGEKI,DUSTER} from './probe-field.js'
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal,optionAt} from './decisions.js'
+import {choices,equal,optionAt,optionAtEnd} from './decisions.js'
+import {isEndLine,mainLine} from './manual-data.js'
 import {lesson} from './studio-engine.js'
 import {discover} from './discovery.js'
 import {fieldKeys} from './studio-analysis.js'
 import {prepare,windows,testWindow,traps} from './interruptions.js'
 
-export function reconstruct(deck,{opening,picks,frames}){
+export function reconstruct(deck,line){
+  if(isEndLine(line))return reconstructEnd(deck,line)
+  const {opening,picks,frames}=line
   let board
   const steps=[]
   run(deck,opening,(m,snapshot)=>{
@@ -26,12 +29,34 @@ export function reconstruct(deck,{opening,picks,frames}){
     throw Error('Pole kontrolne różni się od zapisu')
   return {steps,board}
 }
+// Linia do końca tury: wszystkie kroki (z przejściem i decyzjami End Phase), pole po End Phase (`board`, na początku
+// tury rywala) oraz część Main Phase (`main`: kroki do przejścia i pole końca Main Phase).
+function reconstructEnd(deck,{opening,picks,frames,end}){
+  let board,before
+  const steps=[]
+  run(deck,opening,(m,snapshot)=>{
+    if(!m){if(steps.length===picks.length)board=snapshot();return}
+    if(steps.length===picks.length)throw Error('Niepełny zapis decyzji')
+    if(steps.length===end)before=snapshot()
+    const step=optionAtEnd(m,choices(m,deck),picks[steps.length],steps.length===end)
+    if(!step)throw Error('Brak zapisanej decyzji')
+    steps.push(step)
+    return step.response
+  },{stopOnTurn:1})
+  const same=(b,f)=>b&&f&&Object.keys(b).every(k=>equal(b[k],f[k]))
+  if(!same(board,frames.at(-1))||!same(before,frames.at(-2)))throw Error('Pole kontrolne różni się od zapisu')
+  return {steps,board,end,main:{steps:steps.slice(0,end),board:before}}
+}
 export function findVariants(deck,selected,{limit=3,budget=24}={}){
   const {opening}=selected
   const original=reconstruct(deck,selected)
-  const field=fieldKeys(original.board)
+  // Linia do końca tury: handtrapy działają w Main Phase, więc testy i szukanie innych dróg idą od pola końca Main Phase;
+  // inna droga liczy się, gdy ta sama końcówka End Phase doprowadza ją do tego samego pola po End Phase.
+  const base=original.main??original,tail=original.main?original.steps.slice(original.end):null
+  const field=fieldKeys(base.board)
   if(!field.length)throw Error('Wybierz linię z co najmniej jedną kartą na polu.')
-  const routes=[{raw:original,line:selected}],warnings=new Set()
+  const routes=[{raw:base,line:selected}],warnings=new Set()
+  let unmatched=0
   const labels=l=>JSON.stringify(l.frames.map(f=>f.moves))
   const seen=new Set([labels(selected)])
   const result=discover(deck,opening,{budget,width:4,variants:true})
@@ -41,13 +66,18 @@ export function findVariants(deck,selected,{limit=3,budget=24}={}){
   for(const raw of same){
     if(routes.length>=limit)break
     try{
-      const line=lesson(deck,opening,raw)
+      let line
+      if(tail){
+        try{line=lesson(deck,opening,{steps:[...raw.steps,...tail],board:original.board,end:raw.steps.length,score:raw.score})}
+        catch{unmatched++;continue}
+      }else line=lesson(deck,opening,raw)
       const id=labels(line)
       if(seen.has(id))continue
       seen.add(id)
       routes.push({raw,line})
     }catch(e){warnings.add(e.message)}
   }
+  if(unmatched)warnings.add('Inne drogi bez tej samej końcówki End Phase (pominięte): '+unmatched)
   return {routes,warnings:[...warnings],runs:result.runs,field}
 }
 // Okna każdej drogi dla jednej karty. Policzone przed testami, żeby pasek
@@ -114,7 +144,7 @@ export function rankRoutes(deck,selected,count=3,progress,options){
   const variants=findVariants(deck,selected,options)
   const rows=variants.routes.map(({line},index)=>({
     index,steps:line.frames.length-1,results:[],safe:0,unknown:0,draws:0,
-    next:followup(deck,line)
+    next:followup(deck,mainLine(line))
   }))
   const reports=[],list=traps.slice(0,count)
   // Okna wszystkich kart z góry są potrzebne tylko paskowi postępu. Bez

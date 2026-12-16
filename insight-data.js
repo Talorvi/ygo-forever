@@ -171,7 +171,8 @@ export function insightStep(data,c){
 }
 export function insightConfig(config){
  return (config.scope==='all'?'solo i pary':'solo')+' · '+config.budget+' przebiegów wyszukiwania na otwarcie · '+
-   (config.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+config.routes+' dodatkowych dróg ('+config.search+' przebiegów) · obrona pola '+(config.defense?'tak':'nie')
+   (config.traps===8?'8 handtrapów':'3 handtrapy')+' · do '+config.routes+' dodatkowych dróg ('+config.search+' przebiegów) · obrona pola '+(config.defense?'tak':'nie')+
+   (config.end?' · metoda 1.3 • do końca tury (pole po End Phase)':'')
 }
 function insDefense(row){
  const d=row.detail

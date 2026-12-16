@@ -94,12 +94,14 @@ self.onmessage=async({data})=>{
   }
   if(!session)throw Error('Wczytaj talię ponownie.')
   const {deck,all}=session
-  // Zadania prowadzące grę dalej z Main Phase dostają część Main Phase linii „do końca tury”; opisy (describe) całą linię.
+  // Zadania prowadzące grę dalej z Main Phase (handtrapy: presja, sondy, warianty) dostają część Main Phase linii „do końca tury”;
+  // ranking dróg, obrona pola i linia ręczna w rankingu biorą całą linię (`full`) i liczą od pola po End Phase.
+  const full=data.line
   if(data.line&&typeof data.line==='object')data.line=mainLine(data.line)
   // Trening z AI dostaje linie w całości: AI odtwarza także ich decyzje End Phase.
   if(Array.isArray(data.library)&&data.type!=='train')data.library=data.library.map(mainLine)
   if(data.type==='pressure'){
-    const defense=fieldTrial(deck,data.line,progress)
+    const defense=fieldTrial(deck,full,progress)
     const report=pressure(deck,data.line,data.ids,data.policy,progress)
     const ids=new Set()
     for(const g of report.groups)for(const r of g.rows)for(const f of r.result?.frames||[]){
@@ -169,8 +171,8 @@ self.onmessage=async({data})=>{
   }
   if(data.type==='insightLine'){
     // Linia ręczna w zadaniu „Ranking linii”: odtworzona z zapisu wyborów i sprawdzona jak linie solvera.
-    const {key,opening,picks,source}=data.line
-    const raw=manualSteps(deck,opening,picks)
+    const {key,opening,picks,source,end}=full
+    const raw=manualSteps(deck,opening,picks,Number.isInteger(end)?end:null)
     const l={...lesson(deck,opening,{...raw,score:score(raw.board)}),key,tags:['manual'],source}
     const ids=new Set(l.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]))
     const coverage={opening,runs:0,issues:[],manual:true}
@@ -230,10 +232,10 @@ self.onmessage=async({data})=>{
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,data.line,progress)})
   if(data.type==='rank'){
-    const ranking=rankRoutes(deck,data.line,data.count,progress)
+    const ranking=rankRoutes(deck,full,data.count,progress)
     return send({type:'ranked',ranking})
   }
-  if(data.type==='defense')return send({type:'defense',rows:defenses(deck,data.line,progress)})
+  if(data.type==='defense')return send({type:'defense',rows:defenses(deck,full,progress)})
   if(data.type==='probe'){
     const report=probe(deck,data.line,data.trap,progress)
     return send({type:'report',report})
@@ -243,7 +245,8 @@ self.onmessage=async({data})=>{
   if(data.type==='insight'){
     const opening=all[data.index]
     if(!opening)throw Error('Brak otwarcia')
-    const found=analyze(deck,opening,budget,0,false,false,false)
+    // end: ranking na liniach metody „1.3 • do końca tury” (pole po End Phase); bez niego dotychczasowa metoda.
+    const found=data.end===true?analyze(deck,opening,budget,0,false,false,false,true,true):analyze(deck,opening,budget,0,false,false,false)
     const ids=new Set()
     const study=found.lines.map(l=>{
       try{

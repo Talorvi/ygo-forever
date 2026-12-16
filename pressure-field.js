@@ -1,6 +1,6 @@
 import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal} from './decisions.js'
+import {choices,equal,endFeed} from './decisions.js'
 import {RAIGEKI,DUSTER} from './probe-field.js'
 import {opponent} from './interruptions.js'
 import {reconstruct} from './studio-probe.js'
@@ -12,10 +12,17 @@ import {retained} from './pressure.js'
 function sequence(deck,opening,raw,order,plan){
  let cursor=0,ended=false,active=false,current=null,final
  const events=[],trace=[]
+ // Linia do końca tury (raw.end): kroki obejmują już End Phase, tura rywala zaczyna się od pola po End Phase.
+ const feed=raw.end!=null?endFeed(deck,raw):null
  run(deck,opening,(m,snapshot)=>{
    if(trace.length>=320)throw Error('Limit 320 decyzji')
    function send(r){trace.push(r);return r}
-   if(cursor<raw.steps.length){
+   if(feed&&!ended){
+     const r=feed(m)
+     if(r)return send(r)
+     ended=true
+   }
+   if(!feed&&cursor<raw.steps.length){
      const step=raw.steps[cursor++]
      if(!choices(m,deck,step).some(c=>equal(c,step)))throw Error('Rozbieżność drogi do pola')
      return send(step.response)
@@ -71,7 +78,8 @@ function sequence(deck,opening,raw,order,plan){
    throw Error('Nieobsługiwana decyzja '+M[m.type])
  },{
    opponentDeck:opponent(...order),
-   onMessages(messages){
+   onMessages(messages,snapshot){
+     feed?.messages(messages,snapshot)
      if(!current)return
      for(const m of messages){
        if(m.type===M.CHAINING&&m.controller===1&&m.code===current.spell&&m.chain_size===1){

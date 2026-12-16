@@ -72,7 +72,7 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     for(let i=0;i<(turns?200000:5000);i++){
       const state=lib.duelProcess(h)
       const messages=lib.duelGetMessage(h)
-      onMessages?.(messages)
+      onMessages?.(messages,snapshot)
       if(onDraw)for(const m of messages)if(m.type===M.DRAW&&m.player===0)onDraw(m.drawn)
       if(errors.length) throw Error(errors[0])
       if(messages.some(m=>m.type===M.RETRY)) throw Error('RETRY')

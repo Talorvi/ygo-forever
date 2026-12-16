@@ -20,7 +20,7 @@ export function isOwn(l){return !!(l?.source&&l.picks)}
 // (phase 'end') niesie decyzje End Phase, ostatni to pole po End Phase.
 export function isEndLine(l){return Number.isInteger(l?.end)&&Array.isArray(l.picks)&&l.end<l.picks.length}
 // Część Main Phase takiej linii w formacie zwykłej linii, dla zadań prowadzących grę dalej z Main Phase
-// (tura 3, presja, sondy, ranking, warianty, biblioteka AI). Zwykłą linię oddaje bez zmian.
+// (handtrapy: presja, sondy, warianty). Zwykłą linię oddaje bez zmian.
 export function mainLine(l){
  if(!isEndLine(l))return l
  const {end,...rest}=l
@@ -70,8 +70,8 @@ export function lineFile(deck,l){
 }
 // Linie ręczne talii w zwartej postaci dla zadania „Ranking linii” w kolejce.
 export function manualBrief(lines,limit=12){
- // „Ranking linii” prowadzi grę dalej z Main Phase, więc linia do końca tury idzie tam bez End Phase.
- return lines.filter(l=>isManual(l)&&l.picks).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:mainLine(l).picks,source:l.source}))
+ // Linia do końca tury idzie w całości (z `end`): ranking ocenia pole po End Phase.
+ return lines.filter(l=>isManual(l)&&l.picks).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:l.picks,source:l.source,...(isEndLine(l)?{end:l.end}:{})}))
 }
 // Liczba kopii każdej karty Main Decku wolnych po odjęciu wybranej ręki.
 export function handLeft(main,hand){
