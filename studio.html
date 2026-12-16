@@ -197,7 +197,14 @@ aside .row #deckinfo{flex:1;min-width:0}
 .handpick button span:nth-child(2){flex:1;min-width:0}.handpick .thumb{width:30px}
 .manualimport textarea{display:block;width:100%;min-height:110px;margin:8px 0;padding:8px;font:12px/1.5 ui-monospace,monospace;background:var(--well);color:var(--fg);border:1px solid var(--line);border-radius:8px;resize:vertical}
 .manualimport textarea:focus-visible{outline:2px solid var(--c-hopt);outline-offset:2px}.manualimport input[type=file]{flex:1;min-width:min(100%,220px)}
-.trainside+.trainside{margin-top:10px}.trainside .boardgrid{margin:8px 0}.slot.trainback{border:1px solid var(--line);background:repeating-linear-gradient(135deg,var(--well) 0 6px,var(--focus) 6px 12px);color:var(--fg)}
+/* Wspólny stół „Treningu z AI”: AI u góry do góry nogami, wspólne Extra Monster Zone w środkowym rzędzie; kolor strony: gracz --hi, AI --l-cost */
+.duel .boardgrid{margin:8px 0}.duelhead label{margin:0}.duellp{font:600 12px/1.5 ui-monospace,monospace;color:var(--dim)}.duellp strong{font-size:15px;color:var(--fg)}
+.foecards{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:36px;margin-top:6px}.slot.foecard{width:22px;flex:none;border-radius:3px}
+.tile.turned img{rotate:180deg}.tile.foe.def,.slot.trainback.foe.def{rotate:90deg}
+.slot.shared{border-style:double;border-width:3px}.slot.heap{cursor:default}
+.shared.you{--side:var(--hi)}.shared.ai{--side:var(--l-cost)}.tile.shared,.slot.trainback.shared{border:2px solid var(--side)}
+.shared .side{position:absolute;top:2px;right:2px;z-index:1;padding:0 3px;border-radius:3px;background:var(--side);color:var(--ink);font:700 clamp(7px,1.6cqw,10px)/1.5 ui-monospace,monospace}
+.slot.trainback{border:1px solid var(--line);background:repeating-linear-gradient(135deg,var(--well) 0 6px,var(--focus) 6px 12px);color:var(--fg)}
 .trainform label{display:block;margin-top:12px}.trainform select{display:block;width:min(100%,360px);margin:6px 0}.trainline{margin:8px 0}
 .trainbar{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--well);color:var(--fg);font-size:13px}
 .slot.pick{box-shadow:0 0 0 2px var(--c-hopt);cursor:pointer}.slot.pick.focus{box-shadow:0 0 0 3px var(--c-hopt),0 0 0 6px var(--hi)}
@@ -4489,12 +4496,14 @@ function motionRects(box){
  for(const n of box.querySelectorAll('[data-zone]')){
    const r=n.getBoundingClientRect()
    // Karta w obronie jest obrócona transformacją: kotwicą zostaje jej strefa (ten sam środek, wymiary sprzed obrotu).
+   let q={x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height}
    if(n.classList.contains('def')){
      const w=r.height/MOTION_FLAT,h=r.width/MOTION_FLAT
-     map.set(n.dataset.zone,{x:r.left+r.width/2-w/2-base.left,y:r.top+r.height/2-h/2-base.top,w,h})
-     continue
+     q={x:r.left+r.width/2-w/2-base.left,y:r.top+r.height/2-h/2-base.top,w,h}
    }
-   map.set(n.dataset.zone,{x:r.left-base.left,y:r.top-base.top,w:r.width,h:r.height})
+   map.set(n.dataset.zone,q)
+   // Wspólna Extra Monster Zone ma dwie nazwy: sekwencję właściciela i sekwencję drugiej strony (data-alias).
+   if(n.dataset.alias)map.set(n.dataset.alias,q)
  }
  return map
 }
@@ -4548,7 +4557,7 @@ function motionStage(box,plan,before,old,hooks,carry){
  layer.className='motion'+(calm?' calm':'')
  layer.setAttribute('aria-hidden','true')
  const now=motionRects(box),els=new Map()
- for(const n of box.querySelectorAll('[data-zone]'))els.set(n.dataset.zone,n)
+ for(const n of box.querySelectorAll('[data-zone]')){els.set(n.dataset.zone,n);if(n.dataset.alias)els.set(n.dataset.alias,n)}
  box.append(layer)
  const anims=[],waits=new Map(),held=[],restore=[],occ=new Map(),hands=new Map(),badges=new Map(),counts={...plan.counts}
  let dead=false,release,caption=null
@@ -4576,10 +4585,13 @@ function motionStage(box,plan,before,old,hooks,carry){
    const q=1-(1-MOTION_FLAT)*Math.min(1,Math.abs(deg)/90)
    return T(s)+' translate('+unit.w/2+'px,'+unit.h/2+'px) rotate('+deg+'deg) scale('+(q*fx).toFixed(3)+','+q.toFixed(3)+') translate('+(-unit.w/2)+'px,'+(-unit.h/2)+'px)'
  }
- const lean=(pos,loc)=>boardPose(pos,loc).def?-90:0
+ // Wspólny stół pojedynku: karty strony 0 (AI) leżą do góry nogami, a w obronie obracają się w drugą stronę.
+ const duel=before.sides.length>1
+ const lean=(pos,loc,foe)=>boardPose(pos,loc).def?(foe?90:-90):0
+ const tone=g=>g.classList.toggle('turned',!!g._foe&&!g._deg&&!!g._c)
  const hide=node=>{node.classList.add('mo-hold');held.push(node)}
  // Duch karty: kafelek jak na planszy albo rewers, gdy karta jest ukryta (c = 0).
- function ghost(c,pos,r,loc=0){
+ function ghost(c,pos,r,loc=0,p=1){
    const g=document.createElement('div')
    if(c){
      const [kind,color]=tileKind(cardOf(c))
@@ -4593,7 +4605,10 @@ function motionStage(box,plan,before,old,hooks,carry){
      g.textContent=pos&10?'SET':''
    }
    g.style.width=unit.w+'px';g.style.height=unit.h+'px'
-   g._s=fit(r);g._c=c;g._pos=pos;g._deg=lean(pos,loc)
+   g._s=fit(r);g._c=c;g._pos=pos
+   g._foe=duel&&p===0&&!!(loc&12)&&loc!==128
+   g._deg=lean(pos,loc,g._foe)
+   tone(g)
    g.style.transform=P(g._s,g._deg)
    layer.append(g)
    return g
@@ -4612,6 +4627,7 @@ function motionStage(box,plan,before,old,hooks,carry){
  function fly(g,r,ms,o={}){
    const a=g._s,b=fit(r),d0=g._deg||0,d1=o.deg??0
    g._s=b;g._deg=d1
+   tone(g)
    const from=o.from??1,to=o.to??1
    if(calm){
      play(g,[{transform:P(a,d0),opacity:from},{transform:P(a,d0),opacity:0,offset:.45},{transform:P(b,d1),opacity:0,offset:.55},{transform:P(b,d1),opacity:to}],{duration:ms,delay:o.delay||0,easing:'linear'})
@@ -4690,7 +4706,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      mark('mo-slot',r,0)
    }
    const was=before.sides[a.p]?.[a.loc===4?'m':'s'][a.seq]
-   if(was)occ.set(k,ghost(was[0],was[1],r,a.loc))
+   if(was)occ.set(k,ghost(was[0],was[1],r,a.loc,a.p))
  }
  // Liczniki stosów i punkty życia wracają na czas animacji do wartości sprzed ruchu.
  for(const zone of Object.keys(counts)){
@@ -4744,7 +4760,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      let g=occ.get(k)
      occ.delete(k)
      if(g&&s.c&&g._c!==s.c){g.remove();g=null}
-     return g||(r?ghost(s.c,s.pos,r,a.loc):null)
+     return g||(r?ghost(s.c,s.pos,r,a.loc,a.p):null)
    }
    if(a.loc===2){
      const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
@@ -4769,6 +4785,7 @@ function motionStage(box,plan,before,old,hooks,carry){
  function land(g,s,ms){
    const a=s.to,o={...FLY[s.tint==='summon'?'summon':s.how],...(g._fresh?{from:0}:{})}
    g._fresh=false
+   g._foe=duel&&a.p===0&&!!(a.loc&12)&&a.loc!==128
    if(a.loc===128){
      const r=spot(a.host)
      if(r)fly(g,r,ms,{...o,to:0,end:.7})
@@ -4785,7 +4802,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      const tag=g.querySelector('i')
      if(tag&&s.c)tag.textContent=s.pos&10?'SET':tileKind(cardOf(s.c))[0]
      if(!s.c)g.textContent=s.pos&10?'SET':''
-     fly(g,r,ms,{...o,deg:lean(s.pos,a.loc)})
+     fly(g,r,ms,{...o,deg:lean(s.pos,a.loc,g._foe)})
      return
    }
    if(a.loc===2){
@@ -4811,7 +4828,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      if(!g){
        // Źródła nie ma na planszy (np. strefa bez kotwicy): karta pojawia się u celu.
        const r=spot(s.to)
-       if(r&&s.to.loc&12&&s.to.loc!==128){const n=ghost(s.c,s.pos,r,s.to.loc);occ.get(key(s.to))?.remove();occ.set(key(s.to),n);play(n,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})}
+       if(r&&s.to.loc&12&&s.to.loc!==128){const n=ghost(s.c,s.pos,r,s.to.loc,s.to.p);occ.get(key(s.to))?.remove();occ.set(key(s.to),n);play(n,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})}
        else if(r){bump(s.to.p+':'+s.to.loc,1);pulse(s.to.p+':'+s.to.loc,s.tint,460*factor)}
        return
      }
@@ -4846,7 +4863,7 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(!r)return
    if(!g){pulse(k,'go',ms);return}
    if(calm){
-     const fresh=ghost(s.c,s.pos,r,s.at.loc)
+     const fresh=ghost(s.c,s.pos,r,s.at.loc,s.at.p)
      occ.set(k,fresh);fade(g,ms*.4)
      play(fresh,[{opacity:0},{opacity:1}],{duration:ms*.5,easing:'linear'})
      return
@@ -4855,15 +4872,16 @@ function motionStage(box,plan,before,old,hooks,carry){
      // Odkrycie albo zakrycie: karta obraca się wokół pionowej osi i wraca drugą stroną.
      play(g,[{transform:P(g._s,g._deg,1)},{transform:P(g._s,g._deg,.02)}],{duration:ms*.3,easing:'ease-in'})
      after(ms*.3,()=>{
-       const fresh=ghost(s.c,s.pos,r,s.at.loc)
+       const fresh=ghost(s.c,s.pos,r,s.at.loc,s.at.p)
        g.remove();occ.set(k,fresh)
        play(fresh,[{transform:P(fresh._s,fresh._deg,.02)},{transform:P(fresh._s,fresh._deg,1)}],{duration:ms*.35,easing:'ease-out'})
      })
      return
    }
    // Zmiana ATK/DEF: karta obraca się do nowej pozycji i w niej zostaje, jak na planszy pod warstwą.
-   const d0=g._deg||0,d1=lean(s.pos,s.at.loc)
+   const d0=g._deg||0,d1=lean(s.pos,s.at.loc,g._foe)
    g._deg=d1
+   after(ms*.3,()=>tone(g))
    play(g,[{transform:P(g._s,d0)},{transform:P(g._s,d1)}],{duration:ms*.6})
  }
  function attack(s,ms){
@@ -4945,7 +4963,7 @@ function motionStage(box,plan,before,old,hooks,carry){
        const r=spot(s.at)
        if(!r)continue
        if(s.at.loc&12){
-         const g=ghost(s.c,s.pos,r,s.at.loc),k=key(s.at)
+         const g=ghost(s.c,s.pos,r,s.at.loc,s.at.p),k=key(s.at)
          occ.get(k)?.remove();occ.set(k,g)
          play(g,[{opacity:0},{opacity:1}],{duration:ms*.6,easing:'linear'})
        }else if(s.at.loc===2&&hands.get(s.at.p)?.ent.get(s.at.e)){
@@ -6353,18 +6371,28 @@ function trainHome(){
    'W Twojej turze AI wycenia Twoją aktywację, przywołanie albo atak z tekstu karty i odpowiada dopiero powyżej progu strategii. Efekt musi pasować do sytuacji (na atak tylko taki, który go zatrzymuje), a do czterech razy na turę kopia pojedynku w silniku sprawdza, czy odpowiedź coś zmienia. Wycena pochodzi z tekstu, więc bywa błędna.',
    'Nie widzisz ręki, talii ani zakrytych kart AI, a AI nie zna Twojej ręki ani Twoich zakrytych kart. W symulacjach własnej tury AI zakłada, że użyjesz odkrytych kart (na polu, w cmentarzu, wśród wygnanych) w najgorszym dla niego momencie, a poza tym pasujesz; gdy to zmienia jego decyzję, w przebiegu pojawia się wpis „AI wabi negację…” albo „AI zmienia linię…”.'])el(note,'p',t)
 }
-// Jedna strona stołu. Zakryte karty AI przychodzą z silnika bez kodu (0). spots: opcje gracza według miejsca karty.
-function trainSide(parent,side,mine,spots,onSpot){
- const who=mine?'Twoje':'AI',area=el(parent,'section',null,'board trainside')
- const top=el(area,'div',null,'row')
- el(top,'span',mine?'TWOJE POLE':'POLE AI','tag')
- // Kotwice stref dla warstwy animacji: strona (0 AI, 1 gracz):strefa[:numer]. Ręka gracza ma kotwicę na wierszu kart.
- const p=mine?1:0,counts=el(top,'span',null,'muted')
- const count=(pre,n,loc)=>{const x=el(counts,'span',pre+n);if(loc){x.dataset.zone=p+':'+loc;x.dataset.pre=pre}}
- count('Ręka ',side.hand,mine?0:2);counts.append(' · ');count('Talia ',side.deck,1);counts.append(' · ');count('Extra ',side.extra,64)
+// Wspólny stół: AI u góry w lustrzanym porządku (obrócone o 180°), gracz u dołu, pośrodku jeden rząd z dwiema wspólnymi
+// Extra Monster Zone (boardColumn i boardShared z board-motion.js). Zakryte karty AI przychodzą z silnika bez kodu (0).
+// spots: opcje gracza według miejsca karty. Kotwice stref dla warstwy animacji: strona (0 AI, 1 gracz):strefa[:numer];
+// wspólna EMZ ma kotwicę właściciela (wolna: gracza) i alias drugiej strony, bo obie strony nazywają ją własną sekwencją.
+function trainBoard(parent,view,lp,spots,onSpot){
+ const area=el(parent,'section',null,'board duel'),sides=[view.ai,view.you]
+ area.setAttribute('aria-label','Stół pojedynku')
+ const head=(p,text)=>{
+   const row=el(area,'div',null,'row duelhead')
+   el(row,'label',text)
+   const life=el(row,'span',p?'LP • Ty ':'LP • AI ','duellp')
+   el(life,'strong',lp[p]).dataset.lp=p
+ }
+ head(0,'RĘKA AI  ·  '+view.ai.hand)
+ const backs=el(area,'div',null,'foecards')
+ backs.dataset.zone='0:2'
+ backs.setAttribute('role','img');backs.setAttribute('aria-label','Ręka AI • zakryte karty: '+view.ai.hand)
+ for(let i=0;i<view.ai.hand;i++)el(backs,'span',null,'slot trainback foecard')
+ if(!view.ai.hand)el(backs,'span','Brak kart w ręce','muted')
  const grid=el(area,'div',null,'boardgrid')
- const mark=(n,loc,seq)=>{
-   const key=(mine?1:0)+':'+loc+':'+seq,list=spots?.get(key)
+ const mark=(n,p,loc,seq)=>{
+   const key=p+':'+loc+':'+seq,list=spots?.get(key)
    if(!list)return
    n.classList.add('pick')
    n.dataset.spot=key
@@ -6373,46 +6401,80 @@ function trainSide(parent,side,mine,spots,onSpot){
    const show=n.onclick
    n.onclick=e=>{show?.(e);onSpot(key)}
  }
- const slot=(col,row,data,label,loc,seq)=>{
+ // shared: wpis boardShared dla wspólnej EMZ. Wolna strefa jest przyciskiem tylko wtedy, gdy silnik ją teraz oferuje.
+ const slot=(p,loc,seq,row,label,shared)=>{
+   const data=(loc===4?sides[p].m:sides[p].s)[seq],key=p+':'+loc+':'+seq,mine=p===1
+   const free=data?null:(shared?[shared.keys[1],shared.keys[0]]:[key]).find(k=>spots?.has(k))
    let n
-   const free=(mine?1:0)+':'+loc+':'+seq
-   if(!data&&spots?.has(free)){
+   if(free){
      n=button(grid,label,()=>onSpot(free),'slot pick trainzone')
-     n.title='Wolna strefa '+label+(mine?'':' na polu AI')+' · kliknij, aby położyć tu kartę'
+     n.title='Wolna strefa '+label+(shared?' (wspólna Extra Monster Zone)':mine?'':' na polu AI')+' · kliknij, aby położyć tu kartę'
      n.setAttribute('aria-label',n.title)
-   }else if(!data)n=el(grid,'div',label,'slot')
-   else if(data[0])n=tile(grid,data[0],data[1],loc)
-   else{
-     const live=spots?.has('0:'+loc+':'+seq)
-     const flat=boardPose(data[1],loc).def
-     n=el(grid,live?'button':'div','SET','slot trainback'+(flat?' def':''));n.title='Zakryta karta AI'+(flat?' · w obronie':'')
+   }else if(!data){
+     n=el(grid,'div',label,'slot')
+     if(shared)n.title='Wspólna Extra Monster Zone '+(shared.slot+1)
+   }else if(data[0]){
+     n=tile(grid,data[0],data[1],loc)
+     // Karta AI leży do góry nogami; w obronie obraca się w drugą stronę niż karta gracza.
+     if(!mine){n.classList.add('foe');if(!n.classList.contains('def'))n.classList.add('turned')}
+   }else{
+     const flat=boardPose(data[1],loc).def,live=spots?.has(key)
+     n=el(grid,live?'button':'div','SET','slot trainback foe'+(flat?' def':''));n.title='Zakryta karta AI'+(flat?' · w obronie':'')
      if(!live)n.setAttribute('role','img')
      n.setAttribute('aria-label',n.title)
    }
-   if(data)mark(n,loc,seq)
-   n.style.gridColumn=col;n.style.gridRow=row
-   n.dataset.zone=p+':'+loc+':'+seq
+   if(shared){
+     n.classList.add('shared')
+     n.dataset.alias=shared.keys[1-p]
+     if(data){
+       // Potwór we wspólnej strefie jest pokazany raz: ramka w kolorze strony i znacznik właściciela.
+       n.classList.add(mine?'you':'ai')
+       el(n,'b',mine?'TY':'AI','side')
+       n.title+=mine?' · Twój potwór w Extra Monster Zone':' · potwór AI w Extra Monster Zone'
+       n.setAttribute('aria-label',n.title)
+     }
+   }
+   if(data)mark(n,p,loc,seq)
+   n.style.gridColumn=loc===8&&seq===5?(mine?1:7):boardColumn(p,seq)+2
+   n.style.gridRow=row
+   n.dataset.zone=key
  }
- const stack=(col,row,short,title,ids)=>{
+ const stack=(p,col,row,short,title,ids)=>{
    const known=ids.filter(Boolean)
    const b=button(grid,short+'\n'+ids.length,()=>pile(title+(known.length<ids.length?' • zakryte '+(ids.length-known.length):''),known),'slot pile')
+   b.title=title+' • '+ids.length;b.setAttribute('aria-label',b.title)
    b.style.gridColumn=col;b.style.gridRow=row
    b.dataset.zone=p+':'+(short==='GY'?16:32);b.dataset.pre=short+'\n'
  }
- slot(3,1,side.m[5],'EX 1',4,5);slot(5,1,side.m[6],'EX 2',4,6)
- for(let j=0;j<5;j++){slot(j+2,2,side.m[j],'M'+(j+1),4,j);slot(j+2,3,side.s[j],'S/T '+(j+1),8,j)}
- slot(1,2,side.s[5],'FIELD',8,5)
- stack(7,1,'OUT','Wygnane • '+who,side.banished);stack(7,2,'GY','Cmentarz • '+who,side.grave)
- if(mine){
-   el(area,'label','TWOJA RĘKA  ·  '+side.cards.length)
-   const hand=el(area,'div',null,'rowcards')
-   hand.dataset.zone='1:2'
-   if(!side.cards.length)el(hand,'span','Brak kart w ręce','muted')
-   side.cards.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='1:2:'+i;mark(t,2,i)})
+ // Talia i Extra Deck: sam licznik (podgląd Extra Decku nie należy do tego widoku).
+ const heap=(p,col,row,short,title,n,loc)=>{
+   const d=el(grid,'div',short+'\n'+n,'slot pile heap')
+   d.title=title+' • '+n;d.setAttribute('role','img');d.setAttribute('aria-label',d.title)
+   d.style.gridColumn=col;d.style.gridRow=row
+   d.dataset.zone=p+':'+loc;d.dataset.pre=short+'\n'
  }
+ // Rzędy od góry: S/T AI, potwory AI, wspólne EMZ i wygnane, potwory gracza, S/T gracza. Field i Extra Deck każdej strony
+ // leżą po jej lewej ręce, cmentarz, talia i wygnane po prawej, więc stosy AI stoją po przekątnej względem stosów gracza.
+ const side=p=>{
+   const mrow=p?4:2,srow=p?5:1,near=p?1:7,far=p?7:1,who=p?'Twoje':'AI'
+   for(let j=0;j<5;j++){slot(p,4,j,mrow,'M'+(j+1));slot(p,8,j,srow,'S/T '+(j+1))}
+   slot(p,8,5,mrow,'FIELD')
+   heap(p,near,srow,'EXTRA','Extra Deck • '+who,sides[p].extra,64)
+   heap(p,far,srow,'DECK','Talia • '+who,sides[p].deck,1)
+   stack(p,far,mrow,'GY','Cmentarz • '+who,sides[p].grave)
+   stack(p,far,3,'OUT','Wygnane • '+who,sides[p].banished)
+ }
+ side(0)
+ for(const z of boardShared(sides))slot(z.owner??1,4,z.seq??boardShareSeq(1,z.slot),3,'EX '+(z.slot+1),z)
+ side(1)
+ head(1,'TWOJA RĘKA  ·  '+view.you.cards.length)
+ const hand=el(area,'div',null,'rowcards')
+ hand.dataset.zone='1:2'
+ if(!view.you.cards.length)el(hand,'span','Brak kart w ręce','muted')
+ view.you.cards.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='1:2:'+i;mark(t,1,2,i)})
  return area
 }
-// Pasek stanu: numer tury, czyja tura, faza i punkty życia obu stron.
+// Pasek stanu: numer tury, czyja tura i faza. Punkty życia stoją na stole przy rękach; bez stołu zostają w pasku.
 function trainBar(parent,g){
  const i=g.info,bar=el(parent,'div',null,'trainbar')
  bar.setAttribute('role','status')
@@ -6423,6 +6485,7 @@ function trainBar(parent,g){
    el(bar,'strong','Tura '+i.turn+' • '+(trainMine(i.turn)?'Twoja':'AI'))
    el(bar,'span',TRAIN_PHASE[i.phase]||'początek tury')
  }
+ if(g.view)return
  const lp=el(bar,'span','LP • Ty ')
  el(lp,'span',i.lp[1]).dataset.lp=1;lp.append(' · AI ');el(lp,'span',i.lp[0]).dataset.lp=0
 }
@@ -6476,7 +6539,7 @@ function trainTable(){
      if(zone?.length===1&&zone[0].zone){answer(zone[0]);return}
      trainFocus=trainFocus===key?null:key;fill?.(true)
    }
-   trainSide(left,g.view.ai,false,spots,on);trainSide(left,g.view.you,true,spots,on)
+   trainBoard(left,g.view,g.info.lp,spots,on)
    motionControl(left)
    if(ask0&&s.prompt==='SELECT_PLACE')el(left,'p','Strefy z żółtą ramką są wolne. Kliknij strefę albo wybierz ją z listy.','muted')
    else if(spots.size)el(left,'p','Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty.','muted')

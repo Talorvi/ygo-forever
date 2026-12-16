@@ -189,18 +189,28 @@ function trainHome(){
    'W Twojej turze AI wycenia Twoją aktywację, przywołanie albo atak z tekstu karty i odpowiada dopiero powyżej progu strategii. Efekt musi pasować do sytuacji (na atak tylko taki, który go zatrzymuje), a do czterech razy na turę kopia pojedynku w silniku sprawdza, czy odpowiedź coś zmienia. Wycena pochodzi z tekstu, więc bywa błędna.',
    'Nie widzisz ręki, talii ani zakrytych kart AI, a AI nie zna Twojej ręki ani Twoich zakrytych kart. W symulacjach własnej tury AI zakłada, że użyjesz odkrytych kart (na polu, w cmentarzu, wśród wygnanych) w najgorszym dla niego momencie, a poza tym pasujesz; gdy to zmienia jego decyzję, w przebiegu pojawia się wpis „AI wabi negację…” albo „AI zmienia linię…”.'])el(note,'p',t)
 }
-// Jedna strona stołu. Zakryte karty AI przychodzą z silnika bez kodu (0). spots: opcje gracza według miejsca karty.
-function trainSide(parent,side,mine,spots,onSpot){
- const who=mine?'Twoje':'AI',area=el(parent,'section',null,'board trainside')
- const top=el(area,'div',null,'row')
- el(top,'span',mine?'TWOJE POLE':'POLE AI','tag')
- // Kotwice stref dla warstwy animacji: strona (0 AI, 1 gracz):strefa[:numer]. Ręka gracza ma kotwicę na wierszu kart.
- const p=mine?1:0,counts=el(top,'span',null,'muted')
- const count=(pre,n,loc)=>{const x=el(counts,'span',pre+n);if(loc){x.dataset.zone=p+':'+loc;x.dataset.pre=pre}}
- count('Ręka ',side.hand,mine?0:2);counts.append(' · ');count('Talia ',side.deck,1);counts.append(' · ');count('Extra ',side.extra,64)
+// Wspólny stół: AI u góry w lustrzanym porządku (obrócone o 180°), gracz u dołu, pośrodku jeden rząd z dwiema wspólnymi
+// Extra Monster Zone (boardColumn i boardShared z board-motion.js). Zakryte karty AI przychodzą z silnika bez kodu (0).
+// spots: opcje gracza według miejsca karty. Kotwice stref dla warstwy animacji: strona (0 AI, 1 gracz):strefa[:numer];
+// wspólna EMZ ma kotwicę właściciela (wolna: gracza) i alias drugiej strony, bo obie strony nazywają ją własną sekwencją.
+function trainBoard(parent,view,lp,spots,onSpot){
+ const area=el(parent,'section',null,'board duel'),sides=[view.ai,view.you]
+ area.setAttribute('aria-label','Stół pojedynku')
+ const head=(p,text)=>{
+   const row=el(area,'div',null,'row duelhead')
+   el(row,'label',text)
+   const life=el(row,'span',p?'LP • Ty ':'LP • AI ','duellp')
+   el(life,'strong',lp[p]).dataset.lp=p
+ }
+ head(0,'RĘKA AI  ·  '+view.ai.hand)
+ const backs=el(area,'div',null,'foecards')
+ backs.dataset.zone='0:2'
+ backs.setAttribute('role','img');backs.setAttribute('aria-label','Ręka AI • zakryte karty: '+view.ai.hand)
+ for(let i=0;i<view.ai.hand;i++)el(backs,'span',null,'slot trainback foecard')
+ if(!view.ai.hand)el(backs,'span','Brak kart w ręce','muted')
  const grid=el(area,'div',null,'boardgrid')
- const mark=(n,loc,seq)=>{
-   const key=(mine?1:0)+':'+loc+':'+seq,list=spots?.get(key)
+ const mark=(n,p,loc,seq)=>{
+   const key=p+':'+loc+':'+seq,list=spots?.get(key)
    if(!list)return
    n.classList.add('pick')
    n.dataset.spot=key
@@ -209,46 +219,80 @@ function trainSide(parent,side,mine,spots,onSpot){
    const show=n.onclick
    n.onclick=e=>{show?.(e);onSpot(key)}
  }
- const slot=(col,row,data,label,loc,seq)=>{
+ // shared: wpis boardShared dla wspólnej EMZ. Wolna strefa jest przyciskiem tylko wtedy, gdy silnik ją teraz oferuje.
+ const slot=(p,loc,seq,row,label,shared)=>{
+   const data=(loc===4?sides[p].m:sides[p].s)[seq],key=p+':'+loc+':'+seq,mine=p===1
+   const free=data?null:(shared?[shared.keys[1],shared.keys[0]]:[key]).find(k=>spots?.has(k))
    let n
-   const free=(mine?1:0)+':'+loc+':'+seq
-   if(!data&&spots?.has(free)){
+   if(free){
      n=button(grid,label,()=>onSpot(free),'slot pick trainzone')
-     n.title='Wolna strefa '+label+(mine?'':' na polu AI')+' · kliknij, aby położyć tu kartę'
+     n.title='Wolna strefa '+label+(shared?' (wspólna Extra Monster Zone)':mine?'':' na polu AI')+' · kliknij, aby położyć tu kartę'
      n.setAttribute('aria-label',n.title)
-   }else if(!data)n=el(grid,'div',label,'slot')
-   else if(data[0])n=tile(grid,data[0],data[1],loc)
-   else{
-     const live=spots?.has('0:'+loc+':'+seq)
-     const flat=boardPose(data[1],loc).def
-     n=el(grid,live?'button':'div','SET','slot trainback'+(flat?' def':''));n.title='Zakryta karta AI'+(flat?' · w obronie':'')
+   }else if(!data){
+     n=el(grid,'div',label,'slot')
+     if(shared)n.title='Wspólna Extra Monster Zone '+(shared.slot+1)
+   }else if(data[0]){
+     n=tile(grid,data[0],data[1],loc)
+     // Karta AI leży do góry nogami; w obronie obraca się w drugą stronę niż karta gracza.
+     if(!mine){n.classList.add('foe');if(!n.classList.contains('def'))n.classList.add('turned')}
+   }else{
+     const flat=boardPose(data[1],loc).def,live=spots?.has(key)
+     n=el(grid,live?'button':'div','SET','slot trainback foe'+(flat?' def':''));n.title='Zakryta karta AI'+(flat?' · w obronie':'')
      if(!live)n.setAttribute('role','img')
      n.setAttribute('aria-label',n.title)
    }
-   if(data)mark(n,loc,seq)
-   n.style.gridColumn=col;n.style.gridRow=row
-   n.dataset.zone=p+':'+loc+':'+seq
+   if(shared){
+     n.classList.add('shared')
+     n.dataset.alias=shared.keys[1-p]
+     if(data){
+       // Potwór we wspólnej strefie jest pokazany raz: ramka w kolorze strony i znacznik właściciela.
+       n.classList.add(mine?'you':'ai')
+       el(n,'b',mine?'TY':'AI','side')
+       n.title+=mine?' · Twój potwór w Extra Monster Zone':' · potwór AI w Extra Monster Zone'
+       n.setAttribute('aria-label',n.title)
+     }
+   }
+   if(data)mark(n,p,loc,seq)
+   n.style.gridColumn=loc===8&&seq===5?(mine?1:7):boardColumn(p,seq)+2
+   n.style.gridRow=row
+   n.dataset.zone=key
  }
- const stack=(col,row,short,title,ids)=>{
+ const stack=(p,col,row,short,title,ids)=>{
    const known=ids.filter(Boolean)
    const b=button(grid,short+'\n'+ids.length,()=>pile(title+(known.length<ids.length?' • zakryte '+(ids.length-known.length):''),known),'slot pile')
+   b.title=title+' • '+ids.length;b.setAttribute('aria-label',b.title)
    b.style.gridColumn=col;b.style.gridRow=row
    b.dataset.zone=p+':'+(short==='GY'?16:32);b.dataset.pre=short+'\n'
  }
- slot(3,1,side.m[5],'EX 1',4,5);slot(5,1,side.m[6],'EX 2',4,6)
- for(let j=0;j<5;j++){slot(j+2,2,side.m[j],'M'+(j+1),4,j);slot(j+2,3,side.s[j],'S/T '+(j+1),8,j)}
- slot(1,2,side.s[5],'FIELD',8,5)
- stack(7,1,'OUT','Wygnane • '+who,side.banished);stack(7,2,'GY','Cmentarz • '+who,side.grave)
- if(mine){
-   el(area,'label','TWOJA RĘKA  ·  '+side.cards.length)
-   const hand=el(area,'div',null,'rowcards')
-   hand.dataset.zone='1:2'
-   if(!side.cards.length)el(hand,'span','Brak kart w ręce','muted')
-   side.cards.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='1:2:'+i;mark(t,2,i)})
+ // Talia i Extra Deck: sam licznik (podgląd Extra Decku nie należy do tego widoku).
+ const heap=(p,col,row,short,title,n,loc)=>{
+   const d=el(grid,'div',short+'\n'+n,'slot pile heap')
+   d.title=title+' • '+n;d.setAttribute('role','img');d.setAttribute('aria-label',d.title)
+   d.style.gridColumn=col;d.style.gridRow=row
+   d.dataset.zone=p+':'+loc;d.dataset.pre=short+'\n'
  }
+ // Rzędy od góry: S/T AI, potwory AI, wspólne EMZ i wygnane, potwory gracza, S/T gracza. Field i Extra Deck każdej strony
+ // leżą po jej lewej ręce, cmentarz, talia i wygnane po prawej, więc stosy AI stoją po przekątnej względem stosów gracza.
+ const side=p=>{
+   const mrow=p?4:2,srow=p?5:1,near=p?1:7,far=p?7:1,who=p?'Twoje':'AI'
+   for(let j=0;j<5;j++){slot(p,4,j,mrow,'M'+(j+1));slot(p,8,j,srow,'S/T '+(j+1))}
+   slot(p,8,5,mrow,'FIELD')
+   heap(p,near,srow,'EXTRA','Extra Deck • '+who,sides[p].extra,64)
+   heap(p,far,srow,'DECK','Talia • '+who,sides[p].deck,1)
+   stack(p,far,mrow,'GY','Cmentarz • '+who,sides[p].grave)
+   stack(p,far,3,'OUT','Wygnane • '+who,sides[p].banished)
+ }
+ side(0)
+ for(const z of boardShared(sides))slot(z.owner??1,4,z.seq??boardShareSeq(1,z.slot),3,'EX '+(z.slot+1),z)
+ side(1)
+ head(1,'TWOJA RĘKA  ·  '+view.you.cards.length)
+ const hand=el(area,'div',null,'rowcards')
+ hand.dataset.zone='1:2'
+ if(!view.you.cards.length)el(hand,'span','Brak kart w ręce','muted')
+ view.you.cards.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='1:2:'+i;mark(t,1,2,i)})
  return area
 }
-// Pasek stanu: numer tury, czyja tura, faza i punkty życia obu stron.
+// Pasek stanu: numer tury, czyja tura i faza. Punkty życia stoją na stole przy rękach; bez stołu zostają w pasku.
 function trainBar(parent,g){
  const i=g.info,bar=el(parent,'div',null,'trainbar')
  bar.setAttribute('role','status')
@@ -259,6 +303,7 @@ function trainBar(parent,g){
    el(bar,'strong','Tura '+i.turn+' • '+(trainMine(i.turn)?'Twoja':'AI'))
    el(bar,'span',TRAIN_PHASE[i.phase]||'początek tury')
  }
+ if(g.view)return
  const lp=el(bar,'span','LP • Ty ')
  el(lp,'span',i.lp[1]).dataset.lp=1;lp.append(' · AI ');el(lp,'span',i.lp[0]).dataset.lp=0
 }
@@ -312,7 +357,7 @@ function trainTable(){
      if(zone?.length===1&&zone[0].zone){answer(zone[0]);return}
      trainFocus=trainFocus===key?null:key;fill?.(true)
    }
-   trainSide(left,g.view.ai,false,spots,on);trainSide(left,g.view.you,true,spots,on)
+   trainBoard(left,g.view,g.info.lp,spots,on)
    motionControl(left)
    if(ask0&&s.prompt==='SELECT_PLACE')el(left,'p','Strefy z żółtą ramką są wolne. Kliknij strefę albo wybierz ją z listy.','muted')
    else if(spots.size)el(left,'p','Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty.','muted')
