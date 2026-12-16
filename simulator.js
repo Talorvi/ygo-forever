@@ -4,7 +4,7 @@ import {choices,equal,optionAtEnd,placeAbout} from './decisions.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
 import {key as matchKey} from './match.js'
 import {isOwn,isEndLine} from './manual-data.js'
-import {shuffle} from './trials.js'
+import {shuffle,SHUFFLES} from './trials.js'
 import {stepTracker,stepEffect,stepDesc} from './step-notes.js'
 import {motionRecorder,motionPublic,boardStats,boardFlags} from './board-motion.js'
 import {parsePsct} from './psct.js'
@@ -1605,14 +1605,17 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // whole (domyślnie włączone): tura budowania pola zaczyna się od planu na całej ręce (false: linia, potem dogrywanie, do porównań).
 // notify({kind:'plan',ms,again}): wywoływane tuż przed planowaniem tury, żeby interfejs mógł to pokazać, zanim worker zacznie liczyć.
 // untimed: przeszukiwania AI kończy tylko limit rozgrywek i decyzji (testy powtarzalne niezależnie od zegara).
+// shuffle: wersja tasowania talii z ziarna (trials.js). 1 (domyślnie): rozdania jak dotąd, te same dla tych samych ziaren
+// w testach i zapisanych pomiarach; 2: rzetelne tasowanie dla nowych treningów i pomiarów (studio-worker.js, sim-duel.js).
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
-    ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level])throw Error('invalid-settings')
+    ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level]||!SHUFFLES.includes(version))throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
   const main=ai.main.slice(),opponentDeck=player.main.slice()
-  shuffle(main,seed)
-  shuffle(opponentDeck,seed^0x12345678)
+  // Talia gracza: w wersji 1 ziarno seed^0x12345678, w wersji 2 osobny strumień tego samego ziarna.
+  if(version===1){shuffle(main,seed);shuffle(opponentDeck,seed^0x12345678)}
+  else{shuffle(main,seed,version);shuffle(opponentDeck,seed,version,1)}
   const starter=firstTurn(first,seed),swap=starter==='player'
   const chain=[],track=stepTracker(),mine=stepTracker(),motion=motionRecorder(M),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
   let ended=false,waiting=null,asked=null,serial=0,phase=null,started=false,resume=null,issue=null,last=null,final=null

@@ -16,6 +16,7 @@ import {goalPath,GOAL_BUDGETS} from './goal.js'
 import {goalNormalize,goalMatch} from './goal-data.js'
 import {score,DEEP_RUNS} from './discovery.js'
 import {createTraining} from './simulator.js'
+import {SHUFFLE,SHUFFLES} from './trials.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
 import {boardEffects} from './board-effects.js'
 import {card} from './cards.js'
@@ -166,7 +167,10 @@ self.onmessage=async({data})=>{
       if(strategy!=='auto'&&!STRATEGIES[strategy])throw Error('Nieznana strategia AI.')
       if(!LEVELS[level])throw Error('Nieznany poziom przeszukiwania.')
       // trainPlan: sygnał wysłany tuż przed planowaniem tury, żeby strona pokazała je, zanim worker zacznie liczyć.
-      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again})})
+      // Nowe gry tasują rzetelnie (wersja 2); shuffle:1 odtwarza rozdania sprzed zmiany dla tych samych ziaren.
+      const version=data.shuffle??SHUFFLE
+      if(!SHUFFLES.includes(version))throw Error('Nieznana wersja tasowania.')
+      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again})})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')

@@ -8,6 +8,7 @@ import {parse,card} from './cards.js'
 import {discover} from './discovery.js'
 import {lesson} from './studio-engine.js'
 import {createTraining} from './simulator.js'
+import {SHUFFLE} from './trials.js'
 import {announceMatch} from './declare.js'
 import {boardEffects} from './board-effects.js'
 
@@ -50,8 +51,9 @@ export function careful(state,info,memory,view){
   return o.find(x=>/^Atak/.test(x.label)&&(card(x.code)?.attack??0)>wall)||o.find(x=>/Zakończ/.test(x.label))||o.at(-1)
 }
 // Jedna gra do rozstrzygnięcia albo limitu tur. onState dostaje każdy stan, który zobaczyłby gracz.
-export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,policy=choose,onState,first='ai'}){
-  const game=createTraining({ai:decks[ai]??ai,player:decks[player]??player,seed,library:lines,turns,first})
+// shuffle: wersja tasowania (trials.js); 1 = rozdania jak w testach i dawnych pomiarach, pomiary z wiersza poleceń grają SHUFFLE (2).
+export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,policy=choose,onState,first='ai',shuffle=1}){
+  const game=createTraining({ai:decks[ai]??ai,player:decks[player]??player,seed,library:lines,turns,first,shuffle})
   const memory={}
   let decisions=0
   try{
@@ -71,10 +73,10 @@ export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,poli
   }finally{game.close()}
 }
 // Zestaw gier: ile skończyło się wynikiem, ile limitem tur, średnia liczba tur, nieobsłużone komunikaty, linie AI po turze 1.
-export function playSet(seeds,pairs=[['toon','demo'],['demo','toon']],report,policy=choose,first='ai'){
+export function playSet(seeds,pairs=[['toon','demo'],['demo','toon']],report,policy=choose,first='ai',shuffle=1){
   const total={games:0,result:0,limit:0,stopped:0,turns:0,lateLines:0,lateGames:0,replies:0,attackReplies:0,unhandled:{},issues:[]}
   for(const [ai,player] of pairs)for(const seed of seeds){
-    const start=Date.now(),r=playGame({ai,player,seed,policy,first:typeof first==='function'?first(seed):first}),end=r.info.end
+    const start=Date.now(),r=playGame({ai,player,seed,policy,first:typeof first==='function'?first(seed):first,shuffle}),end=r.info.end
     total.games++
     if(r.state.status!=='handed'||r.state.issue){total.stopped++;total.issues.push(ai+' vs '+player+' ziarno '+seed+': '+(r.state.issue??r.state.status)+(r.fault?' '+r.fault.split('\n')[0]:''))}
     else if(end==='win')total.result++
@@ -91,8 +93,8 @@ export function playSet(seeds,pairs=[['toon','demo'],['demo','toon']],report,pol
   return total
 }
 // AI kontra AI: obie strony prowadzi simulator.js. side / rival: {baseline, strategy, level}; baseline to polityka z wersji 3edfd53.
-export function playMatch({ai,player,seed,first='ai',turns=TURN_LIMIT,side={},rival={}}){
-  const game=createTraining({ai:decks[ai],player:decks[player],seed,library:library(ai),turns,first,...side,rival:{library:library(player),...rival}})
+export function playMatch({ai,player,seed,first='ai',turns=TURN_LIMIT,side={},rival={},shuffle=1}){
+  const game=createTraining({ai:decks[ai],player:decks[player],seed,library:library(ai),turns,first,shuffle,...side,rival:{library:library(player),...rival}})
   try{
     let state=game.begin()
     if(state.status==='ready')state=game.step()
@@ -111,11 +113,11 @@ function count(t,stats,lines,opening,won){
   for(const l of lines)if(l.turn>opening){t.lateDecisions+=l.executed;t.lateSkipped+=l.skipped??0}
 }
 // Nowe AI kontra polityka odniesienia: każda para talii, każde ziarno, oba warianty startu i obie strony stołu.
-export function compare(seeds,pairs,report){
+export function compare(seeds,pairs,report,shuffle=SHUFFLE){
   const total={games:0,stopped:0,limit:0,draws:0,fresh:tally(),old:tally(),unhandled:{},issues:[],byPair:{}}
   for(const [x,y] of pairs)for(const seed of seeds)for(const first of ['ai','player'])for(const fresh of ['ai','player']){
     const start=Date.now()
-    const r=playMatch({ai:x,player:y,seed,first,side:{baseline:fresh!=='ai'},rival:{baseline:fresh!=='player'}})
+    const r=playMatch({ai:x,player:y,seed,first,side:{baseline:fresh!=='ai'},rival:{baseline:fresh!=='player'},shuffle})
     total.games++
     const bad=r.state.status!=='handed'||r.state.issue
     if(bad){total.stopped++;total.issues.push(x+' vs '+y+' ziarno '+seed+' start '+first+' nowe '+fresh+': '+(r.state.issue??r.state.status)+(r.fault?' '+r.fault.split('\n')[0]:''))}
@@ -133,11 +135,11 @@ export function compare(seeds,pairs,report){
   return total
 }
 // Jawne interakcje: to samo nowe AI z oceną najgorszego przypadku (wary) i bez niej, każda gra w obu wariantach startu i z zamianą stron.
-export function compareWary(seeds,pairs,report){
+export function compareWary(seeds,pairs,report,shuffle=SHUFFLE){
   const total={games:0,stopped:0,limit:0,draws:0,wary:tally(),plain:tally(),unhandled:{},issues:[]}
   for(const [x,y] of pairs)for(const seed of seeds)for(const first of ['ai','player'])for(const wary of ['ai','player']){
     const start=Date.now()
-    const r=playMatch({ai:x,player:y,seed,first,side:{wary:wary==='ai'},rival:{wary:wary==='player'}})
+    const r=playMatch({ai:x,player:y,seed,first,side:{wary:wary==='ai'},rival:{wary:wary==='player'},shuffle})
     total.games++
     const bad=r.state.status!=='handed'||r.state.issue
     if(bad){total.stopped++;total.issues.push(x+' vs '+y+' ziarno '+seed+' start '+first+' wary '+wary+': '+(r.state.issue??r.state.status)+(r.fault?' '+r.fault.split('\n')[0]:''))}
@@ -152,12 +154,12 @@ export function compareWary(seeds,pairs,report){
   return total
 }
 // Strategie między sobą na tej samej talii: każda para strategii, oba warianty startu i obie strony stołu.
-export function strategyTable(deck,seeds,ids=['combo','control','aggro','midrange'],report){
+export function strategyTable(deck,seeds,ids=['combo','control','aggro','midrange'],report,shuffle=SHUFFLE){
   const wins=Object.fromEntries(ids.map(id=>[id,{games:0,wins:0,against:{}}]))
   let stopped=0,games=0
   for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)for(const seed of seeds)for(const first of ['ai','player'])for(const flip of [false,true]){
     const a=flip?ids[j]:ids[i],b=flip?ids[i]:ids[j]
-    const r=playMatch({ai:deck,player:deck,seed,first,side:{strategy:a},rival:{strategy:b}})
+    const r=playMatch({ai:deck,player:deck,seed,first,side:{strategy:a},rival:{strategy:b},shuffle})
     games++
     if(r.state.status!=='handed'||r.state.issue){stopped++;continue}
     wins[a].games++;wins[b].games++
@@ -168,7 +170,10 @@ export function strategyTable(deck,seeds,ids=['combo','control','aggro','midrang
   return {wins,stopped,games}
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){
-  const args=process.argv.slice(2),start=Date.now(),verbose=args.includes('-v'),one=args.find(a=>/^\d+$/.test(a))
+  // --tasowanie 1: rozdania sprzed zmiany tasowania (do porównań z dawnymi pomiarami); domyślnie SHUFFLE.
+  const args=process.argv.slice(2),start=Date.now(),verbose=args.includes('-v'),at=args.indexOf('--tasowanie')
+  const one=args.find((a,i)=>/^\d+$/.test(a)&&(at<0||i!==at+1)),deal=at<0?SHUFFLE:Number(args[at+1])
+  console.log('Tasowanie talii: wersja',deal)
   const only=['--skrypt','--porownanie','--strategie'].filter(a=>args.includes(a)),want=part=>only.length?only.includes(part):!args.includes('--jawne')
   const pct=(a,b)=>b?Math.round(100*a/b)+'%':'-',avg=(a,b,d=1)=>b?(a/b).toFixed(d):'-'
   let failed=false
@@ -180,7 +185,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
       console.log(ai,'vs',player,'ziarno',seed,'• zaczyna',r.info.first,'•',r.info.strategy.name,'•',r.state.issue??r.info.end,'• tura',r.info.turn,'• LP AI/gracz',r.info.lp.join('/'),'• zwycięzca',r.info.winner??'-','• decyzje gracza',r.decisions,
         '• linie AI',r.lines.map(l=>'T'+l.turn+' '+l.executed+'/'+l.total).join(', ')||'-','• reakcje AI',r.replies.length,'•',ms+' ms')
       if(verbose)for(const e of r.log)console.log('   T'+e.turn,e.rival?'TY':'AI',e.label,e.search?'[przeszukiwanie]':'',e.against?'<- '+e.against+' ('+e.why+')':'')
-    },wary?careful:choose,seed=>seed%2?'ai':'player')
+    },wary?careful:choose,seed=>seed%2?'ai':'player',deal)
     console.log('Gry',t.games,'• wynik',t.result,'• limit tur',t.limit,'• zatrzymane',t.stopped,'• średnia liczba tur',(t.turns/t.games).toFixed(1),
       '• nieobsłużone',JSON.stringify(t.unhandled),'• linie AI po pierwszej turze AI',t.lateLines,'(w '+t.lateGames+' grach)','• reakcje AI',t.replies,'w tym na atak',t.attackReplies,'• czas',((Date.now()-start)/1000).toFixed(1)+' s')
     for(const x of t.issues)console.log('ZATRZYMANA:',x)
@@ -192,7 +197,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
     console.log('== Nowe AI kontra polityka 3edfd53 ==  ziarna',seeds.join(', '),'• każda gra w obu wariantach startu i z zamianą stron')
     const t=compare(seeds,pairs,(x,y,seed,first,fresh,r,ms)=>{
       if(verbose)console.log(x,'vs',y,'ziarno',seed,'• zaczyna',first,'• nowe AI:',fresh==='ai'?x:y,'('+(fresh==='ai'?r.info.strategy.name:'druga strona')+')','•',r.state.issue??r.info.end,'• tura',r.info.turn,'• LP',r.info.lp.join('/'),'• zwycięzca',r.info.winner??'-','•',ms+' ms')
-    })
+    },deal)
     const decided=t.fresh.wins+t.old.wins
     console.log('Gry',t.games,'• rozstrzygnięte',decided,'• limit tur',t.limit,'• remisy',t.draws,'• zatrzymane',t.stopped,'• nieobsłużone',JSON.stringify(t.unhandled),'• czas',((Date.now()-at)/1000).toFixed(1)+' s')
     console.log('Wygrane nowego AI',t.fresh.wins,'z',decided,'rozstrzygniętych ('+pct(t.fresh.wins,decided)+') • stara polityka',t.old.wins)
@@ -206,7 +211,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   if(want('--strategie')){
     const at=Date.now(),seeds=one?[Number(one)]:[1]
     for(const deck of ['toon','fraktall']){
-      const t=strategyTable(deck,seeds)
+      const t=strategyTable(deck,seeds,undefined,undefined,deal)
       console.log('== Strategie między sobą • talia',deck,'==  gry',t.games,'• zatrzymane',t.stopped,'• czas',((Date.now()-at)/1000).toFixed(1)+' s')
       for(const [id,s] of Object.entries(t.wins))console.log('  ',id,'• wygrane',s.wins,'z',s.games,'('+pct(s.wins,s.games)+')','• z kim:',Object.entries(s.against).map(([k,n])=>k+' '+n).join(', ')||'-')
       if(t.stopped)failed=true
@@ -223,7 +228,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
       const s=wary==='ai'?r.stats.ai:r.stats.rival
       console.log(x,'vs',y,'ziarno',seed,'• zaczyna',first,'• z oceną:',wary==='ai'?x:y,'•',r.state.issue??r.info.end,'• tura',r.info.turn,'• zwycięzca',r.info.winner??'-','• sprawdzenia',s.waryChecks,'kopie',s.warySims,'wabienie',s.waryBaits,'zmiana linii',s.warySwitches,'•',ms+' ms')
       for(const e of r.log)if(e.thought)console.log('   T'+e.turn,e.label)
-    })
+    },deal)
     const decided=t.wary.wins+t.plain.wins
     console.log('Gry',t.games,'• rozstrzygnięte',decided,'• limit tur',t.limit,'• remisy',t.draws,'• zatrzymane',t.stopped,'• nieobsłużone',JSON.stringify(t.unhandled),'• czas',((Date.now()-at)/1000).toFixed(1)+' s')
     console.log('Wygrane z oceną najgorszego przypadku',t.wary.wins,'z',decided,'rozstrzygniętych ('+pct(t.wary.wins,decided)+') • bez niej',t.plain.wins)
