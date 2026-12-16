@@ -116,6 +116,9 @@ Prędkość ustawia lista „ANIMACJE” pod planszą: wyłączone, szybko, norm
 
 Ograniczenia: odtwarzacz linii i pozostałe widoki nie mają jeszcze animacji. Przy przywołaniu z Extra Decku materiały odchodzą osobnym ruchem przed wejściem potwora (nie zbiegają się w jego miejsce), bez strzałek Link.
 
+### Dźwięki
+
+Zagrania na planszy mają krótkie, ciche dźwięki (40–180 ms, niskie i średnie tony, bez muzyki): położenie i przywołanie karty, pełniejszy dźwięk przywołania z Extra Decku, aktywacja, cmentarz, wygnanie, dobranie i karta do ręki, tasowanie, atak, obrażenia i wzrost LP, negacja, początek tury oraz nieco dłuższy akord wygranej albo przegranej. Grają w „Treningu z AI” i „Własnym combo” razem z animacją (także przy animacjach wyłączonych), w odtwarzaczu linii przy kroku naprzód oraz w „Treningu” i „Quizie Toon” przy poprawnej i błędnej odpowiedzi. Wiele zdarzeń naraz daje jeden dźwięk, a szybkie przewijanie najwyżej kilka na sekundę. Brzmienia powstają w przeglądarce (Web Audio API), bez plików audio, więc działają też offline. Przycisk głośnika w nagłówku wycisza je jednym kliknięciem, a strzałka obok otwiera suwak głośności (domyślnie 22%) i przełącznik cichego sygnału po zakończeniu zadania z kolejki, gdy karta jest w tle. Wybór jest zapamiętany w przeglądarce. Dźwięk zaczyna działać po pierwszym kliknięciu albo klawiszu na stronie (zasada przeglądarek); ustawienie ograniczenia ruchu go nie wyłącza.
 
 ### Deklaracja nazwy karty, typu i atrybutu
 
