@@ -95,6 +95,8 @@ function showList(){
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
   if(l.boss)el(b,'small','Pole z bossem • '+nm(l.boss),'ok ownbadge')
   if(isEndLine(l))el(b,'small','Do końca tury • pole po End Phase','ok ownbadge')
+  const burn=burnLabel(l)
+  if(burn)el(b,'small',burn,'ok ownbadge')
   if(l.source)el(b,'small',l.source.kind==='variant'?'Wariant linii ręcznej':l.source.kind==='goal'?'Droga do celu':'Linia ręczna','ok ownbadge')
   el(b,'span',(l.frames.length-1)+' et.  ·  '+(t.length>39?t.slice(0,38)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
@@ -132,7 +134,13 @@ const pileCan=labels=>labels.some(t=>/Summon/.test(t))?'można teraz przywołać
 function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
- el(top,'span',f.label?f.label:f.phase==='end'?'MAIN PHASE 1 → END PHASE':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
+ el(top,'span',f.label?f.label:f.phase==='end'?'MAIN PHASE 1 → END PHASE':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':isWinLine(line)&&f===line.frames.at(-1)?'WYGRANA W TURZE 1':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
+ // Licznik LP rywala (linie z obrażeniami): zmiana względem poprzedniego etapu, gdy krok zadał obrażenia.
+ if(Number.isFinite(f.lp)){
+   const before=line?.frames?.[at-1]?.lp,drop=line?.frames?.[at]===f&&Number.isFinite(before)&&before>f.lp
+   const lp=el(top,'span','LP rywala • '+(drop?before+' → ':'')+f.lp,drop?'tag':'muted')
+   lp.setAttribute('role','status')
+ }
  const grid=el(area,'div',null,'boardgrid')
  const slot=(col,row,data,label,loc,seq)=>{
    const n=data?tile(grid,data[0],data[1],loc):el(grid,'div',label,'slot')
@@ -195,7 +203,7 @@ function player(){
    const group=el(right,'div',null,'stepgroup'+(i===frame?' on':''))
    const b=button(group,'',()=>navigate(i),i===frame?'on':'')
    if(i===frame)b.setAttribute('aria-current','step')
-   el(b,'small',i===max?isEndLine(line)?'WYNIK PO END PHASE':'WYNIK W MAIN PHASE':(f.phase==='end'?'END PHASE':'ETAP '+i+' → '+(i+1))+(f.moves.length>1?' · decyzje: '+f.moves.length:''))
+   el(b,'small',i===max?isEndLine(line)?'WYNIK PO END PHASE':isWinLine(line)?'WYGRANA W TURZE 1':'WYNIK W MAIN PHASE':(f.phase==='end'?'END PHASE':'ETAP '+i+' → '+(i+1))+(f.moves.length>1?' · decyzje: '+f.moves.length:'')+(stageDamage(line,i)?' · obrażenia '+stageDamage(line,i):''))
    el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):i===max?goal(line):'Bez decyzji w End Phase')
    if(i===frame&&f.moves.length){
      const list=el(group,'div',null,'steps')
@@ -537,7 +545,7 @@ function draw(){
    const row=el(head,'div',null,'row')
    el(row,'h1',names(line.opening))
    button(row,fav(line)?'★':'☆',favorite).title='Dodaj lub usuń z ulubionych'
-   el(head,'p','Cel • '+goal(line)+(isEndLine(line)?' (pole po End Phase)':'')+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
+   el(head,'p','Cel • '+goal(line)+(isEndLine(line)?' (pole po End Phase)':'')+(isWinLine(line)?'   ·   FTK: LP rywala '+line.frames[0].lp+' → 0, obrażenia '+line.damage:line.damage>0?'   ·   Obrażenia rywala: '+line.damage+' (LP '+line.frames[0].lp+' → '+line.lp+')':'')+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
    // Pochodzenie linii ręcznej lub wariantu oraz akcje, które zaczynają od zapisanych decyzji.
    if(line.source||line.picks){
      const origin=el(head,'div',null,'flex lineorigin')

@@ -552,6 +552,7 @@ function endStrip(parent){
    miniBoard(b,g.frame)
    el(b,'b',g.count+(g.count===1?' linia':g.count<5?' linie':' linii')+(g.key===mine?' · ta linia':''))
    if(g.lines.some(isEndLine))el(b,'span',g.lines.every(isEndLine)?'po End Phase':'także po End Phase','chip')
+   if(g.lines.some(isWinLine))el(b,'span','FTK','chip')
    el(b,'span','najkrótsza • '+endRoute(g.shortest),'muted')
    endScore(b,g)
  }
@@ -566,6 +567,16 @@ function endboardsView(){
  el(box,'p','Identyczne pola końcowe z różnych otwarć są zgrupowane. O identyczności decydują ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii znalezionych w ograniczonym wyszukiwaniu, nie częstości w grze.')
  el(box,'p','Procent przy polu to udział jego linii we wszystkich liniach talii. Słupek porównuje liczbę linii z najczęstszym polem (pełny słupek = najczęstsze pole) i nie jest postępem żadnego liczenia ani nie zależy od wybranej kolejności.')
  el(box,'p','Interakcje i wieże to szacunek z tekstu kart dla stanu po linii. Gdy linie do tego samego pola kończą z inną ręką, cmentarzem lub wygnanymi, pokazujemy zakres, a sortujemy po linii z najwyższą liczbą. Wieża to potwór z pełną niewrażliwością na efekty; ochrona częściowa lub warunkowa liczy się w remisach po pełnych wieżach.')
+ // Linie FTK (wariant „1.3 • FTK / obrażenia”): osobny kafel nad endboardami, bo ich wynikiem jest zwycięstwo, nie pole.
+ const wins=deck.lines.filter(isWinLine)
+ if(wins.length){
+   const tile=el(v,'section',null,'box rankcard endboard')
+   const shortest=wins.reduce((a,b)=>lineCost(b)<lineCost(a)?b:a)
+   el(tile,'span','FTK · WYGRANA W TURZE 1','tag')
+   el(tile,'strong',wins.length+(wins.length===1?' linia FTK':wins.length<5?' linie FTK':' linii FTK')+' z '+new Set(wins.map(l=>l.opening.join())).size+' otwarć')
+   el(tile,'p','Najkrótsza • '+names(shortest.opening)+' · '+endRoute(shortest)+' · obrażenia '+shortest.damage)
+   button(tile,'Otwórz najkrótszą linię FTK',()=>{tab='Odtwarzacz';openLine(shortest)})
+ }
  const bar=el(box,'div',null,'flex endbar')
  const sorts=[['count','Najwięcej linii'],['interactions','Najwięcej interakcji'],['towers','Najwięcej wież'],['openings','Najwięcej otwarć'],['cards','Najwięcej kart na polu'],...(hit.scores?[['score','Najwyższy wynik rankingu']]:[])]
  if(!sorts.some(s=>s[0]===endSort))endSort='count'
@@ -590,6 +601,7 @@ function endboardsView(){
    el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
    if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
    if(g.lines.some(isEndLine))el(card,'span',g.lines.every(isEndLine)?'pole po End Phase':'pole osiągane także po End Phase','chip')
+   if(g.lines.some(isWinLine))el(card,'span','pole w chwili FTK','chip')
    const share=percent(g.count/deck.lines.length)+' wszystkich linii talii'
    gauge(card,g.count,top,'Częstość pola: '+g.count+' linii, '+share+'. Słupek liczony względem najczęstszego pola ('+top+' linii).',
      'Długość słupka • liczba linii do tego pola ('+g.count+') względem najczęstszego pola ('+top+'). To porównanie pól, nie postęp liczenia.')

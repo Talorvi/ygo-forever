@@ -6,6 +6,7 @@ import {search} from './search.js'
 import {discover} from './discovery.js'
 import {replay} from './decisions.js'
 import {lesson} from './studio-engine.js'
+import {burnLabel,stageDamage,isWinLine} from './manual-data.js'
 
 const load=file=>parse(readFileSync(file,'utf8'))
 test('Talie Toon FTK i Cyber Dragon importują się i silnik wczytuje ich skrypty',()=>{
@@ -70,4 +71,15 @@ test('Wariant FTK: LP rywala spada do 0, linia kończy się zwycięstwem i odtwa
   // powtórzenie daje to samo
   const again=discover(ftk,opening,{...BURN,settings})
   assert.deepEqual(again.lines.map(l=>[l.steps.map(s=>s.label),l.board,l.damage]),r.lines.map(l=>[l.steps.map(s=>s.label),l.board,l.damage]))
+})
+test('Widok linii FTK: znaczek listy i obrażenia etapów',()=>{
+  const frames=[{lp:8000},{lp:8000},{lp:7500},{lp:0}]
+  assert.equal(burnLabel({win:true,damage:8000,frames}),'FTK • 8000')
+  assert.equal(burnLabel({damage:1000,frames}),'Obrażenia • 1000')
+  // linie bez obrażeń (wszystkie dotychczasowe metody) nie dostają znaczka
+  assert.equal(burnLabel({frames:[{},{}]}),null)
+  assert.equal(burnLabel({damage:0,frames}),null)
+  assert.deepEqual([0,1,2,3].map(i=>stageDamage({frames},i)),[0,500,7500,0])
+  assert.equal(stageDamage({frames:[{},{}]},0),0)
+  assert.ok(isWinLine({win:true})&&!isWinLine({damage:500}))
 })

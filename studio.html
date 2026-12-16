@@ -5832,6 +5832,7 @@ function endStrip(parent){
    miniBoard(b,g.frame)
    el(b,'b',g.count+(g.count===1?' linia':g.count<5?' linie':' linii')+(g.key===mine?' · ta linia':''))
    if(g.lines.some(isEndLine))el(b,'span',g.lines.every(isEndLine)?'po End Phase':'także po End Phase','chip')
+   if(g.lines.some(isWinLine))el(b,'span','FTK','chip')
    el(b,'span','najkrótsza • '+endRoute(g.shortest),'muted')
    endScore(b,g)
  }
@@ -5846,6 +5847,16 @@ function endboardsView(){
  el(box,'p','Identyczne pola końcowe z różnych otwarć są zgrupowane. O identyczności decydują ID kart, liczba kopii, strefa potworów lub S/T i zakrycie. Liczby dotyczą linii znalezionych w ograniczonym wyszukiwaniu, nie częstości w grze.')
  el(box,'p','Procent przy polu to udział jego linii we wszystkich liniach talii. Słupek porównuje liczbę linii z najczęstszym polem (pełny słupek = najczęstsze pole) i nie jest postępem żadnego liczenia ani nie zależy od wybranej kolejności.')
  el(box,'p','Interakcje i wieże to szacunek z tekstu kart dla stanu po linii. Gdy linie do tego samego pola kończą z inną ręką, cmentarzem lub wygnanymi, pokazujemy zakres, a sortujemy po linii z najwyższą liczbą. Wieża to potwór z pełną niewrażliwością na efekty; ochrona częściowa lub warunkowa liczy się w remisach po pełnych wieżach.')
+ // Linie FTK (wariant „1.3 • FTK / obrażenia”): osobny kafel nad endboardami, bo ich wynikiem jest zwycięstwo, nie pole.
+ const wins=deck.lines.filter(isWinLine)
+ if(wins.length){
+   const tile=el(v,'section',null,'box rankcard endboard')
+   const shortest=wins.reduce((a,b)=>lineCost(b)<lineCost(a)?b:a)
+   el(tile,'span','FTK · WYGRANA W TURZE 1','tag')
+   el(tile,'strong',wins.length+(wins.length===1?' linia FTK':wins.length<5?' linie FTK':' linii FTK')+' z '+new Set(wins.map(l=>l.opening.join())).size+' otwarć')
+   el(tile,'p','Najkrótsza • '+names(shortest.opening)+' · '+endRoute(shortest)+' · obrażenia '+shortest.damage)
+   button(tile,'Otwórz najkrótszą linię FTK',()=>{tab='Odtwarzacz';openLine(shortest)})
+ }
  const bar=el(box,'div',null,'flex endbar')
  const sorts=[['count','Najwięcej linii'],['interactions','Najwięcej interakcji'],['towers','Najwięcej wież'],['openings','Najwięcej otwarć'],['cards','Najwięcej kart na polu'],...(hit.scores?[['score','Najwyższy wynik rankingu']]:[])]
  if(!sorts.some(s=>s[0]===endSort))endSort='count'
@@ -5870,6 +5881,7 @@ function endboardsView(){
    el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
    if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
    if(g.lines.some(isEndLine))el(card,'span',g.lines.every(isEndLine)?'pole po End Phase':'pole osiągane także po End Phase','chip')
+   if(g.lines.some(isWinLine))el(card,'span','pole w chwili FTK','chip')
    const share=percent(g.count/deck.lines.length)+' wszystkich linii talii'
    gauge(card,g.count,top,'Częstość pola: '+g.count+' linii, '+share+'. Słupek liczony względem najczęstszego pola ('+top+' linii).',
      'Długość słupka • liczba linii do tego pola ('+g.count+') względem najczęstszego pola ('+top+'). To porównanie pól, nie postęp liczenia.')
@@ -5907,6 +5919,18 @@ function isOwn(l){return !!(l?.source&&l.picks)}
 // Linia „do końca tury” (wariant metody 1.3): pole `end` to indeks decyzji „Zakończ turę” w picks, przedostatni etap
 // (phase 'end') niesie decyzje End Phase, ostatni to pole po End Phase.
 function isEndLine(l){return Number.isInteger(l?.end)&&Array.isArray(l.picks)&&l.end<l.picks.length}
+// Linia wariantu „1.3 • FTK / obrażenia”: win = zwycięstwo w turze 1 (LP rywala 0, ostatni etap to pole w chwili zwycięstwa),
+// damage = obrażenia zadane rywalowi, lp na etapach = LP rywala na początku etapu.
+function isWinLine(l){return l?.win===true}
+function burnLabel(l){
+ if(isWinLine(l))return 'FTK • '+(l.frames?.[0]?.lp??8000)
+ return l?.damage>0?'Obrażenia • '+l.damage:null
+}
+// Obrażenia zadane w etapie i (różnica LP rywala do następnego etapu); 0 bez danych.
+function stageDamage(l,i){
+ const a=l?.frames?.[i]?.lp,b=l?.frames?.[i+1]?.lp
+ return Number.isFinite(a)&&Number.isFinite(b)&&a>b?a-b:0
+}
 // Część Main Phase takiej linii w formacie zwykłej linii, dla zadań prowadzących grę dalej z Main Phase
 // (handtrapy: presja, sondy, warianty). Zwykłą linię oddaje bez zmian.
 function mainLine(l){
@@ -7764,6 +7788,8 @@ function showList(){
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
   if(l.boss)el(b,'small','Pole z bossem • '+nm(l.boss),'ok ownbadge')
   if(isEndLine(l))el(b,'small','Do końca tury • pole po End Phase','ok ownbadge')
+  const burn=burnLabel(l)
+  if(burn)el(b,'small',burn,'ok ownbadge')
   if(l.source)el(b,'small',l.source.kind==='variant'?'Wariant linii ręcznej':l.source.kind==='goal'?'Droga do celu':'Linia ręczna','ok ownbadge')
   el(b,'span',(l.frames.length-1)+' et.  ·  '+(t.length>39?t.slice(0,38)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
@@ -7801,7 +7827,13 @@ const pileCan=labels=>labels.some(t=>/Summon/.test(t))?'można teraz przywołać
 function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
- el(top,'span',f.label?f.label:f.phase==='end'?'MAIN PHASE 1 → END PHASE':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
+ el(top,'span',f.label?f.label:f.phase==='end'?'MAIN PHASE 1 → END PHASE':isEndLine(line)&&f===line.frames.at(-1)?'PO END PHASE · TURA RYWALA':isWinLine(line)&&f===line.frames.at(-1)?'WYGRANA W TURZE 1':'MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
+ // Licznik LP rywala (linie z obrażeniami): zmiana względem poprzedniego etapu, gdy krok zadał obrażenia.
+ if(Number.isFinite(f.lp)){
+   const before=line?.frames?.[at-1]?.lp,drop=line?.frames?.[at]===f&&Number.isFinite(before)&&before>f.lp
+   const lp=el(top,'span','LP rywala • '+(drop?before+' → ':'')+f.lp,drop?'tag':'muted')
+   lp.setAttribute('role','status')
+ }
  const grid=el(area,'div',null,'boardgrid')
  const slot=(col,row,data,label,loc,seq)=>{
    const n=data?tile(grid,data[0],data[1],loc):el(grid,'div',label,'slot')
@@ -7864,7 +7896,7 @@ function player(){
    const group=el(right,'div',null,'stepgroup'+(i===frame?' on':''))
    const b=button(group,'',()=>navigate(i),i===frame?'on':'')
    if(i===frame)b.setAttribute('aria-current','step')
-   el(b,'small',i===max?isEndLine(line)?'WYNIK PO END PHASE':'WYNIK W MAIN PHASE':(f.phase==='end'?'END PHASE':'ETAP '+i+' → '+(i+1))+(f.moves.length>1?' · decyzje: '+f.moves.length:''))
+   el(b,'small',i===max?isEndLine(line)?'WYNIK PO END PHASE':isWinLine(line)?'WYGRANA W TURZE 1':'WYNIK W MAIN PHASE':(f.phase==='end'?'END PHASE':'ETAP '+i+' → '+(i+1))+(f.moves.length>1?' · decyzje: '+f.moves.length:'')+(stageDamage(line,i)?' · obrażenia '+stageDamage(line,i):''))
    el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):i===max?goal(line):'Bez decyzji w End Phase')
    if(i===frame&&f.moves.length){
      const list=el(group,'div',null,'steps')
@@ -8206,7 +8238,7 @@ function draw(){
    const row=el(head,'div',null,'row')
    el(row,'h1',names(line.opening))
    button(row,fav(line)?'★':'☆',favorite).title='Dodaj lub usuń z ulubionych'
-   el(head,'p','Cel • '+goal(line)+(isEndLine(line)?' (pole po End Phase)':'')+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
+   el(head,'p','Cel • '+goal(line)+(isEndLine(line)?' (pole po End Phase)':'')+(isWinLine(line)?'   ·   FTK: LP rywala '+line.frames[0].lp+' → 0, obrażenia '+line.damage:line.damage>0?'   ·   Obrażenia rywala: '+line.damage+' (LP '+line.frames[0].lp+' → '+line.lp+')':'')+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
    // Pochodzenie linii ręcznej lub wariantu oraz akcje, które zaczynają od zapisanych decyzji.
    if(line.source||line.picks){
      const origin=el(head,'div',null,'flex lineorigin')

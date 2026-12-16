@@ -19,6 +19,18 @@ export function isOwn(l){return !!(l?.source&&l.picks)}
 // Linia „do końca tury” (wariant metody 1.3): pole `end` to indeks decyzji „Zakończ turę” w picks, przedostatni etap
 // (phase 'end') niesie decyzje End Phase, ostatni to pole po End Phase.
 export function isEndLine(l){return Number.isInteger(l?.end)&&Array.isArray(l.picks)&&l.end<l.picks.length}
+// Linia wariantu „1.3 • FTK / obrażenia”: win = zwycięstwo w turze 1 (LP rywala 0, ostatni etap to pole w chwili zwycięstwa),
+// damage = obrażenia zadane rywalowi, lp na etapach = LP rywala na początku etapu.
+export function isWinLine(l){return l?.win===true}
+export function burnLabel(l){
+ if(isWinLine(l))return 'FTK • '+(l.frames?.[0]?.lp??8000)
+ return l?.damage>0?'Obrażenia • '+l.damage:null
+}
+// Obrażenia zadane w etapie i (różnica LP rywala do następnego etapu); 0 bez danych.
+export function stageDamage(l,i){
+ const a=l?.frames?.[i]?.lp,b=l?.frames?.[i+1]?.lp
+ return Number.isFinite(a)&&Number.isFinite(b)&&a>b?a-b:0
+}
 // Część Main Phase takiej linii w formacie zwykłej linii, dla zadań prowadzących grę dalej z Main Phase
 // (handtrapy: presja, sondy, warianty). Zwykłą linię oddaje bez zmian.
 export function mainLine(l){
