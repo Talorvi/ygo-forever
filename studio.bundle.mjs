@@ -3027,7 +3027,24 @@ function boardEffects(frame, lookup2) {
 }
 
 // engine.js
-var lib = await Te({ sync: true });
+var PAGES = 256;
+var MAX_PAGES = 32768;
+var memory = new WebAssembly.Memory({ initial: PAGES, maximum: MAX_PAGES });
+var lib = await Te({ sync: true, wasmMemory: memory });
+var spares = [];
+var twinStats = { made: 0, busy: 0, bytes: 0 };
+function copyInto(spare) {
+  const src = new Uint8Array(memory.buffer);
+  if (spare.memory.buffer.byteLength < src.length) {
+    const m2 = spare.core[re].module, p2 = m2._malloc(src.length - spare.memory.buffer.byteLength + 65536);
+    if (p2) m2._free(p2);
+    if (spare.memory.buffer.byteLength < src.length) return false;
+  }
+  const dst = new Uint8Array(spare.memory.buffer);
+  dst.set(src);
+  if (dst.length > src.length) dst.fill(0, src.length);
+  return true;
+}
 function read(file) {
   return Object.hasOwn(globalThis.scripts, file) ? globalThis.scripts[file] : null;
 }
@@ -3045,7 +3062,7 @@ function run(deck, opening, visit, settings) {
     duel.return();
   }
 }
-function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, opponentExtra = [], seed = [1n, 2n, 3n, 4n], onDraw, onMessages, opponentSpell, opponentDeck, placed, rivalLP, ownDraw } = {}) {
+function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, opponentExtra = [], seed = [1n, 2n, 3n, 4n], onDraw, onMessages, opponentSpell, opponentDeck, placed, rivalLP, ownDraw, expose } = {}) {
   const errors = [];
   const h = lib.createDuel({
     team1: { ...team, startingDrawCount, ...ownDraw != null ? { drawCountPerTurn: ownDraw } : {} },
@@ -3057,6 +3074,10 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     errorHandler: (type, msg) => errors.push(msg)
   });
   if (!h) throw Error("createDuel");
+  if (expose) {
+    expose.h = h;
+    expose.id = h[Object.getOwnPropertySymbols(h)[0]];
+  }
   try {
     for (const f of ["constant.lua", "utility.lua"])
       if (!lib.loadScript(h, f, read(f))) throw Error(errors.join("\n") || f);
@@ -3083,32 +3104,48 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     if (opponentSpell) add(opponentSpell, 1, 1);
     for (const c of placed ?? []) lib.duelNewCard(h, { code: c.code, location: c.location, team: c.player, duelist: 0, controller: c.player, sequence: c.sequence ?? 0, position: c.position ?? 1 });
     lib.startDuel(h);
-    const zone = (location, flags = 1, p2 = 0) => lib.duelQueryLocation(h, { controller: p2, location, flags }).filter(Boolean);
-    const snapshot = (p2 = 0) => {
-      const slots = lib.duelQueryLocation(h, { controller: p2, location: 4, flags: 3 }), monsters = slots.filter(Boolean), spells = zone(8, 3, p2);
-      const ids2 = (cards) => cards.map((c) => c.code);
-      const board = {
-        monsters: ids2(monsters),
-        spells: ids2(spells),
-        hand: ids2(zone(2, 1, p2)),
-        grave: ids2(zone(16, 1, p2)),
-        banished: ids2(zone(32, 1, p2)),
-        facedown: ids2([...monsters, ...spells].filter((c) => c.position & 10))
-      };
-      const zones = effectLayout(slots, card);
-      if (zones) board.zones = zones;
-      return board;
+    yield* drive(lib, h, errors, { stopOnTurn, turns, onDraw, onMessages }, { i: 0, turn: 0, pending: null }, expose);
+  } finally {
+    if (expose) expose.at = expose.h = null;
+    lib.destroyDuel(h);
+  }
+}
+function viewOf(lib2, h) {
+  const zone = (location, flags = 1, p2 = 0) => lib2.duelQueryLocation(h, { controller: p2, location, flags }).filter(Boolean);
+  const snapshot = (p2 = 0) => {
+    const slots = lib2.duelQueryLocation(h, { controller: p2, location: 4, flags: 3 }), monsters = slots.filter(Boolean), spells = zone(8, 3, p2);
+    const ids2 = (cards) => cards.map((c) => c.code);
+    const board = {
+      monsters: ids2(monsters),
+      spells: ids2(spells),
+      hand: ids2(zone(2, 1, p2)),
+      grave: ids2(zone(16, 1, p2)),
+      banished: ids2(zone(32, 1, p2)),
+      facedown: ids2([...monsters, ...spells].filter((c) => c.position & 10))
     };
-    const layout = (p2 = 0) => {
-      const slots = (location) => lib.duelQueryLocation(h, { controller: p2, location, flags: 3 }).map((c) => c ? [c.code, c.position] : null);
-      return { m: slots(4), s: slots(8), x: zone(64, 1, p2).map((c) => c.code), d: zone(1, 1, p2).length };
-    };
-    const query = (controller, location, flags = 3) => lib.duelQueryLocation(h, { controller, location, flags });
-    const hand = (controller) => query(controller, 2).filter(Boolean).map((c) => c.code);
-    let turn = 0, hint = 0;
-    for (let i = 0; i < (turns ? 2e5 : 5e3); i++) {
-      const state = lib.duelProcess(h);
-      const messages = lib.duelGetMessage(h);
+    const zones = effectLayout(slots, card);
+    if (zones) board.zones = zones;
+    return board;
+  };
+  const layout = (p2 = 0) => {
+    const slots = (location) => lib2.duelQueryLocation(h, { controller: p2, location, flags: 3 }).map((c) => c ? [c.code, c.position] : null);
+    return { m: slots(4), s: slots(8), x: zone(64, 1, p2).map((c) => c.code), d: zone(1, 1, p2).length };
+  };
+  const query = (controller, location, flags = 3) => lib2.duelQueryLocation(h, { controller, location, flags });
+  const hand = (controller) => query(controller, 2).filter(Boolean).map((c) => c.code);
+  return { zone, snapshot, layout, query, hand };
+}
+function* drive(lib2, h, errors, { stopOnTurn, turns, onDraw, onMessages }, st, expose) {
+  const { zone, snapshot, layout, query, hand } = viewOf(lib2, h);
+  let hint = 0;
+  for (; st.i < (turns ? 2e5 : 5e3); st.i++) {
+    let msg;
+    if (st.pending) {
+      msg = st.pending;
+      st.pending = null;
+    } else {
+      const state = lib2.duelProcess(h);
+      const messages = lib2.duelGetMessage(h);
       onMessages?.(messages, snapshot, layout);
       for (const m2 of messages) if (m2.type === z.HINT && m2.hint_type === 3) hint = Number(m2.hint);
       if (onDraw) {
@@ -3121,29 +3158,52 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
         return;
       }
       if (turns) {
-        turn += messages.filter((m2) => m2.type === z.NEW_TURN).length;
-        if (turn > turns || state === w.END || messages.some((m2) => m2.type === z.WIN)) {
+        st.turn += messages.filter((m2) => m2.type === z.NEW_TURN).length;
+        if (st.turn > turns || state === w.END || messages.some((m2) => m2.type === z.WIN)) {
           yield { over: true, snapshot, hand, query };
           return;
         }
       }
       if (state === w.END) return;
       if (state === w.CONTINUE) continue;
-      const msg = messages.at(-1);
+      msg = messages.at(-1);
       if (!msg) throw Error("Brak decyzji");
       if (msg.type === z.SELECT_PLACE && card(hint)) {
         msg.place_card = hint;
         msg.place_zones = query(msg.player, 4, 1).map((c) => c ? c.code : 0);
       }
-      const response = yield { msg, snapshot, extra: (p2 = 0) => zone(64, 1, p2).map((c) => c.code), layout, hand, query };
-      if (!response) return;
-      lib.duelSetResponse(h, response);
-      hint = 0;
     }
-    throw Error("Limit przetwarzania");
-  } finally {
-    lib.destroyDuel(h);
+    if (expose) expose.at = { msg: structuredClone(msg), i: st.i, turn: st.turn };
+    const response = yield { msg, snapshot, extra: (p2 = 0) => zone(64, 1, p2).map((c) => c.code), layout, hand, query };
+    if (expose) expose.at = null;
+    if (!response) return;
+    lib2.duelSetResponse(h, response);
+    hint = 0;
   }
+  throw Error("Limit przetwarzania");
+}
+function twin(expose, { stopOnTurn, turns, onDraw, onMessages } = {}) {
+  if (!expose?.at || !expose.h) return null;
+  const spare = spares.find((s) => !s.busy);
+  if (!spare) {
+    if (spares.length) twinStats.busy++;
+    return null;
+  }
+  if (!copyInto(spare)) return null;
+  twinStats.made++;
+  twinStats.bytes += memory.buffer.byteLength;
+  spare.busy = true;
+  const errors = [], { callback } = expose.id, callbacks = spare.core[re].callbacks;
+  callbacks.set(callback, { cardReader: card, scriptReader: read, errorHandler: (type, msg) => errors.push(msg) });
+  const st = { i: expose.at.i, turn: expose.at.turn, pending: structuredClone(expose.at.msg) };
+  return (function* () {
+    try {
+      yield* drive(spare.core, expose.h, errors, { stopOnTurn, turns, onDraw, onMessages }, st, null);
+    } finally {
+      callbacks.delete(callback);
+      spare.busy = false;
+    }
+  })();
 }
 
 // declare.js
@@ -7559,6 +7619,50 @@ function shuffle(cards, seed, version = 1, stream = 0) {
   }
 }
 
+// learn.js
+function boardRecord(snap, lookup2 = card) {
+  const fx = boardEffects(snap, lookup2);
+  return { fk: fieldKeys(snap), ix: fx.interactions.length, tw: fx.towers.length, ic: [...new Set(fx.interactions.map((x2) => x2.id))], h: snap.hand.length };
+}
+var NEGATE2 = /\bnegate\b/i;
+var ATK_BINS = [3e3, 6e3];
+function coarseKey(rec, lookup2 = card) {
+  if (!rec) return null;
+  const monsters = rec.fk.filter((k) => k[0] === "m");
+  const atk = monsters.filter((k) => k.endsWith("+")).reduce((s, k) => s + Math.max(0, lookup2(Number(k.slice(1, -1)))?.attack || 0), 0);
+  const neg = (rec.ic || []).some((id) => NEGATE2.test(lookup2(id)?.text || "")) ? 1 : 0;
+  const a = atk === 0 ? "0" : atk < ATK_BINS[0] ? "<" + ATK_BINS[0] : atk < ATK_BINS[1] ? "<" + ATK_BINS[1] : ATK_BINS[1] + "+";
+  return "ix" + Math.min(rec.ix, 4) + (rec.ix >= 4 ? "+" : "") + " tw" + Math.min(rec.tw, 1) + (rec.tw >= 1 ? "+" : "") + " m" + Math.min(monsters.length, 3) + (monsters.length >= 3 ? "+" : "") + " neg" + neg + " atk" + a;
+}
+var PRIOR = 30;
+var LEARN_W = { field: 8, next: 8, line: 8 };
+function knowledge(report, hash2) {
+  if (!report || report.format !== "tcg-deck-report" || report.version !== 2 || !report.learn) return null;
+  if (hash2 && report.deck?.hash !== hash2) return null;
+  const out = {};
+  for (const role of ["first", "second"]) {
+    const L2 = report.learn[role];
+    if (!L2) continue;
+    const prior = L2.n ? L2.wins / L2.n : 0.5, next = L2.n ? L2.lostNext / L2.n : 0;
+    const shrink = (k, n2, m2) => (k + PRIOR * m2) / (n2 + PRIOR);
+    out[role] = {
+      prior,
+      next,
+      fields: new Map(Object.entries(L2.fields).map(([k, v2]) => [k, { win: shrink(v2.wins, v2.n, prior) - prior, next: shrink(v2.lostNext, v2.n, next) - next, n: v2.n }])),
+      lines: new Map(Object.entries(L2.lines).map(([k, v2]) => [k, shrink(v2.wins, v2.n, prior) - prior]))
+    };
+  }
+  return out;
+}
+function fieldBonus(k, role, rec, lookup2 = card) {
+  const r = k?.[role], f = r?.fields.get(coarseKey(rec, lookup2));
+  return f ? LEARN_W.field * f.win - LEARN_W.next * f.next : 0;
+}
+function lineBonus(k, role, key3) {
+  const v2 = k?.[role]?.lines.get(String(key3));
+  return v2 ? LEARN_W.line * v2 : 0;
+}
+
 // simulator.js
 var AI_DECISIONS = 160;
 var AI_ACTIONS = 16;
@@ -7849,25 +7953,31 @@ function flipView(v2) {
   };
 }
 function openTable({ sides, seed, turns, swap, placed }, onMessages) {
-  const [first, second] = swap ? [sides[1], sides[0]] : sides;
+  const [first, second] = swap ? [sides[1], sides[0]] : sides, expose = {}, until = turns > 1 || swap ? { turns } : { stopOnTurn: 1 };
+  const relay = (listen) => (messages, snapshot) => listen?.(swap ? mirror(messages) : messages, (p2) => snapshot(swap ? 1 - p2 : p2));
+  const wrap = (duel2) => ({
+    next(response) {
+      const n2 = duel2.next(swap && response ? mirror(response) : response);
+      return n2.done ? null : swap ? flipView(n2.value) : n2.value;
+    },
+    close() {
+      duel2.return();
+    }
+  });
   const duel = duelSteps(first, [], {
     startingDrawCount: 5,
-    ...turns > 1 || swap ? { turns } : { stopOnTurn: 1 },
+    ...until,
     opponentDeck: second.main,
     opponentExtra: second.extra,
     ...placed?.length ? { placed: placed.map((c) => ({ ...c, player: swap ? 1 - c.player : c.player })) } : {},
     seed: [BigInt(seed) + 1n, 3n, 13n, 91n],
-    onMessages: (messages, snapshot) => onMessages?.(swap ? mirror(messages) : messages, (p2) => snapshot(swap ? 1 - p2 : p2))
+    onMessages: relay(onMessages),
+    expose
   });
-  return {
-    next(response) {
-      const n2 = duel.next(swap && response ? mirror(response) : response);
-      return n2.done ? null : swap ? flipView(n2.value) : n2.value;
-    },
-    close() {
-      duel.return();
-    }
-  };
+  return { ...wrap(duel), twin(listen) {
+    const copy = twin(expose, { ...until, onMessages: relay(listen) });
+    return copy && wrap(copy);
+  } };
 }
 function autoRival(m2) {
   const skip2 = pass2(m2);
@@ -7940,8 +8050,12 @@ var END_DECISIONS = 96;
 var END_TAILS = 3;
 var END_QUEUE = 512;
 var NO_LINE = { key: null, opening: [], picks: [] };
-function createBrain({ deck, library, unknown = () => null, baseline = false, strategy = "midrange", level = "normal", fork = null, wary = false, previous = false, now = Date.now, whole = false, notify = null, untimed = false, endPhase = true }) {
+var compiledLines = /* @__PURE__ */ new WeakMap();
+var compiledFor = (deck) => compiledLines.get(deck) ?? compiledLines.set(deck, /* @__PURE__ */ new WeakMap()).get(deck);
+function createBrain({ deck, library, unknown = () => null, baseline = false, strategy = "midrange", level = "normal", fork = null, wary = false, previous = false, now = Date.now, whole = false, notify = null, untimed = false, endPhase = true, reuse = false, learned = null }) {
   if (untimed && now === Date.now) now = () => 0;
+  const know = learned ? knowledge(learned) : null;
+  let role = null;
   const links = [], lines = [], tried = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Map(), replies = [], used = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], thoughts = [];
   const careful = wary && !baseline && !!fork;
   let drafted = false, replan = false;
@@ -7974,7 +8088,10 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     endChecks: 0,
     endRuns: 0,
     endGains: 0,
-    endMs: 0
+    endMs: 0,
+    learnedRates: 0,
+    learnedRounds: 0,
+    learnedSwitches: 0
   };
   let spent = 0, began = now(), lineRounds = 0, linesOpen = true;
   const elapsed = () => previous ? now() - clock : spent + now() - began;
@@ -8002,6 +8119,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         turn++;
         own = m2.player === 0;
         if (own) stats.turns++;
+        if (own && stats.turns === 1) role = turn === 1 ? "first" : "second";
         spent = 0;
         lineRounds = 0;
         linesOpen = true;
@@ -8049,10 +8167,15 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   }
   function plan(line) {
     if (!plans.has(line)) {
-      let p2 = null;
-      try {
-        p2 = compile(deck, line);
-      } catch {
+      const shared = reuse ? compiledFor(deck) : null;
+      let p2 = shared?.get(line);
+      if (p2 === void 0) {
+        p2 = null;
+        try {
+          p2 = compile(deck, line);
+        } catch {
+        }
+        shared?.set(line, p2);
       }
       plans.set(line, p2);
     }
@@ -8146,7 +8269,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     }
     stats.lineMs += now() - start;
     if (!hits.length) return false;
-    hits.sort((a, b3) => b3.value - a.value);
+    learnedOrder(hits, (h2) => h2.value + lineWorth(h2.l), (h2) => h2.value);
     const first = hits.find((h2) => isOwn(h2.l) && h2.value >= hits[0].value - OWN_EDGE) ?? hits[0], order = [first, ...hits.filter((h2) => h2 !== first)];
     const safe = careful && exposed(value2) ? guard(value2, order.slice(0, WARY_LINES + 1).map((h2) => ({ steps: h2.p, from: h2.at, h: h2 }))) : null;
     const h = safe?.h ?? first, p2 = safe?.bait ? safe.steps : h.p;
@@ -8190,12 +8313,23 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   }
   const rated = /* @__PURE__ */ new Map();
   function rate(b2) {
-    const k = JSON.stringify(b2);
+    const learn = know && own && stats.turns === 1 && role;
+    const k = (learn ? "L" : "") + JSON.stringify(b2);
     if (!rated.has(k)) {
       if (rated.size > 4e3) rated.clear();
-      rated.set(k, duelValue({ ...b2.duel, board: b2 }, w2).total);
+      if (learn) stats.learnedRates++;
+      rated.set(k, duelValue({ ...b2.duel, board: b2 }, w2).total + (learn ? fieldBonus(know, role, boardRecord(b2)) : 0));
     }
     return rated.get(k);
+  }
+  const lineWorth = (l3) => know && role ? lineBonus(know, role, l3.key) : 0;
+  function learnedOrder(list2, score2, raw) {
+    if (!know || !role || list2.length < 2) return list2.sort((x2, y) => raw(y) - raw(x2));
+    stats.learnedRounds++;
+    const top = list2.reduce((x2, y) => raw(y) > raw(x2) ? y : x2);
+    list2.sort((x2, y) => score2(y) - score2(x2));
+    if (list2[0] !== top) stats.learnedSwitches++;
+    return list2;
   }
   const stateOf = (v2) => ({ ...v2.snapshot(), duel: features2(v2) });
   function search(value2, wide = null) {
@@ -8377,7 +8511,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
           if (r2 && r2.keys.length > cur.keys.length && r2.peak >= cur.peak + GAIN) hits.push({ ...r2, lead: cur.lead ?? l3, parts: [...cur.parts, l3], own: own2 });
         }
         if (hits.length) {
-          hits.sort((x2, y) => y.peak - x2.peak);
+          learnedOrder(hits, (h) => h.peak + lineWorth(h.parts.at(-1)), (h) => h.peak);
           cur = hits.find((h) => h.own && h.peak >= hits[0].peak - OWN_EDGE) ?? hits[0];
           seeds.push(cur);
           continue;
@@ -9258,7 +9392,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats: () => ({ ...stats })
   };
 }
-function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1, watch = null }) {
+function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1, watch = null, reuse = false, learned = null }) {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first) || strategy !== "auto" && !STRATEGIES[strategy] || !LEVELS[level] || !SHUFFLES.includes(version)) throw Error("invalid-settings");
   for (const deck of [ai, player]) if (!Array.isArray(deck?.main) || deck.main.length < 5 || !Array.isArray(deck.extra)) throw Error("invalid-deck");
   const main = ai.main.slice(), opponentDeck = player.main.slice();
@@ -9288,6 +9422,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   }
   const setup = { sides: [{ ...ai, main }, { ...player, main: opponentDeck }], seed, turns, swap, placed };
   function fork(listener) {
+    const kept = reuse ? table.twin((messages) => listener?.(messages)) : null;
+    if (kept) return { value: kept.next(), next: (r) => kept.next(r), close: () => kept.close() };
     let live = false;
     const copy = openTable(setup, (messages) => {
       if (live) listener?.(messages);
@@ -9312,8 +9448,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     return wanted && wanted !== "auto" ? { id: wanted, name: STRATEGIES[wanted].name, auto: false, reason: "wyb\xF3r r\u0119czny", found: auto.id } : { id: auto.id, name: auto.name, auto: true, reason: auto.reason, found: auto.id };
   };
   const plan = choose(ai, library, strategy), rivalPlan = rival && choose(player, rival.library ?? [], rival.strategy);
-  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false), baseline, previous, strategy: plan.id, level, fork, wary, now, whole, notify, untimed, endPhase });
-  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true), baseline: !!rival.baseline, previous: !!rival.previous, strategy: rivalPlan.id, level: rival.level ?? level, fork: flipFork, wary: rival.wary ?? wary, now, whole: rival.whole ?? whole, untimed, endPhase: rival.endPhase ?? endPhase });
+  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false), baseline, previous, strategy: plan.id, level, fork, wary, now, whole, notify, untimed, endPhase, reuse, learned });
+  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true), baseline: !!rival.baseline, previous: !!rival.previous, strategy: rivalPlan.id, level: rival.level ?? level, fork: flipFork, wary: rival.wary ?? wary, now, whole: rival.whole ?? whole, untimed, endPhase: rival.endPhase ?? endPhase, reuse, learned: rival.learned ?? null });
   const drain = () => {
     for (const t of brain.thoughts()) {
       if (t.plan) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, drafted: true, runs: t.runs } });

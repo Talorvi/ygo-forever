@@ -12,7 +12,7 @@ import {card,name} from './cards.js'
 import {priority,deepen} from './discovery.js'
 import {traits} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
-import {knowledge,fieldBonus,lineBonus,boardRecord,deckHash} from './learn.js'
+import {knowledge,fieldBonus,lineBonus,boardRecord} from './learn.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,respondsFast} from './sim-ai.js'
 
 // Trening z AI. Tura 1: AI prowadzi linię z biblioteki, gracz odpowiada w oknach reakcji.
@@ -402,7 +402,7 @@ const compiledFor=deck=>compiledLines.get(deck)??compiledLines.set(deck,new Weak
 function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null}){
   if(untimed&&now===Date.now)now=()=>0
   // learned: wiedza z raportu talii (learn.js knowledge), tylko gdy raport dotyczy tej talii; role: rola AI w tej grze (pierwszy / drugi).
-  const know=learned?knowledge(learned,deckHash(deck)):null
+  const know=learned?knowledge(learned):null
   let role=null
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
@@ -1643,7 +1643,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // w testach i zapisanych pomiarach; 2: rzetelne tasowanie dla nowych treningów i pomiarów (studio-worker.js, sim-duel.js).
 // reuse (domyślnie wyłączone; self-play): kopia pojedynku z pamięci silnika zamiast odtwarzania historii (gdy są zapasowe rdzenie,
 // engine.js spareCores) i skompilowane linie wspólne dla gier w tym samym wątku. Wynik gry ten sam, tylko szybciej.
-// learned (domyślnie wyłączone): raport talii w wersji 2 (report.js); gdy dotyczy talii AI, AI dolicza nauczoną wartość linii przy wyborze
+// learned (domyślnie wyłączone): raport talii w wersji 2 (report.js) talii AI (zgodność talii sprawdza wywołujący, selfplay.js); AI dolicza nauczoną wartość linii przy wyborze
 // linii z biblioteki i nauczoną wartość zgrubnego pola końca pierwszej własnej tury (learn.js). rival.learned: to samo dla drugiego AI.
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
 export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null}){

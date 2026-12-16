@@ -1,15 +1,10 @@
 // Nauka z raportu talii (report.js): zgrubny klucz pola, poprawka Benjaminiego–Hochberga i wiedza AI z raportu (opcja learned).
 // Raport zawiera tylko statystyki zbiorcze z gier self-play; AI używa go wyłącznie do oceny własnego pola i własnych linii,
 // więc nie dowiaduje się niczego o ukrytych kartach rywala.
-import {createHash} from 'node:crypto'
 import {card} from './cards.js'
 import {boardEffects} from './board-effects.js'
 import {fieldKeys} from './studio-analysis.js'
 
-// Odcisk talii: kolejność kart w pliku nie ma znaczenia (talia i tak jest tasowana).
-export function deckHash(deck){
-  return createHash('sha256').update(JSON.stringify([deck.main.slice().sort((x,y)=>x-y),deck.extra.slice().sort((x,y)=>x-y)])).digest('hex').slice(0,12)
-}
 // Zapis pola jednej strony (selfplay.js): dokładne klucze pola, liczba interakcji i wież, karty z interakcjami, liczba kart w ręce.
 export function boardRecord(snap,lookup=card){
   const fx=boardEffects(snap,lookup)
@@ -53,7 +48,8 @@ export function benjaminiHochberg(ps){
   return q
 }
 
-// Wiedza AI z raportu (wersja 2) dla talii o danym odcisku. Estymaty ściągnięte ku średniej talii w danej roli (a priori Beta
+// Bez node:crypto: moduł trafia też do pakietu strony (przez simulator.js); odcisk talii liczy selfplay.js.
+// Wiedza AI z raportu (wersja 2) dla talii o danym odcisku (hash pominięty: sprawdza wywołujący). Estymaty ściągnięte ku średniej talii w danej roli (a priori Beta
 // o sile PRIOR obserwacji), więc wpis z małą próbą prawie nic nie zmienia. Zwraca null, gdy raport dotyczy innej talii.
 export const PRIOR=30,LEARN_W={field:8,next:8,line:8}
 export function knowledge(report,hash){

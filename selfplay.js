@@ -15,7 +15,7 @@ import {parse} from './cards.js'
 import {createTraining} from './simulator.js'
 import {LEVELS} from './sim-ai.js'
 import {TURN_LIMIT,libraryFor} from './sim-duel.js'
-import {boardRecord,deckHash} from './learn.js'
+import {boardRecord} from './learn.js'
 import {readReport} from './report.js'
 
 export const FORMAT=1,SHUFFLE_VERSION=2
@@ -29,7 +29,10 @@ export function readDeck(file){
   if(deck.main.length<40)throw Error('Talia '+file+' ma '+deck.main.length+' kart w Main Decku (potrzeba co najmniej 40).')
   return {name:basename(file).replace(/\.ydk$/i,''),main:deck.main,extra:deck.extra,problems:deck.problems??[]}
 }
-export {deckHash}
+// Odcisk talii: kolejność kart w pliku nie ma znaczenia (talia i tak jest tasowana).
+export function deckHash(deck){
+  return createHash('sha256').update(JSON.stringify([deck.main.slice().sort((x,y)=>x-y),deck.extra.slice().sort((x,y)=>x-y)])).digest('hex').slice(0,12)
+}
 export const firstOf=seed=>seed%2===0?'a':'b'
 // Która strona gra z raportem (learned): a, b, obie albo na przemian niezależnie od startu (ziarna 4k…4k+3: a, a, b, b).
 export const LEARNED_SIDES=['a','b','both','alt']
@@ -48,6 +51,8 @@ const sideBoard=snap=>boardRecord(snap)
 // learned: raport talii w wersji 2 dla AI (createTraining learned), learnedSide: LEARNED_SIDES; wiersz dostaje wtedy pole learned.
 export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,reuse=true,learned=null,learnedSide='both'}){
   const first=firstOf(seed),lp=[8000,8000],log=[],taught=learned?learnedOf(learnedSide,seed):''
+  // Raport działa tylko dla strony grającej talią, której dotyczy.
+  const fits=deck=>learned&&learned.deck?.hash===deckHash(deck)?learned:null
   let hands=null,cur=null
   const close=snap=>{
     if(!cur)return
@@ -76,7 +81,7 @@ export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,r
     }
     if(messages.some(m=>m.type===M.WIN))close(snap)
   }
-  const game=createTraining({ai:a,player:b,seed,library:libA,turns,first:first==='a'?'ai':'player',shuffle:SHUFFLE_VERSION,untimed:true,level,rival:{library:libB,learned:taught.includes('b')?learned:null},watch,reuse,learned:taught.includes('a')?learned:null})
+  const game=createTraining({ai:a,player:b,seed,library:libA,turns,first:first==='a'?'ai':'player',shuffle:SHUFFLE_VERSION,untimed:true,level,rival:{library:libB,learned:taught.includes('b')?fits(b):null},watch,reuse,learned:taught.includes('a')?fits(a):null})
   try{
     let state=game.begin()
     if(state.status==='ready')state=game.step()
