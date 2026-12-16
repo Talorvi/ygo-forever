@@ -45,7 +45,7 @@ function sideBoard(snap){
   return {fk:fieldKeys(snap),ix:fx.interactions.length,tw:fx.towers.length,ic:[...new Set(fx.interactions.map(x=>x.id))],h:snap.hand.length}
 }
 // Jedna gra: strona a = talia A (w treningu „AI”, strona 0), strona b = talia B (drugie AI). Zaczyna a przy parzystym ziarnie.
-export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT}){
+export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,reuse=true}){
   const first=firstOf(seed),lp=[8000,8000],log=[]
   let hands=null,cur=null
   const close=snap=>{
@@ -75,7 +75,7 @@ export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT})
     }
     if(messages.some(m=>m.type===M.WIN))close(snap)
   }
-  const game=createTraining({ai:a,player:b,seed,library:libA,turns,first:first==='a'?'ai':'player',shuffle:SHUFFLE_VERSION,untimed:true,level,rival:{library:libB},watch})
+  const game=createTraining({ai:a,player:b,seed,library:libA,turns,first:first==='a'?'ai':'player',shuffle:SHUFFLE_VERSION,untimed:true,level,rival:{library:libB},watch,reuse})
   try{
     let state=game.begin()
     if(state.status==='ready')state=game.step()

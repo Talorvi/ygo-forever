@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os'
 import {readDeck,deckHash,runGames,prepare,readGames,playSelfGame,firstOf,dataDir,runName} from './selfplay.js'
 import {createTraining} from './simulator.js'
 import {LEVELS} from './sim-ai.js'
+import {spareCores,twinStats} from './engine.js'
 
 const deck=readDeck(new URL('branded.ydk',import.meta.url).pathname),TURNS=4,LEVEL='selfplay'
 
@@ -80,4 +81,14 @@ test('Self-play: katalog danych, nazwa przebiegu, poziom selfplay',()=>{
   assert.ok(LEVELS.selfplay.build<LEVELS.fast.build&&LEVELS.selfplay.runs<LEVELS.fast.runs)
   // Aplikacja (studio-worker.js) widzi tylko poziomy bez znacznika cli: Szybki, Normalny, Głęboki.
   assert.deepEqual(Object.keys(LEVELS).filter(k=>!LEVELS[k].cli),['fast','normal','deep'])
+})
+
+test('Self-play: kopia pojedynku z pamięci silnika (reuse) daje te same wiersze co odtwarzanie historii',async()=>{
+  await spareCores(2)
+  const lib=JSON.parse(JSON.stringify(prepare({a:deck,b:deck,level:LEVEL,turns:TURNS,dir:mkdtempSync(join(tmpdir(),'selfplay-reuse-'))}).libA))
+  const row=(d,l,seed,reuse,turns=TURNS)=>JSON.stringify(playSelfGame({a:d,b:d,libA:l,libB:l,level:LEVEL,seed,turns,reuse}))
+  const before=twinStats.made
+  // Drugie ziarno korzysta już z linii skompilowanych w pierwszej grze.
+  for(const seed of [7,8])assert.equal(row(deck,lib,seed,true),row(deck,lib,seed,false),'branded, ziarno '+seed)
+  assert.ok(twinStats.made>before,'kopie z pamięci zostały użyte')
 })

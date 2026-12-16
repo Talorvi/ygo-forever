@@ -1,5 +1,5 @@
 import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} from 'ocgcore-wasm'
-import {duelSteps,run} from './engine.js'
+import {duelSteps,run,twin} from './engine.js'
 import {choices,equal,optionAtEnd,placeAbout} from './decisions.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
 import {key as matchKey} from './match.js'
@@ -307,18 +307,21 @@ function flipView(v){
     snapshot:(p=0)=>v.snapshot(1-p),layout:(p=0)=>v.layout(1-p),extra:(p=0)=>v.extra(1-p)}
 }
 // Stół: pojedynek widziany od strony 0. swap: strona 0 siedzi w silniku na drugim miejscu, więc turę 1 gra strona 1.
+// twin(onMessages): kopia stołu w miejscu bieżącej decyzji (engine.js twin) albo null.
 function openTable({sides,seed,turns,swap,placed},onMessages){
-  const [first,second]=swap?[sides[1],sides[0]]:sides
-  const duel=duelSteps(first,[],{startingDrawCount:5,...(turns>1||swap?{turns}:{stopOnTurn:1}),opponentDeck:second.main,opponentExtra:second.extra,
-    ...(placed?.length?{placed:placed.map(c=>({...c,player:swap?1-c.player:c.player}))}:{}),
-    seed:[BigInt(seed)+1n,3n,13n,91n],onMessages:(messages,snapshot)=>onMessages?.(swap?mirror(messages):messages,p=>snapshot(swap?1-p:p))})
-  return {
+  const [first,second]=swap?[sides[1],sides[0]]:sides,expose={},until=turns>1||swap?{turns}:{stopOnTurn:1}
+  const relay=listen=>(messages,snapshot)=>listen?.(swap?mirror(messages):messages,p=>snapshot(swap?1-p:p))
+  const wrap=duel=>({
     next(response){
       const n=duel.next(swap&&response?mirror(response):response)
       return n.done?null:swap?flipView(n.value):n.value
     },
     close(){duel.return()}
-  }
+  })
+  const duel=duelSteps(first,[],{startingDrawCount:5,...until,opponentDeck:second.main,opponentExtra:second.extra,
+    ...(placed?.length?{placed:placed.map(c=>({...c,player:swap?1-c.player:c.player}))}:{}),
+    seed:[BigInt(seed)+1n,3n,13n,91n],onMessages:relay(onMessages),expose})
+  return {...wrap(duel),twin(listen){const copy=twin(expose,{...until,onMessages:relay(listen)});return copy&&wrap(copy)}}
 }
 
 // Odpowiedź za rywala w symulacji: AI nie zna jego ręki ani zakrytych kart, więc zakłada pas, zgodę na własny efekt rywala
@@ -392,7 +395,10 @@ const NO_LINE={key:null,opening:[],picks:[]}
 // whole: tura budowania pola zaczyna się od planu na całej ręce (draft); notify({kind:'plan',ms,again}): sygnał tuż przed planowaniem.
 // untimed: przeszukiwania kończy tylko limit rozgrywek i decyzji, a zegar stoi (powtarzalne testy niezależne od zegara ściennego);
 // wstrzyknięty now zostaje wtedy zegarem czasu myślenia (testy przerw między krokami na zegarze wirtualnym).
-function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true}){
+// reuse: skompilowane linie biblioteki wspólne dla kolejnych gier z tą samą talią (kompilacja zależy tylko od talii i linii).
+const compiledLines=new WeakMap()
+const compiledFor=deck=>compiledLines.get(deck)??compiledLines.set(deck,new WeakMap()).get(deck)
+function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false}){
   if(untimed&&now===Date.now)now=()=>0
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
@@ -468,8 +474,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   }
   function plan(line){
     if(!plans.has(line)){
-      let p=null
-      try{p=compile(deck,line)}catch{}
+      const shared=reuse?compiledFor(deck):null
+      let p=shared?.get(line)
+      if(p===undefined){
+        p=null
+        try{p=compile(deck,line)}catch{}
+        shared?.set(line,p)
+      }
       plans.set(line,p)
     }
     return plans.get(line)
@@ -1610,8 +1621,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // watch(messages, snapshot): obserwator komunikatów silnika i pola (strona 0 = AI) do zapisu gry; tylko pomiary, nie postMessage.
 // shuffle: wersja tasowania talii z ziarna (trials.js). 1 (domyślnie): rozdania jak dotąd, te same dla tych samych ziaren
 // w testach i zapisanych pomiarach; 2: rzetelne tasowanie dla nowych treningów i pomiarów (studio-worker.js, sim-duel.js).
+// reuse (domyślnie wyłączone; self-play): kopia pojedynku z pamięci silnika zamiast odtwarzania historii (gdy są zapasowe rdzenie,
+// engine.js spareCores) i skompilowane linie wspólne dla gier w tym samym wątku. Wynik gry ten sam, tylko szybciej.
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
     ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level]||!SHUFFLES.includes(version))throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
@@ -1648,6 +1661,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   // Kopia pojedynku w bieżącym stanie: silnik nie umie skopiować stanu, więc nowy pojedynek z tym samym ziarnem dostaje
   // wszystkie dotychczasowe odpowiedzi. Koszt rośnie z długością gry. listener słyszy dopiero komunikaty po odtworzeniu.
   function fork(listener){
+    const kept=reuse?table.twin(messages=>listener?.(messages)):null
+    if(kept)return {value:kept.next(),next:r=>kept.next(r),close:()=>kept.close()}
     let live=false
     const copy=openTable(setup,messages=>{if(live)listener?.(messages)})
     let value=copy.next()
@@ -1668,8 +1683,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
   }
   const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase})
+  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse})
+  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse})
   // Wpisy AI o decyzji zmienionej przez jawne interakcje gracza: wymieniają tylko jawne karty.
   // Wpis o planie tury (plan:true) podaje tylko liczbę decyzji i liczbę sprawdzonych rozgrywek (bez czasu: przebieg jest powtarzalny).
   const drain=()=>{
