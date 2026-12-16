@@ -125,6 +125,12 @@ aside .row #deckinfo{flex:1;min-width:0}
 /* Potwór w obronie leży poziomo: obrót wokół środka i pomniejszenie do szerokości strefy, więc strefa i sąsiedzi stoją w miejscu (studio-motion.js: MOTION_FLAT) */
 .tile.def,.slot.trainback.def{rotate:-90deg;scale:.686}
 /* Zakryta karta, którą widz zna: rewers w paski z przyciemnioną kartą pod spodem */
+/* Pasek statystyk nad kartą na polu: wąski, przy dolnej krawędzi strefy, poziomy także dla karty w obronie; zmiana = strzałka + kolor */
+.stat{align-self:end;z-index:2;pointer-events:none;display:flex;flex-wrap:wrap;justify-content:center;gap:0 4px;min-width:0;padding:0 2px;border-radius:0 0 5px 5px;background:color-mix(in srgb,var(--ink) 88%,transparent);color:var(--fg);font:700 clamp(8px,1.5cqw,11px)/1.4 ui-monospace,monospace;white-space:nowrap}
+.stat .def{margin-left:-4px}.stat .def::before{content:'/';color:var(--dim)}.stat .lv,.stat .mk{color:var(--dim)}
+.stat .up{color:var(--l-condition)}.stat .down{color:var(--l-cost)}.stat .chg{color:var(--c-hopt)}.mo-hold+.stat{visibility:hidden}
+@container (max-width:560px){.stat .off:not(.up,.down){display:none}.stat .def{margin-left:0}}
+.statnote{margin:4px 0;padding:4px 8px;border-left:3px solid var(--c-hopt);background:var(--well);color:var(--fg);font-size:13px}
 .tile.hiddenCard::after{content:'';position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--focus) 70%,transparent) 6px 12px)}
 .cardtop{display:grid;grid-template-columns:minmax(96px,40%) minmax(0,1fr);gap:12px;margin:10px 0;align-items:start}.cardtop.roomy{grid-template-columns:minmax(120px,46%) minmax(0,1fr)}
 .cardface{cursor:default;container-type:inline-size;border-radius:8px}.cardface.art{aspect-ratio:auto;border:0;background:none;display:block}

@@ -2455,7 +2455,7 @@ function run(deck, opening, visit, settings) {
   try {
     for (let next = duel.next(); !next.done; ) {
       const { msg, snapshot, extra, layout } = next.value;
-      const response = visit(msg, snapshot, extra, layout);
+      const response = visit(msg, snapshot, extra, layout, next.value.query);
       if (!response) return;
       next = duel.next(response);
     }
@@ -5284,6 +5284,36 @@ function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, de
 }
 
 // board-motion.js
+function boardFlags() {
+  return 9129971;
+}
+function boardStat(c, base, loc = 4) {
+  if (!c || c.position & 10) return null;
+  const out = {};
+  if (loc === 4) {
+    const real = !!(base && base.type & 1), printed = (v2) => real && v2 >= 0 ? v2 : null;
+    out.k = c.link?.rating ? "link" : c.rank ? "rank" : "lv";
+    out.atk = [c.attack, printed(base?.attack)];
+    if (out.k !== "link") out.def = [c.defense, printed(base?.defense)];
+    out.lv = [out.k === "link" ? c.link.rating : out.k === "rank" ? c.rank : c.level, real && base.level ? base.level : null];
+    if (real && c.attribute && c.attribute !== base.attribute) out.attr = [c.attribute, base.attribute];
+    if (real && c.race != null && Number(c.race) && Number(c.race) !== Number(base.race)) out.race = [Number(c.race), Number(base.race)];
+  }
+  if (c.status & 1) out.neg = true;
+  const cnt = Object.entries(c.counters || {}).filter((x2) => x2[1] > 0).map((x2) => [Number(x2[0]), x2[1]]);
+  if (cnt.length) out.cnt = cnt;
+  if (c.overlayCards?.length) out.mat = c.overlayCards.slice();
+  if (c.equipCard) out.eq = [c.equipCard.controller, c.equipCard.location, c.equipCard.sequence];
+  return loc === 4 || Object.keys(out).length ? out : null;
+}
+function boardStats(sides, lookup2) {
+  const out = sides.map((side) => ({ m: side.m.map((c) => boardStat(c, c && lookup2(c.code), 4)), s: side.s.map((c) => boardStat(c, c && lookup2(c.code), 8)) }));
+  for (const side of out) for (const st of side.s) if (st?.eq) {
+    const t = st.eq[1] === 4 ? out[st.eq[0]]?.m[st.eq[2]] : null;
+    if (t) t.eqn = (t.eqn || 0) + 1;
+  }
+  return out;
+}
 function motionRecorder(M2) {
   let list2 = [];
   const at2 = (x2) => [x2.controller, x2.location, x2.sequence, x2.position ?? 0];
@@ -5644,8 +5674,8 @@ function manualState(deck, hand, picks = []) {
   const opening = manualHand(deck, hand);
   checkPicks(picks);
   const track = stepTracker(), motion = motionRecorder(z), done = [], trail = [], ids2 = /* @__PURE__ */ new Set();
-  let frame = null, prompt = null, issue = null, stages = 0;
-  run(deck, opening, (m2, snapshot, extra, layout) => {
+  let frame = null, prompt = null, issue = null, stages = 0, stats = null;
+  run(deck, opening, (m2, snapshot, extra, layout, query) => {
     const options = choices(m2, deck), idle2 = m2.type === z.SELECT_IDLECMD;
     const n2 = done.length;
     let index2 = picks[n2];
@@ -5662,6 +5692,7 @@ function manualState(deck, hand, picks = []) {
       return step.response;
     }
     frame = { ...layout(), ...snapshot() };
+    stats = boardStats([{ m: query(0, 4, boardFlags()), s: query(0, 8, boardFlags()) }], card)[0];
     if (!options.length && !idle2) issue = "Silnik pyta o decyzj\u0119, kt\xF3rej aplikacja nie obs\u0142uguje (" + (z[m2.type] ?? m2.type) + "). Cofnij ostatni wyb\xF3r.";
     else if (n2 >= MANUAL_STEPS) issue = "Limit " + MANUAL_STEPS + " decyzji w jednej linii.";
     prompt = {
@@ -5688,6 +5719,7 @@ function manualState(deck, hand, picks = []) {
     picks: done,
     trail,
     frame,
+    stats,
     prompt,
     issue,
     stages,
@@ -8022,7 +8054,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         extra: cards(64).length
       };
     };
-    return { ai: side(0), you: { ...side(1), cards: hand(1) } };
+    const st = boardStats([0, 1].map((p2) => ({ m: query(p2, 4, boardFlags()), s: query(p2, 8, boardFlags()) })), card);
+    return { ai: { ...side(0), st: st[0] }, you: { ...side(1), cards: hand(1), st: st[1] } };
   }
   function close() {
     ended = true;

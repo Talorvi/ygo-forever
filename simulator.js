@@ -6,7 +6,7 @@ import {key as matchKey} from './match.js'
 import {isOwn} from './manual-data.js'
 import {shuffle} from './trials.js'
 import {stepTracker,stepEffect,stepDesc} from './step-notes.js'
-import {motionRecorder,motionPublic} from './board-motion.js'
+import {motionRecorder,motionPublic,boardStats,boardFlags} from './board-motion.js'
 import {parsePsct} from './psct.js'
 import {card,name} from './cards.js'
 import {priority,deepen} from './discovery.js'
@@ -1553,7 +1553,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       return {m:slots(4),s:slots(8),grave:cards(16).map(c=>c.code),banished:cards(32).map(c=>!p&&c.position&10?0:c.code),
         hand:cards(2).length,deck:cards(1).length,extra:cards(64).length}
     }
-    return {ai:side(0),you:{...side(1),cards:hand(1)}}
+    // st: statystyki odkrytych kart na polu (boardStats); zakryta karta żadnej strony ich nie ma.
+    const st=boardStats([0,1].map(p=>({m:query(p,4,boardFlags()),s:query(p,8,boardFlags())})),card)
+    return {ai:{...side(0),st:st[0]},you:{...side(1),cards:hand(1),st:st[1]}}
   }
   function close(){ended=true;waiting=null;resume=null;table.close()}
   function finish(problem=null,value){

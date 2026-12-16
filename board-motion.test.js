@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,card} from './cards.js'
 import {manualState} from './manual.js'
-import {motionSolo,motionPlan,motionPublic,motionTiming,motionLinks,boardPose,boardColumn,boardShare,boardShareSeq,boardShared} from './board-motion.js'
+import {motionSolo,motionPlan,motionPublic,motionTiming,motionLinks,boardPose,boardColumn,boardShare,boardShareSeq,boardShared,boardStat,boardStats,boardStatBase,boardStatParts} from './board-motion.js'
 
 const toon=parse(readFileSync('toon.ydk','utf8')),RABBIT=45536531
 const kinds=plan=>plan.beats.flatMap(b=>b.steps.map(s=>s.k+(s.how?':'+s.how:'')))
@@ -113,4 +113,32 @@ test('Wspólny stół: sekwencja 5 jednej strony to ta sama Extra Monster Zone c
   {slot:0,owner:1,seq:5,card:[KITT,4],keys:['0:4:6','1:4:5']},
   {slot:1,owner:0,seq:5,card:[ALMIRAJ,1],keys:['0:4:5','1:4:6']}])
  assert.deepEqual(boardShared([empty(),empty()]).map(z=>[z.owner,z.seq,z.card]),[[null,null,null],[null,null,null]])
+})
+test('Statystyki nad kartą: wartość zmieniona ma strzałkę i oryginał w opisie, zakryta karta nie ma niczego, Link nie ma DEF',()=>{
+ const base={type:0x21,level:4,attack:1900,defense:1600,attribute:4,race:32768n}
+ const row={code:1,position:1,level:3,rank:0,attribute:32,race:16n,attack:2400,defense:1000,status:1,counters:{4096:2},overlayCards:[],link:{rating:0,marker:0}}
+ const st=boardStat(row,base)
+ assert.deepEqual(st,{k:'lv',atk:[2400,1900],def:[1000,1600],lv:[3,4],attr:[32,4],race:[16,32768],neg:true,cnt:[[4096,2]]})
+ const parts=boardStatParts(st,1)
+ assert.deepEqual(parts.map(p=>p.t),['▲2400','▼1000','▼★3','≠DARK','≠Zombie','NEG','C2'])
+ assert.deepEqual(parts.slice(0,3).map(p=>[p.tip,p.dir,!!p.off]),[['ATK 2400, oryginalnie 1900',1,false],['DEF 1000, oryginalnie 1600',-1,true],['Poziom 3, oryginalnie 4',-1,false]])
+ // W obronie wartością „poza pozycją” jest ATK.
+ assert.deepEqual(boardStatParts(st,4).slice(0,2).map(p=>!!p.off),[true,false])
+ for(const pos of [2,8])assert.equal(boardStat({...row,position:pos},base),null)
+ // Bez zmian: same wartości, bez strzałek; „?” na karcie nie daje oryginału do porównania.
+ assert.deepEqual(boardStatParts(boardStat({...row,level:4,attribute:4,race:32768n,attack:1900,defense:1600,status:0,counters:{}},base),1).map(p=>[p.t,p.dir]),[['1900',null],['1600',null],['★4',null]])
+ assert.deepEqual(boardStat({...row,status:0,counters:{},attribute:4,race:32768n,level:4},{...base,attack:-2}).atk,[2400,null])
+ const link=boardStat({code:2,position:1,level:0,rank:0,attribute:4,race:1n,attack:1500,defense:0,status:0,counters:{},overlayCards:[],link:{rating:2,marker:5}},{type:0x4000021,level:2,attack:1800,defense:0,attribute:4,race:1n})
+ assert.deepEqual(link,{k:'link',atk:[1500,1800],lv:[2,2]})
+ assert.deepEqual(boardStatParts(link).map(p=>p.t),['▼1500','L2'])
+ const xyz=boardStat({code:3,position:4,level:0,rank:4,attribute:4,race:1n,attack:2000,defense:2000,status:0,counters:{},overlayCards:[7,8],link:{rating:0,marker:0}},{type:0x800021,level:4,attack:2000,defense:2000,attribute:4,race:1n})
+ assert.deepEqual(boardStatParts(xyz,4,id=>'K'+id).map(p=>p.t+'|'+p.tip).slice(2),['R4|Ranga 4','M2|Materiały Xyz: 2 (K7, K8)'])
+ // Karta S/T: tylko znaczniki; karta wyposażenia wskazuje potwora, a potwór liczy wyposażenie.
+ const sides=boardStats([{m:[null,{...row,status:0,counters:{}}],s:[{code:9,position:5,status:0,counters:{},equipCard:{controller:0,location:4,sequence:1,position:1}},{code:10,position:5,status:0,counters:{}},{code:11,position:10,status:0,counters:{},equipCard:{controller:0,location:4,sequence:1,position:1}}]}],()=>base)
+ assert.deepEqual(sides[0].s,[{eq:[0,4,1]},null,null])
+ assert.equal(sides[0].m[1].eqn,1)
+ assert.deepEqual(boardStatParts(sides[0].s[0]).map(p=>p.t),['→M2'])
+ // Zapis etapu linii: wartości z bazy bez wyróżnień; zakryta karta i karta S/T bez paska.
+ assert.deepEqual(boardStatParts(boardStatBase(1,base)).map(p=>[p.t,p.dir]),[['1900',null],['1600',null],['★4',null]])
+ assert.equal(boardStatBase(8,base),null);assert.equal(boardStatBase(1,{type:2}),null)
 })

@@ -4,7 +4,7 @@ import {choices,equal,replay,optionAt} from './decisions.js'
 import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
-import {motionRecorder} from './board-motion.js'
+import {motionRecorder,boardStats,boardFlags} from './board-motion.js'
 import {score,deepen} from './discovery.js'
 import {value as boardValue} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
@@ -53,8 +53,8 @@ export function manualState(deck,hand,picks=[]){
  const opening=manualHand(deck,hand)
  checkPicks(picks)
  const track=stepTracker(),motion=motionRecorder(M),done=[],trail=[],ids=new Set()
- let frame=null,prompt=null,issue=null,stages=0
- run(deck,opening,(m,snapshot,extra,layout)=>{
+ let frame=null,prompt=null,issue=null,stages=0,stats=null
+ run(deck,opening,(m,snapshot,extra,layout,query)=>{
    const options=choices(m,deck),idle=m.type===M.SELECT_IDLECMD
    const n=done.length
    let index=picks[n]
@@ -74,6 +74,8 @@ export function manualState(deck,hand,picks=[]){
      return step.response
    }
    frame={...layout(),...snapshot()}
+   // Bieżące statystyki kart na polu (ATK, poziom, znaczniki) idą osobno, żeby zapis etapu linii został bez zmian.
+   stats=boardStats([{m:query(0,4,boardFlags()),s:query(0,8,boardFlags())}],card)[0]
    if(!options.length&&!idle)issue='Silnik pyta o decyzję, której aplikacja nie obsługuje ('+(M[m.type]??m.type)+'). Cofnij ostatni wybór.'
    else if(n>=MANUAL_STEPS)issue='Limit '+MANUAL_STEPS+' decyzji w jednej linii.'
    prompt={type:m.type,idle,title:TITLES[m.type]||'Decyzja silnika',
@@ -87,7 +89,7 @@ export function manualState(deck,hand,picks=[]){
  for(const t of trail)for(const id of [t.note?.c,...(t.note?.ids||[]),t.note?.e?.[0],t.note?.q?.[0]])if(id)ids.add(id)
  for(const o of prompt.options)for(const id of [o.note?.c,...(o.note?.ids||[]),o.note?.e?.[0],o.note?.q?.[0]])if(id)ids.add(id)
  const known=new Set([...deck.main,...deck.extra])
- return {opening,picks:done,trail,frame,prompt,issue,stages,events:done.length?motion.take():[],
+ return {opening,picks:done,trail,frame,stats,prompt,issue,stages,events:done.length?motion.take():[],
    // Zakończyć można tylko w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji.
    canEnd:prompt.idle&&stages>0,
    value:boardValue(frame),interactions:boardEffects(frame,card).interactions.length,

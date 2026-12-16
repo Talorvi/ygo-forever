@@ -2,11 +2,12 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {OcgMessageType as M} from 'ocgcore-wasm'
-import {parse} from './cards.js'
+import {parse,card} from './cards.js'
 import {duelSteps} from './engine.js'
 import {choices} from './decisions.js'
 import {createTraining} from './simulator.js'
-import {boardShare,boardShared} from './board-motion.js'
+import {manualState} from './manual.js'
+import {boardShare,boardShared,boardStatParts} from './board-motion.js'
 
 // Wspólny stół na danych silnika. Osobny plik o nazwie po simulator.test.js: pliki testów biegną alfabetycznie w jednym
 // procesie, a rozgrywki uruchomione przed testami AI zmieniały wynik testu budowania pola, który zależy od zegara.
@@ -47,6 +48,55 @@ test('Wspólny stół: przy obu wariantach startu (zaczyna AI albo gracz) potwó
    assert.deepEqual(v.you.m[5],[KITT,4],first)
    assert.equal(v.ai.m[6],null);assert.equal(v.you.m[6],null)
    assert.deepEqual(boardShared([v.ai,v.you]).map(z=>[z.slot,z.owner,z.seq,z.card[0]]),[[0,1,5,KITT],[1,0,5,ALMIRAJ]],first)
+  }finally{game.close?.()}
+ }
+})
+// Statystyki nad kartami: Fire Formation - Tenki (wszystkie Beast-Warrior gracza +100 ATK) i Tri-Brigade Fraktall (1900 ATK).
+const FRAKTALL=87209160,TENKI=57103969
+test('Statystyki nad kartami: „Własne combo” po Tenki ma dla Fraktalla ATK aktualny i oryginalny z silnika, a zapis etapu zostaje bez zmian',()=>{
+ let s=manualState(toon,[FRAKTALL,TENKI],[])
+ const go=want=>{
+  for(let i=0;i<12;i++){
+   const o=s.prompt.options.find(o=>want.test(o.label))??(s.prompt.idle?null:s.prompt.options.find(o=>/^(Pas|Nie)/.test(o.label))??s.prompt.options[0])
+   assert.ok(o,'brak opcji '+want)
+   const hit=want.test(o.label)
+   s=manualState(toon,[FRAKTALL,TENKI],[...s.picks,o.index])
+   if(hit)break
+  }
+  for(let i=0;i<12&&!s.prompt.idle;i++){
+   const o=s.prompt.options.find(o=>/^(Pas|Nie)/.test(o.label))??s.prompt.options[0]
+   s=manualState(toon,[FRAKTALL,TENKI],[...s.picks,o.index])
+  }
+ }
+ go(/Normal Summon · Tri-Brigade Fraktall/)
+ const at=s.frame.m.findIndex(c=>c?.[0]===FRAKTALL)
+ assert.ok(at>=0)
+ assert.deepEqual(s.stats.m[at],{k:'lv',atk:[1900,1900],def:[1600,1600],lv:[4,4]})
+ go(/Aktywuj · Fire Formation - Tenki/)
+ assert.ok(s.frame.s.some(c=>c?.[0]===TENKI))
+ assert.deepEqual(s.stats.m[at],{k:'lv',atk:[2000,1900],def:[1600,1600],lv:[4,4]})
+ assert.deepEqual(boardStatParts(s.stats.m[at],1).map(p=>p.tip),['ATK 2000, oryginalnie 1900','DEF 1600','Poziom 4'])
+ assert.equal(boardStatParts(s.stats.m[at],1)[0].t,'▲2000')
+ // Format etapu (pola [kod, pozycja]) się nie zmienia: statystyki leżą obok, nie w zapisie linii.
+ assert.deepEqual(s.frame.m[at],[FRAKTALL,1])
+ assert.deepEqual(Object.keys(s.frame).sort(),['banished','d','facedown','grave','hand','m','monsters','s','spells','x'])
+})
+test('Statystyki nad kartami: widok gracza w treningu ma ATK aktualny i oryginalny odkrytych potworów obu stron, a zakryty potwór AI nie ma żadnych danych',()=>{
+ const placed=[{code:FRAKTALL,player:1,location:4,sequence:0,position:1},{code:TENKI,player:1,location:8,sequence:0,position:1},
+  {code:FRAKTALL,player:0,location:4,sequence:0,position:4},{code:KITT,player:0,location:4,sequence:1,position:8}]
+ for(const first of ['ai','player']){
+  const game=createTraining({ai:toon,player:toon,seed:7,library:[],turns:2,placed,first})
+  try{
+   game.begin()
+   const v=game.view()
+   assert.deepEqual(v.you.st.m[0],{k:'lv',atk:[2000,1900],def:[1600,1600],lv:[4,4]},first)
+   assert.deepEqual(v.ai.st.m[0],{k:'lv',atk:[1900,1900],def:[1600,1600],lv:[4,4]},first)
+   assert.deepEqual(v.ai.m[1],[0,8]);assert.equal(v.ai.st.m[1],null)
+   assert.equal(v.you.st.s[0],null)
+   // Kitt leży zakryty u AI; w tym rozdaniu gracz nie ma go w ręce, więc jego kod nie może wystąpić w widoku.
+   if(!v.you.cards.includes(KITT))assert.ok(!JSON.stringify(v).includes(String(KITT)),first)
+   assert.equal(card(KITT).attack,700)
+   assert.ok(!JSON.stringify(v.ai.st).includes('700'))
   }finally{game.close?.()}
  }
 })

@@ -111,7 +111,8 @@ function pile(title,ids){
  ids.forEach(id=>tile(cards,id))
 }
 // mark(node,strefa,numer): wywoływane dla każdej karty na polu i w ręce (tryb „Własne combo”).
-function field(parent,f,at=frame,total=line.frames.length-1,mark){
+// stats: bieżące statystyki kart z silnika ({m,s} z boardStats); bez nich (zapis etapu linii) potwory mają wartości z bazy kart.
+function field(parent,f,at=frame,total=line.frames.length-1,mark,stats){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
  el(top,'span','MAIN PHASE 1','tag');el(top,'span','Etap '+at+' / '+total,'muted')
@@ -121,6 +122,7 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark){
    n.style.gridColumn=col;n.style.gridRow=row
    // Kotwice stref dla warstwy animacji (studio-motion.js): strona:strefa[:numer].
    n.dataset.zone='0:'+loc+':'+seq
+   if(data)statStrip(n,stats?(loc===4?stats.m:stats.s)[seq]:loc===4?boardStatBase(data[1],cardOf(data[0])):null,data[1])
    if(data&&mark)mark(n,loc,seq)
  }
  function stack(col,row,short,title,ids,n=ids.length){

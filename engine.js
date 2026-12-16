@@ -20,7 +20,7 @@ export function run(deck,opening,visit,settings){
   try{
     for(let next=duel.next();!next.done;){
       const {msg,snapshot,extra,layout}=next.value
-      const response=visit(msg,snapshot,extra,layout)
+      const response=visit(msg,snapshot,extra,layout,next.value.query)
       if(!response)return
       next=duel.next(response)
     }

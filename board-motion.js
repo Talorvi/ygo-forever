@@ -12,6 +12,74 @@ export function boardPose(pos=0,loc=0){
  const down=!!(pos&10),def=(loc&0x8c)===4&&!!(pos&12)
  return {down,def,cls:(down?' hiddenCard':'')+(def?' def':''),word:(down?' · zakryta':'')+(def?' · w obronie':'')}
 }
+// Flagi zapytania silnika o kartę na polu: kod, pozycja, poziom, ranga, atrybut, typ potwora (race), ATK, DEF, bazowe ATK i DEF,
+// karta wyposażana, materiały Xyz, liczniki, status i Link. Bez flagi TYPE (8): ocgcore-wasm 0.1.7 nie umie jej odczytać (błąd eof).
+export function boardFlags(){return 0x8b4ff3}
+// Statystyki odkrytej karty na polu z wiersza zapytania silnika (c) i z bazy kart (base); null dla karty zakrytej i dla karty
+// S/T bez znaczników. atk, def, lv to pary [teraz, oryginał]: oryginał to wartość wydrukowana na karcie (null, gdy jest nią „?”
+// albo karta nie jest w bazie potworem, jak pułapka-potwór). k: lv poziom, rank ranga, link Link Rating (wtedy bez DEF).
+// attr i race są tylko wtedy, gdy różnią się od bazy. neg: efekt zanegowany (STATUS_DISABLED), cnt: liczniki [rodzaj, liczba],
+// mat: materiały Xyz (kody), eq: [strona, strefa, numer] karty, którą ta karta wyposaża.
+export function boardStat(c,base,loc=4){
+ if(!c||c.position&10)return null
+ const out={}
+ if(loc===4){
+  const real=!!(base&&base.type&1),printed=v=>real&&v>=0?v:null
+  out.k=c.link?.rating?'link':c.rank?'rank':'lv'
+  out.atk=[c.attack,printed(base?.attack)]
+  if(out.k!=='link')out.def=[c.defense,printed(base?.defense)]
+  out.lv=[out.k==='link'?c.link.rating:out.k==='rank'?c.rank:c.level,real&&base.level?base.level:null]
+  if(real&&c.attribute&&c.attribute!==base.attribute)out.attr=[c.attribute,base.attribute]
+  if(real&&c.race!=null&&Number(c.race)&&Number(c.race)!==Number(base.race))out.race=[Number(c.race),Number(base.race)]
+ }
+ if(c.status&1)out.neg=true
+ const cnt=Object.entries(c.counters||{}).filter(x=>x[1]>0).map(x=>[Number(x[0]),x[1]])
+ if(cnt.length)out.cnt=cnt
+ if(c.overlayCards?.length)out.mat=c.overlayCards.slice()
+ if(c.equipCard)out.eq=[c.equipCard.controller,c.equipCard.location,c.equipCard.sequence]
+ return loc===4||Object.keys(out).length?out:null
+}
+// Statystyki stron: sides to lista {m,s} wierszy zapytania (indeks = numer strony), lookup(kod) daje kartę z bazy.
+// Potwór dostaje eqn: ile odkrytych kart na polu go wyposaża.
+export function boardStats(sides,lookup){
+ const out=sides.map(side=>({m:side.m.map(c=>boardStat(c,c&&lookup(c.code),4)),s:side.s.map(c=>boardStat(c,c&&lookup(c.code),8))}))
+ for(const side of out)for(const st of side.s)if(st?.eq){
+  const t=st.eq[1]===4?out[st.eq[0]]?.m[st.eq[2]]:null
+  if(t)t.eqn=(t.eqn||0)+1
+ }
+ return out
+}
+// Statystyki z samej bazy kart (zapis etapu linii nie ma wartości z silnika): bez oryginałów, więc bez wyróżnień.
+export function boardStatBase(pos,base){
+ if(!base||!(base.type&1)||pos&10)return null
+ const link=!!(base.type&0x4000000),show=v=>v>=0?v:null
+ return {k:link?'link':base.type&0x800000?'rank':'lv',atk:[show(base.attack),null],...(link?{}:{def:[show(base.defense),null]}),lv:[base.level,null],base:true}
+}
+const BOARD_ATTR=['EARTH','WATER','FIRE','WIND','LIGHT','DARK','DIVINE']
+const BOARD_RACE=['Warrior','Spellcaster','Fairy','Fiend','Zombie','Machine','Aqua','Pyro','Rock','Winged Beast','Plant','Insect','Thunder','Dragon','Beast','Beast-Warrior','Dinosaur','Fish','Sea Serpent','Reptile','Psychic','Divine-Beast','Creator God','Wyrm','Cyberse','Illusion']
+const boardBit=(names,v)=>names[31-Math.clz32(v)]||'?'
+// Części paska statystyk nad kartą: t tekst, tip opis do podpowiedzi, dir 1 wyżej / -1 niżej / 0 inna zmiana (null bez zmiany),
+// off: wartość bojowa, która nie liczy się w bieżącej pozycji (ATK w obronie, DEF w ataku); na wąskiej planszy chowana, gdy nie jest zmieniona.
+// Zmiana ma w tekście strzałkę ▲ / ▼ albo znak ≠, więc nie rozróżnia jej sam kolor.
+export function boardStatParts(st,pos=1,name=id=>String(id)){
+ const parts=[]
+ if(!st)return parts
+ const pair=(v,word,tag,off)=>{
+  const [now,was]=v,dir=was==null||now==null||now===was?null:now>was?1:-1
+  parts.push({cls:tag,t:(dir?dir>0?'▲':'▼':'')+(tag==='lv'?word.s:'')+(now??'?'),tip:word.l+' '+(now??'?')+(dir?', oryginalnie '+was:''),dir,...(off?{off:true}:{})})
+ }
+ if(st.atk)pair(st.atk,{l:'ATK'},'atk',!!(pos&12))
+ if(st.def)pair(st.def,{l:'DEF'},'def',!(pos&12))
+ if(st.lv&&st.lv[0]!=null)pair(st.lv,st.k==='link'?{l:'Link Rating',s:'L'}:st.k==='rank'?{l:'Ranga',s:'R'}:{l:'Poziom',s:'★'},'lv')
+ if(st.attr)parts.push({cls:'mk',t:'≠'+boardBit(BOARD_ATTR,st.attr[0]),tip:'Atrybut '+boardBit(BOARD_ATTR,st.attr[0])+', oryginalnie '+boardBit(BOARD_ATTR,st.attr[1]),dir:0})
+ if(st.race)parts.push({cls:'mk',t:'≠'+boardBit(BOARD_RACE,st.race[0]),tip:'Typ '+boardBit(BOARD_RACE,st.race[0])+', oryginalnie '+boardBit(BOARD_RACE,st.race[1]),dir:0})
+ if(st.neg)parts.push({cls:'mk neg',t:'NEG',tip:'Efekty zanegowane',dir:0})
+ if(st.cnt){const n=st.cnt.reduce((a,x)=>a+x[1],0);parts.push({cls:'mk',t:'C'+n,tip:'Liczniki: '+n+(st.cnt.length>1?' ('+st.cnt.length+' rodzaje)':'')})}
+ if(st.mat)parts.push({cls:'mk',t:'M'+st.mat.length,tip:'Materiały Xyz: '+st.mat.length+' ('+st.mat.map(name).join(', ')+')'})
+ if(st.eqn)parts.push({cls:'mk',t:'E'+st.eqn,tip:'Wyposażony kartami: '+st.eqn})
+ if(st.eq)parts.push({cls:'mk',t:'→'+(st.eq[1]===4?'M'+(st.eq[2]>4?'EX':st.eq[2]+1):'?'),tip:'Wyposaża potwora w strefie '+(st.eq[2]>4?'Extra Monster Zone':'M'+(st.eq[2]+1))})
+ return parts
+}
 // Stan jednej strony: m i s to pola [karta,pozycja] albo null, hand/grave/banished/extra to listy kart (0 = karta ukryta),
 // deck to liczba kart. Solo: jedna strona z zapisu etapu. Pojedynek: strona 0 to AI, strona 1 to gracz.
 // Wspólny stół pojedynku widziany z miejsca gracza (strona 1 u dołu, strona 0, czyli AI, u góry i obrócona o 180°).

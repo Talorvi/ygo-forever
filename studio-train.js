@@ -256,6 +256,8 @@ function trainBoard(parent,view,lp,spots,onSpot){
    n.style.gridColumn=loc===8&&seq===5?(mine?1:7):boardColumn(p,seq)+2
    n.style.gridRow=row
    n.dataset.zone=key
+   // Statystyki tylko dla odkrytej karty: zakryta karta AI nie ma ich w danych, a własnej zakrytej nie pokazujemy.
+   if(data?.[0])statStrip(n,(loc===4?sides[p].st?.m:sides[p].st?.s)?.[seq],data[1])
  }
  const stack=(p,col,row,short,title,ids)=>{
    const known=ids.filter(Boolean)

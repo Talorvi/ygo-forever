@@ -313,7 +313,7 @@ function ownEditor(){
    node.setAttribute('aria-label',node.title)
    const show=node.onclick
    node.onclick=e=>{show(e);ownFocus=ownFocus===key?null:key;fill(true)}
- })
+ },s.stats)
  motionControl(left)
  el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const ask=el(work,'section',null,'box manualask')

@@ -2,6 +2,7 @@
 // ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.
 const art={small:new Set(),full:new Set(),dir:'',source:null}
 const boardCache=new WeakMap()
+let statNote=''
 let picked=null,pickedBlock=null,endFilter=null,endSort='count',endTower='all',endShown=24,psctOff=new Set(),psctOpen=false
 try{psctOff=new Set(JSON.parse(localStorage.getItem('tcg12.psct')||'[]'))}catch{}
 
@@ -143,6 +144,23 @@ function tile(parent,id,pos=0,loc=0){
  el(b,'i',pos&10?'SET':t)
  el(b,'strong',nm(id))
  return b
+}
+// Pasek statystyk karty na polu (ATK / DEF, poziom, znaczniki; części z boardStatParts). Osobny element w tej samej
+// komórce siatki, zaraz po kafelku: nie obraca się z kartą w obronie i znika razem z nią na czas animacji (.mo-hold+.stat).
+// Te same dane idą do podpowiedzi kafelka i do panelu karty po kliknięciu (na telefonie podpowiedzi nie ma).
+function statStrip(node,st,pos){
+ const parts=boardStatParts(st,pos,nm)
+ if(!parts.length)return null
+ const bar=el(node.parentNode,'div',null,'stat')
+ bar.style.gridColumn=node.style.gridColumn;bar.style.gridRow=node.style.gridRow
+ bar.setAttribute('aria-hidden','true')
+ for(const p of parts)el(bar,'span',p.t,p.cls+(p.dir>0?' up':p.dir<0?' down':p.dir===0?' chg':'')+(p.off?' off':''))
+ const tip=parts.map(p=>p.tip).join(' · ')
+ node.title+=' · '+tip
+ node.setAttribute('aria-label',node.title)
+ const show=node.onclick
+ node.onclick=e=>{statNote=(st.base?'Wartości z bazy kart • ':'Na polu • ')+tip;try{show?.(e)}finally{statNote=''}}
+ return bar
 }
 // Miniatura bez interakcji, do list i przycisków.
 function thumb(parent,id,down,cls){
@@ -295,6 +313,7 @@ function cardPanel(parent,id,roomy,used){
  el(parent,'span','KARTA · ID '+id,'tag')
  el(parent,'h2',nm(id))
  if(x)el(parent,'p',typeLine(x),'muted')
+ if(statNote)el(parent,'p',statNote,'statnote')
  const top=el(parent,'div',null,'cardtop'+(roomy?' roomy':''))
  const src=cardImage(id,true)
  const face=el(top,'div',null,'cardface tile')
