@@ -444,6 +444,29 @@ Pomiar (otwarcia solo i wszystkie pary, przy 18 procesach równolegle, więc cza
 
 Toon i Branded (solo, budżet 12, puste pole) nie mają OTK: najlepsze wyniki to 7100 i 7500. Cyber Dragon częściej wygrywa przy jednym potworze rywala niż przy pustym polu, bo część jego przywołań wymaga potwora po stronie rywala. W Skull Servant 22 pary przy budżecie 24 kończą na 6000–7600 bez wygranej (np. dwa King of the Skull Servants i Vampire Sucker). Nie sprawdzono, czy z tych rąk da się w ogóle zadać 8000.
 
+### Metoda 1.3 • przez turę rywala
+
+Siódma pozycja listy „Metoda” przy imporcie YDK i w zadaniu „Przeszukaj otwarcia”, z osobnym wyborem „Tura rywala”. Wariant gra turę 1 do końca (jak „do końca tury”), potem turę rywala, i kończy linię na początku tury 3 gracza. Służy taliom, które grają w turze rywala (np. Unchained: Link Summon z potworem rywala, efekty po zniszczeniu własnych kart).
+
+- Rywal nie ma efektów ani handtrapów i w swojej turze gra stały skrypt. Scenariusz „Ancient Rules”: Special Summon Summoned Skull (2500), Normal Summon Gene-Warped Warwolf (2000), potem atak. Scenariusz „Normal Summon”: tylko Warwolf i atak. Każdy potwór rywala atakuje najsilniejszego potwora gracza, którego zniszczy, a przy pustym polu atakuje bezpośrednio. Gracz nie dobiera kart.
+- Odpowiedzi gracza w turze rywala (okna łańcucha, triggery po zniszczeniu, cele) to zwykłe decyzje solvera z rozwidleniami. Zakończenie tury 1 wcześniej jest gałęzią na każdym kroku Main Phase, więc karty mogą zostać w ręce na turę rywala.
+- Ocena i ranking: najpierw różnica zasobów po turze rywala (własne pole i ręka minus pole rywala), potem wartość pola. Linia zapisuje scenariusz, liczbę usuniętych kart rywala, własne karty i LP obu stron.
+- Lista linii: znaczek „Przez turę rywala • usunięto N”. Odtwarzacz ma etap „TURA RYWALA” z zagraniami rywala (↯) pomiędzy odpowiedziami gracza, pole rywala i LP obu stron. Ostatni etap to „PO TURZE RYWALA”. Warianty i eksport JSON są ukryte. Takie linie nie trafiają do zadań liczonych od tury 1 ani do Treningu z AI.
+
+Pomiar na `unchained.ydk`, scenariusz „Ancient Rules”. Liczono najlepszą linię otwarcia przy 16 procesach równolegle, więc czasy są zawyżone. Interakcje i wartość nowego wariantu liczą się z pola po turze rywala, po zużyciu kart, więc nie da się ich wprost porównać z polem na końcu tury 1.
+
+| Otwarcia | Budżet | Interakcje 1.3 / do końca tury / przez turę rywala | Usuwa ≥ 1 / ≥ 2 karty rywala | Otwarcia z Link Summon z potworem rywala | Czas (1.3 / do końca tury / przez turę rywala) |
+|---|---|---|---|---|---|
+| solo (19) | 12 | 0,32 / 0,32 / 0,16 | 0 / 0 | 0 | 0,8 / 1,0 / 1,0 s |
+| solo (19) | 24 | 0,37 / 0,32 / 0,21 | 2 / 1 | 1 | 1,5 / 1,8 / 1,7 s |
+| pary (183) | 12 | 0,94 / 0,95 / 0,58 | 43 / 12 | 28 (672 linie w 35 otwarciach) | 1,9 / 2,3 / 2,6 s |
+| pary (183) | 24 | 0,96 / 0,99 / 0,66 | 48 / 17 | 31 (818 linii w 37 otwarciach) | 3,5 / 4,2 / 4,3 s |
+
+- Przykład: Unchained Twins - Rakea + Reincarnation of the Unchained. Unchained Soul of Rage robi Link Summon z Summoned Skull (Unchained Soul Lord of Yama), a Unchained Hunger z Warwolfem (Unchained Soul of Abominable Rage). Rywal kończy turę z pustym polem, gracz ma 8000 LP.
+- Na solo Unchained prawie nie ma czym odpowiedzieć: karta jest zużyta w turze 1 albo jej efekt wymaga drugiej karty. Przy budżecie 24 kartę rywala usuwają tylko Reincarnation of the Unchained i Abomination's Prison. Unchained Soul of Abominable Rage neguje tylko potwora z efektami, więc przeciw waniliowym potworom tych scenariuszy nie działa.
+- W 73 parach przy budżecie 24 jakaś linia usuwa więcej kart rywala niż najlepsza. Ranking stawia wyżej linię, która zachowuje więcej własnych kart.
+- Dla porównania, solo przy budżecie 12: Toon usuwa kartę rywala w 11 z 25 otwarć, Branded w 2 z 24. Żadna z tych talii nie robi Link Summon z potworem rywala.
+
 ## Analiza otwarć i obrony pola
 
 Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema etapami i przejdź do zakładki „Analiza”. W tym przykładzie Foolish Burial wysyła Kitt, która wysyła Fraktalla. Po Normal Summon Nervall wyklucza oba potwory, aby przywołać Ancient Warriors Oath - Double Dragon Lords. Ash Blossom zagrana na Foolish Burial albo na Kitt uniemożliwiła solverowi znalezienie tego pola w przewidzianym limicie.
