@@ -3,11 +3,12 @@
   "type": "module",
   "name": "tcg-explorer",
   "scripts": {
-    "test": "node --test --test-isolation=none explorer.test.js insight.test.js psct.test.js endboard.test.js step-notes.test.js eta.test.js manual.test.js simulator.test.js board-motion.test.js table.test.js goal.test.js endphase.test.js cond.test.js ftk.test.js otk.test.js shuffle.test.js selfplay.test.js",
+    "test": "node --test --test-isolation=none explorer.test.js insight.test.js psct.test.js endboard.test.js step-notes.test.js eta.test.js manual.test.js simulator.test.js board-motion.test.js table.test.js goal.test.js endphase.test.js cond.test.js ftk.test.js otk.test.js shuffle.test.js selfplay.test.js report.test.js",
     "studio": "node studio-seed.js && node build05.js && node studio-build.js",
     "test:worker": "node studio-test-worker.js",
     "test:duel": "node sim-duel.js",
     "selfplay": "node selfplay.js",
+    "report": "node report.js",
     "desktop": "node desktop.js",
     "update:cards": "node update-cards.js",
     "test:desktop": "node --test --test-isolation=none desktop.test.js desktop-recovery.test.js desktop-insight.test.js desktop-images.test.js desktop-progress.test.js",

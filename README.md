@@ -158,6 +158,35 @@ Podsumowanie po grze pokazuje wynik, kto zaczynał, strategię AI z uzasadnienie
 
 **Pomiar.** `npm run test:duel` (około 5 minut; rozdania nowym tasowaniem, `--tasowanie 1` gra rozdania sprzed zmiany) rozgrywa trzy zestawy i kończy się błędem, gdy jakakolwiek gra się zatrzyma albo dostanie nieobsłużone pytanie: 28 gier „skrypt kontra AI” na toon.ydk i demo.ydk w obu wariantach startu (`--ostrozny` włącza gracza, który atakuje tylko silniejszym potworem); 72 mecze AI kontra AI, w których nowe AI gra przeciw polityce z wersji 3edfd53 (zachowanej jako opcja `baseline`) na toon.ydk, demo.ydk i fraktall-5JLmaw.ydk, z zamianą stron i obu wariantami startu; oraz strategie między sobą na tej samej talii. `--skrypt`, `--porownanie` i `--strategie` uruchamiają jeden zestaw, `-v` wypisuje gry. Wynik z tej wersji: nowe AI wygrało 47 z 72 gier ze starą polityką (65%), wykonało średnio 4,3 decyzji z linii biblioteki na turę po swojej pierwszej turze (stara polityka 3,3), a przeszukiwanie znalazło sekwencję lepszą niż zachłanny przebieg w 188 z 399 prób; średni czas tury AI to 251 ms. Strategie nie są równie skuteczne: w meczach AI kontra AI na tej samej talii Midrange i Agresja wygrywały częściej niż Combo i Kontrola, także na taliach rozpoznanych jako Combo. Kilka gier z każdego zestawu jest częścią `npm test`.
 
+## Self-play i raport talii (wiersz poleceń)
+
+Self-play rozgrywa bardzo wiele pojedynków AI kontra AI równolegle i zapisuje je do pliku, z którego `npm run report` liczy raport talii. Na razie tylko wiersz poleceń; AI z treningu jeszcze z raportu nie korzysta.
+
+```
+npm run selfplay -- --deck A.ydk [--rival B.ydk] [--games 100] [--threads T] [--seed 1] [--level fast] [--out katalog]
+npm run report -- --deck A.ydk [--from katalog]
+```
+
+- `--rival` domyślnie ta sama talia (lustro). Strona a gra talią A, strona b talią B; przy parzystym ziarnie zaczyna a, przy nieparzystym b, więc przy kolejnych ziarnach start się przeplata. Ziarna to S…S+N−1.
+- `--threads` domyślnie liczba rdzeni − 2 (worker_threads). `--level`: `fast` (Szybki, domyślnie), `normal`, `deep` albo `selfplay` (tylko wiersz poleceń: 2 rozgrywki zamiast 4 i 6 zamiast 12 na przeszukiwanie).
+- Powtarzalność: tasowanie w wersji 2 i tryb bez zegara (przeszukiwania kończy limit rozgrywek i decyzji, nie czas), więc gra zależy tylko od ziarna i ustawień. To samo polecenie daje ten sam plik bajt w bajt, niezależnie od liczby wątków i obciążenia (plik jest na końcu sortowany po ziarnie).
+- Wznawianie: przerwany przebieg (Ctrl+C zamyka wątki i zostawia zapisane gry) kontynuuje się tym samym poleceniem od brakujących ziaren; urwany ostatni wiersz jest pomijany. Pasek postępu i ETA w konsoli.
+- AI w self-play nie widzi ręki, talii ani zakrytych kart rywala, tak jak w treningu. Ręce obu stron trafiają tylko do zapisu po fakcie.
+- Pliki są danymi użytkownika i leżą poza repozytorium: `<katalog danych>/selfplay/<talia>.<odcisk>-mirror-<poziom>/` (albo `…-vs-<rywal>.<odcisk>-<poziom>`), gdzie katalog danych to `TCG_HOME` albo `~/.local/share/TCG-Explorer` (Windows: `%LOCALAPPDATA%\TCG-Explorer`). W katalogu: `meta.json` (talie, poziom, limit tur), `library-a.json` / `library-b.json` (biblioteka linii zapisana przy pierwszym uruchomieniu), `games.jsonl`, `runs.jsonl` (czas i tempo każdego uruchomienia) oraz raporty `<talia>.report.json`. Katalog z innymi taliami albo ustawieniami jest odrzucany.
+- Biblioteka linii: talia Toon z przykładu dostaje jego linie, inne talie krótkie linie solvera na sześć pierwszych kart (jak w `npm run test:duel`).
+
+**Wiersz `games.jsonl`** (format 1, jedna gra na wiersz): `v` (1), `seed`, `first` (`a`/`b`), `hands` (`{a:[…5 kodów], b:[…]}`, ręce startowe), `winner` (`a`, `b`, `draw` albo `null`), `end` (`win`, `turn-limit`, `stopped`, `crash`), `issue`, `turns`, `lp` (`{a, b}` na końcu) i `log`: jedna pozycja na turę z polami `t` (numer tury), `p` (czyja tura), `plays` (lista `[strona, rodzaj, kod, efekt]`, rodzaj: `a` aktywacja z numerem efektu karty (numer tekstu efektu karty od 0; opis spoza tekstów karty, np. systemowy, zostaje jako napis z liczbą, `null` bez opisu), `n` Normal Summon, `s` Special Summon, `f` Flip Summon, `t` ustawienie; także odpowiedzi rywala w tej turze), `dmg` (obrażenia zadane w tej turze stronie a i b), `lines` (linie AI z biblioteki albo plany tury: `s`, `k` klucz linii albo `null` dla planu z samego przeszukiwania, `plan`, `x` wykonane z `n` decyzji, `end`), `lp` (po turze) i `board` (pole obu stron na końcu tury: `fk` klucze pola jak fieldKeys, `ix` interakcje i `tw` wieże wg board-effects.js z ręką, `ic` karty dające interakcje, `h` karty w ręce).
+
+**Raport `<talia>.report.json`** (`format: "tcg-deck-report"`, `version: 1`) powstaje w katalogu przebiegu; konsola pokazuje skrót. W lustrze każda gra daje dwie obserwacje (obie strony), inaczej jedną (strona z badaną talią). Pola:
+
+- `overall`: wygrane jako pierwszy i jako drugi (`n`, `wins`, `rate`, `ci` = przedział Wilsona 95%), `firstVsSecond`, limit tur, remisy, średnia liczba tur i rozkład tury zakończenia;
+- `handCards` / `handPairs`: wygrane z kartą (parą kart) w ręce startowej i bez niej, tylko gdy obie grupy mają co najmniej 30 obserwacji (`handCardsSmall`: karty z za małą próbą);
+- `firstTurn.first` / `firstTurn.second`: pierwsza własna tura (tura 1 jako pierwszy, tura 2 jako drugi): zagrania z wygraną z nimi i bez nich, najczęstsze pierwsze zagranie w grach wygranych i przegranych, wygrane według liczby interakcji pola po turze i według pola końcowego (`fields.ranked`: pola z próbą ≥ 30, po dolnej granicy przedziału);
+- `lines`: linie z biblioteki (i plany bez linii): w ilu grach użyte, ile razy, wygrane z linią i bez niej;
+- `method`: przedział, minimalna próba i zasada oceny.
+
+Każda liczba ma obok wielkość próby. `verdict` („lepsza” / „gorsza”) pojawia się tylko wtedy, gdy przedziały 95% obu grup są rozłączne; przy pokrywających się przedziałach nic nie jest oznaczane. Raport nie poprawia na wielokrotne porównania (przy dziesiątkach kart część „lepszych” może być przypadkowa), a w lustrze obserwacje obu stron jednej gry są zależne. Związek karty z wygraną nie jest dowodem przyczyny.
+
 ## Ranking linii i nauka talii w 1.2
 
 Wersja 1.2 sama wskazuje, której linii combo warto nauczyć się najpierw. Działa dla dowolnej zaimportowanej talii YDK.
