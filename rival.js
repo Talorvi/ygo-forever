@@ -21,7 +21,8 @@ const beats=(atk,c)=>c.position&8||c.position&2?true:c.position&1?atk>c.attack:a
 // Main Phase: Ancient Rules (jeśli ma), Normal Summon Warwolfa, potem Battle Phase; w Battle Phase każdy potwór atakuje
 // najsilniejszego potwora gracza, którego zniszczy (przy pustym polu gracza: bezpośrednio), inaczej nie atakuje;
 // Main Phase 2: End Phase. Łańcuch: pas, propozycje: odmowa, inne wybory: pierwsze karty, pierwsza wolna strefa, ATK.
-export function rivalMove(m,query){
+// state: pamięć między decyzjami jednej tury (ATK wybranego atakującego dla wyboru celu).
+export function rivalMove(m,query,state={}){
   const answer=(response,label=null)=>({response,label})
   switch(m.type){
     case M.SELECT_IDLECMD:{
@@ -36,6 +37,7 @@ export function rivalMove(m,query){
       const mine=query(0,4,0x303).filter(Boolean),theirs=query(1,4,0x303)
       for(const [index,a] of m.attacks.entries()){
         const atk=theirs[a.sequence]?.attack??0
+        state.atk=atk
         if(!mine.length)return answer({type:R.SELECT_BATTLECMD,action:1,index},'Rywal atakuje bezpośrednio · '+name(a.code))
         if(mine.some(c=>beats(atk,c)))return answer({type:R.SELECT_BATTLECMD,action:1,index},'Rywal atakuje · '+name(a.code))
       }
@@ -44,8 +46,9 @@ export function rivalMove(m,query){
     case M.SELECT_CARD:{
       // Cel ataku: najsilniejszy potwór gracza, którego atakujący zniszczy (wybór ataku już to sprawdził).
       if(m.min===1&&m.selects.length&&m.selects.every(c=>c.controller===0&&c.location===4)){
-        const mine=query(0,4,0x303)
-        const best=m.selects.map((c,i)=>({i,c})).sort((a,b)=>shown(mine[b.c.sequence])-shown(mine[a.c.sequence])||a.i-b.i)[0]
+        const mine=query(0,4,0x303),all=m.selects.map((c,i)=>({i,c}))
+        const fit=all.filter(x=>mine[x.c.sequence]&&beats(state.atk??0,mine[x.c.sequence]))
+        const best=(fit.length?fit:all).sort((a,b)=>shown(mine[b.c.sequence])-shown(mine[a.c.sequence])||a.i-b.i)[0]
         return answer({type:R.SELECT_CARD,indicies:[best.i]},'Cel ataku · '+name(best.c.code))
       }
       return answer({type:R.SELECT_CARD,indicies:[...Array(m.min).keys()]})
@@ -70,11 +73,12 @@ export function runRival(scenario,{onRival}={}){
   if(!isRivalScenario(scenario))throw Error('Nieznany scenariusz tury rywala')
   return (deck,opening,visit,settings={})=>{
     let turn=0
+    const state={}
     const {stopOnTurn,...rest}=settings
     const placed=HANDS[scenario].map(code=>({code,location:2,player:1,sequence:0,position:8}))
     run(deck,opening,(m,snapshot,extra,layout,query)=>{
       if(m&&turn===2&&m.player===1){
-        const x=rivalMove(m,query)
+        const x=rivalMove(m,query,state)
         if(x.label)onRival?.(x.label)
         return x.response
       }

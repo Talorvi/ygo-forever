@@ -82,7 +82,8 @@ function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,
    // Linia FTK kończy pojedynek: nie ma tury 3; linia OTK jako drugi to już nie tura 1, więc też bez „tury 3”.
    // Linia przez turę rywala kończy się już na początku tury 3: bez osobnej „tury 3”.
    if(simulate&&!route.win&&!route.battle&&!route.rival)route.next=followup(deck,route)
-   for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
+   // Karty rywala na etapach (linie OTK i przez turę rywala) spoza talii też trafiają do danych kart strony.
+   for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished,...(f.rival||[]).filter(Boolean).map(x=>x[0])])ids.add(id)
    // Pole dodane poza rankingiem: gwarantowane miejsce dla najcięższego przywołania otwarcia.
    lines.push({...route,key:opening.join('-')+'_'+lines.length,tags:[],...(boss?{boss}:{})})
  }

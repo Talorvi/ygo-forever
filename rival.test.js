@@ -11,7 +11,7 @@ import {isRivalLine,rivalScenario,rivalLabel,isEndLine,mainLine} from './manual-
 import {optionKey} from './deep-options.js'
 
 const unchained=parse(readFileSync('unchained.ydk','utf8'))
-const ARUHA=26236560,DOMINUS=40366667,SHYMA=31531914
+const ARUHA=26236560,DOMINUS=40366667,SHYMA=31531914,RAKEA=53624265,REINCARNATION=67803035
 const quiet=(m,deck)=>canEnd(m)?END_STEP.response:(choices(m,deck).find(c=>/^Pas$|Nie$|pasuje|odmawia/.test(c.label))??choices(m,deck)[0]).response
 test('Tura rywala według scenariusza: zagrania rywala, ataki bezpośrednie, LP, koniec na początku tury 3 bez dobierania gracza',()=>{
   for(const [scenario,said,lps,theirs] of [
@@ -33,8 +33,12 @@ test('Tura rywala według scenariusza: zagrania rywala, ataki bezpośrednie, LP,
 test('Skrypt rywala: cel ataku = najsilniejszy potwór gracza, którego zniszczy; strefa liczona od strony rywala',()=>{
   const mine=[{attack:1500,defense:1500,position:1},null,{attack:1800,defense:1000,position:1},{attack:2600,defense:0,position:1}]
   const query=(p,loc)=>p===0?mine:[{attack:2000,position:1,code:WARWOLF}]
-  const pick=rivalMove({type:M.SELECT_CARD,player:1,min:1,max:1,selects:[0,2].map(sequence=>({code:1,controller:0,location:4,sequence}))},query)
+  const state={atk:2000}
+  const pick=rivalMove({type:M.SELECT_CARD,player:1,min:1,max:1,selects:[0,2,3].map(sequence=>({code:1,controller:0,location:4,sequence}))},query,state)
   assert.deepEqual(pick.response.indicies,[1])
+  // równy ATK nie niszczy: Warwolf (2000) nie atakuje potwora z 2000 ATK, wybiera słabszego
+  mine[2].attack=2000
+  assert.deepEqual(rivalMove({type:M.SELECT_CARD,player:1,min:1,max:1,selects:[0,2,3].map(sequence=>({code:1,controller:0,location:4,sequence}))},query,state).response.indicies,[0])
   // atakujący z 2000 ATK nie zniszczy niczego przy samym potworze 2600 ATK: bez ataku
   const strong=(p)=>p===0?[{attack:2600,defense:0,position:1}]:[{attack:2000,position:1}]
   assert.deepEqual(rivalMove({type:M.SELECT_BATTLECMD,player:1,attacks:[{code:WARWOLF,sequence:0}],chains:[],to_m2:true,to_ep:true},strong).response,{type:R.SELECT_BATTLECMD,action:2,index:null})
@@ -74,13 +78,18 @@ test('Wariant „1.3 • przez turę rywala”: koniec tury jako gałąź, odpow
   // powtarzalność
   assert.deepEqual(discover(unchained,[DOMINUS],{budget:2,method:'deep',rival:'special'}).hashes,r.hashes)
 })
-test('Wariant przez turę rywala usuwa kartę rywala (Unchained Oni of Shyma, budżet 12); błędne połączenia wariantów',()=>{
-  const r=discover(unchained,[SHYMA],{budget:12,method:'deep',rival:'special'})
+test('Wariant przez turę rywala: Link Summon z potworami rywala w jego turze (Rakea + Reincarnation, budżet 12); błędne połączenia wariantów',()=>{
+  const hand=[RAKEA,REINCARNATION]
+  const r=discover(unchained,hand,{budget:12,method:'deep',rival:'special'})
   assert.deepEqual(r.issues,[])
   const top=r.lines[0]
-  assert.ok(top.removed>=1&&top.kept>top.theirs)
+  assert.deepEqual([top.removed,top.theirs,top.lps],[2,0,[8000,8000]])
+  assert.ok(top.kept>top.theirs)
   assert.equal(r.stats.removed,Math.max(...r.lines.map(l=>l.removed)))
-  assert.ok(replay(unchained,[SHYMA],top))
+  // oba potwory rywala odchodzą jako materiał Link (Unchained Soul of Rage, potem Unchained Hunger)
+  let turn=0,linked=0
+  assert.ok(replay(unchained,hand,top,null,{onMessages(ms){for(const m of ms){if(m.type===M.NEW_TURN)turn++;if(turn===2&&m.type===M.MOVE&&m.from.controller===1&&m.from.location===4&&m.reason&0x10000000)linked++}}}))
+  assert.equal(linked,2)
   assert.throws(()=>discover(unchained,[SHYMA],{budget:1,method:'deep',rival:'x'}))
   assert.throws(()=>discover(unchained,[SHYMA],{budget:1,method:'deep',rival:'special',burn:true}))
   assert.throws(()=>discover(unchained,[SHYMA],{budget:1,method:'deep',rival:'special',battle:'one'}))

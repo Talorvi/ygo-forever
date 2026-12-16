@@ -318,6 +318,8 @@ console.log('Do końca tury OK',{linie:ended.lines.length,etapy:endLine.frames.l
   assert.ok(through.lines.length&&through.lines.every(l=>l.rival==='special'&&Number.isInteger(l.end)&&l.next===undefined&&Array.isArray(l.lps)&&l.frames.some(f=>f.phase==='rival')))
   const held=through.lines.find(l=>l.end===0)
   assert.ok(held)
+  // karty rywala spoza talii (Summoned Skull, Gene-Warped Warwolf) mają dane do planszy
+  assert.ok(through.cards[70781052]&&through.cards[69247929])
   assert.deepEqual([held.removed,held.kept,held.theirs,held.frames.at(-2).phase,held.frames.at(-2).rivalMoves[0].label],[0,0,1,'rival','Rywal aktywuje · Ancient Rules'])
   await send({type:'describe',lines:[{opening:held.opening,picks:held.picks,end:held.end,rival:held.rival,frames:held.frames.map(f=>({moves:f.moves}))}]})
   assert.deepEqual(results.at(-1).rows[0].notes,held.frames.map(f=>f.notes))
