@@ -262,3 +262,8 @@ header .headtools{display:flex;align-items:center;gap:8px;margin-left:auto}.soun
 .soundpop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:min(290px,calc(100vw - 24px));padding:12px;background:var(--pane);color:var(--fg);border:1px solid var(--line);border-radius:10px}
 .soundpop .row{margin-bottom:2px}.soundpop label{font-size:12px;letter-spacing:1px;color:var(--dim)}.soundpop input[type=range]{display:block;width:100%;margin:6px 0 8px;padding:0;border:0;background:none;accent-color:var(--hi)}
 .soundpop .soundcheck{display:flex;gap:8px;align-items:flex-start;font:400 13px/1.4 system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--fg)}.soundcheck input{margin:3px 0 0;padding:0;accent-color:var(--hi)}.soundpop p{font-size:12px}
+/* Ręka 3–6 kart: wybór kart z licznikiem kopii (kolejka, zadanie „ręka”) */
+.handpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;margin:6px 0 12px;max-height:300px;overflow-y:auto;min-width:0}
+.handpickrow{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto auto;gap:6px;align-items:center;padding:4px 6px 4px 4px;border:1px solid var(--line);border-radius:6px;background:var(--well);color:var(--fg);font-size:13px}
+.handpickrow>span:not(.thumb){min-width:0;overflow-wrap:anywhere}.handpickrow .thumb{width:34px}.handpickrow b{min-width:34px;text-align:center;font-size:12px}
+.handpickrow button{min-width:30px;min-height:30px;padding:0 6px}.handpickrow.on{border-color:var(--hi)}

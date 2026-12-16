@@ -2882,7 +2882,7 @@ function effectControl(s, mine, self2) {
   return { kind: "kontrola", ok: have >= need, have, need, label: "kontrolujesz " + (m2[1] === "another" ? "innego " : "") + (m2[2] + m2[3] + m2[4]).trim() + " " + Math.min(have, need) + "/" + need };
 }
 function boardEffects(frame, lookup2) {
-  const interactions = [], towers = [], protection = [], notes = [], conditions = [], used = /* @__PURE__ */ new Set();
+  const interactions2 = [], towers = [], protection = [], notes = [], conditions = [], used = /* @__PURE__ */ new Set();
   const down = [...frame.facedown || []], sources2 = [];
   for (const [key3, zone] of [["monsters", "pole"], ["spells", "pole"], ["hand", "r\u0119ka"], ["grave", "GY"], ["banished", "wygnanie"]]) {
     ;
@@ -2914,7 +2914,7 @@ function boardEffects(frame, lookup2) {
       const token = (c.alias || id) + ":" + kind;
       if (limit && used.has(token)) return;
       if (limit) used.add(token);
-      interactions.push({ ...row(kind, condition), worth: kind === "negacja" ? 3 : kind === "lock" ? 2 : 2.5 });
+      interactions2.push({ ...row(kind, condition), worth: kind === "negacja" ? 3 : kind === "lock" ? 2 : 2.5 });
     };
     const text = c.text || "", trap = !!(c.type & 4), quickSpell = !!(c.type & 2 && c.type & 65536);
     const row = (kind, condition) => ({ id, zone, kind, condition });
@@ -3023,7 +3023,7 @@ function boardEffects(frame, lookup2) {
       }
     }
   }
-  return { interactions, towers, protection, notes, conditions };
+  return { interactions: interactions2, towers, protection, notes, conditions };
 }
 
 // engine.js
@@ -3506,6 +3506,9 @@ function traits(id) {
   };
   cache.set(id, result);
   return result;
+}
+function interactions(b2) {
+  return boardEffects(b2, card).interactions;
 }
 function bossValue(id, shielded = false) {
   const b2 = bossWeight(id, card);
@@ -4467,8 +4470,8 @@ function priority(m2, c, b2) {
   }
   return 5;
 }
-function discover(deck, opening, { budget = 10, width = 4, depth, settings, variants = false, optimize = true, method, endTurn = false, burn = false, battle: battle2, rival } = {}) {
-  if (method === "deep") return deepen(deck, opening, { budget, depth, settings, variants, endTurn, ...burn ? { burn } : {}, ...battle2 ? { battle: battle2 } : {}, ...rival ? { rival } : {} });
+function discover(deck, opening, { budget = 10, width = 4, depth, settings, variants = false, optimize = true, method, endTurn = false, burn = false, battle: battle2, rival, seeds } = {}) {
+  if (method === "deep") return deepen(deck, opening, { budget, depth, settings, variants, endTurn, ...seeds?.length ? { seeds } : {}, ...burn ? { burn } : {}, ...battle2 ? { battle: battle2 } : {}, ...rival ? { rival } : {} });
   depth ??= 128;
   const boards = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set(), issues = /* @__PURE__ */ new Set();
   const root = { children: /* @__PURE__ */ new Map() }, positions = /* @__PURE__ */ new Map();
@@ -4712,7 +4715,7 @@ function deepPriority(m2, c, b2, hint) {
   }
   return priority(m2, c, b2);
 }
-function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline, until, endTurn = false, burn = false, battle: battle2, rival } = {}) {
+function deepen(deck, opening, { budget = 10, depth, settings, variants = false, seed, seeds, onRun, run: start = run, outcome: rate = outcome, runs: exact, deadline, until, endTurn = false, burn = false, battle: battle2, rival } = {}) {
   if (rival && (burn || battle2 || !isRivalScenario(rival))) throw Error("Wariant przez tur\u0119 rywala: nieznany scenariusz albo inny wariant naraz");
   if (rival) endTurn = true;
   if (burn && endTurn) throw Error("Wariant FTK nie \u0142\u0105czy si\u0119 z \u201Edo ko\u0144ca tury\u201D");
@@ -4730,7 +4733,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
   const finished = /* @__PURE__ */ new Map();
   let runs = 0, cut = 0, visits = 0;
   const ctx = track ? burnContext(deck) : null;
-  function play(prefix2, open = false) {
+  function play(prefix2, open2 = false) {
     runs++;
     const steps = [], forks = [], trail = [], used = [];
     let current, active = 0, place = "", since = [], hint, chain = 0, best = -Infinity, bestAt = 0, bestKey = "", joined;
@@ -4813,7 +4816,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
           trail.push({ place, q: active ? rated(current) : -Infinity, key: JSON.stringify(current), at: steps.length, v: endTurn && active ? lastV : -Infinity });
           if (bestAt === steps.length && !peakPlace) peakPlace = place;
           if (topAt === steps.length && !topPlace) topPlace = place;
-          if (open && steps.length <= prefix2.length) seedPlaces.set(place, steps.length);
+          if (open2 && steps.length <= prefix2.length) seedPlaces.set(place, steps.length);
         }
         let next = prefix2[steps.length];
         if (exit && endAt < 0 && canExit(m2) && (next ? equal(next, exit) : !listed.length)) {
@@ -4832,7 +4835,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
           return;
         }
         if (next && !available.some((c) => equal(c, next))) throw Error("Rozbie\u017Cno\u015B\u0107 prefiksu");
-        if (!next || open) {
+        if (!next || open2) {
           const foes = later && m2.type === z.SELECT_CHAIN && query(1, 4, 1).some(Boolean);
           const ranked2 = available.map((c) => ({ c, value: (c === exit ? RIVAL_END : battle2 ? battlePriority(m2, c, current, hint, ctx, order, swing) : later ? rivalPriority(m2, c, current, hint, foes) : burn ? burnPriority(m2, c, current, hint, ctx) : deepPriority(m2, c, current, hint)) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
           let options = distinct(m2, ranked2.map((x2) => x2.c)).map((c) => ranked2.find((x2) => x2.c === c));
@@ -4850,8 +4853,8 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
               cut++;
               return;
             }
-            const seeded = open && steps.length < prefix2.length, gap = x2.value - options[0].value;
-            forks.push({ at: steps.length, far: seed ? Math.abs(seed.length - steps.length) : steps.length, c: x2.c, gap: seeded ? Math.min(0, gap) : gap, where, idle: idle2, sign: sign(m2, x2.c) });
+            const seeded = open2 && steps.length < prefix2.length, gap = x2.value - options[0].value;
+            forks.push({ at: steps.length, far: lead ? Math.abs(lead.length - steps.length) : steps.length, c: x2.c, gap: seeded ? Math.min(0, gap) : gap, where, idle: idle2, sign: sign(m2, x2.c) });
           });
         }
         if (rival && next === exit) {
@@ -4974,9 +4977,10 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     return { steps, forks, best, bestAt, bestKey, joined: !!joined, peak, top, endAt, trail };
   }
   const known = (x2) => x2 > -Infinity ? x2 : 0;
-  let prefix = seed ?? [], origin2;
+  const queue = seeds ? seeds.filter((s) => Array.isArray(s) && s.length) : seed ? [seed] : [];
+  let lead = queue.shift(), prefix = lead ?? [], origin2, open = !!lead;
   while (prefix && runs < limit && !(deadline && runs && Date.now() > deadline) && !until?.()) {
-    const r = play(prefix, !!seed && runs === 0);
+    const r = play(prefix, open);
     onRun?.(runs, limit);
     const extras = [];
     if (exit) for (const p2 of endTurn ? [r.peak, r.top] : [r.peak]) {
@@ -5021,6 +5025,12 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         pool.push(f2);
       }
     }
+    if (queue.length) {
+      prefix = lead = queue.shift();
+      origin2 = null;
+      continue;
+    }
+    open = false;
     let pick = -1, top = -Infinity;
     for (let i = 0; i < pool.length; i++) {
       const f2 = pool[i], l3 = f2.line, x2 = failed.get(f2.sign);
@@ -7851,7 +7861,7 @@ var AI_ATTACKS = 12;
 var AI_MS = 4e3;
 var BLIND_ATK = 1500;
 function fits(hand, opening) {
-  if (!Array.isArray(opening) || opening.length < 1 || opening.length > 5) return false;
+  if (!Array.isArray(opening) || opening.length < 1 || opening.length > 6) return false;
   const left = hand.slice();
   for (const id of opening) {
     const i = left.indexOf(id);
@@ -9979,6 +9989,72 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   };
 }
 
+// hand-data.js
+var HAND_PICK_MAX = 6;
+function handOrder(main, ids2, min = 1, max = HAND_PICK_MAX) {
+  if (!Array.isArray(ids2) || ids2.length < min || ids2.length > max) throw Error("R\u0119ka ma od " + min + " do " + max + " kart.");
+  const order = [...new Set(main)], left = main.slice();
+  for (const id of ids2) {
+    const i = left.indexOf(id);
+    if (i < 0) throw Error("Main Deck nie ma tylu kopii karty " + id + ".");
+    left.splice(i, 1);
+  }
+  return ids2.slice().sort((a, b2) => order.indexOf(a) - order.indexOf(b2));
+}
+function handRest(hand, opening) {
+  const left = hand.slice();
+  for (const id of opening) {
+    const i = left.indexOf(id);
+    if (i < 0) return null;
+    left.splice(i, 1);
+  }
+  return left;
+}
+var handContains = (hand, opening) => Array.isArray(opening) && !!handRest(hand, opening);
+
+// hand-lines.js
+var HAND_SEEDS = 6;
+var HAND_LIBRARY = 40;
+var handCards = (deck, ids2) => handOrder(deck.main, ids2);
+function handBoard(board, rest) {
+  return { monsters: board.monsters, spells: board.spells, hand: [...board.hand, ...rest], grave: board.grave, banished: board.banished, facedown: board.facedown };
+}
+var handScore = (b2) => ({ value: fieldValue(b2), interactions: interactions(b2).length });
+function handSeeds(deck, hand, library, max = HAND_SEEDS) {
+  const known = [];
+  const fit = (library || []).filter((l3) => Array.isArray(l3?.opening) && Array.isArray(l3.picks) && l3.picks.length && l3.opening.length < hand.length && handContains(hand, l3.opening));
+  for (const l3 of fit.slice(0, HAND_LIBRARY)) {
+    let raw;
+    try {
+      raw = manualSteps(deck, manualHand(deck, l3.opening), l3.picks);
+    } catch {
+      continue;
+    }
+    known.push({ line: l3, ...handScore(handBoard(raw.board, handRest(hand, l3.opening))) });
+  }
+  known.sort((a, b2) => b2.value - a.value || b2.interactions - a.interactions);
+  const seeds = [], per = /* @__PURE__ */ new Map();
+  for (const k of known) {
+    if (seeds.length >= max) break;
+    const sig = k.line.opening.join();
+    if ((per.get(sig) || 0) >= 2) continue;
+    let steps = null;
+    try {
+      steps = goalSeed(deck, hand, k.line);
+    } catch {
+    }
+    if (!steps?.length) continue;
+    per.set(sig, (per.get(sig) || 0) + 1);
+    seeds.push({ ...k, steps });
+  }
+  const top = known[0];
+  return { seeds, base: top ? { key: top.line.key ?? null, opening: top.line.opening, value: top.value, interactions: top.interactions } : null, known: known.length };
+}
+function handGain(found, base) {
+  if (!base) return null;
+  return { interactions: found.interactions - base.interactions, value: Math.round((found.value - base.value) * 100) / 100 };
+}
+
 // studio-worker.js
 var send = (message) => self.postMessage(message);
 var progress = (m2) => send({ type: "progress", ...m2 });
@@ -10021,11 +10097,11 @@ async function init(data) {
   globalThis.scripts = scripts;
   send({ type: "ready" });
 }
-function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false, burn = false, battle2 = null, rival = null) {
+function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false, burn = false, battle2 = null, rival = null, seeds = null) {
   if (battle2 != null && !battleScenario(battle2)) throw Error("Nieznany scenariusz pola rywala");
   if (rival != null && !rivalScenario(rival)) throw Error("Nieznany scenariusz tury rywala");
   const otk = deep && battle2 ? battle2 : null, through = deep && rival && !otk ? rival : null;
-  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0, endTurn: deep && endTurn && !burn && !otk && !through, ...deep && burn && !otk && !through ? { burn: true } : {}, ...otk ? { battle: otk } : {}, ...through ? { rival: through } : {} });
+  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0, endTurn: deep && endTurn && !burn && !otk && !through, ...deep && burn && !otk && !through ? { burn: true } : {}, ...otk ? { battle: otk } : {}, ...through ? { rival: through } : {}, ...deep && seeds?.length ? { seeds } : {} });
   if (dual && !deep) {
     const old = discover(deck, opening, { budget, width: 4, optimize: false });
     r.runs += old.runs;
@@ -10230,6 +10306,21 @@ self.onmessage = async ({ data }) => {
         }, line: saved?.line ?? null, cards: saved?.cards ?? {} });
       });
       return send({ type: "goalDone", ...job, goal, total: jobs2.length });
+    }
+    if (data.type === "hand") {
+      if (![2, 6, 12, 24, 48, 96].includes(data.budget)) throw Error("Nieznany bud\u017Cet");
+      const hand = handCards(deck, data.hand), deep = data.deep === true;
+      const known = handSeeds(deck, hand, Array.isArray(data.library) ? data.library : []);
+      const found = analyze(deck, hand, data.budget, 0, false, false, data.simulate === true, deep, false, false, null, null, deep ? known.seeds.map((s) => s.steps) : null);
+      const id = hand.join("-"), method = deep ? "1.3" : "0.8";
+      found.lines.forEach((l3, i) => {
+        l3.key = id + "_h" + i;
+        const got = handScore(l3.frames.at(-1));
+        l3.hand = { ...got, base: known.base, gain: handGain(got, known.base), budget: data.budget, method };
+      });
+      const best = found.lines.map((l3) => l3.hand).sort((a, b2) => b2.interactions - a.interactions || b2.value - a.value)[0] ?? null;
+      found.coverage.hand = { base: known.base, known: known.known, seeds: deep ? known.seeds.length : 0, budget: data.budget, method, best: best && { value: best.value, interactions: best.interactions, gain: best.gain } };
+      return send({ type: "handLines", ...found });
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, full, progress) });
     if (data.type === "rank") {

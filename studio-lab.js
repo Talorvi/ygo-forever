@@ -212,6 +212,8 @@ function showStudy(study){
    const ids=[...new Set(decks[i].main)].sort((a,b)=>cardName(a).localeCompare(cardName(b)))
    const has=select(actions,[[0,'Dowolna karta'],...ids.map(id=>[id,cardName(id)])],'Karta w ręce')
    const slot=el(hands,'div')
+   // Szukanie linii dla wylosowanej ręki: gdy lista to talia otwarta w bibliotece (ten sam Main Deck).
+   const own=!!deck?.deck&&decks[i].main.slice().sort((a,b)=>a-b).join()===deck.deck.main.slice().sort((a,b)=>a-b).join()
    const render=()=>{
      slot.replaceChildren()
      const matches=set.filter(r=>(!+has.value||r.hand.includes(+has.value))&&(
@@ -226,6 +228,7 @@ function showStudy(study){
          const d=el(pages,'details')
          const status=r.hit?'Cel osiągnięty':r.issues.length?'Niepełna próba':r.stalled?'Bez rozwinięcia':'Brak celu w limicie'
          el(d,'summary','#'+(r.index+1)+' · '+status+' · '+list(r.hand),r.hit?'':'err')
+         if(own)button(d,'Szukaj linii dla tej ręki',()=>handSearch(r.hand.slice()),'plain').title='Linie dla całej ręki metodą 1.3 (ziarna: znane linie solo i par z tej ręki) albo 0.8; wynik trafia do biblioteki talii'
          if(rows.length===2){
            const other=rows[1-i][r.index]
            el(d,'p',(i?'A':'B')+' • '+list(other.hand)+(other.hit?' · cel osiągnięty':' · brak potwierdzenia'))

@@ -81,7 +81,7 @@ function keywords(l){
 function showList(){
  const q=$('query').value.trim().toLowerCase()
  const source=tab==='Quiz Toon'?deck.lines.filter(l=>l.probes):deck.lines
- const rows=source.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&l.source||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
+ const rows=source.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Ręce 3–5'&&l.opening.length>=3||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&l.source||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
  if(sort===2)rows.sort((a,b)=>(b.next?.options??-1)-(a.next?.options??-1))
  if(sort===1)rows.sort((a,b)=>a.frames.length-b.frames.length)
  $('count').textContent='LINIE  ·  '+rows.length+' / '+source.length
@@ -94,6 +94,7 @@ function showList(){
   const t=goal(l)
   if(l.comparison?.kind==='candidate')el(b,'small','Możliwa synergia','ok')
   if(l.boss)el(b,'small','Pole z bossem • '+nm(l.boss),'ok ownbadge')
+  if(l.hand)el(b,'small',handGainText(l.hand.gain,l.hand.base,nm),'ok ownbadge')
   if(isRivalLine(l))el(b,'small',rivalLabel(l),'ok ownbadge')
   else if(isEndLine(l))el(b,'small','Do końca tury • pole po End Phase','ok ownbadge')
   if(isBattleLine(l))el(b,'small','Jako drugi • tura 2 z Battle Phase','ok ownbadge')
@@ -369,6 +370,10 @@ function analysis(){
  const f=end(line)
  el(box,'span','WYNIK · MAIN PHASE 1','tag')
  el(box,'h2',names([...f.monsters,...f.spells]))
+ if(line.hand){
+   el(box,'p','Ręka '+line.opening.length+' kart • '+handGainText(line.hand.gain,line.hand.base,nm)+' • metoda '+line.hand.method+', '+line.hand.budget+' przebiegów',line.hand.gain?.interactions>0?'ok':'')
+   el(box,'p','Cała ręka jest otwarciem: wszystkie karty są prawdziwe. Porównanie z najlepszą znaną linią solo albo pary z tej ręki, której pole liczymy z pozostałymi kartami w ręce.','muted')
+ }
  if(line.opening.length===2){
    const diff=line.comparison
    if(diff?.kind==='candidate')el(box,'p','Możliwa synergia. Żadna z kart startowych nie pozostała w ręce. Nawet po połączeniu wyników obu prób solo nie znaleziono całego pola.','ok')
@@ -555,8 +560,8 @@ function draw(){
  if(old){archive();return}
  $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+deck.coverage.length+' otwarć'
  $('filters').replaceChildren()
- for(const type of ['Wszystkie','Solo','Pary',...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(l=>l.source)?['Własne']:[]),'★']){
-  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Linie wprowadzone ręcznie i warianty znalezione wokół nich',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo' })[type]||type
+ for(const type of ['Wszystkie','Solo','Pary',...(deck.lines.some(l=>l.opening.length>=3)?['Ręce 3–5']:[]),...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(l=>l.source)?['Własne']:[]),'★']){
+  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Linie wprowadzone ręcznie i warianty znalezione wokół nich',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo','Ręce 3–5':'Linie dla całej ręki 3–6 kart (szukanie dla ręki, najlepsze trójki, linie ręczne)' })[type]||type
  }
  if(endFilter)button($('filters'),'Pole • '+(endFilter.label.length>34?endFilter.label.slice(0,33)+'…':endFilter.label)+'  ✕',endClear,'on endchip').title='Linie do wybranego endboardu'+(endFilter.opening?' z tego otwarcia':'')+'. Kliknij, aby wyłączyć filtr.'
  showList()
