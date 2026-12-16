@@ -78,4 +78,6 @@ test('Self-play: katalog danych, nazwa przebiegu, poziom selfplay',()=>{
   assert.equal(runName(deck,deck,'fast'),'branded.'+deckHash(deck)+'-mirror-fast')
   assert.equal(deckHash({main:deck.main.slice().reverse(),extra:deck.extra}),deckHash(deck))
   assert.ok(LEVELS.selfplay.build<LEVELS.fast.build&&LEVELS.selfplay.runs<LEVELS.fast.runs)
+  // Aplikacja (studio-worker.js) widzi tylko poziomy bez znacznika cli: Szybki, Normalny, Głęboki.
+  assert.deepEqual(Object.keys(LEVELS).filter(k=>!LEVELS[k].cli),['fast','normal','deep'])
 })

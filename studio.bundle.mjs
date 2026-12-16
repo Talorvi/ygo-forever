@@ -3561,7 +3561,13 @@ var STRATEGIES = {
     rival: 1
   }
 };
-var LEVELS = { fast: { name: "Szybki", runs: 4, build: 12, ms: 1200 }, normal: { name: "Normalny", runs: 8, build: 32, ms: 2500 }, deep: { name: "G\u0142\u0119boki", runs: 16, build: 64, ms: 5e3 } };
+var LEVELS = {
+  fast: { name: "Szybki", runs: 4, build: 12, ms: 1200 },
+  normal: { name: "Normalny", runs: 8, build: 32, ms: 2500 },
+  deep: { name: "G\u0142\u0119boki", runs: 16, build: 64, ms: 5e3 },
+  // Tylko self-play z wiersza poleceń (selfplay.js, tryb untimed): mniej rozgrywek na przeszukiwanie niż Szybki; nie ma go w interfejsie.
+  selfplay: { name: "Self-play", runs: 2, build: 6, ms: 1200, cli: true }
+};
 var TYPE = { MONSTER: 1, SPELL: 2, TRAP: 4, QUICK: 65536, CONT: 131072, FIELD: 524288, EXTRA: 75505728 };
 var RE = {
   handtrap: /discard this card|(?:send|banish|reveal) this card from your hand|activate this card from your hand/i,
@@ -7851,7 +7857,7 @@ function openTable({ sides, seed, turns, swap, placed }, onMessages) {
     opponentExtra: second.extra,
     ...placed?.length ? { placed: placed.map((c) => ({ ...c, player: swap ? 1 - c.player : c.player })) } : {},
     seed: [BigInt(seed) + 1n, 3n, 13n, 91n],
-    onMessages: (messages) => onMessages?.(swap ? mirror(messages) : messages)
+    onMessages: (messages, snapshot) => onMessages?.(swap ? mirror(messages) : messages, (p2) => snapshot(swap ? 1 - p2 : p2))
   });
   return {
     next(response) {
@@ -9252,7 +9258,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats: () => ({ ...stats })
   };
 }
-function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1 }) {
+function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1, watch = null }) {
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first) || strategy !== "auto" && !STRATEGIES[strategy] || !LEVELS[level] || !SHUFFLES.includes(version)) throw Error("invalid-settings");
   for (const deck of [ai, player]) if (!Array.isArray(deck?.main) || deck.main.length < 5 || !Array.isArray(deck.extra)) throw Error("invalid-deck");
   const main = ai.main.slice(), opponentDeck = player.main.slice();
@@ -9315,7 +9321,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       else log.push({ label: t, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true } });
     }
   };
-  const table = openTable(setup, (messages) => {
+  const table = openTable(setup, (messages, snapshot) => {
+    watch?.(messages, snapshot);
     track.feed(messages);
     motion.feed(messages);
     mine.feed(messages.map((m2) => m2.type === z.HINT ? { ...m2, player: 1 - m2.player } : m2.type === z.CHAINING ? { ...m2, triggering_controller: 1 - m2.triggering_controller } : m2));
@@ -9804,7 +9811,7 @@ self.onmessage = async ({ data }) => {
       if (data.op === "profile") {
         if (!Array.isArray(data.library) || data.library.length > 5e3) throw Error("Nieprawid\u0142owa biblioteka linii.");
         const profile = deckProfile(deck, data.library);
-        return send({ type: "trainProfile", profile, pick: pickStrategy(profile), strategies: Object.entries(STRATEGIES).map(([id, s]) => [id, s.name, s.note]), levels: Object.entries(LEVELS).map(([id, l3]) => [id, l3.name, l3.build, l3.ms]) });
+        return send({ type: "trainProfile", profile, pick: pickStrategy(profile), strategies: Object.entries(STRATEGIES).map(([id, s]) => [id, s.name, s.note]), levels: Object.entries(LEVELS).filter(([, l3]) => !l3.cli).map(([id, l3]) => [id, l3.name, l3.build, l3.ms]) });
       }
       if (data.op === "start") {
         training?.close();
@@ -9817,7 +9824,7 @@ self.onmessage = async ({ data }) => {
         if (!["ai", "player", "random"].includes(first)) throw Error("Nieprawid\u0142owy wyb\xF3r zaczynaj\u0105cego.");
         const strategy = data.strategy ?? "auto", level = data.level ?? "normal";
         if (strategy !== "auto" && !STRATEGIES[strategy]) throw Error("Nieznana strategia AI.");
-        if (!LEVELS[level]) throw Error("Nieznany poziom przeszukiwania.");
+        if (!LEVELS[level] || LEVELS[level].cli) throw Error("Nieznany poziom przeszukiwania.");
         const version = data.shuffle ?? SHUFFLE;
         if (!SHUFFLES.includes(version)) throw Error("Nieznana wersja tasowania.");
         training = createTraining({ ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first, strategy, level, shuffle: version, notify: (m2) => send({ type: "trainPlan", ms: m2.ms, again: !!m2.again }) });

@@ -153,7 +153,7 @@ self.onmessage=async({data})=>{
     if(data.op==='profile'){
       if(!Array.isArray(data.library)||data.library.length>5000)throw Error('Nieprawidłowa biblioteka linii.')
       const profile=deckProfile(deck,data.library)
-      return send({type:'trainProfile',profile,pick:pickStrategy(profile),strategies:Object.entries(STRATEGIES).map(([id,s])=>[id,s.name,s.note]),levels:Object.entries(LEVELS).map(([id,l])=>[id,l.name,l.build,l.ms])})
+      return send({type:'trainProfile',profile,pick:pickStrategy(profile),strategies:Object.entries(STRATEGIES).map(([id,s])=>[id,s.name,s.note]),levels:Object.entries(LEVELS).filter(([,l])=>!l.cli).map(([id,l])=>[id,l.name,l.build,l.ms])})
     }
     if(data.op==='start'){
       training?.close();training=null
@@ -165,7 +165,7 @@ self.onmessage=async({data})=>{
       if(!['ai','player','random'].includes(first))throw Error('Nieprawidłowy wybór zaczynającego.')
       const strategy=data.strategy??'auto',level=data.level??'normal'
       if(strategy!=='auto'&&!STRATEGIES[strategy])throw Error('Nieznana strategia AI.')
-      if(!LEVELS[level])throw Error('Nieznany poziom przeszukiwania.')
+      if(!LEVELS[level]||LEVELS[level].cli)throw Error('Nieznany poziom przeszukiwania.')
       // trainPlan: sygnał wysłany tuż przed planowaniem tury, żeby strona pokazała je, zanim worker zacznie liczyć.
       // Nowe gry tasują rzetelnie (wersja 2); shuffle:1 odtwarza rozdania sprzed zmiany dla tych samych ziaren.
       const version=data.shuffle??SHUFFLE
