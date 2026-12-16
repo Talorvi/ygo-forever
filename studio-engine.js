@@ -8,8 +8,9 @@ export function lookup(ids){
   for(const id of new Set(ids)){
     const c=card(id)
     if(c){
-      const {name,attack,defense,type,level,attribute,text,strings}=c
-      cards[id]={name,attack,defense,type,level,attribute,text,...(strings?.length?{strings}:{})}
+      const {name,attack,defense,type,level,attribute,text,strings,race,link_marker}=c
+      // race i link_marker: warunki pola w board-effects.js (Typ potworów, strzałki Link).
+      cards[id]={name,attack,defense,type,level,attribute,text,...(strings?.length?{strings}:{}),race:Number(race??0),...(link_marker?{link_marker}:{})}
     }
   }
   return cards

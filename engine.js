@@ -1,6 +1,7 @@
 import createCore,{OcgDuelMode as D,OcgMessageType as M,OcgProcessResult as P} from 'ocgcore-wasm'
 import {readFileSync,existsSync} from 'node:fs'
 import {card,name} from './cards.js'
+import {effectLayout} from './board-effects.js'
 const lib=await createCore({sync:true})
 const scripts=new Map()
 function read(file){
@@ -56,10 +57,14 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     // p: strona, której pole czytamy (domyślnie pierwsza); trening sadza AI także na drugim miejscu.
     const zone=(location,flags=1,p=0)=>lib.duelQueryLocation(h,{controller:p,location,flags}).filter(Boolean)
     const snapshot=(p=0)=>{
-      const monsters=zone(4,3,p), spells=zone(8,3,p)
+      const slots=lib.duelQueryLocation(h,{controller:p,location:4,flags:3}),monsters=slots.filter(Boolean), spells=zone(8,3,p)
       const ids=cards=>cards.map(c=>c.code)
-      return {monsters:ids(monsters),spells:ids(spells),hand:ids(zone(2,1,p)),grave:ids(zone(16,1,p)),
+      const board={monsters:ids(monsters),spells:ids(spells),hand:ids(zone(2,1,p)),grave:ids(zone(16,1,p)),
         banished:ids(zone(32,1,p)),facedown:ids([...monsters,...spells].filter(c=>c.position&10))}
+      // Strefy potworów tylko przy karcie z warunkiem strzałek Link (board-effects.js); inne pola bez zmian.
+      const zones=effectLayout(slots,card)
+      if(zones)board.zones=zones
+      return board
     }
     const layout=(p=0)=>{
       const slots=location=>lib.duelQueryLocation(h,{controller:p,location,flags:3})

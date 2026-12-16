@@ -137,7 +137,9 @@ export function choices(m,deck,want){
     default:return []
   }
 }
-export const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
+// Pole zapisane przed zapisem stref (board.zones) porównujemy bez nich.
+const unzoned=x=>{const {zones,...rest}=x;return rest}
+export const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)||!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&('zones' in a)!==('zones' in b)&&JSON.stringify(unzoned(a))===JSON.stringify(unzoned(b))
 // Test tury rywala dla linii do końca tury: pole po End Phase odczytane w paczce z pierwszym NEW_TURN rywala,
 // tam gdzie `stopOnTurn: 1` robi ostatni odczyt w replay() i lesson().
 export function turnBoard(){

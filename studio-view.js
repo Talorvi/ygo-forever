@@ -493,8 +493,9 @@ function endClear(){endFilter=null;draw()}
 function effectCount(parent,l,label,range){
  // Linia do końca tury: liczby dotyczą pola po End Phase.
  if(isEndLine(l))label+=' · po End Phase'
- const {interactions,towers,protection,notes}=boardEffects(end(l),id=>deck.cards[id])
+ const {interactions,towers,protection,notes,conditions}=boardEffects(end(l),id=>deck.cards[id])
  const box=el(parent,'details',null,'effect-count')
+ condChips(parent,conditions)
  const summary=el(box,'summary')
  const span=([a,b])=>a===b?String(a):a+'–'+b
  if(range?.varies){
@@ -517,6 +518,15 @@ function effectCount(parent,l,label,range){
    }
  }
  if(!interactions.length&&!towers.length)el(box,'p','Nie rozpoznano zakłóceń ani pełnej niewrażliwości.')
+}
+// Warunki pola przy kartach (board-effects.js): znaczek z ✓/✗ i krótkim opisem, np. „wskazuje 2/3 potworów”.
+function condChips(parent,conditions){
+ if(!conditions?.length)return
+ const row=el(parent,'div',null,'flex condchips')
+ for(const x of conditions){
+  const chip=el(row,'span',(x.ok?'✓ ':'✗ ')+nm(x.id)+' · '+x.label,'chip condchip '+(x.ok?'met':'unmet'))
+  chip.title=(x.ok?'Warunek spełniony':'Warunek niespełniony')+(x.exact?'':' (szacunek bez stref)')+': '+x.label
+ }
 }
 function endStrip(parent){
  const groups=openingBoards(line.opening),mine=boardKey(end(line))

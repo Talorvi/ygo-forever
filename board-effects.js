@@ -1,17 +1,92 @@
 import {parsePsct} from './psct.js'
 
+// Warunki zależne od stanu pola (etap „efekty warunkowe”): strzałki Link (ile potworów wskazuje karta, ile jest z nią
+// wzajemnie zlinkowanych) i „if/while you control …” przy efektach liczonych jako interakcja.
+// Strzałki: numer strefy potworów (0–4 główne, 5–6 dodatkowe) → numery własnych stref, na które wskazuje karta.
+export function effectLinkTargets(seq,marker){
+ const out=[],add=(bit,to)=>{if(marker&bit&&to!=null)out.push(to)}
+ if(seq<5){
+  add(8,seq>0?seq-1:null);add(32,seq<4?seq+1:null)
+  add(64,seq===2?5:seq===4?6:null);add(128,seq===1?5:seq===3?6:null);add(256,seq===0?5:seq===2?6:null)
+ }else{const mid=seq===5?1:3;add(1,mid-1);add(2,mid);add(4,mid+1)}
+ return out
+}
+const EFFECT_LAYOUT=/number of monsters (?:it|this card) points to|\bco-linked\b|while this card points to/i
+// Karta, przy której liczy się układ stref: Link z warunkiem „wskazuje N potworów” albo „co-linked”.
+export function effectLayoutCard(c){return !!c&&!!(c.type&0x4000000)&&EFFECT_LAYOUT.test(c.text||'')}
+// Układ stref potworów do zapisu w polu (board.zones: kod albo 0 na każdą z 7 stref), tylko gdy na polu stoi odkryta
+// karta z takim warunkiem; inne pola zostają bez zmian (te same odciski linii).
+export function effectLayout(slots,lookup){
+ if(!slots.some(c=>c&&!(c.position&10)&&effectLayoutCard(lookup(c.code))))return null
+ return slots.map(c=>c?c.code:0)
+}
+// Strzałki potworów pola: numer potwora w frame.monsters → {seq,to (ile potworów wskazuje),max (ile stref wskazuje),co (ilu
+// wzajemnie zlinkowanych)}. Strefy z board.zones albo z układu etapu odtwarzacza (frame.m); null, gdy ich nie znamy.
+export function effectLinks(frame,lookup){
+ const zones=frame.zones??(Array.isArray(frame.m)?frame.m.map(x=>x?x[0]:0):null)
+ if(!zones)return null
+ const codes=zones.filter(Boolean),mons=frame.monsters||[]
+ if(codes.length!==mons.length||codes.some((x,i)=>x!==mons[i]))return null
+ const marks=zones.map(id=>{
+  if(!id)return 0
+  const c=lookup(id)
+  return !c?null:c.type&0x4000000?c.link_marker??null:0
+ })
+ if(marks.some(m=>m==null))return null
+ const out=new Map()
+ let n=0
+ zones.forEach((id,seq)=>{
+  if(!id)return
+  const to=marks[seq]?effectLinkTargets(seq,marks[seq]):[]
+  out.set(n++,{seq,id,max:to.length,to:to.filter(s=>zones[s]).length,co:to.filter(s=>marks[s]&&effectLinkTargets(s,marks[s]).includes(seq)).length})
+ })
+ return out
+}
+const EFFECT_KINDS={Link:0x4000000,Fusion:0x40,Synchro:0x2000,Xyz:0x800000,Ritual:0x80,Pendulum:0x1000000,Tuner:0x1000,Effect:0x20,Normal:0x10}
+const EFFECT_ATTRS=['EARTH','WATER','FIRE','WIND','LIGHT','DARK','DIVINE']
+const EFFECT_RACES=['Warrior','Spellcaster','Fairy','Fiend','Zombie','Machine','Aqua','Pyro','Rock','Winged Beast','Plant','Insect','Thunder','Dragon','Beast','Beast-Warrior','Dinosaur','Fish','Sea Serpent','Reptile','Psychic','Divine-Beast','Creator God','Wyrm','Cyberse','Illusion']
+// Warunek „if/while/and you control a|another|N <opis> monster” albo „N or more different Monster Types on your field” w zdaniu
+// efektu, sprawdzony na odkrytych potworach pola (mine: [{c,at}]). null: brak warunku albo opis, którego nie umiemy sprawdzić.
+export function effectControl(s,mine,self){
+ const types=s.match(/(\d+) or more different Monster Types on your field/i)
+ if(types){
+  if(mine.some(x=>x.c.race==null))return null
+  const have=new Set(mine.map(x=>Number(x.c.race))).size,need=Number(types[1])
+  return {kind:'skład pola',ok:have>=need,have,need,label:'różne Typy potworów '+have+'/'+need}
+ }
+ const m=s.match(/\b(?:if|while|and) you control (an?|another|\d+) ((?:(?:"[^"]+"|[\w-]+) )*?)(monsters?)(?:\(s\))?((?: that mentions "[^"]+" as material)?)/i)
+ if(!m)return null
+ const tests=[]
+ for(const t of m[2].match(/"[^"]+"|Link-\d+ or higher|Winged Beast|Sea Serpent|Creator God|[\w-]+/g)||[]){
+  if(t[0]==='"'){const q=t.slice(1,-1);tests.push(c=>(c.name||'').includes(q))}
+  else if(/^Link-\d+ or higher$/.test(t)){const n=Number(t.match(/\d+/)[0]);tests.push(c=>!!(c.type&0x4000000)&&c.level>=n)}
+  else if(EFFECT_KINDS[t])tests.push(c=>!!(c.type&EFFECT_KINDS[t]))
+  else if(EFFECT_ATTRS.includes(t)){const b=1<<EFFECT_ATTRS.indexOf(t);tests.push(c=>!!(c.attribute&b))}
+  else if(EFFECT_RACES.includes(t)){
+   if(mine.some(x=>x.c.race==null))return null
+   const b=2**EFFECT_RACES.indexOf(t)
+   tests.push(c=>!!(Number(c.race)&b))
+  }else return null
+ }
+ const mention=m[4].match(/"([^"]+)"/)?.[1]
+ if(mention)tests.push(c=>(c.text||'').includes('"'+mention+'"'))
+ const need=/^\d+$/.test(m[1])?Number(m[1]):1
+ const have=mine.filter(x=>!(m[1]==='another'&&x.at===self)&&tests.every(f=>f(x.c))).length
+ return {kind:'kontrola',ok:have>=need,have,need,label:'kontrolujesz '+(m[1]==='another'?'innego ':'')+(m[2]+m[3]+m[4]).trim()+' '+Math.min(have,need)+'/'+need}
+}
+
 // Snapshot confirms zones, not legality, costs or the opponent's next action.
 export function boardEffects(frame,lookup){
- const interactions=[],towers=[],protection=[],notes=[],used=new Set()
+ const interactions=[],towers=[],protection=[],notes=[],conditions=[],used=new Set()
  const down=[...(frame.facedown||[])],sources=[]
  for(const [key,zone] of [['monsters','pole'],['spells','pole'],['hand','ręka'],['grave','GY'],['banished','wygnanie']]){
-  for(const id of frame[key]||[]){
+  ;(frame[key]||[]).forEach((id,at)=>{
    const i=zone==='pole'?down.indexOf(id):-1
    if(i>=0)down.splice(i,1)
    const c=lookup(id)
-   if(!c){notes.push({id,zone,kind:'brak danych',condition:'Pominięto kartę.'});continue}
-   sources.push({id,c,zone:i<0?zone:'set',key})
-  }
+   if(!c){notes.push({id,zone,kind:'brak danych',condition:'Pominięto kartę.'});return}
+   sources.push({id,c,zone:i<0?zone:'set',key,at})
+  })
  }
  const field=sources.filter(x=>x.zone==='pole'),gy=sources.filter(x=>x.zone==='GY')
  const world=field.some(({c})=>c.name==='Toon World'||/name becomes "Toon World" while in the Field Zone/i.test(c.text))
@@ -20,14 +95,25 @@ export function boardEffects(frame,lookup){
  const cat=72921536,chimera=1769875,shuraig=99726621
  const revive=gy.some(x=>x.id===chimera)&&gy.some(x=>x.id===cat)
  // „● N+:” pod „based on the number of monsters it points to”: efekt działa dopiero przy N wskazywanych potworach,
- // a wskazywać można najwyżej tyle, ile jest innych odkrytych potworów na polu (stref strzałek zrzut nie zna).
+ // Liczba wskazywanych potworów ze stref (effectLinks); bez stref najwyżej tyle, ile jest innych odkrytych potworów na polu.
  const others=field.filter(x=>x.key==='monsters').length-1
- const pointed=(text,s)=>/number of monsters (?:it|this card) points to/i.test(text)?Number(s.match(/^\s*●\s*(\d+)\+?\s*:/)?.[1]||0):0
+ const links=effectLinks(frame,lookup)
+ const mine=field.filter(x=>x.key==='monsters').map(({c,at})=>({c,at}))
+ const POINTS=/number of monsters (?:it|this card) points to/i
+ const pointed=(text,s)=>POINTS.test(text)?Number(s.match(/^\s*●\s*(\d+)\+?\s*:/)?.[1]||0):0
  const route='Chimera w GY: wygnaj ją i przywołaj Animimicat (Beast) z GY.'
- for(const {id,c,zone,key} of sources){
+ for(const {id,c,zone,key,at} of sources){
   const text=c.text||'',trap=!!(c.type&4),quickSpell=!!(c.type&2&&c.type&0x10000)
   const row=(kind,condition)=>({id,zone,kind,condition})
   const note=condition=>notes.push(row('poza licznikiem',condition))
+  const link=zone==='pole'&&key==='monsters'&&links?links.get(at):null
+  const points=link?link.to:others
+  const cond=x=>{if(!conditions.some(y=>y.id===id&&y.at===at&&y.zone===zone&&y.label===x.label))conditions.push({id,zone,at,...x})}
+  if(zone==='pole'&&key==='monsters'&&POINTS.test(text)){
+   const need=Math.max(0,...[...text.matchAll(/●\s*(\d+)\+?\s*:/g)].map(x=>Number(x[1])))
+   if(need)cond({kind:'wskazuje',ok:points>=need,have:Math.min(points,need),need,exact:!!link,
+    label:'wskazuje '+(link?'':'≤')+Math.min(points,need)+'/'+need+' potworów'+(link?'':' (strefy nieznane)')})
+  }
   function add(kind,condition,limit=true){
    const token=(c.alias||id)+':'+kind
    if(limit&&used.has(token))return
@@ -38,7 +124,7 @@ export function boardEffects(frame,lookup){
    const full=/(?:^|[.\n]\s*)(?:This card is )?unaffected by (?:all |any )?(?:other )?cards?'? effects?\.(?:\s|$)/i
    if(full.test(text))towers.push(row('pełna niewrażliwość',text.match(full)[0].trim().replace(/^\.\s*/,'')))
    else for(const s of text.split(/(?<=\.)\s+|\n/)){
-    if(pointed(text,s)>others)continue
+    if(pointed(text,s)>points)continue
     if(/unaffected by/i.test(s))protection.push(row('odporność częściowa lub warunkowa',s))
     else if(/cannot be (?:targeted|destroyed)|(?:cannot|neither player can) target this card/i.test(s))protection.push(row('ochrona',s))
    }
@@ -87,11 +173,24 @@ export function boardEffects(frame,lookup){
    if(!fast&&!(lock&&zone==='pole'&&!/[:;]/.test(s)))continue
    if(/special summon.*(?:negate (?:its|their) effects|return it to the hand)/i.test(effect))continue
    if(/discard 1 card/i.test(s)&&!frame.hand?.length)continue
-   if(zone==='pole'&&pointed(text,s)>others){note('Efekt wymaga '+pointed(text,s)+' wskazywanych potworów; innych odkrytych potworów na polu: '+others+'.');continue}
+   if(zone==='pole'&&pointed(text,s)>points){note('Efekt wymaga '+pointed(text,s)+' wskazywanych potworów; '+(link?'karta wskazuje: '+points:'innych odkrytych potworów na polu: '+others)+'.');continue}
    const kind=/\bnegate\b/i.test(effect)?'negacja':lock?'lock':
     /opponent|on the field|either GY/i.test(s)&&/\b(?:destroy|banish|shuffle|return|take control|place .*bottom|send .*to the GY)\b/i.test(effect)?'usuwanie':null
-   if(kind){add(kind,handTrap||/any of these effects/i.test(s)?text:s,hard||kind==='lock');break}
+   if(kind){
+    // „up to the number of monsters co-linked to this card”: bez wzajemnego linku efekt nic nie zrobi.
+    if(link&&/co-linked to this card/i.test(s)){
+     cond({kind:'co-link',ok:link.co>0,have:link.co,need:1,exact:true,label:'wzajemnie zlinkowane: '+link.co})
+     if(!link.co){note('Efekt działa na tyle kart, ile potworów jest wzajemnie zlinkowanych z tą kartą; teraz 0.');continue}
+    }
+    // Tylko karty na polu: ręka (np. Tri-Brigade Mercourier) zostaje liczona jak dotąd, na niej stoją linie End Phase.
+    const need=zone==='pole'?effectControl(s,mine,key==='monsters'?at:-1):null
+    if(need){
+     cond({...need,exact:true})
+     if(!need.ok){note('Warunek niespełniony: '+need.label+'.');continue}
+    }
+    add(kind,handTrap||/any of these effects/i.test(s)?text:s,hard||kind==='lock');break
+   }
   }
  }
- return {interactions,towers,protection,notes}
+ return {interactions,towers,protection,notes,conditions}
 }

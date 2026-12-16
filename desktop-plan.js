@@ -116,8 +116,8 @@ export function optimizeReport(p,scores,tests){
 export function reopen(id,p,records){
  const cards={}
  for(const code of new Set(Object.values(p.deck).flat())){
-   const {name,attack,defense,type,level,attribute,text}=card(code)
-   cards[code]={name,attack,defense,type,level,attribute,text}
+   const {name,attack,defense,type,level,attribute,text,race,link_marker}=card(code)
+   cards[code]={name,attack,defense,type,level,attribute,text,race:Number(race??0),...(link_marker?{link_marker}:{})}
  }
  const references=records.filter(r=>r.coverage.opening.length===1&&!r.coverage.manual).map(r=>r.coverage)
  const solos=new Map(references.map(r=>[r.opening[0],r]))

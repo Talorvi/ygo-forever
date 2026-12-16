@@ -2444,6 +2444,537 @@ function openings(main) {
   return [...ids2.map((a) => [a]), ...ids2.flatMap((a, i) => ids2.slice(i).filter((b2) => a !== b2 || main.indexOf(a) !== main.lastIndexOf(a)).map((b2) => [a, b2]))];
 }
 
+// psct.js
+var T2 = { SPELL: 2, TRAP: 4, NORMAL: 16, EFFECT: 32, FUSION: 64, RITUAL: 128, SYNCHRO: 8192, QUICK: 65536, CONT: 131072, EQUIP: 262144, FIELD: 524288, COUNTER: 1048576, XYZ: 8388608, PEND: 16777216, LINK: 67108864 };
+function scan(s) {
+  const even = (s.match(/"/g) || []).length % 2 === 0;
+  let q2 = "", p2 = "", quoted = false, depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '"' && even) {
+      quoted = !quoted;
+      q2 += ch;
+      p2 += ch;
+    } else if (quoted) {
+      q2 += "q";
+      p2 += "q";
+    } else if (ch === "(") {
+      depth++;
+      q2 += ch;
+      p2 += depth > 1 ? "p" : ch;
+    } else if (ch === ")" && depth) {
+      depth--;
+      q2 += ch;
+      p2 += depth ? "p" : ch;
+    } else {
+      q2 += ch;
+      p2 += depth ? "p" : ch;
+    }
+  }
+  return { q: q2, p: p2 };
+}
+var SHORT = /(?:^|[\s(])(?:[A-Z]|vs|etc|No|Lv|Mr|Mrs|Dr|St|Jr|e\.g|i\.e)$/;
+function sentences(q2, p2) {
+  const out = [];
+  let from = 0;
+  while (from < p2.length && /\s/.test(p2[from])) from++;
+  for (let i = from; i < p2.length; i++) {
+    const stop = ".!?".includes(p2[i]) || p2[i] === ")" && q2[i - 1] === ".";
+    if (!stop) continue;
+    if (p2[i] === "." && SHORT.test(p2.slice(from, i))) continue;
+    const rest = p2.slice(i + 1), gap = rest.match(/^\s*/)[0].length;
+    if (rest.length > gap && (!gap || !/[A-Z"(●•①-⑳]/.test(rest[gap]))) continue;
+    out.push([from, i + 1]);
+    from = i + 1 + gap;
+    i = from - 1;
+  }
+  if (from < p2.length) out.push([from, p2.trimEnd().length]);
+  return out.filter(([a, b2]) => b2 > a);
+}
+var all = (re2, s) => [...s.matchAll(re2)].map((m2) => [m2.index, m2.index + m2[0].length]);
+var overlaps = (a, list2) => list2.some((b2) => a[0] < b2[1] && b2[0] < a[1]);
+var SUMMON = [
+  /^Cannot be (?:Normal|Special|Tribute|Flip|Fusion|Synchro|Xyz|Link|Ritual|Pendulum) Summoned/,
+  /^Cannot be (?:Normal Summoned\/)?Set\b/,
+  /^Must (?:first )?be (?:either )?(?:Normal|Special|Tribute|Fusion|Synchro|Xyz|Link|Ritual|Pendulum) Summoned/,
+  /^This card (?:can only|cannot|can) be (?:Normal|Special|Tribute|Ritual|Fusion|Synchro|Xyz|Link) Summoned/,
+  /^You can (?:also )?(?:Normal |Special |Tribute |Ritual |Fusion |Synchro |Xyz |Link )?Summon this card\b/,
+  /^To (?:Normal|Special|Tribute|Ritual|Fusion|Synchro|Xyz|Link) Summon this card\b/,
+  /^For this card's (?:Fusion|Synchro|Xyz|Link|Ritual) Summon\b/,
+  /^Requires? \d+ Tributes?\b/,
+  /\bSpecial Summon this card \(from (?:your|the|either) [^)]*\)/
+];
+var LOCK = [/^(?:You|Your opponent|Neither player|Both players|Each player) (?:cannot|can only)\b/, /^(?:This card |It )?[Cc]annot (?:attack|be used as|declare|be Tributed)\b/];
+var FOLLOW = /^(?:It|They|That|Those|Then|If you do|If it does|Also|After that|Otherwise|This turn|Until|When this effect resolves)\b/;
+var ACT = /^(?:Add|Send|Destroy|Special Summon|Normal Summon|Fusion Summon|Ritual Summon|Synchro Summon|Xyz Summon|Link Summon|Draw|Target|Banish|Negate|Excavate|Return|Shuffle|Set|Take|Look|Reveal|Discard|Tribute|Change|Equip|Place|Pay|Apply|Declare|Each player|Both players|Inflict|Gain|Roll|Toss|Select|Choose|Detach|Attach|Move|Switch|Halve|Double|Remove|Flip)\b/;
+var OLD = /\b(?:removed? from play|side of the field|Graveyard|successfully|Spell or Trap Cards?|Monster Card Zone)\b|-Type\b/;
+var OLDSTART = /^(?:When|If|Once per turn,|FLIP|During|Each time|At the|You can (?:Tribute|discard|pay|remove|send|banish|offer))\b/;
+var STATE = /^If (?:(?:you|your opponent|either player|neither player|both players) (?:control|controls|have|has)\b|there (?:is|are)\b|(?:this card|it) is in\b)/;
+var EVENT = /^(?:If|When|Each time|At the (?:start|end) of|During (?:the|each|your|your opponent's) (?:End|Standby|Draw) Phase)\b/;
+function tagSpans(q2, ranges, lead) {
+  const tags = [];
+  const hard = [], soft = [];
+  for (const m2 of q2.matchAll(/\b(?:but )?you can only (?:use|activate|apply|gain|(?:\w+ )?Summon) [^.;:()]*?\b(?:once|twice|thrice) (?:per|during|while|each) [^.;:()]*|\bYou can only (?:activate|use|control|(?:\w+ )?Summon) (?:1|one) [^.;:(),]*?\bper turn\b|\b(?:This effect|Each effect|This card's effect) can (?:only be|be) (?:used|activated) (?:only )?once [^.;:()]*/gi)) {
+    const span = [m2.index, m2.index + m2[0].length];
+    (/"/.test(m2[0]) || / (?:1|one) /.test(m2[0]) && /per turn$/i.test(m2[0]) ? hard : soft).push(span);
+  }
+  for (const span of all(/\b(?:once|twice|thrice) per (?:turn|Chain|Duel|Battle Phase)\b/gi, q2)) if (!overlaps(span, hard) && !overlaps(span, soft)) soft.push(span);
+  for (const s of hard) tags.push([...s, "hopt"]);
+  for (const s of soft) tags.push([...s, "sopt"]);
+  const limits2 = [...hard, ...soft];
+  const locks = [];
+  for (const re2 of [
+    /\b(?:you|your opponent|neither player|both players|each player|they|players) (?:cannot|can only|can also only)\b[^.;:]*?(?:for the rest of th(?:is|e) (?:turn|Duel)|the turn you activate[^.,;:]*|until the end of [^.,;:]*?turn|this turn\b)(?:, except [^.;:]*)?/gi,
+    /\bfor the rest of th(?:is|e) (?:turn|Duel)[^.;:]*?\b(?:cannot|can only)\b[^.;:]*/gi,
+    /\bneither player can\b[^.;:]*/gi,
+    /\b(?:you|your opponent) cannot\b[^.;:]*?, except [^.;:]*/gi
+  ])
+    for (const span of all(re2, q2)) if (!overlaps(span, limits2) && !overlaps(span, locks)) locks.push(span);
+  for (const s of locks) tags.push([...s, "restrict"]);
+  for (const m2 of q2.matchAll(/\btarget(?:ing)? (?:(?:up to|exactly|a total of|any number of) )?(?:\d+|an?|that|the|those|all|both|your|their|this)\b[^;:.]*?(?=;|:|\.|, then\b|, and if\b|, also\b|$)/gi)) {
+    if (/\battacks?\b/i.test(m2[0]) || /\b(?:cannot|must) $/i.test(q2.slice(0, m2.index))) continue;
+    tags.push([m2.index, m2.index + m2[0].length, "target"]);
+  }
+  for (const s of all(/\b(?:that|those|the|both|either|first|second|same) targets?\b|\bthe targeted (?:monster|card)s?\b/gi, q2)) if (!tags.some((t) => t[2] === "target" && overlaps(s, [t]))) tags.push([...s, "target"]);
+  for (const s of all(/\(Quick Effect\)|\bduring either player's (?:turn|\w+ (?:Phase|Step))/gi, q2)) tags.push([...s, "quick"]);
+  const zones = ranges.filter((r) => r[2] !== "condition");
+  const inside = (s) => zones.some((z2) => s[0] >= z2[0] && s[1] <= z2[1]) && !overlaps(s, limits2);
+  const joins = [];
+  for (const re2 of [
+    /\balso,? after that\b,?/gi,
+    /\band if (?:you do|it does)\b,?/gi,
+    /(?<![a-z] )\bthen\b,?/gi,
+    /(?<=, )also\b,?|\balso,/gi,
+    /\band(?= (?:destroy|draw|discard|banish|send|add|return|shuffle|negate|inflict|gain|take|place|change|equip|reveal|excavate|tribute|detach|attach|set|special summon)\b)/gi
+  ])
+    for (const s of all(re2, q2)) if (inside(s) && !overlaps(s, joins)) joins.push(s);
+  for (const s of joins) tags.push([...s, "conj"]);
+  const cond = ranges.find((r) => r[2] === "condition");
+  if (cond && lead.trigger) {
+    const text = q2.slice(cond[0], cond[1]).replace(/^Once per (?:turn|Chain|Duel|Battle Phase),? /, "");
+    const fast = tags.some((t) => t[2] === "quick");
+    if (!fast && EVENT.test(text) && !STATE.test(text) && !/^When this card is activated/.test(text)) {
+      tags.push([cond[0], cond[1], "trigger"]);
+      if (/^When\b/.test(text) && /^\s*You can\b/.test(q2.slice(cond[1]))) tags.push([cond[0], cond[1], "timing"]);
+    }
+  }
+  return tags;
+}
+function pieces(text, ranges, tags) {
+  const cuts = /* @__PURE__ */ new Set([0, text.length]);
+  for (const [a, b2] of [...ranges, ...tags]) {
+    cuts.add(a);
+    cuts.add(b2);
+  }
+  const at2 = [...cuts].filter((x2) => x2 >= 0 && x2 <= text.length).sort((a, b2) => a - b2), out = [];
+  for (let i = 0; i < at2.length - 1; i++) {
+    const a = at2[i], b2 = at2[i + 1];
+    const part = ranges.find((r) => a >= r[0] && b2 <= r[1])?.[2] || null;
+    const cats = [...new Set(tags.filter((t) => a >= t[0] && b2 <= t[1]).map((t) => t[2]))];
+    const raw = text.slice(a, b2), body = raw.trimStart(), pad = raw.length - body.length;
+    if (pad) out.push({ text: raw.slice(0, pad), part: null, cats: [] });
+    if (body) out.push({ text: body, part, cats });
+  }
+  return out;
+}
+function parsePsct(text, type = 0) {
+  text = String(text ?? "");
+  const segments = [], blocks = [];
+  const spell = type & T2.SPELL, trap = type & T2.TRAP;
+  const oneShot = spell && !(type & (T2.CONT | T2.EQUIP | T2.FIELD)) || trap && !(type & T2.CONT);
+  const extra = !spell && !trap && type & (T2.FUSION | T2.SYNCHRO | T2.XYZ | T2.LINK);
+  const whole = scan(text).p;
+  const marked = /[:;]/.test(whole.replace(/^\[.*\]$/gm, ""));
+  const legacy = !marked && !(type & T2.NORMAL && !(type & T2.PEND)) && OLD.test(text);
+  const speed = trap ? type & T2.COUNTER ? "counter" : "trap" : spell && type & T2.QUICK ? "quickplay" : null;
+  let section = type & T2.NORMAL && !(type & T2.PEND) && !spell && !trap ? "flavor" : "main", first = true, colonSeen = false;
+  let open = null;
+  const block = (kind, parent) => {
+    blocks.push({ id: blocks.length, kind, cats: [], parts: [], ...parent == null ? {} : { parent } });
+    return blocks.length - 1;
+  };
+  const push = (id, list2) => {
+    for (const s of list2) {
+      segments.push({ ...s, effect: id });
+      if (id < 0) continue;
+      const b2 = blocks[id];
+      for (const k of s.cats) if (!b2.cats.includes(k)) b2.cats.push(k);
+      if (s.part && !b2.parts.includes(s.part)) b2.parts.push(s.part);
+    }
+  };
+  const plain = (kind, str) => push(block(kind), [{ text: str, part: null, cats: [] }]);
+  function sentence2(str, q2, p2, id, lineStart) {
+    const aside = /^\(.*\)$/.test(str.trim());
+    let colon = -1, semi = -1;
+    if (!aside) {
+      for (let i = 0; i < p2.length; i++) if (p2[i] === ":" && (i + 1 === p2.length || p2[i + 1] === " ")) {
+        colon = i;
+        break;
+      }
+      semi = p2.indexOf(";", colon + 1);
+    }
+    const ranges = [];
+    if (colon >= 0) ranges.push([0, colon + 1, "condition"]);
+    if (semi >= 0) ranges.push([colon + 1, semi + 1, "cost"]);
+    const activated = colon >= 0 || semi >= 0;
+    const tail = Math.max(colon, semi) + 1;
+    if (activated && str.slice(tail).trim()) ranges.push([tail, str.length, "effect"]);
+    let kind = "effect", join = false;
+    const lead = { trigger: !trap && !(oneShot && !colonSeen) };
+    if (colon >= 0) colonSeen = true;
+    let tags;
+    if (activated) tags = tagSpans(q2, ranges, lead);
+    else {
+      tags = tagSpans(q2, [[0, str.length, "effect"]], lead);
+      const limit = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt").reduce((n2, t) => n2 + t[1] - t[0], 0);
+      const follows = id != null && open?.activated && !lineStart;
+      const old = legacy && OLDSTART.test(str) && /,/.test(p2);
+      if (aside) {
+        join = id != null;
+        kind = "aside";
+        tags = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt");
+      } else if (limit > str.length * 0.6) {
+        join = id != null && /\bthis effect\b/i.test(q2) && !lineStart;
+        tags = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt");
+      } else if (SUMMON.some((re2) => re2.test(q2))) {
+        tags = [[0, str.length, "summon"]];
+      } else if (LOCK.some((re2) => re2.test(q2)) || tags.some((t) => t[2] === "restrict" && t[1] - t[0] > str.length * 0.8)) {
+        tags = tags.filter((t) => t[2] !== "restrict" && t[2] !== "conj");
+        tags.push([0, str.length, "restrict"]);
+      } else if (follows && (FOLLOW.test(str) || /\bthis effect\b/i.test(q2))) {
+        join = true;
+        if (FOLLOW.test(str)) ranges.push([0, str.length, "effect"]);
+        else tags = tags.filter((t) => t[2] !== "conj");
+      } else if (old) {
+        tags = tags.filter((t) => t[2] !== "conj");
+        const m2 = p2.match(/^When\b[^.]*?, you can\b/);
+        if (m2) tags.push([0, m2[0].length, "trigger"], [0, m2[0].length, "timing"]);
+      } else if (oneShot) {
+        if (ACT.test(str) && !/^Activate\b/.test(str)) ranges.push([0, str.length, "effect"]);
+        else tags = tags.filter((t) => t[2] !== "conj");
+      } else if (/^Activate (?:this card|only)\b/.test(str)) tags = tags.filter((t) => t[2] !== "conj");
+      else if (section === "main" || section === "pendulum") {
+        tags = tags.filter((t) => t[2] !== "conj");
+        tags.push([0, str.length, "continuous"]);
+      }
+    }
+    const target = join ? id : block(kind);
+    push(target, pieces(str, ranges, tags));
+    return {
+      id: target,
+      activated: activated || ranges.some((r) => r[2] === "effect"),
+      ended: semi >= 0 && !str.slice(semi + 1).trim() || colon >= 0 && !str.slice(colon + 1).trim(),
+      lists: /\b(?:these|the following|following)\b/i.test(colon >= 0 ? q2.slice(colon) : q2) ? "body" : /\b(?:these|the following)\b/i.test(q2) ? "condition" : null,
+      continuous: tags.some((t) => t[2] === "continuous")
+    };
+  }
+  for (const line of text.split(/(\r?\n)/)) {
+    if (!line) continue;
+    if (/^\r?\n$/.test(line)) {
+      push(-1, [{ text: line, part: null, cats: [], kind: "break" }]);
+      continue;
+    }
+    const trimmed = line.trim();
+    if (!trimmed) {
+      push(-1, [{ text: line, part: null, cats: [] }]);
+      continue;
+    }
+    const head = trimmed.match(/^\[\s*(Pendulum Effect|Monster Effect|Flavor Text)\s*\]$/i);
+    if (head) {
+      section = /pendulum/i.test(head[1]) ? "pendulum" : /flavor/i.test(head[1]) ? "flavor" : type & T2.NORMAL ? "flavor" : "main";
+      first = true;
+      open = null;
+      plain("header", line);
+      continue;
+    }
+    if (/^-{5,}$/.test(trimmed)) {
+      plain("header", line);
+      open = null;
+      continue;
+    }
+    if (/^\*/.test(trimmed)) {
+      plain("note", line);
+      continue;
+    }
+    if (section === "flavor") {
+      plain("flavor", line);
+      continue;
+    }
+    const { q: q2, p: p2 } = scan(line);
+    const dot = trimmed.match(/^(?:●|•|[①-⑳])\s*/);
+    if (dot) {
+      const at3 = line.indexOf(dot[0]) + dot[0].length, body = line.slice(at3);
+      const id2 = block("bullet", open?.id);
+      push(id2, [{ text: line.slice(0, at3), part: null, cats: [], kind: "mark" }]);
+      const { q: bq, p: bp } = scan(body);
+      const role = open?.lists === "condition" ? "condition" : open?.activated && (open.lists || open.ended) ? "effect" : open?.continuous && open.lists ? "continuous" : null;
+      const colon = [...bp].findIndex((ch, i) => ch === ":" && (i + 1 === bp.length || bp[i + 1] === " "));
+      if (colon >= 0 && colon < 26 && !/^(?:If|When|During|Once|You|At|Each|\()/.test(body)) {
+        push(id2, [{ text: body.slice(0, colon + 1), part: null, cats: [], kind: "label" }]);
+        const rest = body.slice(colon + 1);
+        push(id2, pieces(rest, role && role !== "continuous" ? [[0, rest.length, role]] : [], role === "continuous" ? [[0, rest.length, "continuous"]] : []));
+      } else if (colon >= 0 || bp.includes(";")) {
+        const keep = open;
+        const r = sentence2(body, bq, bp, null, true);
+        for (const s of segments) if (s.effect === r.id) s.effect = id2;
+        Object.assign(blocks[id2], { cats: [.../* @__PURE__ */ new Set([...blocks[id2].cats, ...blocks[r.id].cats])], parts: [.../* @__PURE__ */ new Set([...blocks[id2].parts, ...blocks[r.id].parts])] });
+        blocks[r.id].kind = "merged";
+        open = keep;
+      } else {
+        const tags = tagSpans(bq, role === "effect" ? [[0, body.length, "effect"]] : [], { trigger: false }).filter((t) => role === "effect" || t[2] !== "conj");
+        if (role === "continuous") tags.push([0, body.length, "continuous"]);
+        push(id2, pieces(body, role && role !== "continuous" ? [[0, body.length, role]] : [], tags));
+      }
+      continue;
+    }
+    if (extra && first && section === "main" && !/[:;]/.test(p2) && !/\.\s/.test(p2.trim()) && !/^\(/.test(trimmed)) {
+      first = false;
+      push(block("materials"), pieces(line, [], [[line.length - line.trimStart().length, line.trimEnd().length, "summon"]]));
+      continue;
+    }
+    if (!/^\(/.test(trimmed)) first = false;
+    let at2 = 0, id = null, lineStart = true;
+    for (const [a, b2] of sentences(q2, p2)) {
+      if (a > at2) push(id ?? -1, [{ text: line.slice(at2, a), part: null, cats: [] }]);
+      const r = sentence2(line.slice(a, b2), q2.slice(a, b2), p2.slice(a, b2), id, lineStart);
+      if (blocks[r.id].kind !== "aside") open = r;
+      id = r.id;
+      at2 = b2;
+      lineStart = false;
+    }
+    if (at2 < line.length) push(id ?? -1, [{ text: line.slice(at2), part: null, cats: [] }]);
+  }
+  return { segments, blocks: blocks.filter((b2) => b2.kind !== "merged"), legacy, speed };
+}
+
+// board-effects.js
+function effectLinkTargets(seq, marker) {
+  const out = [], add = (bit, to) => {
+    if (marker & bit && to != null) out.push(to);
+  };
+  if (seq < 5) {
+    add(8, seq > 0 ? seq - 1 : null);
+    add(32, seq < 4 ? seq + 1 : null);
+    add(64, seq === 2 ? 5 : seq === 4 ? 6 : null);
+    add(128, seq === 1 ? 5 : seq === 3 ? 6 : null);
+    add(256, seq === 0 ? 5 : seq === 2 ? 6 : null);
+  } else {
+    const mid = seq === 5 ? 1 : 3;
+    add(1, mid - 1);
+    add(2, mid);
+    add(4, mid + 1);
+  }
+  return out;
+}
+var EFFECT_LAYOUT = /number of monsters (?:it|this card) points to|\bco-linked\b|while this card points to/i;
+function effectLayoutCard(c) {
+  return !!c && !!(c.type & 67108864) && EFFECT_LAYOUT.test(c.text || "");
+}
+function effectLayout(slots, lookup2) {
+  if (!slots.some((c) => c && !(c.position & 10) && effectLayoutCard(lookup2(c.code)))) return null;
+  return slots.map((c) => c ? c.code : 0);
+}
+function effectLinks(frame, lookup2) {
+  const zones = frame.zones ?? (Array.isArray(frame.m) ? frame.m.map((x2) => x2 ? x2[0] : 0) : null);
+  if (!zones) return null;
+  const codes = zones.filter(Boolean), mons = frame.monsters || [];
+  if (codes.length !== mons.length || codes.some((x2, i) => x2 !== mons[i])) return null;
+  const marks = zones.map((id) => {
+    if (!id) return 0;
+    const c = lookup2(id);
+    return !c ? null : c.type & 67108864 ? c.link_marker ?? null : 0;
+  });
+  if (marks.some((m2) => m2 == null)) return null;
+  const out = /* @__PURE__ */ new Map();
+  let n2 = 0;
+  zones.forEach((id, seq) => {
+    if (!id) return;
+    const to = marks[seq] ? effectLinkTargets(seq, marks[seq]) : [];
+    out.set(n2++, { seq, id, max: to.length, to: to.filter((s) => zones[s]).length, co: to.filter((s) => marks[s] && effectLinkTargets(s, marks[s]).includes(seq)).length });
+  });
+  return out;
+}
+var EFFECT_KINDS = { Link: 67108864, Fusion: 64, Synchro: 8192, Xyz: 8388608, Ritual: 128, Pendulum: 16777216, Tuner: 4096, Effect: 32, Normal: 16 };
+var EFFECT_ATTRS = ["EARTH", "WATER", "FIRE", "WIND", "LIGHT", "DARK", "DIVINE"];
+var EFFECT_RACES = ["Warrior", "Spellcaster", "Fairy", "Fiend", "Zombie", "Machine", "Aqua", "Pyro", "Rock", "Winged Beast", "Plant", "Insect", "Thunder", "Dragon", "Beast", "Beast-Warrior", "Dinosaur", "Fish", "Sea Serpent", "Reptile", "Psychic", "Divine-Beast", "Creator God", "Wyrm", "Cyberse", "Illusion"];
+function effectControl(s, mine, self2) {
+  const types = s.match(/(\d+) or more different Monster Types on your field/i);
+  if (types) {
+    if (mine.some((x2) => x2.c.race == null)) return null;
+    const have2 = new Set(mine.map((x2) => Number(x2.c.race))).size, need2 = Number(types[1]);
+    return { kind: "sk\u0142ad pola", ok: have2 >= need2, have: have2, need: need2, label: "r\xF3\u017Cne Typy potwor\xF3w " + have2 + "/" + need2 };
+  }
+  const m2 = s.match(/\b(?:if|while|and) you control (an?|another|\d+) ((?:(?:"[^"]+"|[\w-]+) )*?)(monsters?)(?:\(s\))?((?: that mentions "[^"]+" as material)?)/i);
+  if (!m2) return null;
+  const tests = [];
+  for (const t of m2[2].match(/"[^"]+"|Link-\d+ or higher|Winged Beast|Sea Serpent|Creator God|[\w-]+/g) || []) {
+    if (t[0] === '"') {
+      const q2 = t.slice(1, -1);
+      tests.push((c) => (c.name || "").includes(q2));
+    } else if (/^Link-\d+ or higher$/.test(t)) {
+      const n2 = Number(t.match(/\d+/)[0]);
+      tests.push((c) => !!(c.type & 67108864) && c.level >= n2);
+    } else if (EFFECT_KINDS[t]) tests.push((c) => !!(c.type & EFFECT_KINDS[t]));
+    else if (EFFECT_ATTRS.includes(t)) {
+      const b2 = 1 << EFFECT_ATTRS.indexOf(t);
+      tests.push((c) => !!(c.attribute & b2));
+    } else if (EFFECT_RACES.includes(t)) {
+      if (mine.some((x2) => x2.c.race == null)) return null;
+      const b2 = 2 ** EFFECT_RACES.indexOf(t);
+      tests.push((c) => !!(Number(c.race) & b2));
+    } else return null;
+  }
+  const mention = m2[4].match(/"([^"]+)"/)?.[1];
+  if (mention) tests.push((c) => (c.text || "").includes('"' + mention + '"'));
+  const need = /^\d+$/.test(m2[1]) ? Number(m2[1]) : 1;
+  const have = mine.filter((x2) => !(m2[1] === "another" && x2.at === self2) && tests.every((f) => f(x2.c))).length;
+  return { kind: "kontrola", ok: have >= need, have, need, label: "kontrolujesz " + (m2[1] === "another" ? "innego " : "") + (m2[2] + m2[3] + m2[4]).trim() + " " + Math.min(have, need) + "/" + need };
+}
+function boardEffects(frame, lookup2) {
+  const interactions = [], towers = [], protection = [], notes = [], conditions = [], used = /* @__PURE__ */ new Set();
+  const down = [...frame.facedown || []], sources = [];
+  for (const [key3, zone] of [["monsters", "pole"], ["spells", "pole"], ["hand", "r\u0119ka"], ["grave", "GY"], ["banished", "wygnanie"]]) {
+    ;
+    (frame[key3] || []).forEach((id, at2) => {
+      const i = zone === "pole" ? down.indexOf(id) : -1;
+      if (i >= 0) down.splice(i, 1);
+      const c = lookup2(id);
+      if (!c) {
+        notes.push({ id, zone, kind: "brak danych", condition: "Pomini\u0119to kart\u0119." });
+        return;
+      }
+      sources.push({ id, c, zone: i < 0 ? zone : "set", key: key3, at: at2 });
+    });
+  }
+  const field = sources.filter((x2) => x2.zone === "pole"), gy = sources.filter((x2) => x2.zone === "GY");
+  const world2 = field.some(({ c }) => c.name === "Toon World" || /name becomes "Toon World" while in the Field Zone/i.test(c.text));
+  const toon = ({ c, zone }) => !!(c.type & 4194304) || zone === "pole" && world2 && /treated as a Toon monster while "Toon World"/i.test(c.text);
+  const scan2 = [...field, ...gy].some(toon) && [...field, ...gy].some(({ c }) => c.type & 2 && /\bToon\b/.test(c.name));
+  const cat2 = 72921536, chimera = 1769875, shuraig2 = 99726621;
+  const revive = gy.some((x2) => x2.id === chimera) && gy.some((x2) => x2.id === cat2);
+  const others = field.filter((x2) => x2.key === "monsters").length - 1;
+  const links = effectLinks(frame, lookup2);
+  const mine = field.filter((x2) => x2.key === "monsters").map(({ c, at: at2 }) => ({ c, at: at2 }));
+  const POINTS = /number of monsters (?:it|this card) points to/i;
+  const pointed = (text, s) => POINTS.test(text) ? Number(s.match(/^\s*●\s*(\d+)\+?\s*:/)?.[1] || 0) : 0;
+  const route = "Chimera w GY: wygnaj j\u0105 i przywo\u0142aj Animimicat (Beast) z GY.";
+  for (const { id, c, zone, key: key3, at: at2 } of sources) {
+    let add = function(kind, condition, limit = true) {
+      const token = (c.alias || id) + ":" + kind;
+      if (limit && used.has(token)) return;
+      if (limit) used.add(token);
+      interactions.push({ ...row(kind, condition), worth: kind === "negacja" ? 3 : kind === "lock" ? 2 : 2.5 });
+    };
+    const text = c.text || "", trap = !!(c.type & 4), quickSpell = !!(c.type & 2 && c.type & 65536);
+    const row = (kind, condition) => ({ id, zone, kind, condition });
+    const note = (condition) => notes.push(row("poza licznikiem", condition));
+    const link = zone === "pole" && key3 === "monsters" && links ? links.get(at2) : null;
+    const points = link ? link.to : others;
+    const cond = (x2) => {
+      if (!conditions.some((y) => y.id === id && y.at === at2 && y.zone === zone && y.label === x2.label)) conditions.push({ id, zone, at: at2, ...x2 });
+    };
+    if (zone === "pole" && key3 === "monsters" && POINTS.test(text)) {
+      const need = Math.max(0, ...[...text.matchAll(/●\s*(\d+)\+?\s*:/g)].map((x2) => Number(x2[1])));
+      if (need) cond({
+        kind: "wskazuje",
+        ok: points >= need,
+        have: Math.min(points, need),
+        need,
+        exact: !!link,
+        label: "wskazuje " + (link ? "" : "\u2264") + Math.min(points, need) + "/" + need + " potwor\xF3w" + (link ? "" : " (strefy nieznane)")
+      });
+    }
+    if (zone === "pole" && key3 === "monsters") {
+      const full = /(?:^|[.\n]\s*)(?:This card is )?unaffected by (?:all |any )?(?:other )?cards?'? effects?\.(?:\s|$)/i;
+      if (full.test(text)) towers.push(row("pe\u0142na niewra\u017Cliwo\u015B\u0107", text.match(full)[0].trim().replace(/^\.\s*/, "")));
+      else for (const s of text.split(/(?<=\.)\s+|\n/)) {
+        if (pointed(text, s) > points) continue;
+        if (/unaffected by/i.test(s)) protection.push(row("odporno\u015B\u0107 cz\u0119\u015Bciowa lub warunkowa", s));
+        else if (/cannot be (?:targeted|destroyed)|(?:cannot|neither player can) target this card/i.test(s)) protection.push(row("ochrona", s));
+      }
+    }
+    if (zone === "set" && !(trap || quickSpell)) continue;
+    if (zone === "pole" && (quickSpell || trap && !(c.type & 131072))) continue;
+    if (id === cat2) {
+      if (zone === "pole" || zone === "GY" && revive) {
+        const path = zone === "GY" ? route + " " : "";
+        if (world2) add("usuwanie", path + "Main Phase: przy Toon World po\u015Bwi\u0119\u0107 potwora rywala. Potrzebny legalny potw\xF3r z r\u0119ki lub talii wymieniaj\u0105cy Toon World.");
+        else note(path + "Bez Toon World nie po\u015Bwi\u0119ci potwora rywala.");
+      }
+      continue;
+    }
+    if (id === chimera && zone === "GY") {
+      note((revive ? route + " " : "") + "Samo przywo\u0142anie nie zak\u0142\xF3ca gry.");
+      continue;
+    }
+    if (zone === "pole" && id === shuraig2) {
+      const enabler = field.some((x2) => x2.id === 52331012) || sources.some((x2) => x2.id === 40975243 && x2.zone === "set");
+      if (revive || enabler) add("wygnanie", (revive ? route : "Rugal lub Revolt: potrzebne legalne przywo\u0142anie Beast, Beast-Warrior lub Winged Beast.") + " Po przywo\u0142aniu innego takiego potwora wygnaj kart\u0119 z pola.");
+      else note("Brak rozpoznanego przywo\u0142ania Beast, Beast-Warrior lub Winged Beast w turze rywala.");
+      continue;
+    }
+    if (zone === "pole" && id === 8915275) {
+      add("usuwanie z GY", "Raz na tur\u0119: wybierz kart\u0119 w GY rywala i od\u0142\xF3\u017C na sp\xF3d talii.", false);
+      continue;
+    }
+    if (zone === "pole" && id === 65711558) {
+      add("usuwanie", "Wy\u015Blij kart\u0119 z r\u0119ki lub pola do GY. Zwr\xF3\u0107 odkryt\u0105 kart\u0119 rywala do r\u0119ki.");
+      continue;
+    }
+    if (zone === "set" && id === 53094821) {
+      if (world2 && field.some(toon)) add("negacja", "Toon World i potw\xF3r Toon na polu. W odpowiedzi na aktywacj\u0119 S/T lub efektu potwora: zaneguj i zniszcz.");
+      else note("Potrzeba Toon World i potwora Toon na polu.");
+      continue;
+    }
+    if ((zone === "set" || zone === "pole") && id === 34298391) {
+      if (scan2) add("negacja", "Potw\xF3r Toon i czar Toon na polu lub w GY. Zadeklaruj nazw\u0119 spoza aktywacji w tym \u0142a\u0144cuchu. Tylko aktywowane efekty, dop\xF3ki Mind Scan jest odkryty, do ko\u0144ca tury.");
+      else note("Potrzeba potwora Toon i czaru Toon na polu lub w GY.");
+      continue;
+    }
+    const { blocks, segments } = parsePsct(text, c.type);
+    const hard = blocks.some((b2) => b2.cats.includes("hopt"));
+    for (const block of blocks) {
+      const parts = segments.filter((s2) => s2.effect === block.id), s = parts.map((p2) => p2.text).join("").trim();
+      const effect = parts.filter((p2) => p2.part === "effect").map((p2) => p2.text).join("") || s.split(/[:;]/).at(-1);
+      const hand = /discard this card|(?:send|banish|reveal) this card from your hand/i.test(s);
+      const grave = /this card (?:from|in) your GY/i.test(s), away = /while (?:this card is )?banished|this banished card/i.test(s);
+      const handTrap = zone === "r\u0119ka" && trap && /activate this card from your hand/i.test(text) && (!/If you control no cards/i.test(text) || !sources.some((x2) => x2.zone === "pole" || x2.zone === "set"));
+      if (zone === "r\u0119ka" ? !(hand || handTrap) : zone === "GY" ? !grave : zone === "wygnanie" ? !away : hand || grave || away) continue;
+      if (/during your (?:own )?(?:turn|main|end|standby|draw)|if this card is (?:sent|banished|special summoned)/i.test(s)) continue;
+      const fast = trap || quickSpell || block.cats.includes("quick") || /opponent's (?:turn|main phase)|when (?:your opponent|an? .*activates)|if your opponent|when a monster declares/i.test(s);
+      const lock = /cards cannot be added from|(?:your opponent cannot|neither player can) (?:activate|special summon|add|banish|draw|summon|attack)/i.test(effect);
+      if (!fast && !(lock && zone === "pole" && !/[:;]/.test(s))) continue;
+      if (/special summon.*(?:negate (?:its|their) effects|return it to the hand)/i.test(effect)) continue;
+      if (/discard 1 card/i.test(s) && !frame.hand?.length) continue;
+      if (zone === "pole" && pointed(text, s) > points) {
+        note("Efekt wymaga " + pointed(text, s) + " wskazywanych potwor\xF3w; " + (link ? "karta wskazuje: " + points : "innych odkrytych potwor\xF3w na polu: " + others) + ".");
+        continue;
+      }
+      const kind = /\bnegate\b/i.test(effect) ? "negacja" : lock ? "lock" : /opponent|on the field|either GY/i.test(s) && /\b(?:destroy|banish|shuffle|return|take control|place .*bottom|send .*to the GY)\b/i.test(effect) ? "usuwanie" : null;
+      if (kind) {
+        if (link && /co-linked to this card/i.test(s)) {
+          cond({ kind: "co-link", ok: link.co > 0, have: link.co, need: 1, exact: true, label: "wzajemnie zlinkowane: " + link.co });
+          if (!link.co) {
+            note("Efekt dzia\u0142a na tyle kart, ile potwor\xF3w jest wzajemnie zlinkowanych z t\u0105 kart\u0105; teraz 0.");
+            continue;
+          }
+        }
+        const need = zone === "pole" ? effectControl(s, mine, key3 === "monsters" ? at2 : -1) : null;
+        if (need) {
+          cond({ ...need, exact: true });
+          if (!need.ok) {
+            note("Warunek niespe\u0142niony: " + need.label + ".");
+            continue;
+          }
+        }
+        add(kind, handTrap || /any of these effects/i.test(s) ? text : s, hard || kind === "lock");
+        break;
+      }
+    }
+  }
+  return { interactions, towers, protection, notes, conditions };
+}
+
 // engine.js
 var lib = await Te({ sync: true });
 function read(file) {
@@ -2503,9 +3034,9 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     lib.startDuel(h);
     const zone = (location, flags = 1, p2 = 0) => lib.duelQueryLocation(h, { controller: p2, location, flags }).filter(Boolean);
     const snapshot = (p2 = 0) => {
-      const monsters = zone(4, 3, p2), spells = zone(8, 3, p2);
+      const slots = lib.duelQueryLocation(h, { controller: p2, location: 4, flags: 3 }), monsters = slots.filter(Boolean), spells = zone(8, 3, p2);
       const ids2 = (cards) => cards.map((c) => c.code);
-      return {
+      const board = {
         monsters: ids2(monsters),
         spells: ids2(spells),
         hand: ids2(zone(2, 1, p2)),
@@ -2513,6 +3044,9 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
         banished: ids2(zone(32, 1, p2)),
         facedown: ids2([...monsters, ...spells].filter((c) => c.position & 10))
       };
+      const zones = effectLayout(slots, card);
+      if (zones) board.zones = zones;
+      return board;
     };
     const layout = (p2 = 0) => {
       const slots = (location) => lib.duelQueryLocation(h, { controller: p2, location, flags: 3 }).map((c) => c ? [c.code, c.position] : null);
@@ -2861,7 +3395,11 @@ function choices(m2, deck, want) {
       return [];
   }
 }
-var equal = (a, b2) => JSON.stringify(a) === JSON.stringify(b2);
+var unzoned = (x2) => {
+  const { zones, ...rest } = x2;
+  return rest;
+};
+var equal = (a, b2) => JSON.stringify(a) === JSON.stringify(b2) || !!a && !!b2 && typeof a === "object" && typeof b2 === "object" && "zones" in a !== "zones" in b2 && JSON.stringify(unzoned(a)) === JSON.stringify(unzoned(b2));
 function turnBoard() {
   const w2 = { board: null, feed(messages, snapshot) {
     if (!w2.board && messages.some((m2) => m2.type === z.NEW_TURN && m2.player === 1)) w2.board = snapshot();
@@ -2972,420 +3510,6 @@ function covers(found, goal) {
     left.splice(i, 1);
     return true;
   });
-}
-
-// psct.js
-var T2 = { SPELL: 2, TRAP: 4, NORMAL: 16, EFFECT: 32, FUSION: 64, RITUAL: 128, SYNCHRO: 8192, QUICK: 65536, CONT: 131072, EQUIP: 262144, FIELD: 524288, COUNTER: 1048576, XYZ: 8388608, PEND: 16777216, LINK: 67108864 };
-function scan(s) {
-  const even = (s.match(/"/g) || []).length % 2 === 0;
-  let q2 = "", p2 = "", quoted = false, depth = 0;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (ch === '"' && even) {
-      quoted = !quoted;
-      q2 += ch;
-      p2 += ch;
-    } else if (quoted) {
-      q2 += "q";
-      p2 += "q";
-    } else if (ch === "(") {
-      depth++;
-      q2 += ch;
-      p2 += depth > 1 ? "p" : ch;
-    } else if (ch === ")" && depth) {
-      depth--;
-      q2 += ch;
-      p2 += depth ? "p" : ch;
-    } else {
-      q2 += ch;
-      p2 += depth ? "p" : ch;
-    }
-  }
-  return { q: q2, p: p2 };
-}
-var SHORT = /(?:^|[\s(])(?:[A-Z]|vs|etc|No|Lv|Mr|Mrs|Dr|St|Jr|e\.g|i\.e)$/;
-function sentences(q2, p2) {
-  const out = [];
-  let from = 0;
-  while (from < p2.length && /\s/.test(p2[from])) from++;
-  for (let i = from; i < p2.length; i++) {
-    const stop = ".!?".includes(p2[i]) || p2[i] === ")" && q2[i - 1] === ".";
-    if (!stop) continue;
-    if (p2[i] === "." && SHORT.test(p2.slice(from, i))) continue;
-    const rest = p2.slice(i + 1), gap = rest.match(/^\s*/)[0].length;
-    if (rest.length > gap && (!gap || !/[A-Z"(●•①-⑳]/.test(rest[gap]))) continue;
-    out.push([from, i + 1]);
-    from = i + 1 + gap;
-    i = from - 1;
-  }
-  if (from < p2.length) out.push([from, p2.trimEnd().length]);
-  return out.filter(([a, b2]) => b2 > a);
-}
-var all = (re2, s) => [...s.matchAll(re2)].map((m2) => [m2.index, m2.index + m2[0].length]);
-var overlaps = (a, list2) => list2.some((b2) => a[0] < b2[1] && b2[0] < a[1]);
-var SUMMON = [
-  /^Cannot be (?:Normal|Special|Tribute|Flip|Fusion|Synchro|Xyz|Link|Ritual|Pendulum) Summoned/,
-  /^Cannot be (?:Normal Summoned\/)?Set\b/,
-  /^Must (?:first )?be (?:either )?(?:Normal|Special|Tribute|Fusion|Synchro|Xyz|Link|Ritual|Pendulum) Summoned/,
-  /^This card (?:can only|cannot|can) be (?:Normal|Special|Tribute|Ritual|Fusion|Synchro|Xyz|Link) Summoned/,
-  /^You can (?:also )?(?:Normal |Special |Tribute |Ritual |Fusion |Synchro |Xyz |Link )?Summon this card\b/,
-  /^To (?:Normal|Special|Tribute|Ritual|Fusion|Synchro|Xyz|Link) Summon this card\b/,
-  /^For this card's (?:Fusion|Synchro|Xyz|Link|Ritual) Summon\b/,
-  /^Requires? \d+ Tributes?\b/,
-  /\bSpecial Summon this card \(from (?:your|the|either) [^)]*\)/
-];
-var LOCK = [/^(?:You|Your opponent|Neither player|Both players|Each player) (?:cannot|can only)\b/, /^(?:This card |It )?[Cc]annot (?:attack|be used as|declare|be Tributed)\b/];
-var FOLLOW = /^(?:It|They|That|Those|Then|If you do|If it does|Also|After that|Otherwise|This turn|Until|When this effect resolves)\b/;
-var ACT = /^(?:Add|Send|Destroy|Special Summon|Normal Summon|Fusion Summon|Ritual Summon|Synchro Summon|Xyz Summon|Link Summon|Draw|Target|Banish|Negate|Excavate|Return|Shuffle|Set|Take|Look|Reveal|Discard|Tribute|Change|Equip|Place|Pay|Apply|Declare|Each player|Both players|Inflict|Gain|Roll|Toss|Select|Choose|Detach|Attach|Move|Switch|Halve|Double|Remove|Flip)\b/;
-var OLD = /\b(?:removed? from play|side of the field|Graveyard|successfully|Spell or Trap Cards?|Monster Card Zone)\b|-Type\b/;
-var OLDSTART = /^(?:When|If|Once per turn,|FLIP|During|Each time|At the|You can (?:Tribute|discard|pay|remove|send|banish|offer))\b/;
-var STATE = /^If (?:(?:you|your opponent|either player|neither player|both players) (?:control|controls|have|has)\b|there (?:is|are)\b|(?:this card|it) is in\b)/;
-var EVENT = /^(?:If|When|Each time|At the (?:start|end) of|During (?:the|each|your|your opponent's) (?:End|Standby|Draw) Phase)\b/;
-function tagSpans(q2, ranges, lead) {
-  const tags = [];
-  const hard = [], soft = [];
-  for (const m2 of q2.matchAll(/\b(?:but )?you can only (?:use|activate|apply|gain|(?:\w+ )?Summon) [^.;:()]*?\b(?:once|twice|thrice) (?:per|during|while|each) [^.;:()]*|\bYou can only (?:activate|use|control|(?:\w+ )?Summon) (?:1|one) [^.;:(),]*?\bper turn\b|\b(?:This effect|Each effect|This card's effect) can (?:only be|be) (?:used|activated) (?:only )?once [^.;:()]*/gi)) {
-    const span = [m2.index, m2.index + m2[0].length];
-    (/"/.test(m2[0]) || / (?:1|one) /.test(m2[0]) && /per turn$/i.test(m2[0]) ? hard : soft).push(span);
-  }
-  for (const span of all(/\b(?:once|twice|thrice) per (?:turn|Chain|Duel|Battle Phase)\b/gi, q2)) if (!overlaps(span, hard) && !overlaps(span, soft)) soft.push(span);
-  for (const s of hard) tags.push([...s, "hopt"]);
-  for (const s of soft) tags.push([...s, "sopt"]);
-  const limits2 = [...hard, ...soft];
-  const locks = [];
-  for (const re2 of [
-    /\b(?:you|your opponent|neither player|both players|each player|they|players) (?:cannot|can only|can also only)\b[^.;:]*?(?:for the rest of th(?:is|e) (?:turn|Duel)|the turn you activate[^.,;:]*|until the end of [^.,;:]*?turn|this turn\b)(?:, except [^.;:]*)?/gi,
-    /\bfor the rest of th(?:is|e) (?:turn|Duel)[^.;:]*?\b(?:cannot|can only)\b[^.;:]*/gi,
-    /\bneither player can\b[^.;:]*/gi,
-    /\b(?:you|your opponent) cannot\b[^.;:]*?, except [^.;:]*/gi
-  ])
-    for (const span of all(re2, q2)) if (!overlaps(span, limits2) && !overlaps(span, locks)) locks.push(span);
-  for (const s of locks) tags.push([...s, "restrict"]);
-  for (const m2 of q2.matchAll(/\btarget(?:ing)? (?:(?:up to|exactly|a total of|any number of) )?(?:\d+|an?|that|the|those|all|both|your|their|this)\b[^;:.]*?(?=;|:|\.|, then\b|, and if\b|, also\b|$)/gi)) {
-    if (/\battacks?\b/i.test(m2[0]) || /\b(?:cannot|must) $/i.test(q2.slice(0, m2.index))) continue;
-    tags.push([m2.index, m2.index + m2[0].length, "target"]);
-  }
-  for (const s of all(/\b(?:that|those|the|both|either|first|second|same) targets?\b|\bthe targeted (?:monster|card)s?\b/gi, q2)) if (!tags.some((t) => t[2] === "target" && overlaps(s, [t]))) tags.push([...s, "target"]);
-  for (const s of all(/\(Quick Effect\)|\bduring either player's (?:turn|\w+ (?:Phase|Step))/gi, q2)) tags.push([...s, "quick"]);
-  const zones = ranges.filter((r) => r[2] !== "condition");
-  const inside = (s) => zones.some((z2) => s[0] >= z2[0] && s[1] <= z2[1]) && !overlaps(s, limits2);
-  const joins = [];
-  for (const re2 of [
-    /\balso,? after that\b,?/gi,
-    /\band if (?:you do|it does)\b,?/gi,
-    /(?<![a-z] )\bthen\b,?/gi,
-    /(?<=, )also\b,?|\balso,/gi,
-    /\band(?= (?:destroy|draw|discard|banish|send|add|return|shuffle|negate|inflict|gain|take|place|change|equip|reveal|excavate|tribute|detach|attach|set|special summon)\b)/gi
-  ])
-    for (const s of all(re2, q2)) if (inside(s) && !overlaps(s, joins)) joins.push(s);
-  for (const s of joins) tags.push([...s, "conj"]);
-  const cond = ranges.find((r) => r[2] === "condition");
-  if (cond && lead.trigger) {
-    const text = q2.slice(cond[0], cond[1]).replace(/^Once per (?:turn|Chain|Duel|Battle Phase),? /, "");
-    const fast = tags.some((t) => t[2] === "quick");
-    if (!fast && EVENT.test(text) && !STATE.test(text) && !/^When this card is activated/.test(text)) {
-      tags.push([cond[0], cond[1], "trigger"]);
-      if (/^When\b/.test(text) && /^\s*You can\b/.test(q2.slice(cond[1]))) tags.push([cond[0], cond[1], "timing"]);
-    }
-  }
-  return tags;
-}
-function pieces(text, ranges, tags) {
-  const cuts = /* @__PURE__ */ new Set([0, text.length]);
-  for (const [a, b2] of [...ranges, ...tags]) {
-    cuts.add(a);
-    cuts.add(b2);
-  }
-  const at2 = [...cuts].filter((x2) => x2 >= 0 && x2 <= text.length).sort((a, b2) => a - b2), out = [];
-  for (let i = 0; i < at2.length - 1; i++) {
-    const a = at2[i], b2 = at2[i + 1];
-    const part = ranges.find((r) => a >= r[0] && b2 <= r[1])?.[2] || null;
-    const cats = [...new Set(tags.filter((t) => a >= t[0] && b2 <= t[1]).map((t) => t[2]))];
-    const raw = text.slice(a, b2), body = raw.trimStart(), pad = raw.length - body.length;
-    if (pad) out.push({ text: raw.slice(0, pad), part: null, cats: [] });
-    if (body) out.push({ text: body, part, cats });
-  }
-  return out;
-}
-function parsePsct(text, type = 0) {
-  text = String(text ?? "");
-  const segments = [], blocks = [];
-  const spell = type & T2.SPELL, trap = type & T2.TRAP;
-  const oneShot = spell && !(type & (T2.CONT | T2.EQUIP | T2.FIELD)) || trap && !(type & T2.CONT);
-  const extra = !spell && !trap && type & (T2.FUSION | T2.SYNCHRO | T2.XYZ | T2.LINK);
-  const whole = scan(text).p;
-  const marked = /[:;]/.test(whole.replace(/^\[.*\]$/gm, ""));
-  const legacy = !marked && !(type & T2.NORMAL && !(type & T2.PEND)) && OLD.test(text);
-  const speed = trap ? type & T2.COUNTER ? "counter" : "trap" : spell && type & T2.QUICK ? "quickplay" : null;
-  let section = type & T2.NORMAL && !(type & T2.PEND) && !spell && !trap ? "flavor" : "main", first = true, colonSeen = false;
-  let open = null;
-  const block = (kind, parent) => {
-    blocks.push({ id: blocks.length, kind, cats: [], parts: [], ...parent == null ? {} : { parent } });
-    return blocks.length - 1;
-  };
-  const push = (id, list2) => {
-    for (const s of list2) {
-      segments.push({ ...s, effect: id });
-      if (id < 0) continue;
-      const b2 = blocks[id];
-      for (const k of s.cats) if (!b2.cats.includes(k)) b2.cats.push(k);
-      if (s.part && !b2.parts.includes(s.part)) b2.parts.push(s.part);
-    }
-  };
-  const plain = (kind, str) => push(block(kind), [{ text: str, part: null, cats: [] }]);
-  function sentence2(str, q2, p2, id, lineStart) {
-    const aside = /^\(.*\)$/.test(str.trim());
-    let colon = -1, semi = -1;
-    if (!aside) {
-      for (let i = 0; i < p2.length; i++) if (p2[i] === ":" && (i + 1 === p2.length || p2[i + 1] === " ")) {
-        colon = i;
-        break;
-      }
-      semi = p2.indexOf(";", colon + 1);
-    }
-    const ranges = [];
-    if (colon >= 0) ranges.push([0, colon + 1, "condition"]);
-    if (semi >= 0) ranges.push([colon + 1, semi + 1, "cost"]);
-    const activated = colon >= 0 || semi >= 0;
-    const tail = Math.max(colon, semi) + 1;
-    if (activated && str.slice(tail).trim()) ranges.push([tail, str.length, "effect"]);
-    let kind = "effect", join = false;
-    const lead = { trigger: !trap && !(oneShot && !colonSeen) };
-    if (colon >= 0) colonSeen = true;
-    let tags;
-    if (activated) tags = tagSpans(q2, ranges, lead);
-    else {
-      tags = tagSpans(q2, [[0, str.length, "effect"]], lead);
-      const limit = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt").reduce((n2, t) => n2 + t[1] - t[0], 0);
-      const follows = id != null && open?.activated && !lineStart;
-      const old = legacy && OLDSTART.test(str) && /,/.test(p2);
-      if (aside) {
-        join = id != null;
-        kind = "aside";
-        tags = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt");
-      } else if (limit > str.length * 0.6) {
-        join = id != null && /\bthis effect\b/i.test(q2) && !lineStart;
-        tags = tags.filter((t) => t[2] === "hopt" || t[2] === "sopt");
-      } else if (SUMMON.some((re2) => re2.test(q2))) {
-        tags = [[0, str.length, "summon"]];
-      } else if (LOCK.some((re2) => re2.test(q2)) || tags.some((t) => t[2] === "restrict" && t[1] - t[0] > str.length * 0.8)) {
-        tags = tags.filter((t) => t[2] !== "restrict" && t[2] !== "conj");
-        tags.push([0, str.length, "restrict"]);
-      } else if (follows && (FOLLOW.test(str) || /\bthis effect\b/i.test(q2))) {
-        join = true;
-        if (FOLLOW.test(str)) ranges.push([0, str.length, "effect"]);
-        else tags = tags.filter((t) => t[2] !== "conj");
-      } else if (old) {
-        tags = tags.filter((t) => t[2] !== "conj");
-        const m2 = p2.match(/^When\b[^.]*?, you can\b/);
-        if (m2) tags.push([0, m2[0].length, "trigger"], [0, m2[0].length, "timing"]);
-      } else if (oneShot) {
-        if (ACT.test(str) && !/^Activate\b/.test(str)) ranges.push([0, str.length, "effect"]);
-        else tags = tags.filter((t) => t[2] !== "conj");
-      } else if (/^Activate (?:this card|only)\b/.test(str)) tags = tags.filter((t) => t[2] !== "conj");
-      else if (section === "main" || section === "pendulum") {
-        tags = tags.filter((t) => t[2] !== "conj");
-        tags.push([0, str.length, "continuous"]);
-      }
-    }
-    const target = join ? id : block(kind);
-    push(target, pieces(str, ranges, tags));
-    return {
-      id: target,
-      activated: activated || ranges.some((r) => r[2] === "effect"),
-      ended: semi >= 0 && !str.slice(semi + 1).trim() || colon >= 0 && !str.slice(colon + 1).trim(),
-      lists: /\b(?:these|the following|following)\b/i.test(colon >= 0 ? q2.slice(colon) : q2) ? "body" : /\b(?:these|the following)\b/i.test(q2) ? "condition" : null,
-      continuous: tags.some((t) => t[2] === "continuous")
-    };
-  }
-  for (const line of text.split(/(\r?\n)/)) {
-    if (!line) continue;
-    if (/^\r?\n$/.test(line)) {
-      push(-1, [{ text: line, part: null, cats: [], kind: "break" }]);
-      continue;
-    }
-    const trimmed = line.trim();
-    if (!trimmed) {
-      push(-1, [{ text: line, part: null, cats: [] }]);
-      continue;
-    }
-    const head = trimmed.match(/^\[\s*(Pendulum Effect|Monster Effect|Flavor Text)\s*\]$/i);
-    if (head) {
-      section = /pendulum/i.test(head[1]) ? "pendulum" : /flavor/i.test(head[1]) ? "flavor" : type & T2.NORMAL ? "flavor" : "main";
-      first = true;
-      open = null;
-      plain("header", line);
-      continue;
-    }
-    if (/^-{5,}$/.test(trimmed)) {
-      plain("header", line);
-      open = null;
-      continue;
-    }
-    if (/^\*/.test(trimmed)) {
-      plain("note", line);
-      continue;
-    }
-    if (section === "flavor") {
-      plain("flavor", line);
-      continue;
-    }
-    const { q: q2, p: p2 } = scan(line);
-    const dot = trimmed.match(/^(?:●|•|[①-⑳])\s*/);
-    if (dot) {
-      const at3 = line.indexOf(dot[0]) + dot[0].length, body = line.slice(at3);
-      const id2 = block("bullet", open?.id);
-      push(id2, [{ text: line.slice(0, at3), part: null, cats: [], kind: "mark" }]);
-      const { q: bq, p: bp } = scan(body);
-      const role = open?.lists === "condition" ? "condition" : open?.activated && (open.lists || open.ended) ? "effect" : open?.continuous && open.lists ? "continuous" : null;
-      const colon = [...bp].findIndex((ch, i) => ch === ":" && (i + 1 === bp.length || bp[i + 1] === " "));
-      if (colon >= 0 && colon < 26 && !/^(?:If|When|During|Once|You|At|Each|\()/.test(body)) {
-        push(id2, [{ text: body.slice(0, colon + 1), part: null, cats: [], kind: "label" }]);
-        const rest = body.slice(colon + 1);
-        push(id2, pieces(rest, role && role !== "continuous" ? [[0, rest.length, role]] : [], role === "continuous" ? [[0, rest.length, "continuous"]] : []));
-      } else if (colon >= 0 || bp.includes(";")) {
-        const keep = open;
-        const r = sentence2(body, bq, bp, null, true);
-        for (const s of segments) if (s.effect === r.id) s.effect = id2;
-        Object.assign(blocks[id2], { cats: [.../* @__PURE__ */ new Set([...blocks[id2].cats, ...blocks[r.id].cats])], parts: [.../* @__PURE__ */ new Set([...blocks[id2].parts, ...blocks[r.id].parts])] });
-        blocks[r.id].kind = "merged";
-        open = keep;
-      } else {
-        const tags = tagSpans(bq, role === "effect" ? [[0, body.length, "effect"]] : [], { trigger: false }).filter((t) => role === "effect" || t[2] !== "conj");
-        if (role === "continuous") tags.push([0, body.length, "continuous"]);
-        push(id2, pieces(body, role && role !== "continuous" ? [[0, body.length, role]] : [], tags));
-      }
-      continue;
-    }
-    if (extra && first && section === "main" && !/[:;]/.test(p2) && !/\.\s/.test(p2.trim()) && !/^\(/.test(trimmed)) {
-      first = false;
-      push(block("materials"), pieces(line, [], [[line.length - line.trimStart().length, line.trimEnd().length, "summon"]]));
-      continue;
-    }
-    if (!/^\(/.test(trimmed)) first = false;
-    let at2 = 0, id = null, lineStart = true;
-    for (const [a, b2] of sentences(q2, p2)) {
-      if (a > at2) push(id ?? -1, [{ text: line.slice(at2, a), part: null, cats: [] }]);
-      const r = sentence2(line.slice(a, b2), q2.slice(a, b2), p2.slice(a, b2), id, lineStart);
-      if (blocks[r.id].kind !== "aside") open = r;
-      id = r.id;
-      at2 = b2;
-      lineStart = false;
-    }
-    if (at2 < line.length) push(id ?? -1, [{ text: line.slice(at2), part: null, cats: [] }]);
-  }
-  return { segments, blocks: blocks.filter((b2) => b2.kind !== "merged"), legacy, speed };
-}
-
-// board-effects.js
-function boardEffects(frame, lookup2) {
-  const interactions = [], towers = [], protection = [], notes = [], used = /* @__PURE__ */ new Set();
-  const down = [...frame.facedown || []], sources = [];
-  for (const [key3, zone] of [["monsters", "pole"], ["spells", "pole"], ["hand", "r\u0119ka"], ["grave", "GY"], ["banished", "wygnanie"]]) {
-    for (const id of frame[key3] || []) {
-      const i = zone === "pole" ? down.indexOf(id) : -1;
-      if (i >= 0) down.splice(i, 1);
-      const c = lookup2(id);
-      if (!c) {
-        notes.push({ id, zone, kind: "brak danych", condition: "Pomini\u0119to kart\u0119." });
-        continue;
-      }
-      sources.push({ id, c, zone: i < 0 ? zone : "set", key: key3 });
-    }
-  }
-  const field = sources.filter((x2) => x2.zone === "pole"), gy = sources.filter((x2) => x2.zone === "GY");
-  const world2 = field.some(({ c }) => c.name === "Toon World" || /name becomes "Toon World" while in the Field Zone/i.test(c.text));
-  const toon = ({ c, zone }) => !!(c.type & 4194304) || zone === "pole" && world2 && /treated as a Toon monster while "Toon World"/i.test(c.text);
-  const scan2 = [...field, ...gy].some(toon) && [...field, ...gy].some(({ c }) => c.type & 2 && /\bToon\b/.test(c.name));
-  const cat2 = 72921536, chimera = 1769875, shuraig2 = 99726621;
-  const revive = gy.some((x2) => x2.id === chimera) && gy.some((x2) => x2.id === cat2);
-  const others = field.filter((x2) => x2.key === "monsters").length - 1;
-  const pointed = (text, s) => /number of monsters (?:it|this card) points to/i.test(text) ? Number(s.match(/^\s*●\s*(\d+)\+?\s*:/)?.[1] || 0) : 0;
-  const route = "Chimera w GY: wygnaj j\u0105 i przywo\u0142aj Animimicat (Beast) z GY.";
-  for (const { id, c, zone, key: key3 } of sources) {
-    let add = function(kind, condition, limit = true) {
-      const token = (c.alias || id) + ":" + kind;
-      if (limit && used.has(token)) return;
-      if (limit) used.add(token);
-      interactions.push({ ...row(kind, condition), worth: kind === "negacja" ? 3 : kind === "lock" ? 2 : 2.5 });
-    };
-    const text = c.text || "", trap = !!(c.type & 4), quickSpell = !!(c.type & 2 && c.type & 65536);
-    const row = (kind, condition) => ({ id, zone, kind, condition });
-    const note = (condition) => notes.push(row("poza licznikiem", condition));
-    if (zone === "pole" && key3 === "monsters") {
-      const full = /(?:^|[.\n]\s*)(?:This card is )?unaffected by (?:all |any )?(?:other )?cards?'? effects?\.(?:\s|$)/i;
-      if (full.test(text)) towers.push(row("pe\u0142na niewra\u017Cliwo\u015B\u0107", text.match(full)[0].trim().replace(/^\.\s*/, "")));
-      else for (const s of text.split(/(?<=\.)\s+|\n/)) {
-        if (pointed(text, s) > others) continue;
-        if (/unaffected by/i.test(s)) protection.push(row("odporno\u015B\u0107 cz\u0119\u015Bciowa lub warunkowa", s));
-        else if (/cannot be (?:targeted|destroyed)|(?:cannot|neither player can) target this card/i.test(s)) protection.push(row("ochrona", s));
-      }
-    }
-    if (zone === "set" && !(trap || quickSpell)) continue;
-    if (zone === "pole" && (quickSpell || trap && !(c.type & 131072))) continue;
-    if (id === cat2) {
-      if (zone === "pole" || zone === "GY" && revive) {
-        const path = zone === "GY" ? route + " " : "";
-        if (world2) add("usuwanie", path + "Main Phase: przy Toon World po\u015Bwi\u0119\u0107 potwora rywala. Potrzebny legalny potw\xF3r z r\u0119ki lub talii wymieniaj\u0105cy Toon World.");
-        else note(path + "Bez Toon World nie po\u015Bwi\u0119ci potwora rywala.");
-      }
-      continue;
-    }
-    if (id === chimera && zone === "GY") {
-      note((revive ? route + " " : "") + "Samo przywo\u0142anie nie zak\u0142\xF3ca gry.");
-      continue;
-    }
-    if (zone === "pole" && id === shuraig2) {
-      const enabler = field.some((x2) => x2.id === 52331012) || sources.some((x2) => x2.id === 40975243 && x2.zone === "set");
-      if (revive || enabler) add("wygnanie", (revive ? route : "Rugal lub Revolt: potrzebne legalne przywo\u0142anie Beast, Beast-Warrior lub Winged Beast.") + " Po przywo\u0142aniu innego takiego potwora wygnaj kart\u0119 z pola.");
-      else note("Brak rozpoznanego przywo\u0142ania Beast, Beast-Warrior lub Winged Beast w turze rywala.");
-      continue;
-    }
-    if (zone === "pole" && id === 8915275) {
-      add("usuwanie z GY", "Raz na tur\u0119: wybierz kart\u0119 w GY rywala i od\u0142\xF3\u017C na sp\xF3d talii.", false);
-      continue;
-    }
-    if (zone === "pole" && id === 65711558) {
-      add("usuwanie", "Wy\u015Blij kart\u0119 z r\u0119ki lub pola do GY. Zwr\xF3\u0107 odkryt\u0105 kart\u0119 rywala do r\u0119ki.");
-      continue;
-    }
-    if (zone === "set" && id === 53094821) {
-      if (world2 && field.some(toon)) add("negacja", "Toon World i potw\xF3r Toon na polu. W odpowiedzi na aktywacj\u0119 S/T lub efektu potwora: zaneguj i zniszcz.");
-      else note("Potrzeba Toon World i potwora Toon na polu.");
-      continue;
-    }
-    if ((zone === "set" || zone === "pole") && id === 34298391) {
-      if (scan2) add("negacja", "Potw\xF3r Toon i czar Toon na polu lub w GY. Zadeklaruj nazw\u0119 spoza aktywacji w tym \u0142a\u0144cuchu. Tylko aktywowane efekty, dop\xF3ki Mind Scan jest odkryty, do ko\u0144ca tury.");
-      else note("Potrzeba potwora Toon i czaru Toon na polu lub w GY.");
-      continue;
-    }
-    const { blocks, segments } = parsePsct(text, c.type);
-    const hard = blocks.some((b2) => b2.cats.includes("hopt"));
-    for (const block of blocks) {
-      const parts = segments.filter((s2) => s2.effect === block.id), s = parts.map((p2) => p2.text).join("").trim();
-      const effect = parts.filter((p2) => p2.part === "effect").map((p2) => p2.text).join("") || s.split(/[:;]/).at(-1);
-      const hand = /discard this card|(?:send|banish|reveal) this card from your hand/i.test(s);
-      const grave = /this card (?:from|in) your GY/i.test(s), away = /while (?:this card is )?banished|this banished card/i.test(s);
-      const handTrap = zone === "r\u0119ka" && trap && /activate this card from your hand/i.test(text) && (!/If you control no cards/i.test(text) || !sources.some((x2) => x2.zone === "pole" || x2.zone === "set"));
-      if (zone === "r\u0119ka" ? !(hand || handTrap) : zone === "GY" ? !grave : zone === "wygnanie" ? !away : hand || grave || away) continue;
-      if (/during your (?:own )?(?:turn|main|end|standby|draw)|if this card is (?:sent|banished|special summoned)/i.test(s)) continue;
-      const fast = trap || quickSpell || block.cats.includes("quick") || /opponent's (?:turn|main phase)|when (?:your opponent|an? .*activates)|if your opponent|when a monster declares/i.test(s);
-      const lock = /cards cannot be added from|(?:your opponent cannot|neither player can) (?:activate|special summon|add|banish|draw|summon|attack)/i.test(effect);
-      if (!fast && !(lock && zone === "pole" && !/[:;]/.test(s))) continue;
-      if (/special summon.*(?:negate (?:its|their) effects|return it to the hand)/i.test(effect)) continue;
-      if (/discard 1 card/i.test(s) && !frame.hand?.length) continue;
-      if (zone === "pole" && pointed(text, s) > others) {
-        note("Efekt wymaga " + pointed(text, s) + " wskazywanych potwor\xF3w; innych odkrytych potwor\xF3w na polu: " + others + ".");
-        continue;
-      }
-      const kind = /\bnegate\b/i.test(effect) ? "negacja" : lock ? "lock" : /opponent|on the field|either GY/i.test(s) && /\b(?:destroy|banish|shuffle|return|take control|place .*bottom|send .*to the GY)\b/i.test(effect) ? "usuwanie" : null;
-      if (kind) {
-        add(kind, handTrap || /any of these effects/i.test(s) ? text : s, hard || kind === "lock");
-        break;
-      }
-    }
-  }
-  return { interactions, towers, protection, notes };
 }
 
 // field-pick.js
@@ -4714,8 +4838,8 @@ function lookup(ids2) {
   for (const id of new Set(ids2)) {
     const c = card(id);
     if (c) {
-      const { name: name2, attack, defense, type, level, attribute, text, strings } = c;
-      cards[id] = { name: name2, attack, defense, type, level, attribute, text, ...strings?.length ? { strings } : {} };
+      const { name: name2, attack, defense, type, level, attribute, text, strings, race, link_marker } = c;
+      cards[id] = { name: name2, attack, defense, type, level, attribute, text, ...strings?.length ? { strings } : {}, race: Number(race ?? 0), ...link_marker ? { link_marker } : {} };
     }
   }
   return cards;
