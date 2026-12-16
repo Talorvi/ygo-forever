@@ -217,7 +217,7 @@ self.onmessage=async({data})=>{
       try{r=goalPath(deck,opening,goal,{budget:data.budget,seed,onRun:runs=>progress({stage:'goal',done:i*limit+Math.min(runs,limit-1),total})})}
       catch(e){
         // Błąd jednego otwarcia nie przerywa listy: wynik bez linii, z brakami stanu początkowego i komunikatem.
-        const m=goalMatch({monsters:[],spells:[],grave:[],banished:[],facedown:[],hand:opening},goal)
+        const m=goalMatch({monsters:[],spells:[],grave:[],banished:[],facedown:[],hand:opening},goal,card)
         r={goal,fit:m.fit,met:m.met,total:m.total,reached:false,missing:m.missing,line:null,decisions:0,runs:0,limit,reachedAt:0,issues:[e.message]}
       }
       const issues=r.issues.slice()

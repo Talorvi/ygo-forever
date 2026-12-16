@@ -11,6 +11,9 @@ export function effectLinkTargets(seq,marker){
  }else{const mid=seq===5?1:3;add(1,mid-1);add(2,mid);add(4,mid+1)}
  return out
 }
+const EFFECT_POINTS=/number of monsters (?:it|this card) points to/i
+// Link, którego efekty zależą od liczby wskazywanych potworów (Mediclius): warunek „wskazuje N” może być celem.
+export function effectPointsCard(c){return !!c&&!!(c.type&0x4000000)&&EFFECT_POINTS.test(c.text||'')}
 const EFFECT_LAYOUT=/number of monsters (?:it|this card) points to|\bco-linked\b|while this card points to/i
 // Karta, przy której liczy się układ stref: Link z warunkiem „wskazuje N potworów” albo „co-linked”.
 export function effectLayoutCard(c){return !!c&&!!(c.type&0x4000000)&&EFFECT_LAYOUT.test(c.text||'')}

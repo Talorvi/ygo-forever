@@ -12,7 +12,10 @@ const goalPlural=(n,one,few,many)=>n===1?one:n%10>=2&&n%10<=4&&(n%100<12||n%100>
 const goalCount=n=>n+' '+goalPlural(n,'otwarcie','otwarcia','otwarć')
 const goalPairCount=n=>n+' '+goalPlural(n,'para','pary','par')
 const goalInCount=n=>n+' '+(n===1?'otwarciu':'otwarciach')
-const goalAllLabels=goal=>[...goal.cards,...(goal.monsters?[{monsters:goal.monsters}]:[])].map(r=>goalLabel(r,nm)).join(' · ')
+const goalAllLabels=goal=>[...goal.cards,...(goal.monsters?[{monsters:goal.monsters}]:[]),...(goal.conds??[]).map(c=>({cond:c}))].map(r=>goalLabel(r,nm)).join(' · ')
+const goalLook=id=>deck.cards[id]
+// Cel musi mieć co najmniej jedno wymaganie: karty, liczbę potworów albo warunek strzałek.
+const goalEmpty=g=>!g.cards.length&&!g.monsters&&!g.conds?.length
 // Pamięć ostatniego celu talii: osobna baza, żeby nie zmieniać zapisu biblioteki talii.
 function goalStore(){
  return goalDb??=new Promise(done=>{
@@ -60,7 +63,7 @@ function goalRestore(s,m){
 function goalOpen(g){
  if(!goalState||goalState.deck!==deck||goalState.key!==g.key){
    const limit=goalThreadLimit()
-   const fresh=goalState={deck,key:g.key,goal:goalFromBoard(g.frame),scope:'solo',budget:6,cards:[],top:8,threads:Math.min(4,Math.max(1,limit-1)),seed:'',results:[],solo:[],total:0,note:'',only:false,shown:GOAL_PAGE,
+   const fresh=goalState={deck,key:g.key,goal:goalFromBoard(g.frame,goalLook),scope:'solo',budget:6,cards:[],top:8,threads:Math.min(4,Math.max(1,limit-1)),seed:'',results:[],solo:[],total:0,note:'',only:false,shown:GOAL_PAGE,
      openings:g.openings.slice(0,12).map(o=>o.opening),memo:null,touched:false}
    goalLoad(deck.id).then(m=>{
      if(!m||goalState!==fresh||fresh.touched||fresh.running||deck!==fresh.deck)return
@@ -122,19 +125,29 @@ function goalDraw(){
    el(box,'p','Zapamiętany ostatni cel tej talii • '+(()=>{try{return goalAllLabels(goalNormalize(s.memo.goal))}catch{return '—'}})()+' • '+goalCount((s.memo.results||[]).length)+' z wynikiem')
    button(box,'Przywróć ostatni cel i wyniki',()=>{goalRestore(s,s.memo);s.shown=GOAL_PAGE;goalDraw()})
  }
- const size=s.goal.cards.length+(s.goal.monsters?1:0)
+ const size=s.goal.cards.length+(s.goal.monsters?1:0)+(s.goal.conds?.length||0)
  el(c,'h3','Cel • '+size+' '+goalPlural(size,'wymaganie','wymagania','wymagań'))
  const list=el(c,'div',null,'goallist')
  s.goal.cards.forEach((r,i)=>{
    const row=el(list,'div',null,'goalreq')
    el(row,'span',goalLabel(r,nm))
    const b=button(row,'Usuń',()=>{
-     const cards=s.goal.cards.filter((_,k)=>k!==i)
-     if(!cards.length&&!s.goal.monsters)return toast('Cel musi mieć co najmniej jedno wymaganie.')
-     s.goal={cards,monsters:s.goal.monsters};goalChanged()
+     const next={...s.goal,cards:s.goal.cards.filter((_,k)=>k!==i)}
+     if(goalEmpty(next))return toast('Cel musi mieć co najmniej jedno wymaganie.')
+     s.goal=next;goalChanged()
    },'plain')
    b.setAttribute('aria-label','Usuń z celu • '+goalLabel(r,nm))
  })
+ for(const c of s.goal.conds??[]){
+   const row=el(list,'div',null,'goalreq')
+   el(row,'span',goalLabel({cond:c},nm))
+   const b=button(row,'Usuń',()=>{
+     const next={...s.goal,conds:s.goal.conds.filter(x=>x!==c)}
+     if(goalEmpty(next))return toast('Cel musi mieć co najmniej jedno wymaganie.')
+     s.goal=goalNormalize(next);goalChanged()
+   },'plain')
+   b.setAttribute('aria-label','Usuń z celu • '+goalLabel({cond:c},nm))
+ }
  if(!s.goal.cards.length)el(list,'p','Bez wymaganych kart: liczy się tylko warunek liczby potworów.','muted')
  const add=el(c,'div',null,'goaladd')
  el(add,'label','Dodaj kartę z talii').htmlFor='goal-name'
@@ -152,7 +165,7 @@ function goalDraw(){
  const put=()=>{
    const hit=goalFind(input.value)
    if(hit.issue){issue.textContent=hit.issue;issue.hidden=false;input.focus();return}
-   try{s.goal=goalNormalize({cards:[...s.goal.cards,{id:hit.id,zone:zone.value,face:face.disabled?'any':face.value,count:1}],monsters:s.goal.monsters})}
+   try{s.goal=goalNormalize({...s.goal,cards:[...s.goal.cards,{id:hit.id,zone:zone.value,face:face.disabled?'any':face.value,count:1}]})}
    catch(e){issue.textContent=e.message;issue.hidden=false;return}
    goalChanged()
  }
@@ -163,8 +176,23 @@ function goalDraw(){
  const count=select(many,[[0,'Bez warunku liczby potworów'],...Array.from({length:GOAL_MONSTERS},(_,i)=>[i+1,'Co najmniej '+(i+1)+' odkryt'+(i===0?'y potwór':i<4?'e potwory':'ych potworów')+' na polu'])],'Co najmniej N odkrytych potworów na polu')
  count.id='goal-monsters';count.value=String(s.goal.monsters)
  count.onchange=()=>{
-   if(!+count.value&&!s.goal.cards.length){count.value=String(s.goal.monsters);return toast('Cel musi mieć co najmniej jedno wymaganie.')}
-   s.goal={cards:s.goal.cards,monsters:+count.value};goalChanged()
+   if(goalEmpty({...s.goal,monsters:+count.value})){count.value=String(s.goal.monsters);return toast('Cel musi mieć co najmniej jedno wymaganie.')}
+   s.goal={...s.goal,monsters:+count.value};goalChanged()
+ }
+ // Warunek strzałek kart Link z efektami zależnymi od liczby wskazywanych potworów (np. Mediclius: ● 3).
+ for(const id of [...new Set([...deck.deck.extra,...deck.deck.main])].filter(id=>effectPointsCard(goalLook(id)))){
+   const box=el(c,'div',null,'goalfield')
+   const most=Math.max(1,Math.min(GOAL_POINTS,goalLook(id).level||3))
+   el(box,'label','Warunek • '+nm(id)).htmlFor='goal-points-'+id
+   const have=s.goal.conds?.find(x=>x.id===id)?.n??0
+   const pick=select(box,[[0,'Bez warunku strzałek'],...Array.from({length:most},(_,i)=>[i+1,'Wskazuje co najmniej '+(i+1)+' '+(i===0?'potwora':i<4?'potwory':'potworów')])],'Warunek strzałek • '+nm(id))
+   pick.id='goal-points-'+id;pick.value=String(have)
+   pick.onchange=()=>{
+     const next={...s.goal,conds:[...(s.goal.conds??[]).filter(x=>x.id!==id),...(+pick.value?[{id,kind:'points',n:+pick.value}]:[])]}
+     if(goalEmpty(next)){pick.value=String(have);return toast('Cel musi mieć co najmniej jedno wymaganie.')}
+     s.goal=goalNormalize(next);goalChanged()
+   }
+   el(box,'p','Karta liczy się tylko, gdy wskazuje tyle potworów (strefy pod strzałkami Link). Szukanie nagradza też częściowe spełnienie.','muted')
  }
  const main=deck.deck.main,solo=[...new Set(main)]
  const scope=el(c,'div',null,'goalfield')

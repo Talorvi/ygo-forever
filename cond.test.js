@@ -7,6 +7,7 @@ import {boardEffects,effectLinks,effectLayout,effectLinkTargets,effectControl} f
 import {value} from './evaluate.js'
 import {equal} from './decisions.js'
 import {deepen,fingerprint} from './discovery.js'
+import {goalNormalize,goalMatch,goalFromBoard,goalLabel,goalNear} from './goal-data.js'
 
 const load=f=>parse(readFileSync(f,'utf8'))
 const ars=load('ars-magna.ydk'),branded=load('branded.ydk')
@@ -93,4 +94,29 @@ test('Warunki pola: talie bez rozpoznanych warunków dają te same linie co prze
    assert.equal(createHash('sha256').update(r.lines.map(l=>fingerprint(l)+':'+l.value).join()).digest('hex').slice(0,16),hashes[i],d+' '+name(o[0]))
   })
  }
+})
+
+test('Cel z warunkiem strzałek: Mediclius wskazujący N potworów, częściowe spełnienie w postępie',()=>{
+ const goal=goalNormalize({cards:[{id:MEDI,zone:'monsters',face:'up'}],monsters:0,conds:[{id:MEDI,kind:'points',n:2},{id:MEDI,n:3}]})
+ assert.deepEqual(goal.conds,[{id:MEDI,kind:'points',n:3}])
+ assert.equal(goalNormalize({cards:[{id:MEDI}]}).conds,undefined)
+ assert.ok(goalNormalize({cards:[],conds:[{id:MEDI,n:1}]}))
+ for(const bad of [{cards:[],conds:[{id:MEDI,n:0}]},{cards:[],conds:[{id:MEDI,n:6}]},{cards:[],conds:[{id:MEDI,kind:'co',n:1}]},{cards:[],conds:{}}])
+  assert.throws(()=>goalNormalize(bad),/[Ww]arunek|warunk/)
+ const full=goalMatch(at([MEDIUS,MEDIUS,MEDIUS,0,0,MEDI,0]),goal,card)
+ assert.deepEqual([full.reached,full.met,full.total],[true,2,2])
+ const two=goalMatch(at([MEDIUS,MEDIUS,0,0,0,MEDI,0]),goal,card)
+ assert.deepEqual([two.reached,two.met,two.missing],[false,1,[{cond:{id:MEDI,kind:'points',n:3},have:2}]])
+ assert.ok(Math.abs(two.progress-(1+2/3)/2)<1e-9)
+ assert.ok(two.progress>goalMatch(at([MEDIUS,0,0,0,0,MEDI,0]),goal,card).progress)
+ // Mediclius w strefie głównej nic nie wskazuje; pole bez stref też nie spełnia warunku
+ assert.equal(goalMatch(at([MEDIUS,MEDI,MEDIUS,MEDIUS,0,0,0]),goal,card).missing[0].have,0)
+ assert.equal(goalMatch({...empty,monsters:[MEDIUS,MEDIUS,MEDIUS,MEDI]},goal,card).reached,false)
+ assert.equal(goalLabel(two.missing[0],name),'Mediclius the Extraordinary Power Patron wskazuje co najmniej 3 potwory (jest 2)')
+ assert.ok(Math.abs(goalNear({met:1,total:2,missing:two.missing})-(1+2/3)/2)<1e-9)
+ // cel z pola: karta i warunek w liczbie potworów wskazywanych na tym polu
+ const from=goalFromBoard(at([MEDIUS,MEDIUS,0,0,0,MEDI,0]),card)
+ assert.deepEqual(from.conds,[{id:MEDI,kind:'points',n:2}])
+ assert.equal(goalFromBoard(at([MEDIUS,MEDIUS,0,0,0,MEDI,0])).conds,undefined)
+ assert.equal(goalFromBoard(at([0,FIREWALL,0,0,0,FIREWALL,0]),card).conds,undefined)
 })

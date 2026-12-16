@@ -6522,6 +6522,7 @@ var GOAL_FACES = ["up", "down", "any"];
 var GOAL_LIMIT = 24;
 var GOAL_COPIES = 5;
 var GOAL_MONSTERS = 7;
+var GOAL_POINTS = 5;
 var goalOnField = (zone) => zone === "monsters" || zone === "spells";
 function goalNormalize(goal) {
   const rows = /* @__PURE__ */ new Map();
@@ -6539,11 +6540,33 @@ function goalNormalize(goal) {
   }
   const monsters = goal.monsters ?? 0;
   if (!Number.isInteger(monsters) || monsters < 0 || monsters > GOAL_MONSTERS) throw Error("Liczba potwor\xF3w w celu: od 0 do " + GOAL_MONSTERS + ".");
-  if (rows.size > GOAL_LIMIT) throw Error("Cel ma najwy\u017Cej " + GOAL_LIMIT + " wymaga\u0144.");
-  if (!rows.size && !monsters) throw Error("Cel nie ma \u017Cadnego wymagania.");
+  if (!Array.isArray(goal.conds ?? [])) throw Error("Nieprawid\u0142owe warunki celu.");
+  const conds = [];
+  for (const c of goal.conds ?? []) {
+    if (!Number.isSafeInteger(c?.id) || c.id <= 0) throw Error("Nieprawid\u0142owa karta warunku celu.");
+    if ((c.kind ?? "points") !== "points") throw Error("Nieznany warunek celu.");
+    if (!Number.isInteger(c.n) || c.n < 1 || c.n > GOAL_POINTS) throw Error("Warunek celu: od 1 do " + GOAL_POINTS + " wskazywanych potwor\xF3w.");
+    const old = conds.find((x2) => x2.id === c.id);
+    if (old) old.n = Math.max(old.n, c.n);
+    else conds.push({ id: c.id, kind: "points", n: c.n });
+  }
+  if (rows.size + conds.length > GOAL_LIMIT) throw Error("Cel ma najwy\u017Cej " + GOAL_LIMIT + " wymaga\u0144.");
+  if (!rows.size && !monsters && !conds.length) throw Error("Cel nie ma \u017Cadnego wymagania.");
   const rank = (r) => (r.zone === "any" ? 2 : 0) + (r.face === "any" ? 1 : 0);
   const order = GOAL_ZONES;
-  return { cards: [...rows.values()].sort((a, b2) => rank(a) - rank(b2) || order.indexOf(a.zone) - order.indexOf(b2.zone) || a.id - b2.id || (a.face < b2.face ? -1 : 1)), monsters };
+  return {
+    cards: [...rows.values()].sort((a, b2) => rank(a) - rank(b2) || order.indexOf(a.zone) - order.indexOf(b2.zone) || a.id - b2.id || (a.face < b2.face ? -1 : 1)),
+    monsters,
+    ...conds.length ? { conds: conds.sort((a, b2) => a.id - b2.id) } : {}
+  };
+}
+function goalPoints(board, id, lookup2) {
+  const links = lookup2 ? effectLinks(board, lookup2) : null;
+  let best = 0;
+  if (links) {
+    for (const x2 of links.values()) if (x2.id === id) best = Math.max(best, x2.to);
+  }
+  return best;
 }
 function goalResources(board) {
   const down = (board.facedown ?? []).slice(), out = [];
@@ -6556,8 +6579,8 @@ function goalResources(board) {
   for (const zone of ["grave", "banished", "hand"]) for (const id of board[zone] ?? []) if (id) out.push({ id, zone, face: "any" });
   return out;
 }
-function goalMatch(board, goal) {
-  const g = goal.cards && Number.isInteger(goal.monsters) && goal.cards.every((r) => r.count && r.face && r.zone) ? goal : goalNormalize(goal);
+function goalMatch(board, goal, lookup2) {
+  const g = goal.cards && Number.isInteger(goal.monsters) && goal.cards.every((r) => r.count && r.face && r.zone) && (goal.conds ?? []).every((c) => c.kind && c.n) ? goal : goalNormalize(goal);
   const pool = goalResources(board), missing = [];
   let met = 0, total2 = 0;
   for (const r of g.cards) {
@@ -6584,7 +6607,16 @@ function goalMatch(board, goal) {
       part = have / g.monsters;
     }
   }
-  const whole = g.monsters && part < 1 ? met + part : met;
+  let whole = g.monsters && part < 1 ? met + part : met;
+  for (const c of g.conds ?? []) {
+    const have = goalPoints(board, c.id, lookup2);
+    total2++;
+    if (have >= c.n) met++;
+    else {
+      missing.push({ cond: c, have });
+      whole += have / c.n;
+    }
+  }
   return { fit: total2 ? met / total2 : 1, met, total: total2, progress: total2 ? whole / total2 : 1, reached: met === total2, missing };
 }
 
@@ -6595,10 +6627,10 @@ var usual = (b2) => value(b2) + 0.1 * score(b2);
 function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, settings, extra } = {}) {
   const g = goalNormalize(goal), limit = budget * DEEP_RUNS;
   const after = extra ?? Math.max(6, Math.ceil(limit / 4));
-  const unit = 10 / Math.max(1, goalMatch(START, g).total);
+  const unit = 10 / Math.max(1, goalMatch(START, g, card).total);
   let done = 0, before = 0, reachedAt = 0;
   const seen = (b2) => {
-    const m3 = goalMatch(b2, g);
+    const m3 = goalMatch(b2, g, card);
     if (m3.reached && !reachedAt) reachedAt = done + 1;
     return m3;
   };
@@ -6609,7 +6641,7 @@ function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, sett
   const order = (a, b2) => b2.m.met - a.m.met || b2.m.progress - a.m.progress || a.l.steps.length - b2.l.steps.length || b2.l.value - a.l.value || b2.l.score - a.l.score || a.i - b2.i;
   const rows = [], issues = /* @__PURE__ */ new Set(), stats = [];
   const keep = (found) => {
-    for (const l3 of found.lines) rows.push({ l: l3, i: rows.length, m: goalMatch(l3.board, g) });
+    for (const l3 of found.lines) rows.push({ l: l3, i: rows.length, m: goalMatch(l3.board, g, card) });
     for (const x2 of found.issues) issues.add(x2);
     stats.push(found.stats);
     before += found.runs;
@@ -6653,7 +6685,7 @@ function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, sett
     }
     issues.add("Kontrolne odtworzenie da\u0142o inne pole.");
   }
-  const start = goalMatch({ ...START, hand: opening }, g);
+  const start = goalMatch({ ...START, hand: opening }, g, card);
   const m2 = best ? best.m : start;
   return {
     opening,
@@ -9295,7 +9327,7 @@ self.onmessage = async ({ data }) => {
         try {
           r = goalPath(deck, opening, goal, { budget: data.budget, seed, onRun: (runs) => progress({ stage: "goal", done: i * limit + Math.min(runs, limit - 1), total: total2 }) });
         } catch (e2) {
-          const m2 = goalMatch({ monsters: [], spells: [], grave: [], banished: [], facedown: [], hand: opening }, goal);
+          const m2 = goalMatch({ monsters: [], spells: [], grave: [], banished: [], facedown: [], hand: opening }, goal, card);
           r = { goal, fit: m2.fit, met: m2.met, total: m2.total, reached: false, missing: m2.missing, line: null, decisions: 0, runs: 0, limit, reachedAt: 0, issues: [e2.message] };
         }
         const issues = r.issues.slice();

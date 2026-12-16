@@ -2,6 +2,7 @@ import {deepen,score,DEEP_RUNS} from './discovery.js'
 import {replay} from './decisions.js'
 import {value as boardValue} from './evaluate.js'
 import {goalNormalize,goalMatch} from './goal-data.js'
+import {card} from './cards.js'
 
 // Droga do wskazanego pola na metodzie 1.3 (deepen), w dwóch częściach o wspólnym budżecie:
 // (1) zwykłe przeszukiwanie z dotychczasową oceną pola, w którym sprawdzamy każdy stan, przez który przeszła
@@ -19,10 +20,10 @@ const usual=b=>boardValue(b)+0.1*score(b)
 export function goalPath(deck,opening,goal,{budget=6,seed,deadline,onRun,settings,extra}={}){
  const g=goalNormalize(goal),limit=budget*DEEP_RUNS
  const after=extra??Math.max(6,Math.ceil(limit/4))
- const unit=10/Math.max(1,goalMatch(START,g).total)
+ const unit=10/Math.max(1,goalMatch(START,g,card).total)
  let done=0,before=0,reachedAt=0
  const seen=b=>{
-   const m=goalMatch(b,g)
+   const m=goalMatch(b,g,card)
    if(m.reached&&!reachedAt)reachedAt=done+1
    return m
  }
@@ -30,7 +31,7 @@ export function goalPath(deck,opening,goal,{budget=6,seed,deadline,onRun,setting
  const order=(a,b)=>b.m.met-a.m.met||b.m.progress-a.m.progress||a.l.steps.length-b.l.steps.length||b.l.value-a.l.value||b.l.score-a.l.score||a.i-b.i
  const rows=[],issues=new Set(),stats=[]
  const keep=found=>{
-   for(const l of found.lines)rows.push({l,i:rows.length,m:goalMatch(l.board,g)})
+   for(const l of found.lines)rows.push({l,i:rows.length,m:goalMatch(l.board,g,card)})
    for(const x of found.issues)issues.add(x)
    stats.push(found.stats)
    before+=found.runs
@@ -56,7 +57,7 @@ export function goalPath(deck,opening,goal,{budget=6,seed,deadline,onRun,setting
    if(ok){best=r;break}
    issues.add('Kontrolne odtworzenie dało inne pole.')
  }
- const start=goalMatch({...START,hand:opening},g)
+ const start=goalMatch({...START,hand:opening},g,card)
  const m=best?best.m:start
  return {opening,goal:g,fit:m.fit,met:m.met,total:m.total,reached:m.reached,missing:m.missing,
    line:best?{steps:best.l.steps,board:best.l.board,actions:best.l.actions}:null,decisions:best?best.l.steps.length:0,
