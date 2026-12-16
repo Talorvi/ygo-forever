@@ -205,7 +205,8 @@ function deepPriority(m,c,b,hint){
 // `shortcuts` ({steps, at}: the seed can be resumed from its step `at`).
 // `run`, `outcome`, `runs`, `deadline`: the training AI searches from a duel in progress with its own
 // runner (a replayed duel instead of an empty-field turn 1), its own outcome, an exact playout count and a time limit.
-export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline}={}){
+// `until`: asked before each playout; the search ends when it answers true (the goal search stops soon after its goal is met).
+export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until}={}){
   depth??=DEEP_DEPTH
   const limit=exact??budget*DEEP_RUNS,alternatives=2+Math.floor(Math.log2(Math.max(2,limit)))
   const boards=new Map(),seen=new Set(),issues=new Set(),groups=new Map()
@@ -318,7 +319,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
   // liczy się jak puste pole; inaczej żadne jej rozwidlenie nie zostałoby wybrane.
   const known=x=>x>-Infinity?x:0
   let prefix=seed??[],origin
-  while(prefix&&runs<limit&&!(deadline&&runs&&Date.now()>deadline)){
+  while(prefix&&runs<limit&&!(deadline&&runs&&Date.now()>deadline)&&!until?.()){
     const r=play(prefix,!!seed&&runs===0)
     onRun?.(runs,limit)
     if(origin){
