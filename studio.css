@@ -250,3 +250,5 @@ aside .row #deckinfo{flex:1;min-width:0}
 @keyframes mo-ring{0%{opacity:0;scale:.92}25%{opacity:1;scale:1}100%{opacity:0;scale:1.14}}
 @keyframes mo-burst{0%{opacity:0;scale:1.25}30%{opacity:1;scale:1}100%{opacity:0;scale:1.3}}
 @keyframes mo-burst-big{0%{opacity:0;scale:1.5}30%{opacity:1;scale:1}100%{opacity:0;scale:1.7}}
+.goallist{margin:8px 0 12px;border-bottom:1px solid var(--line)}.goalreq{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line)}.goalreq span{min-width:0;overflow-wrap:anywhere}.goalreq button{flex:0 0 auto}
+.goaladd,.goalfield{min-width:0}.goaladd p{margin:0 0 10px}.goaladd>button{margin-bottom:14px}.goalresults{margin-top:18px;border-top:1px solid var(--line)}.goalrow p{margin:6px 0;overflow-wrap:anywhere}.goalrow .row{align-items:flex-start}.goalrow .row strong{min-width:0}.goalrow .chip{flex:0 0 auto}.goalrow .flex{margin-top:8px}.goalnone p{margin:4px 0;overflow-wrap:anywhere}

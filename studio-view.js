@@ -587,6 +587,7 @@ function endboardsView(){
    const actions=el(card,'div',null,'flex')
    button(actions,hit.scores&&g.score?'Odtwórz najlepszą':'Odtwórz najkrótszą',()=>endPick(g),'primary')
    button(actions,'Pokaż linie',()=>{endFilter={key:g.key,opening:null,label:names([...g.frame.monsters,...g.frame.spells])||'puste pole'};draw()})
+   if(g.cards)button(actions,'Szukaj drogi do tego pola',()=>goalOpen(g)).title='Wskaż to pole jako cel: solver poszuka linii, która na nim kończy, także z innych otwarć'
  }
  if(rows.length>endShown)button(v,'Pokaż więcej · '+(rows.length-endShown),()=>{endShown+=48;content()})
 }
