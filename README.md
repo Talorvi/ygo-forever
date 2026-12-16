@@ -375,6 +375,17 @@ Przykład z Branded: otwarcie Fallen of the White Dragon kończy Main Phase bez 
 
 Ograniczenia. Przeszukiwanie kieruje się inną oceną niż zwykłe 1.3, więc pojedyncze otwarcie może skończyć nieco gorzej (w pomiarze dwa z 73 otwarć trzech talii, o 0,03 i 0,23 wartości pola). Na otwarciach solo Unchained i tej listy Skull Servant wariant niczego nie zyskuje: Unchained nie dochodzi z jednej karty do pola z Yamą albo Abomination, a lista Skull Servant nie ma karty z efektem End Phase. Symulacja tury 3, obrona pola (Raigeki i Harpie’s Feather Duster), porównanie dróg i „Ranking linii” liczą od pola po End Phase; test handtrapu, presja i warianty wokół linii dotyczą części do końca Main Phase, bo handtrapy działają w Main Phase. Trening z AI i „Własne combo” prowadzą takie linie przez End Phase.
 
+### Metoda 1.3 • FTK / obrażenia
+
+Piąta pozycja listy „Metoda” przy imporcie YDK i w zadaniu „Przeszukaj otwarcia”. To wariant metody 1.3 dla talii, które wygrywają w turze 1 obrażeniami z efektów (FTK), na przykład `toon-ftk.ydk`. Pozostałe metody i ich linie działają bez zmian.
+
+- Każda rozgrywka liczy obrażenia zadane rywalowi i jego LP. Ocena rozgrywki to obrażenia z dużą premią za zwycięstwo, a pole rozstrzyga remisy. Linie są ułożone według zwycięstwa, potem obrażeń, potem pola.
+- Gdy LP rywala spadnie do 0, linia kończy się krokiem, który wygrał, jako „FTK”. Jej ostatni etap to pole w chwili zwycięstwa. Silnik odtwarza taką linię i sprawdza zwycięstwo oraz dokładną liczbę obrażeń.
+- Lista linii oznacza linię znaczkiem „FTK • 8000” albo „Obrażenia • N”. Odtwarzacz pokazuje LP rywala na planszy i jego spadek po kroku z obrażeniami. Ostatni etap linii FTK nazywa się „WYGRANA W TURZE 1”. Endboardy pokazują linie FTK w osobnym kaflu nad polami.
+- Gracz zaczynający nie ma Battle Phase w turze 1, więc liczą się tylko obrażenia z efektów. OTK przez atak jako drugi gracz nie należy do tego wariantu.
+
+Pomiar na `toon-ftk.ydk` (wszystkie 22 otwarcia solo i 43 pary z Funny Dark Rabbit lub Blue-Eyes Toon Dragon): FTK nie powstało w żadnym otwarciu przy budżecie 12, 24 ani 96. Obrażenia pojawiają się w 1 / 2 / 8 otwarciach solo i 2 / 2 / 18 parach (maksymalnie 1500). Wszystkie pochodzą z Toon Cannon Soldier, czyli 500 za każde poświęcenie. Solver dochodzi do Dark Eradicator Warlock na polu, ale wcześniej zużywa Normal Spelle (Toon Table of Contents, Toon Bookmark) na wyszukiwanie. Po przywołaniu Warlocka nie ma już czego aktywować. Pętla Warlocka wymaga odłożenia tych aktywacji. To zadanie na kolejny etap. `skull-servant.ydk` i `cyber-dragon.ydk` nie zadają obrażeń z efektów w turze 1 w żadnym otwarciu solo ani parze (budżet 12).
+
 ## Analiza otwarć i obrony pola
 
 Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema etapami i przejdź do zakładki „Analiza”. W tym przykładzie Foolish Burial wysyła Kitt, która wysyła Fraktalla. Po Normal Summon Nervall wyklucza oba potwory, aby przywołać Ancient Warriors Oath - Double Dragon Lords. Ash Blossom zagrana na Foolish Burial albo na Kitt uniemożliwiła solverowi znalezienie tego pola w przewidzianym limicie.
