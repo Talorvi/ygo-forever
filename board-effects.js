@@ -30,14 +30,15 @@ export function effectPlaceMatters(zones,code,lookup){
  return effectLayoutCard(lookup(code))||zones.some(id=>id&&effectLayoutCard(lookup(id)))
 }
 // Układ po postawieniu karty code w strefie seq: dla każdej karty z warunkiem strzałek ile potworów wskazuje (to), ilu jest
-// z nią wzajemnie zlinkowanych (co) i ile wskazywanych stref zostaje wolnych (free).
+// z nią wzajemnie zlinkowanych (co; tylko u kart z efektem „co-linked”) i ile wskazywanych stref zostaje wolnych (free).
 function effectPlaceState(zones,code,seq,lookup){
  const z=zones.slice(0,7);z[seq]=code
  const marks=effectMarks(z,lookup),out=[]
  z.forEach((id,s)=>{
   if(!id||!effectLayoutCard(lookup(id)))return
   const to=effectLinkTargets(s,marks[s])
-  out.push({id,to:to.filter(t=>z[t]).length,co:to.filter(t=>marks[t]&&effectLinkTargets(t,marks[t]).includes(s)).length,free:to.filter(t=>!z[t]).length})
+  const co=/co-linked/i.test(lookup(id).text||'')?to.filter(t=>marks[t]&&effectLinkTargets(t,marks[t]).includes(s)).length:0
+  out.push({id,to:to.filter(t=>z[t]).length,co,free:to.filter(t=>!z[t]).length})
  })
  return out
 }

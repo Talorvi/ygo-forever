@@ -2788,7 +2788,8 @@ function effectPlaceState(zones, code, seq, lookup2) {
   z2.forEach((id, s) => {
     if (!id || !effectLayoutCard(lookup2(id))) return;
     const to = effectLinkTargets(s, marks[s]);
-    out.push({ id, to: to.filter((t) => z2[t]).length, co: to.filter((t) => marks[t] && effectLinkTargets(t, marks[t]).includes(s)).length, free: to.filter((t) => !z2[t]).length });
+    const co = /co-linked/i.test(lookup2(id).text || "") ? to.filter((t) => marks[t] && effectLinkTargets(t, marks[t]).includes(s)).length : 0;
+    out.push({ id, to: to.filter((t) => z2[t]).length, co, free: to.filter((t) => !z2[t]).length });
   });
   return out;
 }
@@ -6043,7 +6044,8 @@ var TITLES = {
   [z.SELECT_OPTION]: "Wyb\xF3r opcji efektu",
   [z.ANNOUNCE_CARD]: "Deklaracja nazwy",
   [z.ANNOUNCE_RACE]: "Deklaracja typu",
-  [z.ANNOUNCE_ATTRIB]: "Deklaracja atrybutu"
+  [z.ANNOUNCE_ATTRIB]: "Deklaracja atrybutu",
+  [z.SELECT_PLACE]: "Wyb\xF3r strefy"
 };
 function manualHand(deck, ids2) {
   if (!Array.isArray(ids2) || ids2.length < 1 || ids2.length > MANUAL_HAND) throw Error("R\u0119ka startowa ma od 1 do " + MANUAL_HAND + " kart.");

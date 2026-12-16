@@ -20,7 +20,7 @@ import {parseComboText,cardMatcher,comboSteps,stepChoice,stepMatches} from './co
 export const MANUAL_HAND=5,MANUAL_STEPS=512
 const TITLES={[M.SELECT_IDLECMD]:'Main Phase 1 • swobodna decyzja',[M.SELECT_CHAIN]:'Łańcuch • dołącz efekt albo spasuj',
  [M.SELECT_EFFECTYN]:'Pytanie o efekt',[M.SELECT_YESNO]:'Pytanie silnika',[M.SELECT_CARD]:'Wybór kart',[M.SELECT_UNSELECT_CARD]:'Wybór kart po jednej',
- [M.SELECT_TRIBUTE]:'Poświęcenie',[M.SELECT_SUM]:'Wybór kart o wymaganej sumie',[M.ANNOUNCE_NUMBER]:'Deklaracja liczby',[M.SELECT_OPTION]:'Wybór opcji efektu',[M.ANNOUNCE_CARD]:'Deklaracja nazwy',[M.ANNOUNCE_RACE]:'Deklaracja typu',[M.ANNOUNCE_ATTRIB]:'Deklaracja atrybutu'}
+ [M.SELECT_TRIBUTE]:'Poświęcenie',[M.SELECT_SUM]:'Wybór kart o wymaganej sumie',[M.ANNOUNCE_NUMBER]:'Deklaracja liczby',[M.SELECT_OPTION]:'Wybór opcji efektu',[M.ANNOUNCE_CARD]:'Deklaracja nazwy',[M.ANNOUNCE_RACE]:'Deklaracja typu',[M.ANNOUNCE_ATTRIB]:'Deklaracja atrybutu',[M.SELECT_PLACE]:'Wybór strefy'}
 
 // Ręka w kolejności kart Main Decku, żeby otwarcie miało ten sam zapis co otwarcia solvera.
 export function manualHand(deck,ids){

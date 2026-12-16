@@ -141,3 +141,12 @@ test('Wybór strefy: dodatkowe strefy tylko przy karcie z warunkiem strzałek i 
  assert.deepEqual(seqs({...under,place_card:undefined,place_zones:undefined}),['0'])
  assert.equal(placeAbout(place([0,1],MEDIUS,[0,0,0,0,0,0,0]),choices(under,ars)[0]),null)
 })
+
+test('Wybór strefy: wzajemny link liczy się tylko u karty z efektem „co-linked” (Firewall Dragon), nie u Medicliusa',()=>{
+ const PURI=byName(ars,'Purification Power Patron')
+ assert.ok(PURI&&card(PURI).type&0x4000000)
+ // Link pod Medicliusem w strefie 1 i 2: obie wskazywane, różni je tylko wzajemny link, który Medicliusowi nic nie daje
+ const seqs=m=>choices(m,ars).map(c=>c.response.places[0].sequence)
+ assert.deepEqual(seqs(place([0,1,2,3,4],PURI,[0,0,0,0,0,MEDI,0])),[0,3])
+ assert.equal(placeAbout(place([0,1,2,3,4],PURI,[0,0,0,0,0,MEDI,0]),{response:{places:[{player:0,location:4,sequence:0}]}})[0],'Strefa potworów 1')
+})
