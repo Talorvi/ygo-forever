@@ -3,7 +3,7 @@ import {probe as challenge,RAIGEKI,DUSTER} from './probe-field.js'
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
 import {choices,equal,optionAt,optionAtEnd} from './decisions.js'
-import {isEndLine,mainLine} from './manual-data.js'
+import {isEndLine} from './manual-data.js'
 import {lesson} from './studio-engine.js'
 import {discover} from './discovery.js'
 import {fieldKeys} from './studio-analysis.js'
@@ -144,7 +144,7 @@ export function rankRoutes(deck,selected,count=3,progress,options){
   const variants=findVariants(deck,selected,options)
   const rows=variants.routes.map(({line},index)=>({
     index,steps:line.frames.length-1,results:[],safe:0,unknown:0,draws:0,
-    next:followup(deck,mainLine(line))
+    next:followup(deck,line)
   }))
   const reports=[],list=traps.slice(0,count)
   // Okna wszystkich kart z góry są potrzebne tylko paskowi postępu. Bez

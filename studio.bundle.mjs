@@ -4509,15 +4509,50 @@ function testWindow(ctx, trap, path, spot, budget = 5) {
   return tests;
 }
 
+// manual-data.js
+function isOwn(l3) {
+  return !!(l3?.source && l3.picks);
+}
+function isEndLine(l3) {
+  return Number.isInteger(l3?.end) && Array.isArray(l3.picks) && l3.end < l3.picks.length;
+}
+function mainLine(l3) {
+  if (!isEndLine(l3)) return l3;
+  const { end, ...rest } = l3;
+  const out = { ...rest, picks: l3.picks.slice(0, end) };
+  if (Array.isArray(l3.frames) && l3.frames.length > 1) {
+    const { phase, ...last } = l3.frames.at(-2);
+    out.frames = [...l3.frames.slice(0, -2), { ...last, moves: [], ...last.notes ? { notes: [] } : {}, ...last.quizzes ? { quizzes: [] } : {} }];
+  }
+  return out;
+}
+function cleanText(s, max) {
+  return typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "";
+}
+function cleanRemarks(list2, limit = Infinity) {
+  if (!Array.isArray(list2)) return [];
+  const out = [];
+  for (const r of list2.slice(0, 600)) {
+    const at2 = r?.[0], text = cleanText(r?.[1], 600);
+    if (Number.isInteger(at2) && at2 >= 0 && at2 < limit && text) out.push([at2, text]);
+  }
+  return out.sort((a, b2) => a[0] - b2[0]);
+}
+
 // followup.js
 function simulate2(deck, line) {
   let turn = 0, ended = false, result, i = 0;
   const draws = [], forced = [];
+  const end = isEndLine(line) ? line.end : -1, after = end >= 0 ? turnBoard() : null;
   run(deck, line.opening, (m2, snapshot) => {
     if (i < line.picks.length) {
-      const choice = optionAt(m2, choices(m2, deck), line.picks[i++]);
+      const choice = optionAtEnd(m2, choices(m2, deck), line.picks[i], i++ === end);
       if (!choice) throw Error("Nie mo\u017Cna odtworzy\u0107 decyzji " + i);
       return choice.response;
+    }
+    if (!ended && after) {
+      if (turn !== 2 || !after.board || !Object.keys(after.board).every((k) => equal(after.board[k], line.frames.at(-1)[k]))) throw Error("Niezgodno\u015B\u0107 pola po End Phase");
+      ended = true;
     }
     if (!ended) {
       const b2 = snapshot();
@@ -4556,7 +4591,8 @@ function simulate2(deck, line) {
       }
     }
     throw Error("Wymagana decyzja \u2022 " + z[m2.type]);
-  }, { onMessages(messages) {
+  }, { onMessages(messages, snapshot) {
+    after?.feed(messages, snapshot);
     for (const m2 of messages) {
       if (m2.type === z.NEW_TURN) {
         if (m2.player !== turn % 2) throw Error("Zmieniona kolejno\u015B\u0107 tur");
@@ -4670,36 +4706,6 @@ function probe(deck, opening, line, spell, respond = true) {
   }, settings);
   if (!result.status) throw Error("Brak wyniku testu");
   return result;
-}
-
-// manual-data.js
-function isOwn(l3) {
-  return !!(l3?.source && l3.picks);
-}
-function isEndLine(l3) {
-  return Number.isInteger(l3?.end) && Array.isArray(l3.picks) && l3.end < l3.picks.length;
-}
-function mainLine(l3) {
-  if (!isEndLine(l3)) return l3;
-  const { end, ...rest } = l3;
-  const out = { ...rest, picks: l3.picks.slice(0, end) };
-  if (Array.isArray(l3.frames) && l3.frames.length > 1) {
-    const { phase, ...last } = l3.frames.at(-2);
-    out.frames = [...l3.frames.slice(0, -2), { ...last, moves: [], ...last.notes ? { notes: [] } : {}, ...last.quizzes ? { quizzes: [] } : {} }];
-  }
-  return out;
-}
-function cleanText(s, max) {
-  return typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "";
-}
-function cleanRemarks(list2, limit = Infinity) {
-  if (!Array.isArray(list2)) return [];
-  const out = [];
-  for (const r of list2.slice(0, 600)) {
-    const at2 = r?.[0], text = cleanText(r?.[1], 600);
-    if (Number.isInteger(at2) && at2 >= 0 && at2 < limit && text) out.push([at2, text]);
-  }
-  return out.sort((a, b2) => a[0] - b2[0]);
 }
 
 // studio-engine.js
@@ -4944,7 +4950,7 @@ function rankRoutes(deck, selected, count = 3, progress2, options) {
     safe: 0,
     unknown: 0,
     draws: 0,
-    next: followup(deck, mainLine(line))
+    next: followup(deck, line)
   }));
   const reports = [], list2 = traps.slice(0, count);
   const plans = progress2 && list2.map((trap) => scout(deck, selected, variants, trap));
@@ -9019,7 +9025,7 @@ function analyze(deck, opening, budget, target, reference, dual = false, simulat
   };
   if (!reference) for (const { best: l3, boss } of pickFields(r.lines, card, { usable })) {
     const route = routes.get(l3);
-    if (simulate3) route.next = followup(deck, mainLine(route));
+    if (simulate3) route.next = followup(deck, route);
     for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]) ids2.add(id);
     lines.push({ ...route, key: opening.join("-") + "_" + lines.length, tags: [], ...boss ? { boss } : {} });
   }
@@ -9194,7 +9200,7 @@ self.onmessage = async ({ data }) => {
       });
       return send({ type: "goalDone", ...job, goal, total: jobs2.length });
     }
-    if (data.type === "followup") return send({ type: "next", next: followup(deck, data.line, progress) });
+    if (data.type === "followup") return send({ type: "next", next: followup(deck, full, progress) });
     if (data.type === "rank") {
       const ranking = rankRoutes(deck, full, data.count, progress);
       return send({ type: "ranked", ranking });

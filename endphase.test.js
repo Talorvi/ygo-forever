@@ -13,7 +13,7 @@ import {stepMarkdown,stepTexts} from './step-notes.js'
 import {plan} from './desktop-plan.js'
 import {interactions} from './evaluate.js'
 import {createTraining} from './simulator.js'
-import {reconstruct} from './studio-probe.js'
+import {reconstruct,rankRoutes} from './studio-probe.js'
 import {probe,RAIGEKI} from './probe-field.js'
 import {resilience} from './insight.js'
 import {insightReport,insightGuide,insightConfig,insightReason} from './insight-data.js'
@@ -461,4 +461,25 @@ test('Poradnik nauki: linia do końca tury opisuje etap End Phase i podaje pole 
   assert.ok(insightConfig(one.data.insight.config).includes('do końca tury')&&!insightConfig(other.data.insight.config).includes('do końca tury'))
   assert.ok(insightReason(one.data,one.report,one.report.first).some(s=>s.startsWith('Pole po End Phase • ')))
   assert.ok(insightReason(other.data,other.report,other.report.first).some(s=>s.startsWith('Pole • ')))
+})
+test('Tura 3: linia do końca tury startuje od pola po End Phase, bez drugiego przejścia przez End Phase',()=>{
+  const ECCLESIA=byName('Dogmatika Ecclesia, the Virtuous'),FLEUR=byName('Dogmatika Fleurdelis, the Knighted')
+  const full=discover(branded,[ECCLESIA],{budget:6,method:'deep',endTurn:true}).lines.map(l=>lesson(branded,[ECCLESIA],l))
+    .find(l=>l.frames.at(-1).monsters.includes(FLEUR)&&!l.frames.at(-2).monsters.includes(FLEUR))
+  const after=followup(branded,full),before=followup(branded,mainLine(full))
+  assert.deepEqual([after.issue,before.issue],[undefined,undefined])
+  // Fleurdelis z efektu End Phase stoi na polu na początku tury 3; część Main Phase (odmowa w End Phase) jej nie ma.
+  assert.ok(after.board.monsters.includes(FLEUR)&&!before.board.monsters.includes(FLEUR))
+  assert.ok(Number.isInteger(after.options))
+  // Linia Fallen of the White Dragon: Tri-Brigade Mercourier wyszukany w End Phase jest w ręce w turze 3.
+  const white=lesson(branded,[WHITE],discover(branded,[WHITE],{budget:2,method:'deep',endTurn:true}).lines[0])
+  const next=followup(branded,white)
+  assert.equal(next.issue,undefined)
+  assert.ok(next.board.hand.includes(MERCOURIER)&&!followup(branded,mainLine(white)).board.hand.includes(MERCOURIER))
+  // Zmienione pole po End Phase: tura 3 odmawia zamiast liczyć z innego stanu.
+  const last=white.frames.at(-1)
+  assert.match(followup(branded,{...white,frames:[...white.frames.slice(0,-1),{...last,hand:[]}]}).issue,/po End Phase/)
+  // Ranking dróg liczy turę 3 od tego samego stanu.
+  const ranked=rankRoutes(branded,full,3,undefined,{limit:1,budget:12})
+  assert.deepEqual(ranked.rows[0].next,after)
 })

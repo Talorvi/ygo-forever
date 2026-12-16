@@ -72,7 +72,7 @@ function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,
  }
  if(!reference)for(const {best:l,boss} of pickFields(r.lines,card,{usable})){
    const route=routes.get(l)
-   if(simulate)route.next=followup(deck,mainLine(route))
+   if(simulate)route.next=followup(deck,route)
    for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
    // Pole dodane poza rankingiem: gwarantowane miejsce dla najcięższego przywołania otwarcia.
    lines.push({...route,key:opening.join('-')+'_'+lines.length,tags:[],...(boss?{boss}:{})})
@@ -95,7 +95,7 @@ self.onmessage=async({data})=>{
   if(!session)throw Error('Wczytaj talię ponownie.')
   const {deck,all}=session
   // Zadania prowadzące grę dalej z Main Phase (handtrapy: presja, sondy, warianty) dostają część Main Phase linii „do końca tury”;
-  // ranking dróg, obrona pola i linia ręczna w rankingu biorą całą linię (`full`) i liczą od pola po End Phase.
+  // ranking dróg, obrona pola, tura 3 i linia ręczna w rankingu biorą całą linię (`full`) i liczą od pola po End Phase.
   const full=data.line
   if(data.line&&typeof data.line==='object')data.line=mainLine(data.line)
   // Trening z AI dostaje linie w całości: AI odtwarza także ich decyzje End Phase.
@@ -230,7 +230,7 @@ self.onmessage=async({data})=>{
     })
     return send({type:'goalDone',...job,goal,total:jobs.length})
   }
-  if(data.type==='followup')return send({type:'next',next:followup(deck,data.line,progress)})
+  if(data.type==='followup')return send({type:'next',next:followup(deck,full,progress)})
   if(data.type==='rank'){
     const ranking=rankRoutes(deck,full,data.count,progress)
     return send({type:'ranked',ranking})
