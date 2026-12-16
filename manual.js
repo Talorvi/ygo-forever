@@ -1,6 +1,6 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout} from './decisions.js'
+import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout,burnTracker} from './decisions.js'
 import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
@@ -66,9 +66,15 @@ export function manualState(deck,hand,picks=[],end=null){
  const opening=manualHand(deck,hand)
  checkPicks(picks)
  end=endOf(picks,end)
- const track=stepTracker(),motion=motionRecorder(M),done=[],trail=[],ids=new Set()
+ const track=stepTracker(),motion=motionRecorder(M),done=[],trail=[],ids=new Set(),burn=burnTracker()
  let frame=null,prompt=null,issue=null,stages=0,stats=null
  run(deck,opening,(m,snapshot,extra,layout,query)=>{
+   // LP rywala spadły do 0: linia kończy się zwycięstwem (FTK), pole = odczyt z komunikatem WIN.
+   if(burn.won){
+     if(!prompt){frame={...layout(),...burn.won};stats=boardStats([{m:query(0,4,boardFlags()),s:query(0,8,boardFlags())}],card)[0]
+       prompt={type:null,idle:false,over:true,win:true,title:'Zwycięstwo w turze 1 • LP rywala 0',min:null,max:null,toEnd:null,options:[]}}
+     return
+   }
    if(!m){
      // Koniec tury po End Phase: pole, z którym zaczyna się tura rywala.
      frame={...layout(),...snapshot()}
@@ -106,7 +112,8 @@ export function manualState(deck,hand,picks=[],end=null){
      // Deklaracja nazwy: filtr silnika dla wyszukiwarki i jawne karty drugiej strony jako skróty.
      ...(declare&&!issue?{declare:{opcodes:m.opcodes.map(String),seen:declareSeen(m,seenCounts(snapshot(1)))}}:{}),
      options:issue?[]:options.map((c,index)=>({index,label:placeAbout(m,c)?.join(' · ')??c.label,note:track.preview(m,c),cards:optionCards(m,c.response)}))}
- },{onMessages:ms=>{track.feed(ms);motion.feed(ms)},...(end!=null?{stopOnTurn:1}:{})})
+ },{onMessages:(ms,snapshot)=>{track.feed(ms);motion.feed(ms);burn.feed(ms,snapshot)},...(end!=null?{stopOnTurn:1}:{})})
+ if(!frame&&burn.won)frame={...burn.won,m:[],s:[],x:[],d:0},prompt={type:null,idle:false,over:true,win:true,title:'Zwycięstwo w turze 1 • LP rywala 0',min:null,max:null,toEnd:null,options:[]}
  if(!frame)throw Error('Silnik zakończył rozgrywkę przed kolejną decyzją.')
  for(const key of ['monsters','spells','hand','grave','banished','x'])for(const id of frame[key])ids.add(id)
  for(const t of trail)for(const id of [t.note?.c,...(t.note?.ids||[]),t.note?.e?.[0],t.note?.q?.[0]])if(id)ids.add(id)
@@ -115,7 +122,9 @@ export function manualState(deck,hand,picks=[],end=null){
  return {opening,picks:done,trail,frame,stats,prompt,issue,stages,events:done.length?motion.take():[],
    // Zakończyć można w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji, albo po przejściu do End Phase
    // (w jej trakcie reszta decyzji dogrywa się odmową, a linia kończy się z turą).
-   canEnd:end!=null||prompt.idle&&stages>0,end,over:!!prompt.over,
+   canEnd:end!=null||!!prompt.win||prompt.idle&&stages>0,end,over:!!prompt.over,
+   // Obrażenia rywala w linii (wariant FTK): tylko gdy padły, żeby stan zwykłych linii się nie zmieniał.
+   ...(burn.dealt?{damage:burn.dealt,lp:burn.lp}:{}),...(prompt.win?{win:true}:{}),
    value:boardValue(frame),interactions:boardEffects(frame,card).interactions.length,
    cards:lookup([...ids].filter(id=>!known.has(id)))}
 }
@@ -135,9 +144,15 @@ export {undoPicks as manualUndo}
 export function manualSteps(deck,opening,picks,end=null,finish=false){
  checkPicks(picks)
  end=endOf(picks,end)
- const steps=[]
+ const steps=[],burn=burnTracker()
  let board
  run(deck,opening,(m,snapshot)=>{
+   // Zwycięstwo (LP rywala 0) kończy linię; dalsze wybory w zapisie byłyby po końcu pojedynku.
+   if(burn.won){
+     if(steps.length<picks.length)throw Error('Linia wygrywa przed decyzją '+(steps.length+1)+'.')
+     board=burn.won
+     return
+   }
    if(!m){
      if(end!=null&&steps.length>=picks.length)board=snapshot()
      return
@@ -157,9 +172,11 @@ export function manualSteps(deck,opening,picks,end=null,finish=false){
    if(!step)throw Error('Decyzja '+(steps.length+1)+' nie jest legalna w silniku.')
    steps.push(step)
    return step.response
- },end!=null?{stopOnTurn:1}:undefined)
+ },{...(end!=null?{stopOnTurn:1}:{}),onMessages:(ms,snapshot)=>burn.feed(ms,snapshot)})
+ const win=!!burn.won&&steps.length===picks.length&&end==null
+ if(win)board=burn.won
  if(!board)throw Error('Silnik zakończył rozgrywkę przed końcem linii.')
- return {steps,board,...(end!=null?{end}:{})}
+ return {steps,board,...(end!=null?{end}:{}),...(burn.dealt?{damage:burn.dealt}:{}),...(win?{win:true}:{})}
 }
 const hash=picks=>{
  let h=2166136261
@@ -213,6 +230,7 @@ export function manualImport(deck,text){
  if(!data.picks.length)throw Error('Linia nie ma żadnej decyzji.')
  if(data.end!=null&&!Number.isInteger(data.end))throw Error('Nieprawidłowy zapis kroku End Phase (end).')
  const raw=manualSteps(deck,opening,data.picks,data.end??null)
+ burnCheck(raw,data)
  // Etykiety z pliku (albo etapy pełnego zapisu) muszą zgadzać się z tym, co pokazuje silnik dla tej talii.
  if(Array.isArray(data.labels)){
    const i=raw.steps.findIndex((s,i)=>s.label!==data.labels[i])
@@ -226,6 +244,11 @@ export function manualImport(deck,text){
  return out
 }
 
+// Plik z polami wariantu FTK (win, damage) musi dawać w silniku to samo zwycięstwo i tyle samo obrażeń.
+function burnCheck(raw,data){
+ if(data.win===true&&!raw.win)throw Object.assign(Error('Plik opisuje linię wygrywającą w turze 1, a odtworzenie w tej talii nie kończy się zwycięstwem.'),{code:'illegal'})
+ if(Number.isInteger(data.damage)&&(raw.damage??0)!==data.damage)throw Object.assign(Error('Plik podaje '+data.damage+' obrażeń, a odtworzenie w tej talii zadaje '+(raw.damage??0)+'.'),{code:'illegal'})
+}
 // Prowadzi `steps` znaczeniowo: ten sam wybór albo wybór o tej samej etykiecie (inna kolumna, inny indeks).
 function follow(deck,opening,steps){
  const out=[]
@@ -368,6 +391,7 @@ function importEntry(deck,e,fileDeck){
    try{raw=followMoves(deck,opening,moves,e.picks,e.end!=null?e.endMove:null)}catch(again){throw refuse(again.code||'illegal',again.message+(differs?' • lista talii różni się od tej z pliku':''))}
    how='adapted'
  }
+ burnCheck(raw,e)
  const f=e.field
  if(f&&!(equal(sorted(raw.board.monsters),sorted(f.monsters||[]))&&equal(sorted(raw.board.spells),sorted(f.spells||[]))))throw refuse('illegal','po odtworzeniu w tej talii powstaje inne pole końcowe niż w pliku')
  const was=['manual','import','text','variant'].includes(e.origin)?e.origin:undefined

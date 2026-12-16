@@ -6,7 +6,8 @@ import {search} from './search.js'
 import {discover} from './discovery.js'
 import {replay} from './decisions.js'
 import {lesson} from './studio-engine.js'
-import {burnLabel,stageDamage,isWinLine} from './manual-data.js'
+import {burnLabel,stageDamage,isWinLine,listFile,lineFile} from './manual-data.js'
+import {manualSteps,manualImportList,manualImport,manualState} from './manual.js'
 
 const load=file=>parse(readFileSync(file,'utf8'))
 test('Talie Toon FTK i Cyber Dragon importują się i silnik wczytuje ich skrypty',()=>{
@@ -82,4 +83,32 @@ test('Widok linii FTK: znaczek listy i obrażenia etapów',()=>{
   assert.deepEqual([0,1,2,3].map(i=>stageDamage({frames},i)),[0,500,7500,0])
   assert.equal(stageDamage({frames:[{},{}]},0),0)
   assert.ok(isWinLine({win:true})&&!isWinLine({damage:500}))
+})
+test('Ręczne FTK na toon-ftk.ydk (Funny Dark Rabbit + Blue-Eyes Toon Dragon): plik linii wygrywa z dokładnie 8000 obrażeń',()=>{
+  const file=JSON.parse(readFileSync('toon-ftk-8000.json','utf8'))
+  const e=file.lines[0]
+  assert.deepEqual([e.opening,e.win,e.damage],[[RABBIT,53183600],true,8000])
+  const raw=manualSteps(ftk,e.opening,e.picks)
+  assert.deepEqual([raw.win,raw.damage],[true,8000])
+  assert.ok(replay(ftk,e.opening,raw))
+  // jedna decyzja mniej: bez zwycięstwa; inna liczba obrażeń w zapisie: odrzucona
+  assert.equal(replay(ftk,e.opening,{...raw,damage:7500}),false)
+  assert.throws(()=>manualSteps(ftk,e.opening,e.picks.slice(0,-1)))
+  // import listy przenosi zwycięstwo i obrażenia; etapy: 6 × 1000 (Warlock) i 4 × 500 (Toon Cannon Soldier)
+  const [r]=manualImportList(ftk,JSON.stringify(file)).results
+  assert.ok(r.ok,r.reason)
+  assert.deepEqual([r.line.win,r.line.damage,r.line.lp,r.line.frames.at(-1).lp],[true,8000,0,0])
+  const hits=r.line.frames.map((_,i)=>stageDamage(r.line,i)).filter(Boolean)
+  assert.deepEqual(hits.sort((a,b)=>b-a),[1000,1000,1000,1000,1000,1000,500,500,500,500])
+  // eksport (lista i pojedynczy plik) zachowuje pola, a import z fałszywą liczbą obrażeń jest odrzucany
+  assert.deepEqual([listFile(ftk,'t',[r.line]).lines[0].win,listFile(ftk,'t',[r.line]).lines[0].damage],[true,8000])
+  const one=lineFile(ftk,r.line)
+  assert.deepEqual([one.win,one.damage],[true,8000])
+  assert.equal(manualImport(ftk,one).line.win,true)
+  assert.throws(()=>manualImport(ftk,{...one,damage:7000}),/7000/)
+  assert.equal(manualImportList(ftk,JSON.stringify({...file,lines:[{...e,damage:7000}]})).results[0].ok,false)
+  // „Własne combo”: po ostatniej decyzji stan zwycięstwa, linię można zapisać
+  const s=manualState(ftk,e.opening,e.picks)
+  assert.deepEqual([s.over,s.win,s.damage,s.lp,s.canEnd],[true,true,8000,0,true])
+  assert.equal(manualState(ftk,e.opening,e.picks.slice(0,100)).win,undefined)
 })

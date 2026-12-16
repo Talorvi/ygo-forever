@@ -6166,9 +6166,17 @@ function manualState(deck, hand, picks = [], end = null) {
   const opening = manualHand(deck, hand);
   checkPicks(picks);
   end = endOf(picks, end);
-  const track = stepTracker(), motion = motionRecorder(z), done = [], trail = [], ids2 = /* @__PURE__ */ new Set();
+  const track = stepTracker(), motion = motionRecorder(z), done = [], trail = [], ids2 = /* @__PURE__ */ new Set(), burn = burnTracker();
   let frame = null, prompt = null, issue = null, stages = 0, stats = null;
   run(deck, opening, (m2, snapshot, extra, layout, query) => {
+    if (burn.won) {
+      if (!prompt) {
+        frame = { ...layout(), ...burn.won };
+        stats = boardStats([{ m: query(0, 4, boardFlags()), s: query(0, 8, boardFlags()) }], card)[0];
+        prompt = { type: null, idle: false, over: true, win: true, title: "Zwyci\u0119stwo w turze 1 \u2022 LP rywala 0", min: null, max: null, toEnd: null, options: [] };
+      }
+      return;
+    }
     if (!m2) {
       frame = { ...layout(), ...snapshot() };
       stats = boardStats([{ m: query(0, 4, boardFlags()), s: query(0, 8, boardFlags()) }], card)[0];
@@ -6205,10 +6213,12 @@ function manualState(deck, hand, picks = [], end = null) {
       ...declare && !issue ? { declare: { opcodes: m2.opcodes.map(String), seen: declareSeen(m2, seenCounts(snapshot(1))) } } : {},
       options: issue ? [] : options.map((c, index3) => ({ index: index3, label: placeAbout(m2, c)?.join(" \xB7 ") ?? c.label, note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
     };
-  }, { onMessages: (ms) => {
+  }, { onMessages: (ms, snapshot) => {
     track.feed(ms);
     motion.feed(ms);
+    burn.feed(ms, snapshot);
   }, ...end != null ? { stopOnTurn: 1 } : {} });
+  if (!frame && burn.won) frame = { ...burn.won, m: [], s: [], x: [], d: 0 }, prompt = { type: null, idle: false, over: true, win: true, title: "Zwyci\u0119stwo w turze 1 \u2022 LP rywala 0", min: null, max: null, toEnd: null, options: [] };
   if (!frame) throw Error("Silnik zako\u0144czy\u0142 rozgrywk\u0119 przed kolejn\u0105 decyzj\u0105.");
   for (const key3 of ["monsters", "spells", "hand", "grave", "banished", "x"]) for (const id of frame[key3]) ids2.add(id);
   for (const t of trail) for (const id of [t.note?.c, ...t.note?.ids || [], t.note?.e?.[0], t.note?.q?.[0]]) if (id) ids2.add(id);
@@ -6226,9 +6236,12 @@ function manualState(deck, hand, picks = [], end = null) {
     events: done.length ? motion.take() : [],
     // Zakończyć można w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji, albo po przejściu do End Phase
     // (w jej trakcie reszta decyzji dogrywa się odmową, a linia kończy się z turą).
-    canEnd: end != null || prompt.idle && stages > 0,
+    canEnd: end != null || !!prompt.win || prompt.idle && stages > 0,
     end,
     over: !!prompt.over,
+    // Obrażenia rywala w linii (wariant FTK): tylko gdy padły, żeby stan zwykłych linii się nie zmieniał.
+    ...burn.dealt ? { damage: burn.dealt, lp: burn.lp } : {},
+    ...prompt.win ? { win: true } : {},
     value: value(frame),
     interactions: boardEffects(frame, card).interactions.length,
     cards: lookup([...ids2].filter((id) => !known.has(id)))
@@ -6249,9 +6262,14 @@ function seenCounts(b2) {
 function manualSteps(deck, opening, picks, end = null, finish = false) {
   checkPicks(picks);
   end = endOf(picks, end);
-  const steps = [];
+  const steps = [], burn = burnTracker();
   let board;
   run(deck, opening, (m2, snapshot) => {
+    if (burn.won) {
+      if (steps.length < picks.length) throw Error("Linia wygrywa przed decyzj\u0105 " + (steps.length + 1) + ".");
+      board = burn.won;
+      return;
+    }
     if (!m2) {
       if (end != null && steps.length >= picks.length) board = snapshot();
       return;
@@ -6271,9 +6289,11 @@ function manualSteps(deck, opening, picks, end = null, finish = false) {
     if (!step) throw Error("Decyzja " + (steps.length + 1) + " nie jest legalna w silniku.");
     steps.push(step);
     return step.response;
-  }, end != null ? { stopOnTurn: 1 } : void 0);
+  }, { ...end != null ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => burn.feed(ms, snapshot) });
+  const win = !!burn.won && steps.length === picks.length && end == null;
+  if (win) board = burn.won;
   if (!board) throw Error("Silnik zako\u0144czy\u0142 rozgrywk\u0119 przed ko\u0144cem linii.");
-  return { steps, board, ...end != null ? { end } : {} };
+  return { steps, board, ...end != null ? { end } : {}, ...burn.dealt ? { damage: burn.dealt } : {}, ...win ? { win: true } : {} };
 }
 var hash = (picks) => {
   let h = 2166136261;
@@ -6328,6 +6348,7 @@ function manualImport(deck, text) {
   if (!data.picks.length) throw Error("Linia nie ma \u017Cadnej decyzji.");
   if (data.end != null && !Number.isInteger(data.end)) throw Error("Nieprawid\u0142owy zapis kroku End Phase (end).");
   const raw = manualSteps(deck, opening, data.picks, data.end ?? null);
+  burnCheck(raw, data);
   if (Array.isArray(data.labels)) {
     const i = raw.steps.findIndex((s, i2) => s.label !== data.labels[i2]);
     if (i >= 0 || data.labels.length !== raw.steps.length) throw Error("Decyzja " + ((i < 0 ? raw.steps.length : i) + 1) + " znaczy w tej talii co\u015B innego ni\u017C w pliku (" + (raw.steps[i]?.label ?? "koniec") + " zamiast " + (data.labels[i] ?? "koniec") + ").");
@@ -6338,6 +6359,10 @@ function manualImport(deck, text) {
     if (!same) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia w silniku dla tej talii.");
   }
   return out;
+}
+function burnCheck(raw, data) {
+  if (data.win === true && !raw.win) throw Object.assign(Error("Plik opisuje lini\u0119 wygrywaj\u0105c\u0105 w turze 1, a odtworzenie w tej talii nie ko\u0144czy si\u0119 zwyci\u0119stwem."), { code: "illegal" });
+  if (Number.isInteger(data.damage) && (raw.damage ?? 0) !== data.damage) throw Object.assign(Error("Plik podaje " + data.damage + " obra\u017Ce\u0144, a odtworzenie w tej talii zadaje " + (raw.damage ?? 0) + "."), { code: "illegal" });
 }
 function follow(deck, opening, steps) {
   const out = [];
@@ -6503,6 +6528,7 @@ function importEntry(deck, e2, fileDeck) {
     }
     how = "adapted";
   }
+  burnCheck(raw, e2);
   const f = e2.field;
   if (f && !(equal(sorted(raw.board.monsters), sorted(f.monsters || [])) && equal(sorted(raw.board.spells), sorted(f.spells || [])))) throw refuse("illegal", "po odtworzeniu w tej talii powstaje inne pole ko\u0144cowe ni\u017C w pliku");
   const was = ["manual", "import", "text", "variant"].includes(e2.origin) ? e2.origin : void 0;

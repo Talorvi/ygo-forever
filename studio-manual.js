@@ -308,7 +308,8 @@ function ownEditor(){
  }
  let fill
  // Plansza prowadzonej linii po kroku przejścia: End Phase, a po ostatniej decyzji pole po End Phase.
- field(left,s.end!=null?{...s.frame,label:s.over?'PO END PHASE · TURA RYWALA':'END PHASE'}:s.frame,s.stages,s.stages,(node,loc,seq)=>{
+ // Linia FTK: po ostatniej decyzji pole w chwili zwycięstwa.
+ field(left,s.win?{...s.frame,label:'WYGRANA W TURZE 1'}:s.end!=null?{...s.frame,label:s.over?'PO END PHASE · TURA RYWALA':'END PHASE'}:s.frame,s.stages,s.stages,(node,loc,seq)=>{
    const key=loc+':'+seq,list=byCard.get(key)
    if(!list)return
    node.classList.add('pick')
@@ -327,7 +328,7 @@ function ownEditor(){
  el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const ask=el(work,'section',null,'box manualask')
  el(ask,'span',s.over?s.prompt.title.toUpperCase():'DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
- el(ask,'h2',s.over?'Tura zakończona • pole po End Phase':s.prompt.idle?'Co zagrywasz?':s.prompt.declare?'Zadeklaruj nazwę karty':s.end!=null?'End Phase • wybierz jedną z opcji':'Wybierz jedną z opcji')
+ el(ask,'h2',s.win?'Wygrana w turze 1 • LP rywala 0':s.over?'Tura zakończona • pole po End Phase':s.prompt.idle?'Co zagrywasz?':s.prompt.declare?'Zadeklaruj nazwę karty':s.end!=null?'End Phase • wybierz jedną z opcji':'Wybierz jedną z opcji')
  if(ownGuide){
    el(ask,'strong',ownGuide.step)
    el(ask,'p',ownGuide.stop.why==='many'?'Pasuje kilka opcji. Wybierz ręcznie.':ownGuide.stop.why==='end'?'Koniec tekstu. Zakończ linię lub graj dalej.':'Brak jednoznacznego dopasowania. Wybierz ręcznie.')
@@ -374,6 +375,7 @@ function ownEditor(){
    declareBox(ask,d.opcodes,pick)
  }
  if(s.issue)el(ask,'p',s.issue,'err')
+ else if(s.win)el(ask,'p','LP rywala spadły do 0 (obrażenia '+s.damage+'): pojedynek jest wygrany. Zakończ linię, aby zapisać ją jako linię FTK, albo cofnij decyzję.')
  else if(s.over)el(ask,'p','End Phase jest rozegrana, zaczyna się tura rywala. Zakończ linię, aby zapisać ją z etapem End Phase, albo cofnij decyzję.')
  else if(!s.prompt.options.length)el(ask,'p','Silnik nie oferuje już żadnej akcji w Main Phase 1. Zakończ linię, zakończ turę albo cofnij decyzję.')
  if(ownIssue)el(ask,'p',ownIssue,'err')
@@ -391,10 +393,10 @@ function ownEditor(){
    if(s.picks.length&&!confirm('Porzucić tę linię i wybrać rękę od nowa?'))return
    ownGuide=null;ownState=null;ownIssue='';content()
  },'plain')
- el(ask,'p',s.over?'Linia kończy się razem z turą: zapisze się z etapem END PHASE i polem po End Phase.':s.end!=null?'Jesteś w End Phase. Linię można zakończyć także teraz: pozostałe decyzje End Phase silnik dogra odmową (pas, „Nie”, pierwsza opcja wyboru obowiązkowego) i zapisze linię z polem po End Phase.':s.canEnd?'Linię można zakończyć w każdej swobodnej decyzji Main Phase 1 albo przejść do End Phase i poprowadzić ją do końca tury. Silnik odtworzy ją kontrolnie od początku i zapisze w bibliotece talii.':'Zakończenie jest możliwe w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji. Rywal pasuje, jak w liniach solvera.','muted')
+ el(ask,'p',s.win?'Linia kończy się zwycięstwem: zapisze się jako linia FTK z polem w chwili zwycięstwa i LP rywala na każdym etapie.':s.over?'Linia kończy się razem z turą: zapisze się z etapem END PHASE i polem po End Phase.':s.end!=null?'Jesteś w End Phase. Linię można zakończyć także teraz: pozostałe decyzje End Phase silnik dogra odmową (pas, „Nie”, pierwsza opcja wyboru obowiązkowego) i zapisze linię z polem po End Phase.':s.canEnd?'Linię można zakończyć w każdej swobodnej decyzji Main Phase 1 albo przejść do End Phase i poprowadzić ją do końca tury. Silnik odtworzy ją kontrolnie od początku i zapisze w bibliotece talii.':'Zakończenie jest możliwe w swobodnej decyzji Main Phase 1, po co najmniej jednej akcji. Rywal pasuje, jak w liniach solvera.','muted')
  const trail=el(work,'section',null,'box manualtrail')
  trail.setAttribute('aria-label','Przebieg linii')
- el(trail,'div','PRZEBIEG  ·  '+s.trail.length+' DECYZJI  ·  '+s.trail.filter(t=>!t.forced).length+' TWOICH','tag')
+ el(trail,'div','PRZEBIEG  ·  '+s.trail.length+' DECYZJI  ·  '+s.trail.filter(t=>!t.forced).length+' TWOICH'+(s.damage?'  ·  OBRAŻENIA '+s.damage+' (LP RYWALA '+s.lp+')':''),'tag')
  if(!s.trail.length)el(trail,'p','Tu pojawią się kolejne decyzje. Wybory wymuszone (jedna możliwość) silnik wykonuje sam i oznacza jako „auto”.')
  s.trail.forEach((t,i)=>{
    if(t.idle)el(trail,'small',t.end?'END PHASE':'ETAP '+(t.stage+1),'manualstage')
