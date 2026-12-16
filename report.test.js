@@ -2,7 +2,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readGames} from './selfplay.js'
-import {buildReport,formatReport,wilson,verdict,rate,MIN_SAMPLE} from './report.js'
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {buildReport,formatReport,wilson,verdict,rate,MIN_SAMPLE,readReport,comparisons} from './report.js'
+import {coarseKey,benjaminiHochberg,twoProportionP} from './learn.js'
 
 const near=(x,y,eps=1e-3)=>assert.ok(Math.abs(x-y)<eps,x+' ≠ '+y)
 
@@ -11,7 +15,7 @@ test('Raport talii: statystyki na sztucznym pliku przykładowym',()=>{
   assert.equal(games.length,81)
   const X=68468459,F=45883110,E=69680031,Y=1984618,R=19304410
   const r=buildReport(games,{deck:{name:'example',main:[X],extra:[]},meta:{rival:{name:'rywal'},level:'fast',shuffle:2},sides:['a']})
-  assert.equal(r.format,'tcg-deck-report');assert.equal(r.version,1)
+  assert.equal(r.format,'tcg-deck-report');assert.equal(r.version,2)
   assert.deepEqual(r.source.excluded,{crash:1,stopped:0})
   const o=r.overall
   assert.equal(o.games,80);assert.equal(o.turnLimit,1);assert.equal(o.draws,0)
@@ -67,4 +71,48 @@ test('Raport talii: przedział Wilsona i ocena „lepsza” tylko przy rozłącz
   assert.equal(verdict(rate(29,29),rate(0,29)),null)
   assert.equal(verdict(rate(30,30),rate(0,30)),'lepsza')
   assert.equal(verdict(rate(18,30),rate(12,30)),null)
+})
+
+test('Raport talii w wersji 2: zgrubne pola, poprawka Benjaminiego–Hochberga i dane dla AI',()=>{
+  const games=readGames(new URL('selfplay-example.jsonl',import.meta.url).pathname)
+  const X=68468459,Y=1984618
+  const r=buildReport(games,{deck:{name:'example',main:[X],extra:[]},meta:null,sides:['a']})
+  // Zgrubny klucz: interakcje, wieże, potwory, negacja wśród interakcji, suma bazowego ATK odkrytych potworów (Fallen of Albaz 1800).
+  assert.equal(coarseKey({fk:['m'+X+'+','s'+Y+'-'],ix:2,tw:0,ic:[],h:3}),'ix2 tw0 m1 neg0 atk<3000')
+  assert.equal(coarseKey({fk:[],ix:6,tw:2,ic:[],h:0}),'ix4+ tw1+ m0 neg0 atk0')
+  // Benjamini–Hochberg: q = min po większych rangach z p·n/ranga.
+  const q=benjaminiHochberg([0.01,0.04,0.03,0.2])
+  assert.deepEqual(q.map(x=>Math.round(x*1e4)/1e4),[0.04,0.0533,0.0533,0.2])
+  assert.ok(twoProportionP(30,40,10,40)<0.001)
+  assert.ok(twoProportionP(20,40,20,40)>0.999)
+  // Każde porównanie ma p, q i significant; liczba porównań w method.
+  const list=comparisons(r)
+  assert.equal(r.method.comparisons,list.length)
+  assert.ok(list.length>0&&list.every(x=>typeof x.p==='number'&&typeof x.q==='number'&&typeof x.significant==='boolean'&&x.q>=x.p))
+  assert.equal(r.method.significant,list.filter(x=>x.significant).length)
+  // Karta X: 30/40 kontra 10/40 jest istotna także po poprawce.
+  assert.equal(r.handCards.find(c=>c.code===X).significant,true)
+  // Zgrubne pola pierwszej tury: każda obserwacja z polem w dokładnie jednym kluczu; dane dla AI zgodne z porównaniami.
+  for(const role of ['first','second']){
+    const f=r.firstTurn[role],L=r.learn[role]
+    assert.equal(f.fields.coarse.reduce((s,c)=>s+c.n,0),f.fields.byInteractions.reduce((s,c)=>s+c.n,0))
+    assert.equal(L.n,f.games);assert.equal(L.wins,f.wins)
+    assert.equal(Object.values(L.fields).reduce((s,v)=>s+v.n,0),f.fields.coarse.reduce((s,c)=>s+c.n,0))
+    for(const c of f.fields.coarse)assert.deepEqual([L.fields[c.key].n,L.fields[c.key].wins,L.fields[c.key].lostNext],[c.n,c.wins,c.lostNext.wins])
+  }
+  // Linia X: w obu rolach razem 40 gier z linią, 30 wygranych (jak w porównaniu linii).
+  const lx=['first','second'].map(role=>r.learn[role].lines[String(X)]??{n:0,wins:0})
+  assert.deepEqual([lx[0].n+lx[1].n,lx[0].wins+lx[1].wins],[40,30])
+  assert.match(formatReport(r),/istotne po poprawce: tak/)
+  assert.match(formatReport(r),/Poprawka Benjaminiego–Hochberga na \d+ porównań/)
+  // Plik raportu: wersja 2 czytana, wersja 1 odrzucana z komunikatem, jak przebudować.
+  const dir=mkdtempSync(join(tmpdir(),'report-v-'))
+  try{
+    writeFileSync(join(dir,'v2.json'),JSON.stringify(r))
+    assert.equal(readReport(join(dir,'v2.json')).version,2)
+    writeFileSync(join(dir,'v1.json'),JSON.stringify({format:'tcg-deck-report',version:1,deck:{name:'branded'}}))
+    assert.throws(()=>readReport(join(dir,'v1.json')),/wersję 1.*Przebuduj go: npm run report -- --deck branded\.ydk/)
+    writeFileSync(join(dir,'x.json'),'{"a":1}')
+    assert.throws(()=>readReport(join(dir,'x.json')),/nie jest raportem talii/)
+  }finally{rmSync(dir,{recursive:true,force:true})}
 })

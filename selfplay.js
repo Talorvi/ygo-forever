@@ -11,12 +11,11 @@ import {createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 import {Worker,isMainThread} from 'node:worker_threads'
 import {OcgMessageType as M} from 'ocgcore-wasm'
-import {parse,card} from './cards.js'
+import {parse} from './cards.js'
 import {createTraining} from './simulator.js'
 import {LEVELS} from './sim-ai.js'
 import {TURN_LIMIT,libraryFor} from './sim-duel.js'
-import {boardEffects} from './board-effects.js'
-import {fieldKeys} from './studio-analysis.js'
+import {boardRecord} from './learn.js'
 
 export const FORMAT=1,SHUFFLE_VERSION=2
 const SIDES=['a','b']
@@ -40,10 +39,7 @@ function effectOf(code,description){
   if(d===0n)return null
   return d>>20n===BigInt(code)?Number(d&0xfffffn):String(d)
 }
-function sideBoard(snap){
-  const fx=boardEffects(snap,card)
-  return {fk:fieldKeys(snap),ix:fx.interactions.length,tw:fx.towers.length,ic:[...new Set(fx.interactions.map(x=>x.id))],h:snap.hand.length}
-}
+const sideBoard=snap=>boardRecord(snap)
 // Jedna gra: strona a = talia A (w treningu „AI”, strona 0), strona b = talia B (drugie AI). Zaczyna a przy parzystym ziarnie.
 export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,reuse=true}){
   const first=firstOf(seed),lp=[8000,8000],log=[]

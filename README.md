@@ -164,7 +164,7 @@ Self-play rozgrywa bardzo wiele pojedynków AI kontra AI równolegle i zapisuje 
 
 ```
 npm run selfplay -- --deck A.ydk [--rival B.ydk] [--games 100] [--threads T] [--seed 1] [--level fast] [--out katalog]
-npm run report -- --deck A.ydk [--from katalog]
+npm run report -- --deck A.ydk [--from katalog[,katalog2…]] [--save plik.json]
 ```
 
 - `--rival` domyślnie ta sama talia (lustro). Strona a gra talią A, strona b talią B; przy parzystym ziarnie zaczyna a, przy nieparzystym b, więc przy kolejnych ziarnach start się przeplata. Ziarna to S…S+N−1.
@@ -178,15 +178,16 @@ npm run report -- --deck A.ydk [--from katalog]
 
 **Wiersz `games.jsonl`** (format 1, jedna gra na wiersz): `v` (1), `seed`, `first` (`a`/`b`), `hands` (`{a:[…5 kodów], b:[…]}`, ręce startowe), `winner` (`a`, `b`, `draw` albo `null`), `end` (`win`, `turn-limit`, `stopped`, `crash`), `issue`, `turns`, `lp` (`{a, b}` na końcu) i `log`: jedna pozycja na turę z polami `t` (numer tury), `p` (czyja tura), `plays` (lista `[strona, rodzaj, kod, efekt]`, rodzaj: `a` aktywacja z numerem efektu karty (numer tekstu efektu karty od 0; opis spoza tekstów karty, np. systemowy, zostaje jako napis z liczbą, `null` bez opisu), `n` Normal Summon, `s` Special Summon, `f` Flip Summon, `t` ustawienie; także odpowiedzi rywala w tej turze), `dmg` (obrażenia zadane w tej turze stronie a i b), `lines` (linie AI z biblioteki albo plany tury: `s`, `k` klucz linii albo `null` dla planu z samego przeszukiwania, `plan`, `x` wykonane z `n` decyzji, `end`), `lp` (po turze) i `board` (pole obu stron na końcu tury: `fk` klucze pola jak fieldKeys, `ix` interakcje i `tw` wieże wg board-effects.js z ręką, `ic` karty dające interakcje, `h` karty w ręce).
 
-**Raport `<talia>.report.json`** (`format: "tcg-deck-report"`, `version: 1`) powstaje w katalogu przebiegu; konsola pokazuje skrót. W lustrze każda gra daje dwie obserwacje (obie strony), inaczej jedną (strona z badaną talią). Pola:
+**Raport `<talia>.report.json`** (`format: "tcg-deck-report"`, `version: 2`) powstaje w katalogu przebiegu (albo w pliku `--save`); konsola pokazuje skrót. `--from` przyjmuje kilka katalogów po przecinku (gry są łączone, np. gry zwykłego AI i gry z raportem). Raport w wersji 1 nie jest już czytany: polecenia, które biorą raport z pliku, odrzucają go z komunikatem, jak go przebudować. W lustrze każda gra daje dwie obserwacje (obie strony), inaczej jedną (strona z badaną talią). Pola:
 
 - `overall`: wygrane jako pierwszy i jako drugi (`n`, `wins`, `rate`, `ci` = przedział Wilsona 95%), `firstVsSecond`, limit tur, remisy, średnia liczba tur i rozkład tury zakończenia;
 - `handCards` / `handPairs`: wygrane z kartą (parą kart) w ręce startowej i bez niej, tylko gdy obie grupy mają co najmniej 30 obserwacji (`handCardsSmall`: karty z za małą próbą);
-- `firstTurn.first` / `firstTurn.second`: pierwsza własna tura (tura 1 jako pierwszy, tura 2 jako drugi): zagrania z wygraną z nimi i bez nich, najczęstsze pierwsze zagranie w grach wygranych i przegranych, wygrane według liczby interakcji pola po turze i według pola końcowego (`fields.ranked`: pola z próbą ≥ 30, po dolnej granicy przedziału);
+- `firstTurn.first` / `firstTurn.second`: pierwsza własna tura (tura 1 jako pierwszy, tura 2 jako drugi): zagrania z wygraną z nimi i bez nich, najczęstsze pierwsze zagranie w grach wygranych i przegranych, wygrane według liczby interakcji pola po turze i według pola końcowego (`fields.ranked`: dokładne pola z próbą ≥ 30, po dolnej granicy przedziału), `lostNext` (przegrana w turze rywala tuż po tej turze, np. OTK w turze 2) i `fields.coarse`: zgrubne pola z wygranymi, `lostNext` i porównaniem z resztą. Zgrubny klucz to liczba interakcji (0–3, 4+), wież (0, 1+), potworów (0–2, 3+), czy wśród interakcji jest negacja i suma bazowego ATK odkrytych potworów (0, <3000, <6000, 6000+); `coarseMedianSample` i `coarseCovered` mówią, jak duże są typowe grupy (branded, 1519 gier: mediana 73 jako pierwszy i 64 jako drugi, ok. 80% obserwacji w kluczach z próbą ≥ 30);
 - `lines`: linie z biblioteki (i plany bez linii), podpisane kartami otwarcia z zapisanej biblioteki: w ilu grach użyte, ile razy, wygrane z linią i bez niej;
-- `method`: przedział, minimalna próba i zasada oceny.
+- `learn`: surowe liczniki dla AI (`n`, `wins`, `lostNext` dla roli, zgrubnych pól pierwszej własnej tury i linii biblioteki), bez kart rywala;
+- `method`: przedział, minimalna próba, zasada oceny, liczba porównań i liczba istotnych po poprawce.
 
-Każda liczba ma obok wielkość próby. `verdict` („lepsza” / „gorsza”) pojawia się tylko wtedy, gdy przedziały 95% obu grup są rozłączne; przy pokrywających się przedziałach nic nie jest oznaczane. Raport nie poprawia na wielokrotne porównania (przy dziesiątkach kart część „lepszych” może być przypadkowa), a w lustrze obserwacje obu stron jednej gry są zależne. Związek karty z wygraną nie jest dowodem przyczyny.
+Każda liczba ma obok wielkość próby. `verdict` („lepsza” / „gorsza”) pojawia się tylko wtedy, gdy przedziały 95% obu grup są rozłączne; przy pokrywających się przedziałach nic nie jest oznaczane. Każde porównanie (karta, para, zagranie, linia, dokładne i zgrubne pole) ma też `p` (test dwóch proporcji), `q` po poprawce Benjaminiego–Hochberga na wszystkie porównania raportu i `significant` („istotne po poprawce: tak/nie” w konsoli, próg q < 0,05). W lustrze obserwacje obu stron jednej gry są zależne, więc p-wartości są nieco zbyt optymistyczne. Związek karty z wygraną nie jest dowodem przyczyny.
 
 ## Ranking linii i nauka talii w 1.2
 
