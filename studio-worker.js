@@ -21,6 +21,7 @@ import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
 import {boardEffects} from './board-effects.js'
 import {card} from './cards.js'
 import {declareNames} from './declare.js'
+import {handCards,handSeeds,handScore,handGain} from './hand-lines.js'
 
 const send=message=>self.postMessage(message)
 // Wspólny komunikat postępu: {stage,done,total,early,detail}.
@@ -51,7 +52,8 @@ async function init(data){
  globalThis.scripts=scripts
  send({type:'ready'})
 }
-function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false,endTurn=false,burn=false,battle=null,rival=null){
+// seeds: kroki znanych linii przeniesione na rękę 3–6 kart (tylko metoda 1.3, bez wariantów).
+function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false,endTurn=false,burn=false,battle=null,rival=null,seeds=null){
  // Metoda 1.3 zastępuje 0.8; wynik sortuje według interakcji pola. endTurn: wariant „1.3 • do końca tury”;
  // burn: wariant „1.3 • FTK / obrażenia” (ranking według zwycięstwa i obrażeń, pole rozstrzyga remisy);
  // battle: wariant „1.3 • OTK jako drugi” (scenariusz pola rywala; tura gracza jako drugiego z Battle Phase).
@@ -59,7 +61,7 @@ function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,
  // rival: wariant „1.3 • przez turę rywala” (scenariusz tury rywala; linia kończy się na początku tury 3).
  if(rival!=null&&!rivalScenario(rival))throw Error('Nieznany scenariusz tury rywala')
  const otk=deep&&battle?battle:null,through=deep&&rival&&!otk?rival:null
- const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined,endTurn:deep&&endTurn&&!burn&&!otk&&!through,...(deep&&burn&&!otk&&!through?{burn:true}:{}),...(otk?{battle:otk}:{}),...(through?{rival:through}:{})})
+ const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined,endTurn:deep&&endTurn&&!burn&&!otk&&!through,...(deep&&burn&&!otk&&!through?{burn:true}:{}),...(otk?{battle:otk}:{}),...(through?{rival:through}:{}),...(deep&&seeds?.length?{seeds}:{})})
  if(dual&&!deep){
    const old=discover(deck,opening,{budget,width:4,optimize:false})
    r.runs+=old.runs
@@ -248,6 +250,23 @@ self.onmessage=async({data})=>{
         decisions:r.decisions,runs:r.runs,limit:r.limit,reachedAt:r.reachedAt,ms:Date.now()-at,issues,...(seeded?{seeded:true}:{})},line:saved?.line??null,cards:saved?.cards??{}})
     })
     return send({type:'goalDone',...job,goal,total:jobs.length})
+  }
+  // Linie dla konkretnej ręki 1–6 kart (cała ręka jest otwarciem, bez wypełniaczy), metodą 1.3 albo 0.8. Ziarnem 1.3 są
+  // znane linie z biblioteki zawarte w ręce (data.library), przeniesione na całą rękę; najlepsza z nich to punkt odniesienia zysku.
+  if(data.type==='hand'){
+    if(![2,6,12,24,48,96].includes(data.budget))throw Error('Nieznany budżet')
+    const hand=handCards(deck,data.hand),deep=data.deep===true
+    const known=handSeeds(deck,hand,Array.isArray(data.library)?data.library:[])
+    const found=analyze(deck,hand,data.budget,0,false,false,data.simulate===true,deep,false,false,null,null,deep?known.seeds.map(s=>s.steps):null)
+    const id=hand.join('-'),method=deep?'1.3':'0.8'
+    found.lines.forEach((l,i)=>{
+      l.key=id+'_h'+i
+      const got=handScore(l.frames.at(-1))
+      l.hand={...got,base:known.base,gain:handGain(got,known.base),budget:data.budget,method}
+    })
+    const best=found.lines.map(l=>l.hand).sort((a,b)=>b.interactions-a.interactions||b.value-a.value)[0]??null
+    found.coverage.hand={base:known.base,known:known.known,seeds:deep?known.seeds.length:0,budget:data.budget,method,best:best&&{value:best.value,interactions:best.interactions,gain:best.gain}}
+    return send({type:'handLines',...found})
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,full,progress)})
   if(data.type==='rank'){

@@ -77,8 +77,8 @@ export function priority(m,c,b){
   }
   return 5
 }
-export function discover(deck,opening,{budget=10,width=4,depth,settings,variants=false,optimize=true,method,endTurn=false,burn=false,battle,rival}={}){
-  if(method==='deep')return deepen(deck,opening,{budget,depth,settings,variants,endTurn,...(burn?{burn}:{}),...(battle?{battle}:{}),...(rival?{rival}:{})})
+export function discover(deck,opening,{budget=10,width=4,depth,settings,variants=false,optimize=true,method,endTurn=false,burn=false,battle,rival,seeds}={}){
+  if(method==='deep')return deepen(deck,opening,{budget,depth,settings,variants,endTurn,...(seeds?.length?{seeds}:{}),...(burn?{burn}:{}),...(battle?{battle}:{}),...(rival?{rival}:{})})
   depth??=128
   const boards=new Map(),seen=new Set(),issues=new Set()
   // Only an identical decision history in this search may reuse a result.
@@ -359,7 +359,9 @@ export function deepPriority(m,c,b,hint){
 // opponent's turn. A line is rated after the opponent's turn: the difference of resources (own field and hand minus the
 // opponent's field, RIVAL_UNIT each) on top of the outcome; it carries `rival`, `removed`, `kept`, `theirs` and `lps`
 // and is ranked by that difference, then by the board.
-export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until,endTurn=false,burn=false,battle,rival}={}){
+// `seeds`: several known lines (for a hand of 3–6 cards: the best solo and pair lines it contains, carried over to the
+// whole hand), each played in turn as an open playout like `seed`, before the search branches from any of them.
+export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,seeds,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until,endTurn=false,burn=false,battle,rival}={}){
   if(rival&&(burn||battle||!isRivalScenario(rival)))throw Error('Wariant przez turę rywala: nieznany scenariusz albo inny wariant naraz')
   if(rival)endTurn=true
   if(burn&&endTurn)throw Error('Wariant FTK nie łączy się z „do końca tury”')
@@ -494,7 +496,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
             // Branches of the seed are tried from its end backwards (endings first), and the
             // ranking that would have chosen otherwise than the seed earns them nothing.
             const seeded=open&&steps.length<prefix.length,gap=x.value-options[0].value
-            forks.push({at:steps.length,far:seed?Math.abs(seed.length-steps.length):steps.length,c:x.c,gap:seeded?Math.min(0,gap):gap,where,idle,sign:sign(m,x.c)})
+            forks.push({at:steps.length,far:lead?Math.abs(lead.length-steps.length):steps.length,c:x.c,gap:seeded?Math.min(0,gap):gap,where,idle,sign:sign(m,x.c)})
           })
         }
         // rival: ranking wybrał koniec tury (np. wyuczony) – przejście jak wyżej, gałęzie tej decyzji zostają.
@@ -602,9 +604,10 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
   // Rozgrywka, która nie doszła do ocenianego pola (np. zagrała kartę przed Main Phase i została bez opcji),
   // liczy się jak puste pole; inaczej żadne jej rozwidlenie nie zostałoby wybrane.
   const known=x=>x>-Infinity?x:0
-  let prefix=seed??[],origin
+  const queue=seeds?seeds.filter(s=>Array.isArray(s)&&s.length):seed?[seed]:[]
+  let lead=queue.shift(),prefix=lead??[],origin,open=!!lead
   while(prefix&&runs<limit&&!(deadline&&runs&&Date.now()>deadline)&&!until?.()){
-    const r=play(prefix,!!seed&&runs===0)
+    const r=play(prefix,open)
     onRun?.(runs,limit)
     // endTurn: the playout went past its best Main Phase board (best for the search, or best in the ranking of
     // lines), or stopped at a known position that led to less than that board: end the turn from that board too
@@ -649,6 +652,8 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         pool.push(f)
       }
     }
+    if(queue.length){prefix=lead=queue.shift();origin=null;continue}
+    open=false
     let pick=-1,top=-Infinity
     for(let i=0;i<pool.length;i++){
       const f=pool[i],l=f.line,x=failed.get(f.sign)

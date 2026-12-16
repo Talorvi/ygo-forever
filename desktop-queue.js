@@ -1,7 +1,7 @@
 import {name} from './cards.js'
 import {Worker} from 'node:worker_threads'
 import {DatabaseSync} from 'node:sqlite'
-import {plan,rank,reopen,reopenInsight,insightSummary,optimizeReport,machine,unitGroups} from './desktop-plan.js'
+import {plan,rank,reopen,reopenInsight,insightSummary,optimizeReport,machine,unitGroups,tripleRanking} from './desktop-plan.js'
 import {etaCreate,etaStep,etaView,etaSave} from './studio-eta.js'
 import {randomUUID} from 'node:crypto'
 
@@ -82,9 +82,9 @@ export class Queue{
      wait=wait===null||row.progress.eta===null?null:wait+row.progress.eta
    }
    return rows.reverse().map(({config,eta,worked,plan,...row})=>{
-     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold,traps,routes,target}=plan
-     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,traps,routes,target:target?name(target):undefined,...(plan.end?{end:true}:{}),...(plan.burn?{burn:true}:{}),...(plan.battle?{battle:plan.battle}:{}),...(plan.rival?{rival:plan.rival}:{}),
-       summary:kind==='insight'&&row.state==='done'?this.summary(row.id):undefined,
+     const {kind,title,total,budget,threads,train,available,changes,scope,n,hold,traps,routes,target,top}=plan
+     return {...row,kind,title,total,budget,threads,train,available,variants:changes?.length-1||0,scope,n,hold,traps,routes,target:target?name(target):undefined,...(scope==='hand'?{hand:plan.hands[0].map(name)}:{}),...(top?{top}:{}),...(plan.hands?{deep:plan.deep}:{}),...(plan.end?{end:true}:{}),...(plan.burn?{burn:true}:{}),...(plan.battle?{battle:plan.battle}:{}),...(plan.rival?{rival:plan.rival}:{}),
+       summary:kind==='insight'&&row.state==='done'?this.summary(row.id):scope==='triples'&&row.state==='done'?this.triples(row.id):undefined,
        active:this.live?.id===row.id?this.live.pool.length:0}
    })
  }
@@ -115,6 +115,14 @@ export class Queue{
  summary(id){
    if(!this.summaries.has(id)){
      try{this.summaries.set(id,insightSummary(this.result(id).data))}
+     catch(e){this.summaries.set(id,{error:e.message})}
+   }
+   return this.summaries.get(id)
+ }
+ // „Najlepsze trójki”: trzy z największym zyskiem względem najlepszej znanej linii zawartej w trójce.
+ triples(id){
+   if(!this.summaries.has(id)){
+     try{this.summaries.set(id,{triples:tripleRanking(this.result(id).data).slice(0,3).map(t=>({...t,hand:t.hand.map(name),base:t.base&&{...t.base,opening:t.base.opening.map(name)}}))})}
      catch(e){this.summaries.set(id,{error:e.message})}
    }
    return this.summaries.get(id)

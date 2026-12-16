@@ -1,0 +1,118 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {parse,openings} from './cards.js'
+import {deepen} from './discovery.js'
+import {handOrder,handRest,handTriples,handGainText,isHandLine} from './hand-data.js'
+import {plan,unitGroups,tripleRanking} from './desktop-plan.js'
+import {selectLine} from './simulator.js'
+
+const toonText=readFileSync('toon.ydk','utf8'),toon=parse(toonText)
+const big=(k,v)=>typeof v==='bigint'?'n'+v:v
+const same=(a,b)=>JSON.stringify(a,big)===JSON.stringify(b,big)
+
+test('Ręka 3–6 kart: kolejność Main Decku, kopie, trójki z par, opis zysku',()=>{
+  const ids=[...new Set(toon.main)]
+  assert.deepEqual(handOrder(toon.main,[ids[5],ids[0],ids[3]],3,6),[ids[0],ids[3],ids[5]])
+  assert.throws(()=>handOrder(toon.main,[ids[0],ids[1]],3,6),/od 3 do 6/)
+  const once=ids.find(id=>toon.main.filter(x=>x===id).length===1)
+  assert.throws(()=>handOrder(toon.main,[once,once,ids[0]],3,6),/kopii/)
+  assert.deepEqual(handRest([1,2,2,3],[2,3]),[1,2])
+  assert.equal(handRest([1,2],[3]),null)
+  // Dwie pary dają wspólne trójki tylko raz; trójka nie przekracza liczby kopii.
+  const pairs=[[ids[0],ids[1]],[ids[0],ids[2]]]
+  const t=handTriples(toon.main,pairs,2)
+  assert.equal(new Set(t.map(String)).size,t.length)
+  assert.ok(t.some(h=>String(h)===String(handOrder(toon.main,[ids[0],ids[1],ids[2]]))))
+  for(const h of t)assert.doesNotThrow(()=>handOrder(toon.main,h,3,3))
+  assert.equal(handTriples(toon.main,pairs,1).length<t.length,true)
+  const name=id=>({1:'A',2:'B'})[id]
+  assert.equal(handGainText({interactions:1,value:2.5},{opening:[1,2]},name),'+1 interakcja (wartość pola +2,5) względem pary A + B')
+  assert.equal(handGainText({interactions:-2,value:0},{opening:[1]},name),'−2 interakcje względem solo A')
+  assert.equal(handGainText(null,null,name),'Brak znanej linii solo ani pary z tej ręki do porównania')
+  assert.ok(isHandLine({opening:[1,2,3],hand:{}})&&!isHandLine({opening:[1,2],hand:{}})&&!isHandLine({opening:[1,2,3]}))
+})
+
+test('Kilka ziaren w 1.3: jedno ziarno daje to samo co dotąd, kolejne ziarna grane jako otwarte rozgrywki',()=>{
+  const [a,b]=openings(toon.main).filter(o=>o.length===1).slice(0,2)
+  const seedOf=o=>deepen(toon,o,{budget:1}).lines[0]?.steps
+  const hand=handOrder(toon.main,[...a,...b])
+  const s1=seedOf(a)
+  assert.ok(s1?.length)
+  // Ziarno solo na ręce dwóch kart: te same kroki (karta b zostaje w ręce, więc wybory solo są dalej legalne).
+  const one=deepen(toon,hand,{budget:1,seed:s1}),list=deepen(toon,hand,{budget:1,seeds:[s1]})
+  assert.ok(same(one.lines,list.lines)&&same(one.stats,list.stats)&&one.runs===list.runs)
+  const plain=deepen(toon,hand,{budget:1}),empty=deepen(toon,hand,{budget:1,seeds:[]})
+  assert.ok(same(plain.lines,empty.lines)&&same(plain.stats,empty.stats))
+  // Dwa ziarna: obie rozgrywki zaczynają się od swoich kroków (pole na końcu każdego ziarna jest wśród znalezionych).
+  const two=deepen(toon,hand,{budget:1,seeds:[s1,s1.slice(0,Math.max(1,s1.length>>1))]})
+  assert.equal(two.runs,8)
+  assert.ok(two.lines.some(l=>same(l.steps.slice(0,s1.length),s1)))
+})
+
+test('Zadanie ręki w workerze: linie ręki 3 kart z ziarnem pary z biblioteki, zysk względem pary, klucz ręki',async()=>{
+  let out
+  globalThis.self??={}
+  const before=globalThis.self.postMessage
+  globalThis.self.postMessage=m=>{out=m}
+  try{
+    await import('./studio-worker.js')
+    const call=async data=>{out=null;await self.onmessage({data});if(out?.type==='error')throw Error(out.message);return out}
+    await call({type:'parse',ydk:toonText})
+    const all=openings(toon.main),pair=[45536531,72921536]
+    const index=all.findIndex(o=>String(o)===String(pair))
+    assert.ok(index>=0)
+    const found=await call({type:'job',index,budget:2,scope:'all',target:0,deep:true})
+    assert.ok(found.lines.length)
+    const hand=[81439173,72921536,45536531]
+    const r=await call({type:'hand',hand,budget:2,deep:true,library:found.lines})
+    assert.equal(r.type,'handLines')
+    assert.deepEqual(r.coverage.opening,handOrder(toon.main,hand))
+    assert.ok(r.lines.length)
+    const info=r.coverage.hand
+    assert.deepEqual(info.base.opening,pair)
+    assert.ok(info.seeds>=1&&info.method==='1.3'&&info.budget===2)
+    for(const [i,l] of r.lines.entries()){
+      assert.equal(l.key,r.coverage.opening.join('-')+'_h'+i)
+      assert.ok(isHandLine(l))
+      assert.deepEqual(l.hand.gain,{interactions:l.hand.interactions-info.base.interactions,value:Math.round((l.hand.value-info.base.value)*100)/100})
+    }
+    // Ziarno pary: pole pary (z trzecią kartą w ręce) jest w zasięgu, więc najlepsza linia ręki nie jest gorsza od pary.
+    assert.ok(info.best.interactions>=info.base.interactions)
+    await assert.rejects(call({type:'hand',hand:[...hand,...hand,hand[0]],budget:2,deep:true}),/od 1 do 6/)
+    await assert.rejects(call({type:'hand',hand:[...hand,...hand],budget:2,deep:true}),/kopii/)
+  }finally{globalThis.self.postMessage=before}
+})
+
+test('Kolejka: zadanie „ręka” i „najlepsze trójki” (tylko 1.3 albo 0.8), ranking trójek po zysku',()=>{
+  const ids=[...new Set(toon.main)]
+  const line=(opening,key)=>({key,opening,picks:[0]})
+  const base={kind:'scan',budget:12,threads:2,ydk:toonText,title:'Toon'}
+  const p=plan({...base,scope:'hand',deep:true,hand:[ids[3],ids[0],ids[1]],library:[line([ids[0]],'a_0')],origin:'deck-1'})
+  assert.equal(p.total,1)
+  assert.deepEqual(p.hands,[[ids[0],ids[1],ids[3]]])
+  assert.equal(p.origin,'deck-1')
+  assert.deepEqual(unitGroups(p),[{kind:'hand',from:0,to:1,weight:1}])
+  assert.throws(()=>plan({...base,scope:'hand',hand:[ids[0],ids[1]]}),/od 3 do 6/)
+  assert.throws(()=>plan({...base,scope:'hand',hand:[ids[0],ids[1],ids[2]],deep:true,end:true}),/tylko metoda 1.3 albo 0.8/)
+  assert.throws(()=>plan({...base,scope:'hand',hand:[ids[0],ids[1],ids[2]],library:[{key:'x',opening:[ids[0]],picks:['z']}]}),/decyzji/)
+  const t=plan({...base,scope:'triples',deep:true,top:2,library:[line([ids[0],ids[1]],'p1'),line([ids[2]],'s'),line([ids[0],ids[2]],'p2'),line([ids[3],ids[4]],'p3')]})
+  assert.equal(t.top,2)
+  assert.deepEqual(t.hands,handTriples(toon.main,[[ids[0],ids[1]],[ids[0],ids[2]]],2))
+  assert.equal(t.total,t.hands.length)
+  assert.throws(()=>plan({...base,scope:'triples',library:[line([ids[0]],'s')]}),/Brak linii par/)
+  const cov=(opening,base,best)=>({opening,hand:{base,best}})
+  const ranked=tripleRanking({coverage:[cov([1,2,3],{opening:[1,2]},{value:9,interactions:3,gain:{interactions:0,value:1}}),
+    cov([1,2,4],{opening:[1,2]},{value:9,interactions:4,gain:{interactions:1,value:0.5}}),cov([1,2,5],null,{value:20,interactions:6,gain:null}),{opening:[1]}]})
+  assert.deepEqual(ranked.map(r=>r.hand),[[1,2,4],[1,2,3],[1,2,5]])
+})
+
+test('AI: linia z ręki 3 kart zawartej w ręce AI ma pierwszeństwo przed parą przy wyższej ocenie, inaczej bez zmian',()=>{
+  const pair={key:'p',opening:[1,2],picks:[0],score:5},solo={key:'s',opening:[1],picks:[0],score:3}
+  const three={key:'h',opening:[1,2,3],picks:[0],score:9,hand:{}}
+  assert.equal(selectLine([1,2,3,4,5],[solo,pair,three]).key,'h')
+  assert.equal(selectLine([1,2,4,5,6],[solo,pair,three]).key,'p')
+  assert.equal(selectLine([1,2,3,4,5],[solo,pair,{...three,score:4}]).key,'p')
+  assert.equal(selectLine([1,2,3,4,5,6],[pair,{...three,opening:[1,2,3,4,5,6],score:9}]).key,'h')
+  assert.equal(selectLine([1,2,3,4,5],[solo,pair]).key,'p')
+})

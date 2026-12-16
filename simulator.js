@@ -20,8 +20,9 @@ import {STRATEGIES,LEVELS,deckProfile,pickStrategy,attackPlan,incomingDamage,due
 // Kolejne tury AI: linia z biblioteki, gdy pasuje do ręki i jej pierwsza czynność jest legalna, inaczej polityka zapasowa.
 // Nic tutaj nie zna kart ani talii: linia to zapis decyzji, a polityka zapasowa korzysta z rankingu opcji solvera.
 const AI_DECISIONS=160,AI_ACTIONS=16,AI_ATTACKS=12,AI_MS=4000,BLIND_ATK=1500
+// Linie z ręki 3–6 kart (hand-lines.js) pasują jak solo i pary, gdy ręka zawiera wszystkie ich karty; 6 = ręka jako drugi.
 function fits(hand,opening){
-  if(!Array.isArray(opening)||opening.length<1||opening.length>5)return false
+  if(!Array.isArray(opening)||opening.length<1||opening.length>6)return false
   const left=hand.slice()
   for(const id of opening){
     const i=left.indexOf(id)

@@ -416,3 +416,14 @@ await send({type:'goal',scope:'opening',opening:pairFree,budget:2,goal:{monsters
 assert.deepEqual([results.find(m=>m.type==='goalResult').job,results.find(m=>m.type==='goalResult').result.seeded],[9,undefined])
 await assert.rejects(async()=>send({type:'goal',scope:'opening',opening:pairFree,budget:2,goal:{monsters:1},seedLine:{opening:1}}),/linia-ziarno/)
 console.log('Pary do celu OK',{pary:pairList.length,osiagniete:pairSum.reached+'/3',decyzje:pairBatch.results.map(r=>r.decisions)})
+// Linie dla ręki 3 kart w zbudowanym pakiecie: linia z biblioteki zawarta w ręce jako ziarno i punkt odniesienia, klucz ręki.
+results.length=0
+const handMain=pairList.flat().concat(goalSource.opening)
+const handIds=[...goalSaved.opening,...[...new Set(handMain)].filter(id=>!goalSaved.opening.includes(id)).slice(0,3-goalSaved.opening.length)]
+await send({type:'hand',hand:handIds,budget:2,deep:true,library:[{key:goalSaved.key,opening:goalSaved.opening,picks:goalSaved.picks}]})
+const handGot=results.at(-1)
+assert.equal(handGot.type,'handLines')
+assert.ok(handGot.lines.length&&handGot.lines.every((l,i)=>l.key===handGot.coverage.opening.join('-')+'_h'+i&&l.opening.length===3&&l.hand.method==='1.3'))
+assert.deepEqual(handGot.coverage.hand.base.opening,goalSaved.opening)
+assert.ok(handGot.coverage.hand.best.interactions>=handGot.coverage.hand.base.interactions)
+console.log('Ręka 3 kart OK',{reka:handGot.coverage.opening.length,linie:handGot.lines.length,ziarna:handGot.coverage.hand.seeds,zysk:handGot.coverage.hand.best.gain})

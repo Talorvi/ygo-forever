@@ -5,6 +5,7 @@ import {comparePair} from './studio-analysis.js'
 import {tallyHands,pairedHands} from './studio-lab-data.js'
 import {insightReport,insightReason} from './insight-data.js'
 import {etaOpenings} from './studio-eta.js'
+import {handOrder,handTriples,HAND_PICK_MIN,HAND_PICK_MAX,HAND_TOP,HAND_TOP_MAX} from './hand-data.js'
 import {availableParallelism,freemem,totalmem} from 'node:os'
 export const encoder=d=>['#main',...d.main,'#extra',...d.extra,'!side',...d.side,''].join('\n')
 export function machine(){
@@ -45,6 +46,8 @@ export function changed(deck,change){
 export function unitGroups(p){
  if(p.kind==='opt')return [{kind:'hand',from:0,to:p.train,weight:1},
    {kind:'check',from:p.train,to:p.total,weight:2*p.checkBudget/p.budget}]
+ // Ręce 3–6 kart: jeden rodzaj jednostki (jedna ręka).
+ if(p.hands)return [{kind:'hand',from:0,to:p.total,weight:1}]
  const solo=Math.min(p.total,new Set(p.deck.main).size)
  const [a,b]=etaOpenings(solo,p.total,p.kind==='insight'?2.2:1.3)
  return [{...a,from:0,to:solo},{...b,from:solo,to:p.total}]
@@ -56,6 +59,7 @@ export function plan(input){
  number(threads,1,24)
  if(![2,6,12,24,48,96].includes(budget))throw Error('Nieprawidłowy budżet')
  const p={deck,title,kind,budget,threads}
+ if(kind==='scan'&&(scope==='hand'||scope==='triples'))return handPlan(p,input,deck)
  if(kind==='scan'){
    if(!['all','solo','pairs'].includes(scope))throw Error('Nieprawidłowy zakres')
    const total=openings(deck.main).filter(o=>scope!=='solo'||o.length===1).length
@@ -101,6 +105,45 @@ export function plan(input){
  const train=n*pool.changes.length
  return {...p,seed,n,hold,checkBudget,goal,...pool,train,total:train+hold}
 }
+// Linie z biblioteki strony jako ziarna i punkt odniesienia rąk: zapis ręki i wyborów (jak linie ręczne w rankingu).
+const HAND_LIBRARY_MAX=120
+function handLibrary(list,deck){
+ if(list==null)return []
+ if(!Array.isArray(list)||list.length>HAND_LIBRARY_MAX)throw Error('Najwyżej '+HAND_LIBRARY_MAX+' linii z biblioteki w zadaniu ręki')
+ return list.map(l=>{
+   if(typeof l?.key!=='string'||!l.key||l.key.length>120||!Array.isArray(l.opening)||!Array.isArray(l.picks))throw Error('Nieprawidłowa linia z biblioteki')
+   if(l.opening.length<1||l.opening.length>5)throw Error('Nieprawidłowa linia z biblioteki')
+   try{handOrder(deck.main,l.opening,1,5)}catch{throw Error('Linia z biblioteki spoza tej talii')}
+   if(!l.picks.length||l.picks.length>512||l.picks.some(x=>!pickOk(x)))throw Error('Nieprawidłowy zapis decyzji linii z biblioteki')
+   if(l.end!=null&&(!Number.isInteger(l.end)||l.end<0||l.end>=l.picks.length))throw Error('Nieprawidłowy krok End Phase linii z biblioteki')
+   return {key:l.key,opening:l.opening,picks:l.picks,...(l.end!=null?{end:l.end}:{})}
+ })
+}
+// Zadanie „Ręka: wybierz 3–6 kart” (jedna ręka) albo „Najlepsze trójki” (N najlepszych par z biblioteki, kolejność strony = od
+// najlepszej, i każda trzecia karta Main Decku). Tylko metoda 1.3 (z ziarnami z biblioteki) albo 0.8; warianty End Phase, FTK,
+// OTK i przez turę rywala nie dotyczą rąk 3–6 kart.
+function handPlan(p,input,deck){
+ if(input.end||input.burn||input.battle!=null||input.rival!=null||input.dual)throw Error('Ręce 3–6 kart: tylko metoda 1.3 albo 0.8')
+ const library=handLibrary(input.library,deck),deep=!!input.deep
+ const origin=typeof input.origin==='string'&&input.origin?{origin:input.origin.slice(0,200)}:{}
+ let hands,top
+ if(input.scope==='hand')hands=[handOrder(deck.main,input.hand,HAND_PICK_MIN,HAND_PICK_MAX)]
+ else{
+   top=input.top??HAND_TOP
+   number(top,1,HAND_TOP_MAX)
+   const pairs=[],seen=new Set()
+   for(const l of library)if(l.opening.length===2&&!seen.has(l.opening.join())){seen.add(l.opening.join());pairs.push(l.opening)}
+   if(!pairs.length)throw Error('Brak linii par w bibliotece talii: najpierw przeszukaj pary.')
+   hands=handTriples(deck.main,pairs,top)
+ }
+ return {...p,scope:input.scope,total:hands.length,hands,library,deep,simulate:!!input.simulate,...(top?{top}:{}),...origin}
+}
+// Ręce z wynikiem po zysku względem najlepszej znanej linii zawartej w ręce (interakcje, potem wartość pola).
+export function tripleRanking(data){
+ const gain=x=>x.gain??{interactions:-Infinity,value:-Infinity}
+ return data.coverage.filter(c=>c.hand?.best).map(c=>({hand:c.opening,base:c.hand.base,value:c.hand.best.value,interactions:c.hand.best.interactions,gain:c.hand.best.gain}))
+   .sort((a,b)=>gain(b).interactions-gain(a).interactions||gain(b).value-gain(a).value||b.value-a.value)
+}
 export function rank(p,samples){
  const scores=p.changes.map((change,id)=>({...change,id,hits:0,issues:0,n:0}))
  for(const {idx,result} of samples){
@@ -126,7 +169,7 @@ export function reopen(id,p,records){
  }
  const references=records.filter(r=>r.coverage.opening.length===1&&!r.coverage.manual).map(r=>r.coverage)
  const solos=new Map(references.map(r=>[r.opening[0],r]))
- const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,
+ const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,...(p.hands?{hands:p.scope,...(p.origin?{origin:p.origin}:{})}:{}),
    budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,...(p.end?{end:true}:{}),...(p.burn?{burn:true}:{}),...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{}),threads:p.threads,simulate:p.simulate,...(p.target?{target:p.target}:{})}
  for(const r of records){
    if(p.scope==='pairs'&&r.coverage.opening.length===1)continue
