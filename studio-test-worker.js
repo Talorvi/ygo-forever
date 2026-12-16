@@ -264,3 +264,33 @@ assert.deepEqual(results.at(-1).next,endLine.next)
 await send({type:'describe',lines:[{opening:endLine.opening,picks:endLine.picks,end:endLine.end,frames:endLine.frames.map(f=>({moves:f.moves}))}]})
 assert.deepEqual(results.at(-1).rows[0].notes,endLine.frames.map(f=>f.notes))
 console.log('Do końca tury OK',{linie:ended.lines.length,etapy:endLine.frames.length-1,endPhase:endLine.frames.at(-2).moves})
+// Pary do celu: lista par ze strony (goal-data.js), otwarcia rozdawane po jednym z numerem zadania jak między wątki,
+// linia-ziarno z biblioteki prowadzona w parze, przerwanie z zachowaniem wyników.
+results.length=0
+await send({type:'parse',ydk:read('toon.ydk')})
+const {goalPairs,goalBatch,goalSummary}=await import('./goal-data.js')
+const pairList=goalPairs(results.at(-1).deck.main,{mode:'with',cards:goalSource.opening})
+assert.ok(pairList.length>1&&pairList.every(o=>o.length===2&&o.includes(goalSource.opening[0])))
+const pairBatch=goalBatch(pairList)
+for(let n=0;n<3;n++){
+ const j=pairBatch.take()
+ results.length=0
+ await send({type:'goal',scope:'opening',opening:j.opening,budget:2,goal:{cards:goalCards},job:j.index,seedLine:{opening:goalSaved.opening,picks:goalSaved.picks}})
+ const got=results.find(m=>m.type==='goalResult')
+ assert.deepEqual([got.job,results.at(-1).type,results.at(-1).job,got.result.opening,got.result.seeded],[j.index,'goalDone',j.index,j.opening,true])
+ assert.equal(pairBatch.put(got.job,{...got.result,line:got.line}),true)
+}
+const pairOpen=pairBatch.take()
+pairBatch.stop()
+assert.deepEqual([pairBatch.put(pairOpen.index,{}),pairBatch.take(),pairBatch.results.length],[false,null,3])
+const pairSum=goalSummary(pairBatch.results)
+assert.equal(pairSum.done,3)
+assert.ok(pairSum.reached>=1&&pairSum.cards[0].id===goalSource.opening[0],'para z kartą linii-ziarna dochodzi do jej pola')
+assert.ok(pairBatch.results.filter(r=>r.reached).every(r=>r.line.opening.length===2&&r.line.source.kind==='goal'))
+// linia-ziarno z ręki, której otwarcie nie zawiera, jest pomijana; zły zapis odrzucany
+results.length=0
+const pairFree=pairList.find(o=>o[0]!==o[1]).filter(id=>id!==goalSource.opening[0])
+await send({type:'goal',scope:'opening',opening:pairFree,budget:2,goal:{monsters:1},job:9,seedLine:{opening:goalSaved.opening,picks:goalSaved.picks}})
+assert.deepEqual([results.find(m=>m.type==='goalResult').job,results.find(m=>m.type==='goalResult').result.seeded],[9,undefined])
+await assert.rejects(async()=>send({type:'goal',scope:'opening',opening:pairFree,budget:2,goal:{monsters:1},seedLine:{opening:1}}),/linia-ziarno/)
+console.log('Pary do celu OK',{pary:pairList.length,osiagniete:pairSum.reached+'/3',decyzje:pairBatch.results.map(r=>r.decisions)})

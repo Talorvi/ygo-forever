@@ -423,3 +423,26 @@ export function assistedCombo(deck,hand,text,progress){
 export function goalLine(deck,opening,raw,goal,fit){
  return record(deck,opening,raw,'g',{kind:'goal',goal,fit})
 }
+// Linia-ziarno z biblioteki ({opening,picks}) dla otwarcia szukania drogi do celu. To samo otwarcie: kroki linii wprost.
+// Otwarcie zawierające rękę linii (para z jej kartą): kroki prowadzone po znaczeniu, dopóki pasują (ta sama decyzja
+// albo ta sama etykieta). null, gdy otwarcie nie zawiera ręki linii albo nie pasuje żaden krok.
+export function goalSeed(deck,opening,line){
+ const own=manualHand(deck,line?.opening),left=opening.slice()
+ for(const id of own){
+   const i=left.indexOf(id)
+   if(i<0)return null
+   left.splice(i,1)
+ }
+ const steps=manualSteps(deck,own,line.picks).steps
+ if(!left.length)return steps
+ const out=[]
+ run(deck,opening,m=>{
+   if(out.length===steps.length)return
+   const want=steps[out.length],options=choices(m,deck)
+   const step=options.find(c=>equal(c,want))??options.find(c=>c.label===want.label)
+   if(!step)return
+   out.push(step)
+   return step.response
+ })
+ return out.length?out:null
+}

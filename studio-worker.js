@@ -11,9 +11,9 @@ import {followup} from './followup.js'
 import {probe,defenses,rankRoutes} from './studio-probe.js'
 import {traps} from './interruptions.js'
 import {resilience} from './insight.js'
-import {manualState,manualLine,manualImport,manualImportList,assistedCombo,manualSteps,variantsAround,manualHand,goalLine} from './manual.js'
+import {manualState,manualLine,manualImport,manualImportList,assistedCombo,manualSteps,variantsAround,manualHand,goalLine,goalSeed} from './manual.js'
 import {goalPath,GOAL_BUDGETS} from './goal.js'
-import {goalNormalize} from './goal-data.js'
+import {goalNormalize,goalMatch} from './goal-data.js'
 import {score,DEEP_RUNS} from './discovery.js'
 import {createTraining} from './simulator.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
@@ -195,22 +195,37 @@ self.onmessage=async({data})=>{
       jobs=all.filter(h=>h.length<=2&&h.some(id=>data.cards.includes(id)))
     }else throw Error('Nieznany zakres otwarć')
     if(!jobs.length)throw Error('Brak otwarć')
-    // Linia-ziarno (zapis wyborów znanej linii) tylko dla jednego otwarcia.
-    const seed=data.scope==='opening'&&Array.isArray(data.seed)?manualSteps(deck,jobs[0],data.seed).steps:undefined
+    // Linia-ziarno tylko dla jednego otwarcia: zapis wyborów dla tej samej ręki (seed) albo linia z biblioteki
+    // (seedLine {opening,picks}), także z ręki zawartej w otwarciu, np. linia solo jako początek pary.
+    let seed=data.scope==='opening'&&Array.isArray(data.seed)?manualSteps(deck,jobs[0],data.seed).steps:undefined
+    let seeded=!!seed
+    if(data.scope==='opening'&&!seed&&data.seedLine){
+      if(!Array.isArray(data.seedLine.opening)||!Array.isArray(data.seedLine.picks))throw Error('Nieprawidłowa linia-ziarno.')
+      seed=goalSeed(deck,jobs[0],data.seedLine)??undefined
+      seeded=!!seed
+    }
+    // job: numer zadania nadany przez stronę, gdy otwarcia rozdziela ona między wątki; wraca w wyniku bez zmian.
+    const job=Number.isSafeInteger(data.job)?{job:data.job}:{}
     const limit=data.budget*DEEP_RUNS,total=jobs.length*limit
     progress({stage:'goal',done:0,total})
     jobs.forEach((opening,i)=>{
       const at=Date.now()
-      const r=goalPath(deck,opening,goal,{budget:data.budget,seed,onRun:runs=>progress({stage:'goal',done:i*limit+Math.min(runs,limit-1),total})})
+      let r
+      try{r=goalPath(deck,opening,goal,{budget:data.budget,seed,onRun:runs=>progress({stage:'goal',done:i*limit+Math.min(runs,limit-1),total})})}
+      catch(e){
+        // Błąd jednego otwarcia nie przerywa listy: wynik bez linii, z brakami stanu początkowego i komunikatem.
+        const m=goalMatch({monsters:[],spells:[],grave:[],banished:[],facedown:[],hand:opening},goal)
+        r={goal,fit:m.fit,met:m.met,total:m.total,reached:false,missing:m.missing,line:null,decisions:0,runs:0,limit,reachedAt:0,issues:[e.message]}
+      }
       const issues=r.issues.slice()
       let saved=null
       if(r.line)try{saved=goalLine(deck,opening,r.line,r.goal,r.fit)}catch(e){issues.push(e.message)}
       // Otwarcie zakończone przed limitem (cel osiągnięty): reszta jego rozgrywek liczy się jako pominięta.
       progress({stage:'goal',done:(i+1)*limit,total})
-      send({type:'goalResult',done:i+1,total:jobs.length,result:{opening,fit:r.fit,met:r.met,total:r.total,reached:r.reached,missing:r.missing,
-        decisions:r.decisions,runs:r.runs,limit:r.limit,reachedAt:r.reachedAt,ms:Date.now()-at,issues},line:saved?.line??null,cards:saved?.cards??{}})
+      send({type:'goalResult',...job,done:i+1,total:jobs.length,result:{opening,fit:r.fit,met:r.met,total:r.total,reached:r.reached,missing:r.missing,
+        decisions:r.decisions,runs:r.runs,limit:r.limit,reachedAt:r.reachedAt,ms:Date.now()-at,issues,...(seeded?{seeded:true}:{})},line:saved?.line??null,cards:saved?.cards??{}})
     })
-    return send({type:'goalDone',goal,total:jobs.length})
+    return send({type:'goalDone',...job,goal,total:jobs.length})
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,data.line,progress)})
   if(data.type==='rank'){

@@ -85,3 +85,84 @@ export function goalLabel(r,name){
  const where=[GOAL_ZONE_NAMES[r.zone],GOAL_FACE_NAMES[r.face]].filter(Boolean).join(', ')
  return name(r.id)+' • '+where+(r.count>1?' ×'+r.count:'')+(r.have?' (jest '+r.have+')':'')
 }
+// Jak blisko celu było otwarcie: spełnione jednostki plus część warunku ogólnego (3 z 4 potworów to 0,75 jednostki).
+export function goalNear(r){
+ if(!r||!r.total)return 0
+ const many=(r.missing??[]).find(m=>m.monsters!=null)
+ return Math.min(1,(r.met+(many?many.have/many.monsters:0))/r.total)
+}
+// Najlepsze otwarcia solo z poprzedniego przebiegu: karty, które same doszły najbliżej celu (bez tych z zerem).
+export function goalBestSolo(results,top=8){
+ const best=new Map()
+ for(const r of results??[]){
+   if(r.opening?.length!==1)continue
+   const near=goalNear(r)
+   if(near>(best.get(r.opening[0])??0))best.set(r.opening[0],near)
+ }
+ return [...best].sort((a,b)=>b[1]-a[1]).slice(0,top).map(([id,near])=>({id,near}))
+}
+// Lista par dla zakresu: 'with' (pary zawierające którąś z kart `cards`), 'top' (druga karta do najlepszych solo
+// z `solo`, czyli wyników poprzedniego przebiegu) albo 'all'. Para to dwie karty w kolejności Main Decku, a dwie kopie
+// tej samej karty tylko wtedy, gdy Main ma ich co najmniej dwie: tak samo jak otwarcia par solvera.
+// Kolejność: najpierw pary, których składowe otwarcia solo były najbliżej celu (suma, potem lepsza z dwóch);
+// bez wyników solo zostaje kolejność talii.
+export function goalPairs(main,{mode='all',cards=[],solo=[],top=8}={}){
+ if(!['with','top','all'].includes(mode))throw Error('Nieznany zakres par.')
+ const ids=[...new Set(main)],near=new Map()
+ for(const r of solo??[])if(r.opening?.length===1)near.set(r.opening[0],Math.max(near.get(r.opening[0])??0,goalNear(r)))
+ const pick=mode==='with'?new Set(cards.filter(id=>ids.includes(id))):mode==='top'?new Set(goalBestSolo(solo,top).map(x=>x.id)):null
+ if(mode==='with'&&!pick.size)throw Error('Wskaż co najmniej jedną kartę z Main Decku.')
+ const rows=[]
+ ids.forEach((a,i)=>{
+   for(const b of ids.slice(i)){
+     if(a===b&&main.indexOf(a)===main.lastIndexOf(a))continue
+     if(pick&&!pick.has(a)&&!pick.has(b))continue
+     const x=near.get(a)??0,y=near.get(b)??0
+     rows.push({opening:[a,b],sum:x+y,max:Math.max(x,y),i:rows.length})
+   }
+ })
+ return rows.sort((p,q)=>q.sum-p.sum||q.max-p.max||p.i-q.i).map(r=>r.opening)
+}
+// Kolejka otwarć dla puli wątków. take() wydaje następne otwarcie, put() przyjmuje jego wynik, add() dokłada otwarcia
+// (pary po przebiegu solo), stop() przerywa: nic więcej nie wydaje, a wyniki już przyjęte zostają.
+export function goalBatch(jobs=[]){
+ const list=jobs.slice(),results=[],open=new Set()
+ let next=0,stopped=false
+ return {
+   take(){
+     if(stopped||next>=list.length)return null
+     open.add(next)
+     return {index:next,opening:list[next++]}
+   },
+   put(index,result){
+     if(stopped||!open.delete(index))return false
+     results.push(result)
+     return true
+   },
+   add(more){list.push(...more)},
+   stop(){stopped=true;open.clear()},
+   get results(){return results},
+   get total(){return list.length},
+   get stopped(){return stopped},
+   get finished(){return !stopped&&next>=list.length&&!open.size}
+ }
+}
+// Podsumowanie wyników: ile otwarć osiągnęło cel, które karty otwarć najczęściej w nich występują (cards)
+// i których wymagań najczęściej brakowało w pozostałych (missing; klucz to wymaganie bez liczby „jest”).
+export function goalSummary(results){
+ const cards=new Map(),missing=new Map()
+ let reached=0
+ for(const r of results){
+   if(r.reached){
+     reached++
+     for(const id of new Set(r.opening))cards.set(id,(cards.get(id)??0)+1)
+   }else for(const m of r.missing??[]){
+     const {have,...req}=m,k=JSON.stringify(req),old=missing.get(k)
+     if(old)old.count++
+     else missing.set(k,{req,count:1})
+   }
+ }
+ return {done:results.length,reached,
+   cards:[...cards].map(([id,count])=>({id,count})).sort((a,b)=>b.count-a.count||a.id-b.id),
+   missing:[...missing.values()].sort((a,b)=>b.count-a.count)}
+}

@@ -1,11 +1,12 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {parse,name} from './cards.js'
+import {parse,name,openings} from './cards.js'
 import {replay} from './decisions.js'
 import {deepen} from './discovery.js'
 import {fieldKeys,covers} from './studio-analysis.js'
-import {goalNormalize,goalMatch,goalFromBoard,goalLabel} from './goal-data.js'
+import {goalNormalize,goalMatch,goalFromBoard,goalLabel,goalNear,goalBestSolo,goalPairs,goalBatch,goalSummary} from './goal-data.js'
+import {goalLine,goalSeed,manualHand} from './manual.js'
 import {goalPath} from './goal.js'
 
 const board=(o={})=>({monsters:[],spells:[],hand:[],grave:[],banished:[],facedown:[],...o})
@@ -101,4 +102,80 @@ test('Droga do celu: pole pośrednie, które zwykła ocena porzuca, cel nieosią
  const many=goalPath(toon,[RABBIT],{monsters:1},{budget:1})
  assert.equal(many.reached,true)
  assert.throws(()=>goalPath(toon,[RABBIT],{cards:[]}),/żadnego wymagania/)
+})
+
+test('Pary do celu: zakres ze wskazanymi kartami i „druga karta do najlepszych solo”, podwójne kopie, kolejność',()=>{
+ // Main: karta 1 w dwóch kopiach, 2 i 3 pojedynczo, 4 w trzech kopiach
+ const main=[1,1,2,3,4,4,4]
+ assert.deepEqual(goalPairs(main),[[1,1],[1,2],[1,3],[1,4],[2,3],[2,4],[3,4],[4,4]])
+ assert.equal(goalPairs(toon.main).length,openings(toon.main).filter(h=>h.length===2).length)
+ assert.deepEqual(goalPairs(toon.main).map(String).sort(),openings(toon.main).filter(h=>h.length===2).map(String).sort())
+ // (a) pary zawierające wskazaną kartę albo którąś ze wskazanych; para dwóch kopii tylko przy dwóch kopiach w Main
+ assert.deepEqual(goalPairs(main,{mode:'with',cards:[2]}),[[1,2],[2,3],[2,4]])
+ assert.deepEqual(goalPairs(main,{mode:'with',cards:[1,3]}),[[1,1],[1,2],[1,3],[1,4],[2,3],[3,4]])
+ assert.deepEqual(goalPairs(main,{mode:'with',cards:[4]}),[[1,4],[2,4],[3,4],[4,4]])
+ assert.throws(()=>goalPairs(main,{mode:'with',cards:[]}),/co najmniej jedną kartę/)
+ assert.throws(()=>goalPairs(main,{mode:'with',cards:[99]}),/co najmniej jedną kartę/)
+ assert.throws(()=>goalPairs(main,{mode:'x'}),/zakres par/)
+ // wyniki solo: 3 najbliżej (1 z 2 i 3 z 4 potworów), 2 dalej (połowa), 1 i 4 bez niczego
+ const many=have=>[{monsters:4,have}]
+ const solo=[{opening:[1],met:0,total:2,missing:[{id:9,zone:'monsters',face:'up',count:1,have:0},...many(0)]},
+   {opening:[2],met:1,total:2,missing:many(0)},{opening:[3],met:1,total:2,missing:many(3)},
+   {opening:[4],met:0,total:2,missing:[{id:9,zone:'monsters',face:'up',count:1,have:0},...many(0)]}]
+ assert.deepEqual(solo.map(goalNear),[0,0.5,0.875,0])
+ assert.equal(goalNear({met:2,total:2,missing:[]}),1)
+ assert.deepEqual(goalBestSolo(solo,5),[{id:3,near:0.875},{id:2,near:0.5}])
+ assert.deepEqual(goalBestSolo(solo,1),[{id:3,near:0.875}])
+ // (b) druga karta do najlepszych solo: pary z kartą 3 (top 1) albo z 3 lub 2 (top 2), najpierw para obu najlepszych
+ assert.deepEqual(goalPairs(main,{mode:'top',solo,top:1}),[[2,3],[1,3],[3,4]])
+ assert.deepEqual(goalPairs(main,{mode:'top',solo,top:2}),[[2,3],[1,3],[3,4],[1,2],[2,4]])
+ assert.deepEqual(goalPairs(main,{mode:'top',solo:[],top:5}),[])
+ // kolejność według solo działa też w pozostałych zakresach; bez wyników solo zostaje kolejność talii
+ assert.deepEqual(goalPairs(main,{mode:'all',solo}),[[2,3],[1,3],[3,4],[1,2],[2,4],[1,1],[1,4],[4,4]])
+ assert.deepEqual(goalPairs(main,{mode:'with',cards:[1],solo}),[[1,3],[1,2],[1,1],[1,4]])
+})
+test('Pary do celu: kolejka dla wątków, przerwanie zachowuje wyniki, podsumowanie',()=>{
+ const batch=goalBatch([[1,2],[1,3],[2,3]])
+ const a=batch.take(),b=batch.take()
+ assert.deepEqual([a,b],[{index:0,opening:[1,2]},{index:1,opening:[1,3]}])
+ assert.equal(batch.put(1,{opening:[1,3],reached:true}),true)
+ assert.equal(batch.put(1,{opening:[1,3],reached:true}),false,'ten sam wynik drugi raz')
+ assert.equal(batch.put(7,{}),false,'wynik niewydanego zadania')
+ assert.equal(batch.finished,false)
+ // pary dołożone po przebiegu solo trafiają na koniec
+ batch.add([[3,3]])
+ assert.equal(batch.total,4)
+ // przerwanie: zadania w toku przepadają, wyniki już przyjęte zostają, nic więcej nie jest wydawane
+ batch.stop()
+ assert.equal(batch.take(),null)
+ assert.equal(batch.put(0,{opening:[1,2],reached:false}),false)
+ assert.deepEqual(batch.results,[{opening:[1,3],reached:true}])
+ assert.deepEqual([batch.stopped,batch.finished],[true,false])
+ const whole=goalBatch([[1],[2]])
+ for(let j;(j=whole.take());)whole.put(j.index,{opening:j.opening,reached:j.index===0})
+ assert.deepEqual([whole.finished,whole.results.length,whole.take()],[true,2,null])
+ const lack={monsters:4,have:2},medi={id:9,zone:'monsters',face:'up',count:1,have:0}
+ const sum=goalSummary([{opening:[1,2],reached:true,missing:[]},{opening:[1,3],reached:true,missing:[]},{opening:[2,2],reached:true,missing:[]},
+   {opening:[3,4],reached:false,missing:[lack]},{opening:[4,5],reached:false,missing:[medi,{monsters:4,have:1}]}])
+ assert.deepEqual([sum.done,sum.reached],[5,3])
+ assert.deepEqual(sum.cards,[{id:1,count:2},{id:2,count:2},{id:3,count:1}])
+ assert.deepEqual(sum.missing,[{req:{monsters:4},count:2},{req:{id:9,zone:'monsters',face:'up',count:1},count:1}])
+ assert.deepEqual(goalSummary([]),{done:0,reached:0,cards:[],missing:[]})
+})
+test('Linia-ziarno z biblioteki: to samo otwarcie daje kroki linii, para z jej kartą prowadzi je, dopóki pasują',()=>{
+ const base=deepen(toon,[RABBIT],{budget:2}).lines[0]
+ const saved=goalLine(toon,[RABBIT],base,goalFromBoard(base.board),1).line
+ const same=goalSeed(toon,[RABBIT],saved)
+ assert.deepEqual(same.map(s=>s.label),base.steps.map(s=>s.label))
+ const other=[...new Set(toon.main)].find(id=>id!==RABBIT)
+ const pair=manualHand(toon,[RABBIT,other])
+ const lead=goalSeed(toon,pair,saved)
+ assert.ok(lead&&lead.length>0&&lead.length<=same.length)
+ assert.deepEqual(lead.map(s=>s.label),same.slice(0,lead.length).map(s=>s.label))
+ // ziarno z pary jest legalnym początkiem szukania w tej parze
+ const r=goalPath(toon,pair,goalFromBoard(base.board),{budget:2,seed:lead})
+ assert.deepEqual(r.issues,[])
+ assert.ok(r.fit>0)
+ // otwarcie bez ręki linii nie dostaje ziarna
+ assert.equal(goalSeed(toon,[other],saved),null)
 })

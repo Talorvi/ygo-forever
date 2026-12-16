@@ -6217,6 +6217,26 @@ function assistedCombo(deck, hand, text, progress2) {
 function goalLine(deck, opening, raw, goal, fit) {
   return record(deck, opening, raw, "g", { kind: "goal", goal, fit });
 }
+function goalSeed(deck, opening, line) {
+  const own = manualHand(deck, line?.opening), left = opening.slice();
+  for (const id of own) {
+    const i = left.indexOf(id);
+    if (i < 0) return null;
+    left.splice(i, 1);
+  }
+  const steps = manualSteps(deck, own, line.picks).steps;
+  if (!left.length) return steps;
+  const out = [];
+  run(deck, opening, (m2) => {
+    if (out.length === steps.length) return;
+    const want = steps[out.length], options = choices(m2, deck);
+    const step = options.find((c) => equal(c, want)) ?? options.find((c) => c.label === want.label);
+    if (!step) return;
+    out.push(step);
+    return step.response;
+  });
+  return out.length ? out : null;
+}
 
 // goal-data.js
 var GOAL_ZONES = ["monsters", "spells", "grave", "banished", "hand", "any"];
@@ -8827,12 +8847,25 @@ self.onmessage = async ({ data }) => {
         jobs2 = all2.filter((h) => h.length <= 2 && h.some((id) => data.cards.includes(id)));
       } else throw Error("Nieznany zakres otwar\u0107");
       if (!jobs2.length) throw Error("Brak otwar\u0107");
-      const seed = data.scope === "opening" && Array.isArray(data.seed) ? manualSteps(deck, jobs2[0], data.seed).steps : void 0;
+      let seed = data.scope === "opening" && Array.isArray(data.seed) ? manualSteps(deck, jobs2[0], data.seed).steps : void 0;
+      let seeded = !!seed;
+      if (data.scope === "opening" && !seed && data.seedLine) {
+        if (!Array.isArray(data.seedLine.opening) || !Array.isArray(data.seedLine.picks)) throw Error("Nieprawid\u0142owa linia-ziarno.");
+        seed = goalSeed(deck, jobs2[0], data.seedLine) ?? void 0;
+        seeded = !!seed;
+      }
+      const job = Number.isSafeInteger(data.job) ? { job: data.job } : {};
       const limit = data.budget * DEEP_RUNS, total2 = jobs2.length * limit;
       progress({ stage: "goal", done: 0, total: total2 });
       jobs2.forEach((opening, i) => {
         const at2 = Date.now();
-        const r = goalPath(deck, opening, goal, { budget: data.budget, seed, onRun: (runs) => progress({ stage: "goal", done: i * limit + Math.min(runs, limit - 1), total: total2 }) });
+        let r;
+        try {
+          r = goalPath(deck, opening, goal, { budget: data.budget, seed, onRun: (runs) => progress({ stage: "goal", done: i * limit + Math.min(runs, limit - 1), total: total2 }) });
+        } catch (e2) {
+          const m2 = goalMatch({ monsters: [], spells: [], grave: [], banished: [], facedown: [], hand: opening }, goal);
+          r = { goal, fit: m2.fit, met: m2.met, total: m2.total, reached: false, missing: m2.missing, line: null, decisions: 0, runs: 0, limit, reachedAt: 0, issues: [e2.message] };
+        }
         const issues = r.issues.slice();
         let saved = null;
         if (r.line) try {
@@ -8841,7 +8874,7 @@ self.onmessage = async ({ data }) => {
           issues.push(e2.message);
         }
         progress({ stage: "goal", done: (i + 1) * limit, total: total2 });
-        send({ type: "goalResult", done: i + 1, total: jobs2.length, result: {
+        send({ type: "goalResult", ...job, done: i + 1, total: jobs2.length, result: {
           opening,
           fit: r.fit,
           met: r.met,
@@ -8853,10 +8886,11 @@ self.onmessage = async ({ data }) => {
           limit: r.limit,
           reachedAt: r.reachedAt,
           ms: Date.now() - at2,
-          issues
+          issues,
+          ...seeded ? { seeded: true } : {}
         }, line: saved?.line ?? null, cards: saved?.cards ?? {} });
       });
-      return send({ type: "goalDone", goal, total: jobs2.length });
+      return send({ type: "goalDone", ...job, goal, total: jobs2.length });
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, data.line, progress) });
     if (data.type === "rank") {
