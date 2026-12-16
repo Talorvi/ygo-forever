@@ -136,6 +136,10 @@ aside .row #deckinfo{flex:1;min-width:0}
 .pilecard .thumb{width:34px;grid-row:1/span 2}.pilecard small{grid-column:2;color:var(--c-hopt);font-size:11px}
 .pilecard.can{border-color:var(--c-hopt)}.pilecard[aria-pressed=true]{border-color:var(--hi);background:var(--focus);color:var(--fg)}
 .pilepane:not(:empty){margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.slot.pile.live{border-color:var(--c-hopt)}
+/* Jawna ręka: karty AI odkryte według silnika obok rewersów, znacznik „widziana”, komunikat o odkrytej ręce gracza */
+.foecards .tile.foeopen{width:clamp(40px,11%,62px);flex:none}.foecards.open .slot.foecard{width:clamp(40px,11%,62px)}
+.foeopen .seen{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:1px 0;text-align:center;background:var(--c-hopt);color:var(--ink);font:700 8px/1.3 ui-monospace,monospace}
+.handnote{margin:6px 0 0}.handnote.bared{padding:4px 8px;border-left:3px solid var(--l-cost);background:var(--well);color:var(--fg);font-size:13px}.rowcards.bared .tile{outline:1px dashed var(--l-cost);outline-offset:2px}
 .statnote{margin:4px 0;padding:4px 8px;border-left:3px solid var(--c-hopt);background:var(--well);color:var(--fg);font-size:13px}
 .tile.hiddenCard::after{content:'';position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--focus) 70%,transparent) 6px 12px)}
 .cardtop{display:grid;grid-template-columns:minmax(96px,40%) minmax(0,1fr);gap:12px;margin:10px 0;align-items:start}.cardtop.roomy{grid-template-columns:minmax(120px,46%) minmax(0,1fr)}

@@ -187,7 +187,7 @@ function trainHome(){
    'Tura AI: linie z biblioteki dopasowane elastycznie (pomijają kroki, których nie da się już wykonać, mogą zacząć od środka) i sprawdzone w kopii pojedynku, potem przeszukiwanie od bieżącego stanu z oceną pojedynku (pole, LP obu stron, Twoje odkryte karty, przewaga kart, zabójstwo i obrona). AI powtarza oba kroki, dopóki coś poprawia ocenę, a na końcu gra Battle Phase według przeliczonego planu ataków. Limit czasu tury AI dotyczy czasu jego myślenia: animacje i czekanie na Twoją odpowiedź się do niego nie liczą.',
    'Strategia AI (Combo, Kontrola, Agresja / OTK, Midrange, Stun / floodgate) to zestaw wag i progów, bez reguł pod konkretne karty. Jest rozpoznawana z profilu talii i biblioteki linii albo wybierana ręcznie. Decyduje między innymi, kiedy AI atakuje, ile jest warta karta w ręce i od jakiej wartości Twojej aktywacji zużywa negację.',
    'W Twojej turze AI wycenia Twoją aktywację, przywołanie albo atak z tekstu karty i odpowiada dopiero powyżej progu strategii. Efekt musi pasować do sytuacji (na atak tylko taki, który go zatrzymuje), a do czterech razy na turę kopia pojedynku w silniku sprawdza, czy odpowiedź coś zmienia. Wycena pochodzi z tekstu, więc bywa błędna.',
-   'Nie widzisz ręki, talii ani zakrytych kart AI, a AI nie zna Twojej ręki ani Twoich zakrytych kart. W symulacjach własnej tury AI zakłada, że użyjesz odkrytych kart (na polu, w cmentarzu, wśród wygnanych) w najgorszym dla niego momencie, a poza tym pasujesz; gdy to zmienia jego decyzję, w przebiegu pojawia się wpis „AI wabi negację…” albo „AI zmienia linię…”.'])el(note,'p',t)
+   'Nie widzisz ręki, talii ani zakrytych kart AI, a AI nie zna Twojej ręki ani Twoich zakrytych kart, chyba że efekt karty każe którejś stronie grać z odkrytą ręką (wtedy silnik oznacza karty jako jawne i widać je, dopóki efekt działa). Extra Deck AI pokazuje tylko liczbę kart i karty już ujawnione. W symulacjach własnej tury AI zakłada, że użyjesz odkrytych kart (na polu, w cmentarzu, wśród wygnanych) w najgorszym dla niego momencie, a poza tym pasujesz; gdy to zmienia jego decyzję, w przebiegu pojawia się wpis „AI wabi negację…” albo „AI zmienia linię…”.'])el(note,'p',t)
 }
 // Wspólny stół: AI u góry w lustrzanym porządku (obrócone o 180°), gracz u dołu, pośrodku jeden rząd z dwiema wspólnymi
 // Extra Monster Zone (boardColumn i boardShared z board-motion.js). Zakryte karty AI przychodzą z silnika bez kodu (0).
@@ -202,12 +202,24 @@ function trainBoard(parent,view,lp,spots,onSpot){
    const life=el(row,'span',p?'LP • Ty ':'LP • AI ','duellp')
    el(life,'strong',lp[p]).dataset.lp=p
  }
- head(0,'RĘKA AI  ·  '+view.ai.hand)
- const backs=el(area,'div',null,'foecards')
+ // Ręka AI: rewersy, a karty jawne według silnika jako odkryte kafelki (peek 1: efekt każe AI grać z odkrytą ręką,
+ // peek 2: karta pokazana jednorazowo, „widziana” do opuszczenia ręki albo przetasowania).
+ const shown=view.ai.cards||[],peek=view.ai.peek||[],bare=shown.filter(Boolean).length,forced=peek.filter(x=>x===1).length
+ head(0,'RĘKA AI  ·  '+view.ai.hand+(forced?'  ·  ODKRYTA':bare?'  ·  WIDZIANE '+bare:''))
+ const backs=el(area,'div',null,'foecards'+(bare?' open':''))
  backs.dataset.zone='0:2'
- backs.setAttribute('role','img');backs.setAttribute('aria-label','Ręka AI • zakryte karty: '+view.ai.hand)
- for(let i=0;i<view.ai.hand;i++)el(backs,'span',null,'slot trainback foecard')
+ if(bare)backs.setAttribute('aria-label','Ręka AI • kart: '+view.ai.hand+' • jawne: '+bare)
+ else{backs.setAttribute('role','img');backs.setAttribute('aria-label','Ręka AI • zakryte karty: '+view.ai.hand)}
+ for(let i=0;i<view.ai.hand;i++){
+   if(!shown[i]){const b=el(backs,'span',null,'slot trainback foecard');if(bare)b.title='Zakryta karta w ręce AI';continue}
+   const t=tile(backs,shown[i])
+   t.classList.add('foeopen')
+   t.title+=peek[i]===2?' · w ręce AI · widziana (AI ją pokazało)':' · w ręce AI · odkryta efektem karty'
+   t.setAttribute('aria-label',t.title)
+   if(peek[i]===2)el(t,'b','WIDZIANA','seen')
+ }
  if(!view.ai.hand)el(backs,'span','Brak kart w ręce','muted')
+ if(forced)el(area,'p','Efekt karty każe AI grać z odkrytą ręką: widzisz jego karty, dopóki ten efekt działa.','muted handnote').setAttribute('role','status')
  const grid=el(area,'div',null,'boardgrid')
  const mark=(n,p,loc,seq)=>{
    const key=p+':'+loc+':'+seq,list=spots?.get(key)
@@ -303,8 +315,10 @@ function trainBoard(parent,view,lp,spots,onSpot){
  side(0)
  for(const z of boardShared(sides))slot(z.owner??1,4,z.seq??boardShareSeq(1,z.slot),3,'EX '+(z.slot+1),z)
  side(1)
- head(1,'TWOJA RĘKA  ·  '+view.you.cards.length)
- const hand=el(area,'div',null,'rowcards')
+ const bared=(view.you.open||[]).some(Boolean)
+ head(1,'TWOJA RĘKA  ·  '+view.you.cards.length+(bared?'  ·  ODKRYTA':''))
+ if(bared)el(area,'p','Twoja ręka jest odkryta: efekt karty AI każe Ci grać z odkrytą ręką, więc AI widzi jej karty.','handnote bared').setAttribute('role','status')
+ const hand=el(area,'div',null,'rowcards'+(bared?' bared':''))
  hand.dataset.zone='1:2'
  if(!view.you.cards.length)el(hand,'span','Brak kart w ręce','muted')
  view.you.cards.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='1:2:'+i;mark(t,1,2,i)})
@@ -424,7 +438,7 @@ function trainTable(){
    }
    fill()
    if(s.declare){
-     el(ask,'p',s.options.length?'Powyżej skróty do kart AI, które były jawne w tej grze. Możesz też wpisać dowolną nazwę, którą ten efekt dopuszcza.':'AI nie pokazało jeszcze żadnej karty, którą ten efekt pozwala zadeklarować. Wpisz nazwę z bazy.','muted')
+     el(ask,'p',s.options.length?'Powyżej skróty do kart AI, które były jawne w tej grze albo leżą teraz w jego odkrytej ręce. Możesz też wpisać dowolną nazwę, którą ten efekt dopuszcza.':'AI nie pokazało jeszcze żadnej karty, którą ten efekt pozwala zadeklarować. Wpisz nazwę z bazy.','muted')
      const field=declareBox(ask,s.declare.opcodes,id=>{trainFocus=null;trainSend({op:'declare',code:id,single:!trainAuto&&g.single},true)})
      if(!s.options.length)field.focus({preventScroll:true})
    }

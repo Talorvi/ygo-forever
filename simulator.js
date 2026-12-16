@@ -75,7 +75,9 @@ function picked(m,r){
   return []
 }
 // Karta, której druga strona nie widzi: ręka, talia, Extra Deck albo zakryta na polu lub wśród wygnanych.
-const concealed=c=>!!(c.location&67)||!!(c.location&44&&c.position&10)
+// Karta ukryta przed drugą stroną: talia, Extra Deck, ręka i zakryte karty na polu albo wśród wygnanych. Ręka przestaje być
+// ukryta, gdy silnik podaje ją w pozycji odkrytej: tak sygnalizuje efekt, który każe grać z odkrytą ręką (EFFECT_PUBLIC).
+const concealed=c=>!!(c.location&65)||!!(c.location&2&&!(c.position&5))||!!(c.location&44&&c.position&10)
 // Opcje gracza w jego turze: to, co daje warstwa decyzji „Własnego combo”, plus fazy, Set potwora, zmiana pozycji, Battle Phase i wybór pozycji.
 const idle=(action,index)=>({type:R.SELECT_IDLECMD,action,index})
 const battle=(action,index)=>({type:R.SELECT_BATTLECMD,action,index})
@@ -406,7 +408,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   function options(m,value){
     if(m.type!==M.ANNOUNCE_CARD)return choices(m,deck)
     const counts=new Map(shown)
-    for(const location of [4,8,16,32])for(const c of value.query(1,location))if(c&&(location===16||!(c.position&10)))counts.set(c.code,(counts.get(c.code)||0)+2)
+    // Ręka rywala liczy się tylko wtedy, gdy silnik zgłasza jej karty jako jawne (isPublic), zakryta karta na polu tak samo.
+    for(const location of [2,4,8,16,32])for(const c of value.query(1,location))if(c&&(location===16||(location===2?c.isPublic:!(c.position&10)||c.isPublic)))counts.set(c.code,(counts.get(c.code)||0)+2)
     const step=declareGuess(m,deck,counts)
     return step?[step]:choices(m,deck)
   }
@@ -830,7 +833,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Czy rywal ma jawną kartę (odkrytą na polu, w cmentarzu albo wśród odkrytych wygnanych), której tekst pozwala odpowiadać w turze AI.
   // To tylko tani filtr: bez takiej karty nic się nie zmienia i nic nie kosztuje. Czy odpowiedź jest legalna, mówi dopiero silnik.
   function exposed(v){
-    const seen=[...v.query(1,4),...v.query(1,8),...v.query(1,32)].filter(c=>c&&!(c.position&10)).concat(v.query(1,16).filter(Boolean))
+    const seen=[...v.query(1,4),...v.query(1,8),...v.query(1,32)].filter(c=>c&&!(c.position&10)).concat(v.query(1,16).filter(Boolean),v.query(1,2).filter(c=>c?.isPublic))
     return seen.some(c=>respondsFast(card(c.code)))
   }
   // Wybory rywala przy jego własnej odpowiedzi: cel najcenniejszy dla AI, koszt najtańszy dla rywala.
@@ -1473,6 +1476,12 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   // Karty Extra Decku AI, które stały się jawne: wyszły z niego odkryte na pole, na cmentarz albo do odkrytych wygnanych,
   // albo wróciły do niego z jawnego miejsca. Tylko je gracz widzi w podglądzie Extra Decku AI.
   const aiExtra=new Set()
+  // Miejsca w ręce AI z kartami pokazanymi graczowi jednorazowo (CONFIRM_CARDS): karta zostaje „widziana”, dopóki nie opuści
+  // ręki albo ręka nie zostanie przetasowana (SHUFFLE_HAND). Stała jawność ręki przychodzi osobno, z zapytania silnika (isPublic).
+  let aiSeen=new Set()
+  // Kody kart, które właśnie weszły do ręki AI w bieżącym łańcuchu: ich pokazanie (potwierdzenie wyszukanej karty) opisuje już
+  // sam krok wyszukania, więc nie dostaje osobnego wpisu w przebiegu.
+  const aiFresh=new Set()
   function unknown(m,rival){
     const response=defaults(m)
     if(!response)return null
@@ -1543,6 +1552,16 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
         const open=at=>!!(at.location&16||at.location&44&&at.position&5)
         if(m.from.controller===0&&m.from.location&64&&open(to)||to.controller===0&&to.location&64&&open(m.from))aiExtra.add(m.card)
       }
+      if(m.type===M.MOVE&&m.from.controller===0&&m.from.location===2&&aiSeen.size)aiSeen=new Set([...aiSeen].filter(s=>s!==m.from.sequence).map(s=>s>m.from.sequence?s-1:s))
+      if(m.type===M.MOVE&&m.card&&m.to.controller===0&&m.to.location===2&&m.from.location!==2)aiFresh.add(m.card)
+      if(m.type===M.SHUFFLE_HAND&&m.player===0){aiSeen.clear();aiFresh.clear()}
+      if(m.type===M.CHAIN_END)aiFresh.clear()
+      if(m.type===M.CONFIRM_CARDS&&m.player===1){
+        const shown=m.cards.filter(c=>c.controller===0&&c.location===2&&c.code)
+        for(const c of shown){aiSeen.add(c.sequence);aiPublic.add(c.code)}
+        const cards=shown.filter(c=>!aiFresh.has(c.code))
+        if(cards.length)log.push({label:'AI pokazuje '+(cards.length>1?'karty':'kartę')+' z ręki · '+cards.map(c=>name(c.code)).join(' + '),note:null,cards:[],meta:{line:null,phase,turn,open:true,reveal:true,codes:cards.map(c=>c.code)}})
+      }
       if(m.type===M.CHAIN_END)chain.length=0
       if(m.type===M.DAMAGE||m.type===M.PAY_LPCOST)lp[m.player]=Math.max(0,lp[m.player]-m.amount)
       if(m.type===M.RECOVER)lp[m.player]+=m.amount
@@ -1551,12 +1570,17 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     }
   })
   // Pole widziane przez gracza: zakryte karty AI bez kodu; ręka, talia i Extra Deck AI tylko jako liczby.
+  // Wyjątek zgłasza silnik: karta z isPublic (efekt typu EFFECT_PUBLIC każe rywalowi grać z odkrytą ręką i pozwala oglądać
+  // jego zakryte karty) jest jawna, dopóki silnik tak ją oznacza. cards: ręka AI po miejscach (0 = ukryta), peek: 1 jawna
+  // efektem, 2 pokazana jednorazowo („widziana”), 0 ukryta. you.open: które karty ręki gracza są jawne dla AI.
   function look({query,hand}){
     const side=p=>{
       const cards=location=>query(p,location).filter(Boolean)
-      const slots=location=>query(p,location).map(c=>c?[!p&&c.position&10?0:c.code,c.position]:null)
-      return {m:slots(4),s:slots(8),grave:cards(16).map(c=>c.code),banished:cards(32).map(c=>!p&&c.position&10?0:c.code),
-        hand:cards(2).length,deck:cards(1).length,extra:cards(64).length}
+      const secret=c=>!p&&c.position&10&&!c.isPublic
+      const slots=location=>query(p,location).map(c=>c?[secret(c)?0:c.code,c.position]:null)
+      const held=cards(2),peek=held.map((c,i)=>c.isPublic?1:!p&&aiSeen.has(i)?2:0)
+      return {m:slots(4),s:slots(8),grave:cards(16).map(c=>c.code),banished:cards(32).map(c=>secret(c)?0:c.code),
+        hand:held.length,deck:cards(1).length,extra:cards(64).length,...(p?{open:peek.map(Boolean)}:{cards:held.map((c,i)=>peek[i]?c.code:0),peek})}
     }
     // st: statystyki odkrytych kart na polu (boardStats); zakryta karta żadnej strony ich nie ma.
     const st=boardStats([0,1].map(p=>({m:query(p,4,boardFlags()),s:query(p,8,boardFlags())})),card)
@@ -1604,8 +1628,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   // Deklaracja nazwy: gracz szuka nazwy w całej bazie (declare: filtr silnika dla wyszukiwarki), a opcje to skróty
   // do jawnych kart AI: odkrytych na polu, z cmentarza, z odkrytych wygnanych i aktywowanych wcześniej w tej grze.
   function askName(m,hand){
+    // Jawna ręka AI (efekt albo karta „widziana”) też daje skróty.
     const counts=new Map(aiShown),v=look(last).ai
-    for(const id of [...v.m,...v.s].filter(Boolean).map(c=>c[0]).concat(v.grave,v.banished).filter(Boolean))counts.set(id,(counts.get(id)||0)+2)
+    for(const id of [...v.m,...v.s].filter(Boolean).map(c=>c[0]).concat(v.grave,v.banished,v.cards).filter(Boolean))counts.set(id,(counts.get(id)||0)+2)
     waiting=declareSeen(m,counts).map(id=>{
       const c=declareStep(m,id)
       return {id:++serial,response:c.response,raw:c.label,hidden:false,pass:false,note:mine.preview({...m,player:0},c),label:c.label,codes:[id],code:id}

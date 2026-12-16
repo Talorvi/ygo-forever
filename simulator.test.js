@@ -776,10 +776,11 @@ test('Mind Scan w treningu: gracz dostaje pytanie o nazwę, silnik przyjmuje dek
     const game=createTraining({ai:waryAi,player:{main:Array(20).fill(CELTIC),extra:[]},seed:7,library:[],turns:first==='ai'?1:2,placed,first})
     try{
       game.begin()
-      let state=game.step(),used=false,prompt=null
+      let state=game.step(),used=false,prompt=null,held=null
       for(let n=0;n<80&&state.status==='reaction';n++){
         if(state.declare){
           prompt=state
+          held=game.view().ai.cards
           assert.equal(state.prompt,'ANNOUNCE_CARD')
           assert.deepEqual(game.declaring().map(String),state.declare.opcodes)
           // Tylko nazwy dopuszczone przez filtr silnika; błędna nazwa nie zamyka pytania.
@@ -794,15 +795,17 @@ test('Mind Scan w treningu: gracz dostaje pytanie o nazwę, silnik przyjmuje dek
         if(mind)used=true
         state=game.answer((mind||state.options.find(o=>o.pass)||state.options.find(o=>/Zakończ/.test(o.label))||state.options[0]).id)
       }
-      return {state,prompt,log:game.log(),view:game.view(),fault:game.fault(),unhandled:game.unhandled()}
+      return {state,prompt,held,log:game.log(),view:game.view(),fault:game.fault(),unhandled:game.unhandled()}
     }finally{game.close()}
   }
   // Mind Scan używamy w turze AI (w jej oknach łańcucha).
   const active=(game,first)=>game.info().active===0
   const pot=turn(POT),hole=turn(DARK_HOLE),none=turn(null)
   for(const r of [pot,hole,none])assert.deepEqual([r.state,r.fault,r.unhandled],[{status:'handed',issue:null},null,{}])
-  // Pytanie: filtr dla wyszukiwarki, bez gotowej odpowiedzi z talii gracza (AI nic jeszcze nie pokazało).
-  assert.deepEqual(pot.prompt.options,[])
+  // Pytanie: filtr dla wyszukiwarki. Mind Scan leży odkryty przy kartach „Toon” w cmentarzu gracza, więc silnik zgłasza rękę AI
+  // jako jawną i skróty to wyłącznie karty z tej odkrytej ręki (nic z talii gracza, nic spoza ręki).
+  assert.ok(pot.held.length>0&&pot.held.every(Boolean))
+  assert.ok(pot.prompt.options.length>0&&pot.prompt.options.every(o=>pot.held.includes(o.code)))
   assert.ok(pot.prompt.declare.opcodes.every(x=>/^\d+$/.test(x)))
   assert.equal(none.prompt,null)
   // Przebieg pokazuje wybraną nazwę jako krok gracza.

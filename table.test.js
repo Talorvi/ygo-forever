@@ -5,7 +5,7 @@ import {OcgMessageType as M} from 'ocgcore-wasm'
 import {parse,card} from './cards.js'
 import {duelSteps} from './engine.js'
 import {choices} from './decisions.js'
-import {createTraining} from './simulator.js'
+import {createTraining,openReplies} from './simulator.js'
 import {manualState} from './manual.js'
 import {boardShare,boardShared,boardStatParts} from './board-motion.js'
 
@@ -130,4 +130,76 @@ test('Podgląd Extra Decku: gracz dostaje własny Extra Deck, a z Extra Decku AI
   }finally{game.close()}
  }
  assert.ok(revealed>0,'AI nie ujawniło żadnej karty z Extra Decku w obu rozdaniach')
+})
+// Odkryta ręka: Mind Scan (Continuous Trap) z kartą „Toon” na polu każe rywalowi grać z odkrytą ręką (EFFECT_PUBLIC).
+// Silnik zgłasza to w zapytaniu o rękę (pozycja odkryta, isPublic), więc widok nie ma reguły pod tę kartę.
+const SCAN=34298391,WORLD=7293697,TYPHOON=14883228
+const text=x=>JSON.stringify(x,(k,v)=>typeof v==='bigint'?String(v):v)
+test('Odkryta ręka AI: bez efektu ukryta, z Mind Scan i kartą Toon gracza widoczna, po zniszczeniu Mind Scan Typhoonem znów ukryta; kody ukrytej ręki nie trafiają do gracza',()=>{
+ const mine=new Set([...toon.main,...toon.extra])
+ const secret=game=>game.peek().hand.filter(id=>!mine.has(id))
+ const leak=(game,state,when)=>{
+  const out=text([state,game.view(),game.log(),game.events(),game.shown()])
+  for(const id of secret(game))assert.ok(!out.includes(String(id)),'wyciek karty z ręki AI '+id+' ('+when+')')
+ }
+ // 1. Bez efektu: sama liczba kart.
+ let game=createTraining({ai:demo,player:toon,seed:7,library:[],turns:2,first:'player'})
+ try{
+  const state=game.begin(),v=game.view()
+  assert.ok(secret(game).length>0)
+  assert.deepEqual([v.ai.hand,v.ai.cards,v.ai.peek],[5,[0,0,0,0,0],[0,0,0,0,0]])
+  assert.deepEqual(v.you.open,[false,false,false,false,false])
+  leak(game,state,'bez efektu')
+ }finally{game.close()}
+ // 2. Mind Scan odkryty + Perfect Toon World u gracza: cała ręka AI jawna, dopóki efekt działa.
+ const placed=[{code:SCAN,player:1,location:8,sequence:0,position:1},{code:WORLD,player:1,location:8,sequence:5,position:1},{code:TYPHOON,player:1,location:8,sequence:1,position:8}]
+ game=createTraining({ai:demo,player:toon,seed:7,library:[],turns:2,first:'player',placed})
+ try{
+  let state=game.begin(),v=game.view()
+  assert.deepEqual(v.ai.cards,game.peek().hand)
+  assert.deepEqual(v.ai.peek,[1,1,1,1,1])
+  assert.equal(v.ai.hand,5)
+  // Sam Mind Scan bez karty „Toon” nie odkrywa ręki: decyduje silnik, nie obecność karty.
+  const bare=createTraining({ai:demo,player:toon,seed:7,library:[],turns:2,first:'player',placed:placed.slice(0,1)})
+  try{bare.begin();assert.deepEqual(bare.view().ai.cards,[0,0,0,0,0])}finally{bare.close()}
+  // 3. Gracz niszczy własny Mind Scan Typhoonem: efekt schodzi z pola, ręka AI znów ukryta.
+  state=game.step()
+  let used=false
+  for(let n=0;n<40&&state.status==='reaction';n++){
+   if(used&&state.prompt==='SELECT_IDLECMD')break
+   const o=state.options.find(o=>!used&&/^Aktywuj.*Typhoon/.test(o.label))??state.options.find(o=>/Mind Scan/.test(o.label)&&state.prompt==='SELECT_CARD')??state.options.find(o=>o.pass)??state.options[0]
+   if(/^Aktywuj.*Typhoon/.test(o.label))used=true
+   else if(!used){
+    // Dopóki efekt działa, ręka zostaje jawna także w kolejnych oknach.
+    assert.deepEqual(game.view().ai.cards,game.peek().hand)
+   }
+   state=game.answer(o.id)
+  }
+  assert.ok(used,'Typhoon nie został aktywowany')
+  v=game.view()
+  assert.ok(!v.you.s.some(c=>c?.[0]===SCAN),'Mind Scan został na polu')
+  assert.ok(v.you.grave.includes(SCAN))
+  assert.deepEqual(v.ai.cards,v.ai.cards.map(()=>0))
+  assert.deepEqual(v.ai.peek,v.ai.peek.map(()=>0))
+  assert.equal(v.ai.hand,game.peek().hand.length)
+  // Od tej chwili karty, które AI dobierze albo potasuje, są nieznane; ręka została przetasowana przez silnik.
+  const out=text([state,v])
+  assert.ok(secret(game).length>0)
+  for(const id of secret(game))assert.ok(!out.includes(String(id)),'wyciek karty z ręki AI '+id+' (po zejściu efektu)')
+ }finally{game.close()}
+})
+test('Odkryta ręka gracza: gdy AI ma Mind Scan z kartą Toon, widok oznacza rękę gracza jako odkrytą, a AI widzi jej karty tylko wtedy',()=>{
+ const placed=[{code:SCAN,player:0,location:8,sequence:0,position:1},{code:WORLD,player:0,location:8,sequence:5,position:1}]
+ for(const [cards,want] of [[placed,true],[[],false],[placed.slice(0,1),false]]){
+  const game=createTraining({ai:toon,player:demo,seed:7,library:[],turns:2,first:'player',placed:cards})
+  try{
+   game.begin()
+   const v=game.view()
+   assert.deepEqual(v.you.open,v.you.cards.map(()=>want))
+   assert.deepEqual(v.ai.cards,[0,0,0,0,0])
+  }finally{game.close()}
+ }
+ // Opcje łańcucha rywala widziane przez AI: karta z ręki tylko w pozycji odkrytej (tak silnik podaje jawną rękę).
+ const at=(location,position)=>({code:14558127,controller:1,location,sequence:0,position,description:0n})
+ assert.deepEqual(openReplies({type:M.SELECT_CHAIN,player:1,selects:[at(2,10),at(2,5),at(2,0),at(1,5),at(64,5)]}).map(x=>x.index),[1])
 })

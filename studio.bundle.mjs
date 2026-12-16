@@ -6461,7 +6461,7 @@ function picked(m2, r) {
   if (m2.type === z.SELECT_UNSELECT_CARD) return [m2.select_cards[r.index]].filter(Boolean);
   return [];
 }
-var concealed = (c) => !!(c.location & 67) || !!(c.location & 44 && c.position & 10);
+var concealed = (c) => !!(c.location & 65) || !!(c.location & 2 && !(c.position & 5)) || !!(c.location & 44 && c.position & 10);
 var idle = (action, index2) => ({ type: Z.SELECT_IDLECMD, action, index: index2 });
 var battle = (action, index2) => ({ type: Z.SELECT_BATTLECMD, action, index: index2 });
 function freePlaces(m2, who) {
@@ -6819,7 +6819,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   function options(m2, value2) {
     if (m2.type !== z.ANNOUNCE_CARD) return choices(m2, deck);
     const counts = new Map(shown3);
-    for (const location of [4, 8, 16, 32]) for (const c of value2.query(1, location)) if (c && (location === 16 || !(c.position & 10))) counts.set(c.code, (counts.get(c.code) || 0) + 2);
+    for (const location of [2, 4, 8, 16, 32]) for (const c of value2.query(1, location)) if (c && (location === 16 || (location === 2 ? c.isPublic : !(c.position & 10) || c.isPublic))) counts.set(c.code, (counts.get(c.code) || 0) + 2);
     const step = declareGuess(m2, deck, counts);
     return step ? [step] : choices(m2, deck);
   }
@@ -7273,7 +7273,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     return { line: from?.lead ?? NO_LINE, plan: steps, offset: 0, executed: 0, skipped: 0, drift: 0, end: null, turn, whole: true, parts: from?.parts ?? [], sated: spare && from === cur && steps === pick.steps };
   }
   function exposed(v2) {
-    const seen = [...v2.query(1, 4), ...v2.query(1, 8), ...v2.query(1, 32)].filter((c) => c && !(c.position & 10)).concat(v2.query(1, 16).filter(Boolean));
+    const seen = [...v2.query(1, 4), ...v2.query(1, 8), ...v2.query(1, 32)].filter((c) => c && !(c.position & 10)).concat(v2.query(1, 16).filter(Boolean), v2.query(1, 2).filter((c) => c?.isPublic));
     return seen.some((c) => respondsFast(card(c.code)));
   }
   function rivalAim(m2, legal) {
@@ -7965,6 +7965,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   const aiShown = /* @__PURE__ */ new Map();
   const aiPublic = /* @__PURE__ */ new Set();
   const aiExtra = /* @__PURE__ */ new Set();
+  let aiSeen = /* @__PURE__ */ new Set();
+  const aiFresh = /* @__PURE__ */ new Set();
   function unknown(m2, rival2) {
     const response = defaults(m2);
     if (!response) return null;
@@ -8036,6 +8038,22 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         const open2 = (at2) => !!(at2.location & 16 || at2.location & 44 && at2.position & 5);
         if (m2.from.controller === 0 && m2.from.location & 64 && open2(to) || to.controller === 0 && to.location & 64 && open2(m2.from)) aiExtra.add(m2.card);
       }
+      if (m2.type === z.MOVE && m2.from.controller === 0 && m2.from.location === 2 && aiSeen.size) aiSeen = new Set([...aiSeen].filter((s) => s !== m2.from.sequence).map((s) => s > m2.from.sequence ? s - 1 : s));
+      if (m2.type === z.MOVE && m2.card && m2.to.controller === 0 && m2.to.location === 2 && m2.from.location !== 2) aiFresh.add(m2.card);
+      if (m2.type === z.SHUFFLE_HAND && m2.player === 0) {
+        aiSeen.clear();
+        aiFresh.clear();
+      }
+      if (m2.type === z.CHAIN_END) aiFresh.clear();
+      if (m2.type === z.CONFIRM_CARDS && m2.player === 1) {
+        const shown3 = m2.cards.filter((c) => c.controller === 0 && c.location === 2 && c.code);
+        for (const c of shown3) {
+          aiSeen.add(c.sequence);
+          aiPublic.add(c.code);
+        }
+        const cards = shown3.filter((c) => !aiFresh.has(c.code));
+        if (cards.length) log.push({ label: "AI pokazuje " + (cards.length > 1 ? "karty" : "kart\u0119") + " z r\u0119ki \xB7 " + cards.map((c) => name(c.code)).join(" + "), note: null, cards: [], meta: { line: null, phase, turn, open: true, reveal: true, codes: cards.map((c) => c.code) } });
+      }
       if (m2.type === z.CHAIN_END) chain.length = 0;
       if (m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) lp[m2.player] = Math.max(0, lp[m2.player] - m2.amount);
       if (m2.type === z.RECOVER) lp[m2.player] += m2.amount;
@@ -8046,15 +8064,18 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   function look({ query, hand }) {
     const side = (p2) => {
       const cards = (location) => query(p2, location).filter(Boolean);
-      const slots = (location) => query(p2, location).map((c) => c ? [!p2 && c.position & 10 ? 0 : c.code, c.position] : null);
+      const secret = (c) => !p2 && c.position & 10 && !c.isPublic;
+      const slots = (location) => query(p2, location).map((c) => c ? [secret(c) ? 0 : c.code, c.position] : null);
+      const held = cards(2), peek = held.map((c, i) => c.isPublic ? 1 : !p2 && aiSeen.has(i) ? 2 : 0);
       return {
         m: slots(4),
         s: slots(8),
         grave: cards(16).map((c) => c.code),
-        banished: cards(32).map((c) => !p2 && c.position & 10 ? 0 : c.code),
-        hand: cards(2).length,
+        banished: cards(32).map((c) => secret(c) ? 0 : c.code),
+        hand: held.length,
         deck: cards(1).length,
-        extra: cards(64).length
+        extra: cards(64).length,
+        ...p2 ? { open: peek.map(Boolean) } : { cards: held.map((c, i) => peek[i] ? c.code : 0), peek }
       };
     };
     const st = boardStats([0, 1].map((p2) => ({ m: query(p2, 4, boardFlags()), s: query(p2, 8, boardFlags()) })), card);
@@ -8123,7 +8144,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   }
   function askName(m2, hand) {
     const counts = new Map(aiShown), v2 = look(last).ai;
-    for (const id of [...v2.m, ...v2.s].filter(Boolean).map((c) => c[0]).concat(v2.grave, v2.banished).filter(Boolean)) counts.set(id, (counts.get(id) || 0) + 2);
+    for (const id of [...v2.m, ...v2.s].filter(Boolean).map((c) => c[0]).concat(v2.grave, v2.banished, v2.cards).filter(Boolean)) counts.set(id, (counts.get(id) || 0) + 2);
     waiting = declareSeen(m2, counts).map((id) => {
       const c = declareStep(m2, id);
       return { id: ++serial, response: c.response, raw: c.label, hidden: false, pass: false, note: mine.preview({ ...m2, player: 0 }, c), label: c.label, codes: [id], code: id };
