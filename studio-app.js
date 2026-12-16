@@ -190,7 +190,15 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  f.hand.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='0:2:'+i;mark?.(t,2,i)})
  return area
 }
-function navigate(n){stop();frame=Math.max(0,Math.min(n,line.frames.length-1));content()}
+function navigate(n){stop();const from=frame;frame=Math.max(0,Math.min(n,line.frames.length-1));lineSound(from,frame);content()}
+// Dźwięk etapu odtwarzacza tylko o jeden etap naprzód: plan z notatek etapu albo różnicy stanów, jak w animacjach (board-motion.js).
+function lineSound(from,to){
+ if(to!==from+1||!soundActive())return
+ const f=line.frames[from],g=line.frames[to]
+ if(!f||!g)return
+ try{soundPlan(motionPlan(motionSolo(f),motionSolo(g),{notes:f.notes,lookup:motionCard}))}catch{}
+ if(to===line.frames.length-1&&isWinLine(line))soundCue('win',.35)
+}
 function player(){
  if(picked==null||!deck.cards[picked]){picked=line.opening[0];pickedBlock=null}
  fillNotes([line])
@@ -208,7 +216,7 @@ function player(){
   if(timer)stop()
   else{
    if(frame===max)frame=0
-   timer=setInterval(()=>{frame++;if(frame>=max)stop();content()},2400)
+   timer=setInterval(()=>{frame++;lineSound(frame-1,frame);if(frame>=max)stop();content()},2400)
   }
   content()
  },'primary')
@@ -308,11 +316,13 @@ function practice(){
    const b=button(actions,info.text,()=>{
     if(option===q.options[0]){
      if(!q.tried)quiz.correct++
+     soundCue('right')
      msg.textContent='Tak, to zapisany wybór.';msg.className='ok'
      for(const btn of actions.children)btn.disabled=true
      button(pane,'Dalej →',()=>{quiz.index++;content()},'primary')
     }else{
      q.tried=true;b.disabled=true;msg.className='err'
+     soundCue('wrong')
      msg.textContent='Silnik oferował ten wybór, ale nagrana linia prowadzi inną drogą. Spróbuj ponownie.'
     }
    },'answer')
@@ -342,6 +352,7 @@ function interception(){
    button(answers,'#'+t.number+'  '+t.when+(t.target?' → '+nm(t.target.id)+' [indeks '+t.target.slot+']':''),()=>{
     for(const b of answers.children)b.disabled=true
     if(bad(t))quiz.correct++
+    soundCue(bad(t)?'right':'wrong')
     const correct=options.find(bad)
     el(pane,'h3',bad(t)?'Trafnie!':'Po tej odpowiedzi solver osiągnął cel.',bad(t)?'ok':'err')
     el(pane,'p','Próba bez wyniku • #'+correct.number+' '+correct.when+(correct.target?' → '+nm(correct.target.id):''))

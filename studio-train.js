@@ -78,6 +78,12 @@ async function trainSend(message,follow){
    if(was?.view&&m.view&&message.op!=='start'&&tab===TRAIN_TAB)motionRequest({before:motionDuel(was.view,was.info?.lp),events:m.events,prev:'train'+trainMoves,key:'train'+(++trainMoves)})
    else motionForget()
    trainGame={...trainGame,...m,over:m.state.status==='handed'||m.state.status==='unsupported'}
+   // Koniec pojedynku: po dźwiękach ostatniego kroku cichy akord wygranej albo przegranej (bez dźwięku przy remisie i zatrzymaniu).
+   if(was?.state&&!was.over&&trainGame.over&&!m.state.issue){
+     const i=trainGame.info||{}
+     if(i.end==='surrender'||i.winner===0)soundCue('lose',.4)
+     else if(i.winner===1)soundCue('win',.4)
+   }
    if(m.state.status!=='step')trainAuto=false
  }catch(e){
    if(deck===owner){trainIssue=e.message;trainAuto=false}

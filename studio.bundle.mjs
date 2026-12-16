@@ -6683,6 +6683,9 @@ function motionRecorder(M2) {
         case M2.NEW_PHASE:
           list2.push({ t: "phase", ph: m2.phase });
           break;
+        case M2.SHUFFLE_DECK:
+          list2.push({ t: "shuffle", p: m2.player });
+          break;
       }
     }
   }

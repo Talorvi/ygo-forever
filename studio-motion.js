@@ -58,7 +58,8 @@ function motionRects(box){
 // Widok zgłasza przejście przed przerysowaniem: {before, events?, notes?, key?, prev?, stage?}.
 // key i prev łączą kolejne przejścia tej samej gry, żeby numery ogniw otwartego łańcucha wróciły na karty.
 function motionRequest(ask){
- if(motionSetting()==='off'){motionAsk=null;motionOpen=null;return}
+ // Bez animacji plan liczy się dalej, ale tylko dla dźwięków (quiet: bez warstwy i bez położeń stref).
+ if(motionSetting()==='off'){motionAsk=soundActive()?{...ask,quiet:true}:null;motionOpen=null;return}
  motionAsk=ask
 }
 function motionForget(){motionAsk=null;motionOpen=null}
@@ -66,7 +67,7 @@ function motionForget(){motionAsk=null;motionOpen=null}
 function motionBegin(){
  motionStop()
  motionOld=null
- if(!motionAsk)return
+ if(!motionAsk||motionAsk.quiet)return
  const box=document.querySelector('#view .boardcol')
  if(box)motionOld=motionRects(box)
  else motionAsk=null
@@ -90,6 +91,10 @@ function motionRows(list){
 function motionPlay(box,after,hooks={}){
  const ask=motionAsk,old=motionOld
  motionAsk=motionOld=null
+ if(ask?.quiet){
+   try{soundPlan(motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,lookup:motionCard}))}catch{}
+   return false
+ }
  if(!ask||!old||!box)return false
  const carry=ask.prev&&motionOpen?.key===ask.prev?motionOpen.links:[]
  let plan=null
@@ -465,6 +470,7 @@ function motionStage(box,plan,before,old,hooks,carry){
  }
  function run(b,ms){
    hooks.row?.(b.row??null)
+   soundBeat(b)
    const moves=b.steps.filter(s=>s.k==='move'),calls=b.steps.filter(s=>s.k==='summon')
    const lead=b.steps.some(s=>s.k==='chain')&&moves.length?ms*.3:0
    // Przywołanie z materiałami: materiały zbiegają się w miejsce przywołania, potem wchodzi potwór z akcentem.

@@ -139,6 +139,7 @@ export function motionRecorder(M){
     case M.ATTACK_DISABLED:list.push({t:'noattack'});break
     case M.NEW_TURN:list.push({t:'turn',p:m.player});break
     case M.NEW_PHASE:list.push({t:'phase',ph:m.phase});break
+    case M.SHUFFLE_DECK:list.push({t:'shuffle',p:m.player});break
    }
   }
  }
@@ -432,6 +433,8 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
   if(e.t==='noattack'){fresh('stop',{label:'Atak zatrzymany'}).steps.push({k:'banner',text:'Atak zatrzymany'});beat=null;continue}
   if(e.t==='turn'){fresh('turn').steps.push({k:'turn',p:e.p});beat=null;continue}
   if(e.t==='phase'&&phases.has(e.ph)){fresh('phase').steps.push({k:'phase',ph:e.ph});beat=null}
+  // Tasowanie talii nie ma własnego ruchu: znacznik na bieżącym takcie (dla dźwięku), bez zmiany animacji i czasu taktów.
+  if(e.t==='shuffle'){const b=beat||beats.at(-1);if(b)b.shuffle=true}
  }
  for(const s of segment)if(numbered)s.num=true
  if(!motionSettle(all,sim,after))return null

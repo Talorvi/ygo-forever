@@ -20,6 +20,7 @@ async function desktopHome(){
  const root=el(v,'section',null,'box inspect')
  const foot=el(v,'p','','muted')
  let lock=false,shape=null
+ const states=new Map()
  const cards=new Map()
  const problem=e=>{if(top.isConnected)toast('Kolejka • '+e.message)}
  async function refresh(){
@@ -45,6 +46,10 @@ async function desktopHome(){
        },'plain')
      }
      foot.textContent='Folder danych • '+data
+     // Jeden cichy sygnał, gdy zadanie skończyło się od ostatniego odświeżenia (gra tylko, gdy karta jest w tle).
+     let ended=false
+     for(const job of jobs){if(job.state==='done'&&['running','queued'].includes(states.get(job.id)))ended=true;states.set(job.id,job.state)}
+     if(ended)soundJobDone()
      // Dopóki lista i stany zadań się nie zmieniają, odświeżamy tylko paski.
      // Przyciski zostają na miejscu i nie gubią kliknięcia ani fokusu.
      const next=jobs.map(j=>[j.id,j.state,j.error,!!j.summary].join()).join(';')
