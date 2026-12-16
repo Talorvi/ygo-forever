@@ -30,6 +30,15 @@ export function battleScenario(id){
  return typeof id==='string'&&Object.hasOwn(names,id)?names[id]:null
 }
 export function isBattleLine(l){return !!battleScenario(l?.battle)}
+// Wariant „1.3 • przez turę rywala” (rival.js): scenariusz tury rywala i linia z polem `rival` (też `end`: tura 1 do końca,
+// potem tura rywala; etap z phase 'rival' niesie odpowiedzi gracza i `rivalMoves` [{at, label}], ostatni etap = pole po turze
+// rywala). Podsumowanie linii: removed (usunięte karty rywala), kept (pole + ręka gracza), theirs (pole rywala), lps [gracz, rywal].
+export function rivalScenario(id){
+ const names={summon:'Normal Summon 2000 i atak',special:'Ancient Rules → Special Summon 2500, Normal Summon 2000 i atak'}
+ return typeof id==='string'&&Object.hasOwn(names,id)?names[id]:null
+}
+export function isRivalLine(l){return !!rivalScenario(l?.rival)}
+export function rivalLabel(l){return isRivalLine(l)?'Przez turę rywala • usunięto '+(l.removed||0):null}
 export function burnLabel(l){
  if(isBattleLine(l))return (isWinLine(l)?'OTK • '+(l.frames?.[0]?.lp??8000):'Obrażenia • '+(l.damage||0))+' • '+battleScenario(l.battle)
  if(isWinLine(l))return 'FTK • '+(l.frames?.[0]?.lp??8000)
@@ -44,11 +53,13 @@ export function stageDamage(l,i){
 // (handtrapy: presja, sondy, warianty). Zwykłą linię oddaje bez zmian.
 export function mainLine(l){
  if(!isEndLine(l))return l
- const {end,...rest}=l
+ const {end,rival,removed,kept,theirs,lps,...rest}=l
  const out={...rest,picks:l.picks.slice(0,end)}
  if(Array.isArray(l.frames)&&l.frames.length>1){
-   const {phase,...last}=l.frames.at(-2)
-   out.frames=[...l.frames.slice(0,-2),{...last,moves:[],...(last.notes?{notes:[]}:{}),...(last.quizzes?{quizzes:[]}:{})}]
+   // Etap końca Main Phase: przedostatni, a w linii przez turę rywala ten z phase 'end' (po nim etap tury rywala).
+   const at=isRivalLine(l)?l.frames.findIndex(f=>f.phase==='end'):l.frames.length-2
+   const {phase,...last}=l.frames[at]
+   out.frames=[...l.frames.slice(0,at),{...last,moves:[],...(last.notes?{notes:[]}:{}),...(last.quizzes?{quizzes:[]}:{})}]
  }
  return out
 }

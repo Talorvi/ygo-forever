@@ -1,6 +1,7 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {lineChoices,equal,optionAtLine,END_STEP,canEnd,BP_STEP,canBattle,burnTracker} from './decisions.js'
 import {runnerFor} from './battle.js'
+import {rivalTracker,rivalField,rivalSummary} from './rival.js'
 import {card} from './cards.js'
 import {stepTracker} from './step-notes.js'
 export function lookup(ids){
@@ -31,13 +32,20 @@ export function lesson(deck,opening,line,settings={},onChoice){
   // i `attacks` [{a: atakujący, t: cel albo null = bezpośrednio, damage, kill}]; ostatni etap to pole w Main Phase 2 albo w chwili zwycięstwa.
   const battle=typeof line.battle==='string',bp=Number.isInteger(line.bp)?line.bp:-1
   let fighting=null,swing=null
+  // Linia przez turę rywala (line.rival): po etapie End Phase etap z phase 'rival' (pole na początku tury rywala, odpowiedzi
+  // gracza w turze rywala i rivalMoves [{at: ile odpowiedzi gracza było wcześniej, label}]), ostatni etap = pole po turze rywala.
+  // Etapy dostają lps [LP gracza, LP rywala] z początku etapu; linia: podsumowanie tury rywala (rivalSummary).
+  const rivalLine=typeof line.rival==='string',rv=rivalLine?rivalTracker():null,both=[]
+  let theirs=0
+  const seen=battle||rivalLine
   const close=()=>{if(!ok&&win&&winFrame&&pos===line.steps.length&&equal(burn.won,line.board)){frames.push(winFrame);lps.push(burn.lp);ok=true}}
-  runnerFor(line)(deck,opening,(m,snapshot,extra,layout)=>{
+  runnerFor(line,{onRival:label=>{const f=frames.at(-1);if(f?.phase==='rival')f.rivalMoves.push({at:f.moves.length,label})}})(deck,opening,(m,snapshot,extra,layout,query)=>{
     if(win&&burn.won){close();return}
     if(!m){
       ok=end&&pos===line.steps.length&&equal(snapshot(),line.board)
-      frames.push({...layout(),...snapshot(),...(battle?{rival:layout(1).m}:{}),moves:[],notes:[],quizzes:[]})
+      frames.push({...layout(),...snapshot(),...(seen?{rival:layout(1).m}:{}),moves:[],notes:[],quizzes:[]})
       lps.push(burn.lp)
+      if(rv){both.push(rv.lps.slice());theirs=rivalField(query)}
       return
     }
     const step=line.steps[pos]
@@ -45,9 +53,10 @@ export function lesson(deck,opening,line,settings={},onChoice){
     if(m.type===M.SELECT_IDLECMD){
       fighting=null
       // Linia OTK: etap pokazuje też strefy potworów rywala (rival, jak m: [kod, pozycja] albo null).
-      const frame={...layout(),...snapshot(),...(battle?{rival:layout(1).m}:{}),moves:[],notes:[],quizzes:[]}
+      const frame={...layout(),...snapshot(),...(seen?{rival:layout(1).m}:{}),moves:[],notes:[],quizzes:[]}
       frames.push(frame)
       lps.push(burn.lp)
+      if(rv)both.push(rv.lps.slice())
     }
     if(!step){
       ok=!end&&!win&&m.type===M.SELECT_IDLECMD&&equal(snapshot(),line.board)
@@ -90,6 +99,15 @@ export function lesson(deck,opening,line,settings={},onChoice){
     return step.response
   },{...settings,...(end?{stopOnTurn:1}:{}),onMessages(ms,snapshot,layout){
     track.feed(ms)
+    if(rv){
+      const before=rv.turn
+      rv.feed(ms)
+      if(before<2&&rv.turn>=2&&frames.at(-1)?.phase==='end'){
+        frames.push({...layout(),...snapshot(),rival:layout(1).m,phase:'rival',moves:[],notes:[],quizzes:[],rivalMoves:[]})
+        lps.push(burn.lp)
+        both.push(rv.lps.slice())
+      }
+    }
     if(fighting)for(const x of ms){
       if(x.type===M.ATTACK){
         const at=(c,p)=>c&&c.location===4?layout(p).m[c.sequence]?.[0]??null:null
@@ -107,7 +125,9 @@ export function lesson(deck,opening,line,settings={},onChoice){
   if(!ok||frames.length<2)throw Error('Nie udało się potwierdzić pola')
   // Pola obrażeń tylko w linii, która je zadaje: zapis pozostałych linii bez zmian.
   if(burn.dealt||battle)frames.forEach((f,i)=>{f.lp=lps[i]})
-  return {opening,frames,draws,picks,score:line.score,...(end?{end:line.end}:{}),...(battle?{battle:line.battle,...(bp>=0?{bp}:{})}:{}),...(burn.dealt||battle?{damage:burn.dealt,lp:burn.lp}:{}),...(win?{win:true}:{})}
+  if(rv)frames.forEach((f,i)=>{f.lps=both[i]})
+  return {opening,frames,draws,picks,score:line.score,...(end?{end:line.end}:{}),...(battle?{battle:line.battle,...(bp>=0?{bp}:{})}:{}),...(burn.dealt||battle?{damage:burn.dealt,lp:burn.lp}:{}),...(win?{win:true}:{}),
+    ...(rv?{rival:line.rival,...rivalSummary(frames.at(-1),theirs,rv)}:{})}
 }
 // Notatki do linii zapisanej bez nich: odtwarza zapisane decyzje i sprawdza, że etykiety są te same.
 export function annotate(deck,line){
@@ -124,7 +144,7 @@ export function annotate(deck,line){
   },{...(end?{stopOnTurn:1}:{}),onMessages:(ms,snapshot)=>burn.feed(ms,snapshot)})
   if(win&&!board&&burn.won&&steps.length===line.picks.length)board=burn.won
   if(!board)throw Error('Brak zapisanej decyzji')
-  const fresh=lesson(deck,line.opening,{steps,board,...(end?{end:line.end}:{}),...(battle?{battle:line.battle,...(Number.isInteger(line.bp)?{bp:line.bp}:{})}:{}),...(win?{win:true}:{})})
+  const fresh=lesson(deck,line.opening,{steps,board,...(end?{end:line.end}:{}),...(typeof line.rival==='string'?{rival:line.rival}:{}),...(battle?{battle:line.battle,...(Number.isInteger(line.bp)?{bp:line.bp}:{})}:{}),...(win?{win:true}:{})})
   if(fresh.frames.length!==line.frames.length||fresh.frames.some((f,i)=>!equal(f.moves,line.frames[i].moves)))throw Error('Zapis linii różni się od odtworzenia')
   return {notes:fresh.frames.map(f=>f.notes),alts:fresh.frames.map(f=>f.quizzes.map(q=>q.notes))}
 }

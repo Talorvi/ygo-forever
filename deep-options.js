@@ -11,7 +11,9 @@ export function optionKey(m,c){
   const r=c.response
   switch(m.type){
     case M.SELECT_IDLECMD:{
-      const x=({5:m.activates,0:m.summons,1:m.special_summons,4:m.spell_sets})[r.action][r.index]
+      const x=({5:m.activates,0:m.summons,1:m.special_summons,4:m.spell_sets})[r.action]?.[r.index]
+      // Przejście do innej fazy (krok wariantu przez turę rywala: koniec tury jako opcja) to jeden wybór.
+      if(!x)return 'i'+r.action
       return 'i'+r.action+':'+at(x)+(r.action===5?':'+x.description:'')
     }
     case M.SELECT_CHAIN:

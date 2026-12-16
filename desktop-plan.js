@@ -1,6 +1,6 @@
 import {parse,openings,name,format,card} from './cards.js'
 import {pickOk} from './declare.js'
-import {battleScenario} from './manual-data.js'
+import {battleScenario,rivalScenario} from './manual-data.js'
 import {comparePair} from './studio-analysis.js'
 import {tallyHands,pairedHands} from './studio-lab-data.js'
 import {insightReport,insightReason} from './insight-data.js'
@@ -64,7 +64,9 @@ export function plan(input){
    if(!Number.isSafeInteger(target)||target&&![...deck.extra,...deck.main].includes(target))throw Error('Wymagana karta spoza talii')
    // battle: wariant „1.3 • OTK jako drugi” ze scenariuszem pola rywala (tylko przy deep; wyklucza burn i end).
    if(input.battle!=null&&!battleScenario(input.battle))throw Error('Nieznany scenariusz pola rywala')
-   return {...p,scope,total,dual:!!input.dual&&!input.deep,deep:!!input.deep,...(input.deep&&input.battle?{battle:input.battle}:input.deep&&input.burn?{burn:true}:input.deep&&input.end?{end:true}:{}),simulate:!!input.simulate,...(target?{target}:{})}
+   // rival: wariant „1.3 • przez turę rywala” ze scenariuszem tury rywala (tylko przy deep; wyklucza battle, burn i end).
+   if(input.rival!=null&&!rivalScenario(input.rival))throw Error('Nieznany scenariusz tury rywala')
+   return {...p,scope,total,dual:!!input.dual&&!input.deep,deep:!!input.deep,...(input.deep&&input.battle?{battle:input.battle}:input.deep&&input.rival?{rival:input.rival}:input.deep&&input.burn?{burn:true}:input.deep&&input.end?{end:true}:{}),simulate:!!input.simulate,...(target?{target}:{})}
  }
  if(kind==='insight'){
    if(!['all','solo'].includes(scope))throw Error('Nieprawidłowy zakres')
@@ -125,7 +127,7 @@ export function reopen(id,p,records){
  const references=records.filter(r=>r.coverage.opening.length===1&&!r.coverage.manual).map(r=>r.coverage)
  const solos=new Map(references.map(r=>[r.opening[0],r]))
  const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,
-   budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,...(p.end?{end:true}:{}),...(p.burn?{burn:true}:{}),...(p.battle?{battle:p.battle}:{}),threads:p.threads,simulate:p.simulate,...(p.target?{target:p.target}:{})}
+   budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,...(p.end?{end:true}:{}),...(p.burn?{burn:true}:{}),...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{}),threads:p.threads,simulate:p.simulate,...(p.target?{target:p.target}:{})}
  for(const r of records){
    if(p.scope==='pairs'&&r.coverage.opening.length===1)continue
    // Linia ręczna nie jest przeszukanym otwarciem: dochodzi do linii, nie do listy otwarć.

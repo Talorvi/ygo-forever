@@ -2,7 +2,7 @@ import {pressure} from './pressure.js'
 import {fieldTrial} from './pressure-field.js'
 import {alignDecks,handTest} from './hands09.js'
 import {discover} from './discovery.js'
-import {mainLine,isBattleLine,battleScenario} from './manual-data.js'
+import {mainLine,isBattleLine,battleScenario,isRivalLine,rivalScenario} from './manual-data.js'
 import {parse,openings,format} from './cards.js'
 import {lesson,lookup,annotate} from './studio-engine.js'
 import {fieldKeys} from './studio-analysis.js'
@@ -51,13 +51,15 @@ async function init(data){
  globalThis.scripts=scripts
  send({type:'ready'})
 }
-function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false,endTurn=false,burn=false,battle=null){
+function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false,endTurn=false,burn=false,battle=null,rival=null){
  // Metoda 1.3 zastępuje 0.8; wynik sortuje według interakcji pola. endTurn: wariant „1.3 • do końca tury”;
  // burn: wariant „1.3 • FTK / obrażenia” (ranking według zwycięstwa i obrażeń, pole rozstrzyga remisy);
  // battle: wariant „1.3 • OTK jako drugi” (scenariusz pola rywala; tura gracza jako drugiego z Battle Phase).
  if(battle!=null&&!battleScenario(battle))throw Error('Nieznany scenariusz pola rywala')
- const otk=deep&&battle?battle:null
- const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined,endTurn:deep&&endTurn&&!burn&&!otk,...(deep&&burn&&!otk?{burn:true}:{}),...(otk?{battle:otk}:{})})
+ // rival: wariant „1.3 • przez turę rywala” (scenariusz tury rywala; linia kończy się na początku tury 3).
+ if(rival!=null&&!rivalScenario(rival))throw Error('Nieznany scenariusz tury rywala')
+ const otk=deep&&battle?battle:null,through=deep&&rival&&!otk?rival:null
+ const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined,endTurn:deep&&endTurn&&!burn&&!otk&&!through,...(deep&&burn&&!otk&&!through?{burn:true}:{}),...(otk?{battle:otk}:{}),...(through?{rival:through}:{})})
  if(dual&&!deep){
    const old=discover(deck,opening,{budget,width:4,optimize:false})
    r.runs+=old.runs
@@ -78,7 +80,8 @@ function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,
  if(!reference)for(const {best:l,boss} of pickFields(r.lines,card,{usable})){
    const route=routes.get(l)
    // Linia FTK kończy pojedynek: nie ma tury 3; linia OTK jako drugi to już nie tura 1, więc też bez „tury 3”.
-   if(simulate&&!route.win&&!route.battle)route.next=followup(deck,route)
+   // Linia przez turę rywala kończy się już na początku tury 3: bez osobnej „tury 3”.
+   if(simulate&&!route.win&&!route.battle&&!route.rival)route.next=followup(deck,route)
    for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
    // Pole dodane poza rankingiem: gwarantowane miejsce dla najcięższego przywołania otwarcia.
    lines.push({...route,key:opening.join('-')+'_'+lines.length,tags:[],...(boss?{boss}:{})})
@@ -106,7 +109,9 @@ self.onmessage=async({data})=>{
   // Linia OTK jako drugi zaczyna się w turze gracza jako drugiego: zadania liczone od tury 1 (presja, sondy, warianty, tura 3,
   // ranking dróg, obrona pola) jej nie przyjmują, a trening z AI nie bierze jej do biblioteki.
   if(isBattleLine(full)&&data.type!=='describe')throw Error('Linia OTK jako drugi: to zadanie działa tylko na liniach tury 1.')
-  if(Array.isArray(data.library))data.library=data.library.filter(l=>!isBattleLine(l))
+  // Linia przez turę rywala: jej wynik to stan po turze rywala, więc zadania liczone od tury 1 jej nie przyjmują (jak OTK).
+  if(isRivalLine(full)&&data.type!=='describe')throw Error('Linia przez turę rywala: to zadanie działa tylko na liniach tury 1.')
+  if(Array.isArray(data.library))data.library=data.library.filter(l=>!isBattleLine(l)&&!isRivalLine(l))
   if(data.line&&typeof data.line==='object')data.line=mainLine(data.line)
   // Trening z AI dostaje linie w całości: AI odtwarza także ich decyzje End Phase.
   if(Array.isArray(data.library)&&data.type!=='train')data.library=data.library.map(mainLine)
@@ -277,7 +282,7 @@ self.onmessage=async({data})=>{
   if(data.type==='job'){
     const opening=all[data.index]
     if(!opening)throw Error('Brak otwarcia')
-    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true,data.end===true,data.burn===true,data.deep===true&&data.battle!=null?data.battle:null)})
+    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true,data.end===true,data.burn===true,data.deep===true&&data.battle!=null?data.battle:null,data.deep===true&&data.rival!=null?data.rival:null)})
   }
   if(data.type!=='go')throw Error('Nieznane zadanie')
   const jobs=all.filter(h=>scope==='all'||scope==='solo'&&h.length===1||scope==='pairs'&&h.length===2)

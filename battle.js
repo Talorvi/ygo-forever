@@ -2,6 +2,7 @@ import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
 import {run} from './engine.js'
 import {battlePlan} from './sim-ai.js'
 import {battleScenario} from './manual-data.js'
+import {runRival,isRivalScenario} from './rival.js'
 
 // Wariant „1.3 • OTK jako drugi”. Silnik zawsze zaczyna od gracza 0, więc gra jako drugi wygląda tak: tura 1 gracza
 // i tura 2 rywala mijają bez zagrań (od razu End Phase, okna łańcucha pas, propozycje efektów odmowa), a linia to
@@ -38,7 +39,8 @@ export function runSecond(scenario){
       }})
   }
 }
-export const runnerFor=line=>isScenario(line?.battle)?runSecond(line.battle):run
+// Linia przez turę rywala (pole `rival`): tura 1 i tura rywala według scenariusza (rival.js).
+export const runnerFor=(line,options)=>isScenario(line?.battle)?runSecond(line.battle):isRivalScenario(line?.rival)?runRival(line.rival,options):run
 // Potwory na polu ze statystykami: [{sequence, position, attack, defense, code}].
 export function fieldMonsters(query,p){
   return query(p,4,ALL).map((c,sequence)=>c&&{sequence,position:c.position,code:c.code,attack:c.attack,defense:c.defense}).filter(Boolean)

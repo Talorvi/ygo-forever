@@ -134,7 +134,7 @@ function* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages},st,expose){
       // Trening: pojedynek trwa wskazaną liczbę tur albo do rozstrzygnięcia (komunikat WIN); ostatni odczyt pola przed zamknięciem.
       if(turns){
         st.turn+=messages.filter(m=>m.type===M.NEW_TURN).length
-        if(st.turn>turns||state===P.END||messages.some(m=>m.type===M.WIN)){yield {over:true,snapshot,hand,query};return}
+        if(st.turn>turns||state===P.END||messages.some(m=>m.type===M.WIN)){yield {over:true,snapshot,hand,query,layout};return}
       }
       if(state===P.END) return
       if(state===P.CONTINUE) continue

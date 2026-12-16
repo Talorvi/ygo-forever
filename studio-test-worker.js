@@ -306,6 +306,27 @@ console.log('Do końca tury OK',{linie:ended.lines.length,etapy:endLine.frames.l
   console.log('OTK jako drugi OK',{linie:fought.lines.length,obrażenia:fought.lines.map(l=>l.damage)})
   await send({type:'parse',ydk:read('branded.ydk')})
 }
+// Wariant „1.3 • przez turę rywala” na unchained.ydk: Dominus Impulse solo; jedna z linii trzyma kartę w ręce do tury rywala
+// i neguje Ancient Rules (na polu rywala zostaje 1 karta), linie kończą się na początku tury 3 bez osobnej „tury 3”.
+{
+  await send({type:'parse',ydk:read('unchained.ydk')})
+  const ids=[...new Set(results.at(-1).deck.main)],index=ids.indexOf(40366667)
+  assert.ok(index>=0)
+  await send({type:'job',index,scope:'solo',budget:2,deep:true,rival:'special',simulate:true})
+  const through=results.at(-1)
+  assert.deepEqual(through.coverage.issues,[])
+  assert.ok(through.lines.length&&through.lines.every(l=>l.rival==='special'&&Number.isInteger(l.end)&&l.next===undefined&&Array.isArray(l.lps)&&l.frames.some(f=>f.phase==='rival')))
+  const held=through.lines.find(l=>l.end===0)
+  assert.ok(held)
+  assert.deepEqual([held.removed,held.kept,held.theirs,held.frames.at(-2).phase,held.frames.at(-2).rivalMoves[0].label],[0,0,1,'rival','Rywal aktywuje · Ancient Rules'])
+  await send({type:'describe',lines:[{opening:held.opening,picks:held.picks,end:held.end,rival:held.rival,frames:held.frames.map(f=>({moves:f.moves}))}]})
+  assert.deepEqual(results.at(-1).rows[0].notes,held.frames.map(f=>f.notes))
+  // zadania liczone od tury 1 odmawiają linii przez turę rywala
+  await assert.rejects(async()=>send({type:'followup',line:held}),/przez turę rywala/)
+  await assert.rejects(async()=>send({type:'job',index,scope:'solo',budget:2,deep:true,rival:'x'}),/scenariusz/)
+  console.log('Przez turę rywala OK',{linie:through.lines.length,usunięte:through.lines.map(l=>l.removed),pole_rywala:through.lines.map(l=>l.theirs)})
+  await send({type:'parse',ydk:read('branded.ydk')})
+}
 // Trening z AI dostaje linię do końca tury w całości (z polem end): gra rusza, AI przechodzi swoją turę razem z End Phase,
 // a wpisy End Phase w przebiegu należą do AI i nie odsłaniają jego ręki.
 await send({type:'train',op:'start',seed:4,player:read('branded.ydk'),library:[{key:endLine.key,opening:endLine.opening,picks:endLine.picks,end:endLine.end,score:10}],level:'fast'})

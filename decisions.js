@@ -3,6 +3,7 @@ import {card,name} from './cards.js'
 import {declareStep,bitChoices} from './declare.js'
 import {effectPlaceMatters,effectPlaceSign,effectPlaceAbout} from './board-effects.js'
 import {runnerFor} from './battle.js'
+import {rivalTracker,rivalField} from './rival.js'
 
 function* groups(n,k,start=0,picked=[]){
   if(k===0){yield picked;return}
@@ -235,9 +236,11 @@ export function replay(deck,opening,line,frames,settings){
   // Linia FTK (win): kończy się zwycięstwem, pole = odczyt z komunikatem WIN; linia z `damage` ma zadać dokładnie tyle obrażeń.
   const burn=burnTracker(settings?.rivalLP),win=line.win===true
   const dealt=()=>line.damage==null||burn.dealt===line.damage
-  runnerFor(line)(deck,opening,(m,snapshot)=>{
+  // Linia przez turę rywala: po turze rywala także ta sama liczba usuniętych kart rywala i kart na jego polu.
+  const rival=line.rival!=null?rivalTracker():null
+  runnerFor(line)(deck,opening,(m,snapshot,extra,layout,query)=>{
     if(win&&burn.won){ok=i===line.steps.length&&dealt()&&equal(burn.won,line.board);return}
-    if(!m){ok=end&&i===line.steps.length&&equal(snapshot(),line.board);return}
+    if(!m){ok=end&&i===line.steps.length&&equal(snapshot(),line.board)&&(!rival||rival.removed===line.removed&&rivalField(query)===line.theirs);return}
     if(frames&&m.type===M.SELECT_IDLECMD) frames.push({offset:i,board:snapshot()})
     if(i===line.steps.length){
       ok=!end&&!win&&m.type===M.SELECT_IDLECMD && equal(snapshot(),line.board)&&dealt()
@@ -246,7 +249,7 @@ export function replay(deck,opening,line,frames,settings){
     const step=line.steps[i++]
     if(end&&i-1===line.end?!(canEnd(m)&&equal(step,END_STEP)):i-1===bp?!(canBattle(m)&&equal(step,BP_STEP)):!lineChoices(m,deck,step).some(c=>equal(c,step))) throw Error('Rozbieżność decyzji')
     return step.response
-  },{...settings,...(end?{stopOnTurn:1}:{}),onMessages(ms,snapshot){burn.feed(ms,snapshot);settings?.onMessages?.(ms,snapshot)}})
+  },{...settings,...(end?{stopOnTurn:1}:{}),onMessages(ms,snapshot){burn.feed(ms,snapshot);rival?.feed(ms);settings?.onMessages?.(ms,snapshot)}})
   // Zwycięstwo po ostatnim kroku bez kolejnej decyzji silnika.
   if(win&&!ok&&burn.won)ok=i===line.steps.length&&dealt()&&equal(burn.won,line.board)
   return ok

@@ -33,7 +33,8 @@ export function pickFields(lines,lookup,{limit=FIELDS,boss=BOSS_FIELDS,usable=()
   const layouts=new Map()
   for(const l of lines){
     // Linie wariantu FTK (pole `damage`): to samo pole z inną liczbą obrażeń albo ze zwycięstwem to inny układ.
-    const keys=fieldKeys(l.board),k=(l.damage!=null?(l.win?'win':'')+l.damage+'|':'')+keys.join(),group=layouts.get(k)
+    // Linie przez turę rywala: to samo pole z innym wynikiem tury rywala (usunięte karty, pole rywala) to inny układ.
+    const keys=fieldKeys(l.board),k=(l.damage!=null?(l.win?'win':'')+l.damage+'|':'')+(l.rival?'r'+l.removed+'/'+l.theirs+'|':'')+keys.join(),group=layouts.get(k)
     if(!group)layouts.set(k,{keys,best:l})
     // Linie do końca tury (pole `end`): to samo pole z gorszą ręką po End Phase nie wypiera lepszej linii tylko dlatego, że jest krótsze.
     else if(group.best.end!=null&&l.value<group.best.value)continue

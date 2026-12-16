@@ -7,6 +7,7 @@ import {optionKey,repeatsOrder,distinct,position} from './deep-options.js'
 import {effectPlaceMatters,effectPlaceValue} from './board-effects.js'
 import {burnSource} from './psct.js'
 import {runSecond,attackPotential,attackOrder,fight,isScenario} from './battle.js'
+import {runRival,isRivalScenario,rivalTracker,rivalField,rivalSummary,rivalEdge} from './rival.js'
 import {createHash} from 'node:crypto'
 
 export const fingerprint=line=>createHash('sha256').update(JSON.stringify([line.steps,line.board])).digest('hex')
@@ -76,8 +77,8 @@ export function priority(m,c,b){
   }
   return 5
 }
-export function discover(deck,opening,{budget=10,width=4,depth,settings,variants=false,optimize=true,method,endTurn=false,burn=false,battle}={}){
-  if(method==='deep')return deepen(deck,opening,{budget,depth,settings,variants,endTurn,...(burn?{burn}:{}),...(battle?{battle}:{})})
+export function discover(deck,opening,{budget=10,width=4,depth,settings,variants=false,optimize=true,method,endTurn=false,burn=false,battle,rival}={}){
+  if(method==='deep')return deepen(deck,opening,{budget,depth,settings,variants,endTurn,...(burn?{burn}:{}),...(battle?{battle}:{}),...(rival?{rival}:{})})
   depth??=128
   const boards=new Map(),seen=new Set(),issues=new Set()
   // Only an identical decision history in this search may reuse a result.
@@ -298,6 +299,20 @@ export function battlePriority(m,c,b,hint,ctx,order,swing){
   if(swing&&m.type===M.SELECT_YESNO&&Number(m.description)===31)return r.yes===(swing.target==null)?8:3
   return burnPriority(m,c,b,hint,ctx)
 }
+// Wariant przez turę rywala: ranking decyzji gracza w turze rywala. Okno łańcucha: aktywacja przed pasem, gdy rywal ma
+// potwora na polu (cel, materiał, odpowiedź na jego zagranie), wcześniej pas (efekt raz na turę nie przepada w Draw Phase);
+// propozycja efektu (trigger po zniszczeniu itp.): Tak; wybór z kartą rywala (cel) wyżej. Reszta jak w 1.3.
+export function rivalPriority(m,c,b,hint,foes){
+  const r=c.response
+  if(m.type===M.SELECT_CHAIN)return r.index===null?5:foes?7:4
+  if(m.type===M.SELECT_EFFECTYN)return r.yes?7:3
+  const base=deepPriority(m,c,b,hint)
+  if((m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD)&&r.index!==null&&(r.indicies??[r.index]).some(i=>(m.selects??m.select_cards)[i]?.controller===1))return base+3
+  return base
+}
+// Wariant przez turę rywala: ranking kroku „Zakończ turę” jako opcji w Main Phase 1 (niżej niż typowe zagrania, więc
+// zachłanna rozgrywka gra dalej, a zostawienie kart w ręce na turę rywala jest gałęzią) i waga różnicy zasobów po turze rywala.
+export const RIVAL_END=3,RIVAL_UNIT=2
 export function deepPriority(m,c,b,hint){
   const r=c.response
   if(m.type===M.SELECT_IDLECMD&&r.action===5){
@@ -337,16 +352,26 @@ export function deepPriority(m,c,b,hint){
 // Main Phase 2. A Main Phase 1 board is rated with the battle damage it can deal (attackPotential, weight BURN_POTENTIAL),
 // and when a playout passed a better one than the board it attacked from, the Battle Phase is also entered from that
 // board (one more run, not counted in the limit), as with endTurn.
-export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until,endTurn=false,burn=false,battle}={}){
+// `rival` (the variant "1.3 • przez turę rywala", a scenario of rival.js): the turn is played as with endTurn, then the
+// opponent's turn by the scenario (rival.js runRival), and the line ends when the player's turn 3 begins. The player's
+// decisions in the opponent's turn are decisions with branch points (ranked by rivalPriority, another END_DEPTH of room).
+// Ending the turn is also an option at every Main Phase 1 prompt (a branch, RIVAL_END), so cards can stay in hand for the
+// opponent's turn. A line is rated after the opponent's turn: the difference of resources (own field and hand minus the
+// opponent's field, RIVAL_UNIT each) on top of the outcome; it carries `rival`, `removed`, `kept`, `theirs` and `lps`
+// and is ranked by that difference, then by the board.
+export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until,endTurn=false,burn=false,battle,rival}={}){
+  if(rival&&(burn||battle||!isRivalScenario(rival)))throw Error('Wariant przez turę rywala: nieznany scenariusz albo inny wariant naraz')
+  if(rival)endTurn=true
   if(burn&&endTurn)throw Error('Wariant FTK nie łączy się z „do końca tury”')
   if(battle&&(burn||endTurn||!isScenario(battle)))throw Error('Wariant OTK jako drugi: nieznany scenariusz albo inny wariant naraz')
   // track: obrażenia i zwycięstwo liczone w rozgrywce (FTK i OTK); exit: krok wyjścia z Main Phase 1 (End Phase albo Battle Phase).
   const track=burn||!!battle,exit=endTurn?END_STEP:battle?BP_STEP:null,canExit=endTurn?canEnd:canBattle
   if(battle)start=runSecond(battle)
+  if(rival)start=runRival(rival)
   depth??=DEEP_DEPTH
   const limit=exact??budget*DEEP_RUNS,alternatives=2+Math.floor(Math.log2(Math.max(2,limit)))
   const boards=new Map(),seen=new Set(),issues=new Set(),groups=new Map()
-  const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0,merged:0,...(exit?{finishes:0}:{}),...(track?{damage:0,wins:0}:{})}
+  const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0,merged:0,...(exit?{finishes:0}:{}),...(track?{damage:0,wins:0}:{}),...(rival?{removed:0}:{})}
   // Learned within this search only, per prompt and option, wherever the prompt
   // returns: a choice that raised the outcome as the single change to a playout
   // is preferred by later playouts; one that did not is branched to later.
@@ -373,11 +398,14 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     let dealt=0,lp=settings?.rivalLP??START_LP,won=null
     // battle: obrażenia bitewne, które pole Main Phase 1 może zadać, plan ataków w Battle Phase i bieżący atak (ATK, planowany cel).
     let reach=0,order=null,swing=null
+    // rival: licznik pojedynku (tura, usunięte karty rywala, LP), karty rywala na polu na końcu i aktywacje gracza w turze rywala.
+    const tracker=rival?rivalTracker():null
+    let theirs=0,acted=0
     const rated=b=>track?rate(b)+(dealt+(won||(battle&&endAt>=0)?0:BURN_POTENTIAL*(burnPotential(b)+reach)))/BURN_UNIT+(won?BURN_WIN:0):rate(b)
     try{
       start(deck,opening,(m,snapshot,extra,layout,query)=>{
         if(won)return
-        if(!m){final=snapshot();return}
+        if(!m){final=snapshot();if(rival)theirs=rivalField(query);return}
         const idle=m.type===M.SELECT_IDLECMD
         if(idle||!current)current=snapshot()
         if(battle){
@@ -390,9 +418,13 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
             swing=null
           }
         }
-        const room=endAt<0?depth:depth+END_DEPTH
-        const available=steps.length<room?(battle?lineChoices(m,deck):choices(m,deck)):[]
-        if(available.cut)issues.add(cutIssue(m))
+        // rival: tura rywala ma własny zapas END_DEPTH decyzji.
+        const later=rival&&tracker.turn>=2
+        const room=endAt<0?depth:depth+END_DEPTH*(later?2:1)
+        const listed=steps.length<room?(battle?lineChoices(m,deck):choices(m,deck)):[]
+        if(listed.cut)issues.add(cutIssue(m))
+        // rival: koniec tury jako jedna z opcji Main Phase 1 (gałąź), póki są inne zagrania.
+        const available=rival&&idle&&endAt<0&&listed.length&&canExit(m)?[...listed,exit]:listed
         if(idle&&active){
           visits++
           const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current)+(track?'|'+dealt:'')
@@ -429,7 +461,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         }
         let next=prefix[steps.length]
         // endTurn / battle: with nothing left in the Main Phase (or at its decision limit, or where the prefix says so) the turn ends / the Battle Phase begins.
-        if(exit&&endAt<0&&canExit(m)&&(next?equal(next,exit):!available.length)){
+        if(exit&&endAt<0&&canExit(m)&&(next?equal(next,exit):!listed.length)){
           endAt=steps.length
           since.push(endTurn?'end':'bp')
           steps.push(exit)
@@ -443,7 +475,8 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         }
         if(next&&!available.some(c=>equal(c,next)))throw Error('Rozbieżność prefiksu')
         if(!next||open){
-          const ranked=available.map(c=>({c,value:(battle?battlePriority(m,c,current,hint,ctx,order,swing):burn?burnPriority(m,c,current,hint,ctx):deepPriority(m,c,current,hint))+(learned.get(sign(m,c))||0)})).sort((a,b)=>b.value-a.value)
+          const foes=later&&m.type===M.SELECT_CHAIN&&query(1,4,1).some(Boolean)
+          const ranked=available.map(c=>({c,value:(c===exit?RIVAL_END:battle?battlePriority(m,c,current,hint,ctx,order,swing):later?rivalPriority(m,c,current,hint,foes):burn?burnPriority(m,c,current,hint,ctx):deepPriority(m,c,current,hint))+(learned.get(sign(m,c))||0)})).sort((a,b)=>b.value-a.value)
           let options=distinct(m,ranked.map(x=>x.c)).map(c=>ranked.find(x=>x.c===c))
           stats.merged+=ranked.length-options.length
           cut+=ranked.length-options.length
@@ -457,12 +490,20 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
           options.forEach((x,i)=>{
             if(i===0)return
             // Strefa gorsza dla kart z warunkiem strzałek (mniej wskazywanych potworów) nie jest gałęzią solvera.
-            if(i>alternatives||repeatsOrder(m,x.c)||m.type===M.SELECT_PLACE&&x.value<options[0].value){cut++;return}
+            if(i>alternatives&&x.c!==exit||repeatsOrder(m,x.c)||m.type===M.SELECT_PLACE&&x.value<options[0].value){cut++;return}
             // Branches of the seed are tried from its end backwards (endings first), and the
             // ranking that would have chosen otherwise than the seed earns them nothing.
             const seeded=open&&steps.length<prefix.length,gap=x.value-options[0].value
             forks.push({at:steps.length,far:seed?Math.abs(seed.length-steps.length):steps.length,c:x.c,gap:seeded?Math.min(0,gap):gap,where,idle,sign:sign(m,x.c)})
           })
+        }
+        // rival: ranking wybrał koniec tury (np. wyuczony) – przejście jak wyżej, gałęzie tej decyzji zostają.
+        if(rival&&next===exit){
+          endAt=steps.length
+          since.push('end')
+          steps.push(exit)
+          hint=undefined
+          return exit.response
         }
         if(available.length>1)since.push(optionKey(m,next))
         if(idle)active++
@@ -472,8 +513,12 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         steps.push(next)
         hint=undefined
         return next.response
-      },{...settings,...(endTurn?{stopOnTurn:1}:{}),onMessages:(ms,snapshot)=>{
+      },{...settings,...(endTurn&&!rival?{stopOnTurn:1}:{}),onMessages:(ms,snapshot)=>{
         settings?.onMessages?.(ms)
+        if(rival)for(const x of ms){
+          tracker.feed([x])
+          if(x.type===M.CHAINING&&x.triggering_controller===0&&tracker.turn>=2)acted++
+        }
         if(track)for(const m of ms){
           if(m.type===M.DAMAGE&&m.player===1){dealt+=m.amount;lp=Math.max(0,lp-m.amount)}
           else if(m.type===M.RECOVER&&m.player===1)lp+=m.amount
@@ -527,13 +572,16 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     if(endTurn){
       best=-Infinity;bestAt=0;bestKey=''
       for(const t of trail)t.q=-Infinity
-      if(final&&active){
-        const key=JSON.stringify(variants?[final,steps.map(s=>s.label)]:final)
-        const line={board:final,steps:steps.slice(),actions:active,score:score(final),value:fieldValue(final),end:endAt}
+      // rival: linia także bez zagrań w turze 1, gdy gracz coś aktywował w turze rywala; ocena i klucz pola z podsumowaniem tury rywala.
+      if(final&&(active||rival&&acted)){
+        const after=rival?rivalSummary(final,theirs,tracker):null
+        const key=JSON.stringify(variants?[final,steps.map(s=>s.label)]:final)+(after?'|'+JSON.stringify(after):'')
+        const line={board:final,steps:steps.slice(),actions:active,score:score(final),value:fieldValue(final),end:endAt,...(after?{rival,...after}:{})}
         const old=boards.get(key)
         if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
         seen.add(fingerprint(line))
-        best=rate(final);bestAt=endAt;bestKey=JSON.stringify(final)
+        best=rate(final)+(after?RIVAL_UNIT*rivalEdge(after)+(after.lps[0]-START_LP)/START_LP:0);bestAt=endAt;bestKey=after?key:JSON.stringify(final)
+        if(after)stats.removed=Math.max(stats.removed,after.removed)
       }
     }
     // What each position of this playout led to, for playouts that join it later.
@@ -617,7 +665,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     origin=f
   }
   cut+=pool.length
-  const lines=[...boards.values()].sort((a,b)=>(track?Number(!!b.win)-Number(!!a.win)||b.damage-a.damage:0)||b.value-a.value||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
+  const lines=[...boards.values()].sort((a,b)=>(rival?rivalEdge(b)-rivalEdge(a):0)||(track?Number(!!b.win)-Number(!!a.win)||b.damage-a.damage:0)||b.value-a.value||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
   stats.positions=states.size
   return {opening,runs,cut,visits,stats,issues:[...issues],lines,hashes:[...seen],shortcuts}
 }
