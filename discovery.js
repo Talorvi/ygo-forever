@@ -5,6 +5,7 @@ import {card} from './cards.js'
 import {value as boardValue,fieldValue} from './evaluate.js'
 import {optionKey,repeatsOrder,distinct,position} from './deep-options.js'
 import {effectPlaceMatters,effectPlaceValue} from './board-effects.js'
+import {burnSource} from './psct.js'
 import {createHash} from 'node:crypto'
 
 export const fingerprint=line=>createHash('sha256').update(JSON.stringify([line.steps,line.board])).digest('hex')
@@ -194,9 +195,71 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
 export const DEEP_RUNS=8,DEEP_DEPTH=512,END_DEPTH=96
 // Wariant „1.3 • FTK / obrażenia”: LP rywala na starcie, ile obrażeń daje punkt oceny rozgrywki i premia za zwycięstwo.
 export const START_LP=8000,BURN_UNIT=250,BURN_WIN=40
+// Obrażenia, które pole może jeszcze zadać (burnPotential), liczą się w ocenie rozgrywki z tą wagą; zadane liczą się w całości.
+export const BURN_POTENTIAL=0.75
 const HINT_TOGRAVE=504n
 const outcome=b=>boardValue(b)+0.1*score(b)
-function deepPriority(m,c,b,hint){
+// Wariant FTK: źródła obrażeń rozpoznane z tekstu karty (psct.js burnSource) i karty, które je zasilają.
+const sources=new Map()
+export function burnOf(id){
+  if(!sources.has(id)){const c=card(id);sources.set(id,c?.text?burnSource(c.text,c.type):null)}
+  return sources.get(id)
+}
+const fuels=(id,fuel)=>{
+  const c=card(id)
+  if(!c||!(fuel==='trap'?c.type&4:c.type&2))return false
+  return fuel!=='normal'||!(c.type&(0x80|0x10000|0x20000|0x40000|0x80000))
+}
+function faceup(b){
+  const down=b.facedown.slice()
+  return b.monsters.filter(id=>{const i=down.indexOf(id);if(i<0)return !!id;down.splice(i,1);return false})
+}
+// Obrażenia, które pole może jeszcze zadać: źródło „za każdym razem, gdy aktywujesz …” razy pasujące karty w ręce,
+// źródło „poświęć potwora: zadaj …” razy potwory na polu (z limitem użyć: raz).
+export function burnPotential(b){
+  const up=faceup(b)
+  let n=0
+  for(const id of up){
+    const s=burnOf(id)
+    if(s)n+=s.kind==='activate'?s.amount*b.hand.filter(x=>fuels(x,s.fuel)).length:s.amount*(s.once?1:up.length)
+  }
+  return n
+}
+// Źródła obrażeń w talii (Main i Extra Deck); null, gdy talia ich nie ma (wtedy wariant FTK szereguje opcje jak zwykłe 1.3).
+export function burnContext(deck){
+  const list=[...new Set([...deck.main,...deck.extra])].map(burnOf).filter(Boolean)
+  return list.length?{activate:list.filter(s=>s.kind==='activate')}:null
+}
+// Źródło na polu, które może jeszcze zadać obrażenia: „poświęć: zadaj” zawsze, „za każdą aktywację” z pasującą kartą w ręce.
+function working(id,b){
+  const s=burnOf(id)
+  return !!s&&(s.kind==='tribute'||b.hand.some(x=>fuels(x,s.fuel)))
+}
+const MATERIAL_SUMMON=0x4000000|0x800000|0x2000
+// Ranking opcji wariantu FTK: źródło obrażeń na pole najpierw; paliwo źródła „za każdą aktywację” czeka, aż źródło stoi na polu
+// (wtedy idzie przed innymi akcjami); efekt „poświęć: zadaj” na końcu, a przy nim przywołania z Extra Decku zjadające potwory niżej.
+export function burnPriority(m,c,b,hint,ctx){
+  const base=deepPriority(m,c,b,hint)
+  if(!ctx)return base
+  const r=c.response
+  if(m.type===M.SELECT_IDLECMD){
+    const src=({5:m.activates,0:m.summons,1:m.special_summons,4:m.spell_sets})[r.action][r.index]
+    const own=burnOf(src.code),live=faceup(b).map(burnOf).filter(Boolean)
+    if((r.action===0||r.action===1)&&own)return base+6
+    if(r.action===5&&own?.kind==='tribute'&&src.location===4)return Math.min(base,1)
+    if(r.action===5&&(src.location===2||src.location===8)&&ctx.activate.some(s=>fuels(src.code,s.fuel)))
+      return live.some(s=>s.kind==='activate'&&fuels(src.code,s.fuel))?base+4:base-6
+    if(r.action===1&&src.location===64&&card(src.code)?.type&MATERIAL_SUMMON&&live.some(s=>s.kind==='tribute'))return base-8
+    return base
+  }
+  if(m.type!==M.SELECT_CARD&&m.type!==M.SELECT_UNSELECT_CARD&&m.type!==M.SELECT_TRIBUTE)return base
+  const picked=(r.indicies??(r.index==null?[]:[r.index])).map(i=>(m.selects??m.select_cards)[i])
+  // Źródło z talii do ręki: wyżej. Działające źródło z pola (poświęcenie, materiał, koszt): niżej, dopóki jest inny wybór.
+  if(picked.some(x=>x.location===1&&burnOf(x.code)&&!b.hand.includes(x.code)&&!b.monsters.includes(x.code)))return base+5
+  if(picked.some(x=>x.location===4&&x.controller===0&&working(x.code,b)))return base-3
+  return base
+}
+export function deepPriority(m,c,b,hint){
   const r=c.response
   if(m.type===M.SELECT_IDLECMD&&r.action===5){
     // A response aimed at the opponent is rarely worth spending in an empty turn.
@@ -223,7 +286,8 @@ function deepPriority(m,c,b,hint){
 // more run, not counted in the limit). No text of any card is read for this.
 // `burn` (the variant "1.3 • FTK / obrażenia", not with endTurn): every playout counts the damage dealt to the opponent
 // (DAMAGE messages) and their LP; a board is rated by its damage (BURN_UNIT per point, BURN_WIN more for a win) on top of
-// its outcome, and the damage is part of the position. A playout that brings the opponent's LP to 0 stops there: its line
+// its outcome, and the damage is part of the position. The damage the board can still deal counts too (burnPotential, weight
+// BURN_POTENTIAL), and the options are ranked by burnPriority: both read the damage sources from the card text (psct.js). A playout that brings the opponent's LP to 0 stops there: its line
 // ends with the winning step, its board is the one read with the WIN message (`win: true`). Lines carry `damage` and `lp`
 // and are ranked by win, then damage, then the board.
 export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until,endTurn=false,burn=false}={}){
@@ -242,6 +306,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
   // endTurn: positions the turn has been ended from, with the outcome.
   const finished=new Map()
   let runs=0,cut=0,visits=0
+  const ctx=burn?burnContext(deck):null
   // One playout: follow `prefix`, then the top-ranked option to the end.
   // `open`: the prefix is the seed, so its own decisions are branch points too.
   function play(prefix,open=false){
@@ -255,7 +320,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     const sign=(m,c)=>m.type+'|'+c.label+'|'+(m.type===M.SELECT_IDLECMD?'':chain)
     // burn: damage dealt to the opponent in this playout, their LP, and the board read with the WIN message.
     let dealt=0,lp=settings?.rivalLP??START_LP,won=null
-    const rated=b=>burn?rate(b)+dealt/BURN_UNIT+(won?BURN_WIN:0):rate(b)
+    const rated=b=>burn?rate(b)+(dealt+(won?0:BURN_POTENTIAL*burnPotential(b)))/BURN_UNIT+(won?BURN_WIN:0):rate(b)
     try{
       start(deck,opening,(m,snapshot,extra,layout)=>{
         if(won)return
@@ -315,7 +380,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         }
         if(next&&!available.some(c=>equal(c,next)))throw Error('Rozbieżność prefiksu')
         if(!next||open){
-          const ranked=available.map(c=>({c,value:deepPriority(m,c,current,hint)+(learned.get(sign(m,c))||0)})).sort((a,b)=>b.value-a.value)
+          const ranked=available.map(c=>({c,value:(burn?burnPriority(m,c,current,hint,ctx):deepPriority(m,c,current,hint))+(learned.get(sign(m,c))||0)})).sort((a,b)=>b.value-a.value)
           let options=distinct(m,ranked.map(x=>x.c)).map(c=>ranked.find(x=>x.c===c))
           stats.merged+=ranked.length-options.length
           cut+=ranked.length-options.length

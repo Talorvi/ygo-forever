@@ -7,7 +7,9 @@ import {discover} from './discovery.js'
 import {replay} from './decisions.js'
 import {lesson} from './studio-engine.js'
 import {burnLabel,stageDamage,isWinLine,listFile,lineFile} from './manual-data.js'
-import {manualSteps,manualImportList,manualImport,manualState} from './manual.js'
+import {manualSteps,manualImportList,manualImport,manualState,manualLine,variantsAround} from './manual.js'
+import {burnOf,burnPotential,burnContext} from './discovery.js'
+import {burnSource} from './psct.js'
 
 const load=file=>parse(readFileSync(file,'utf8'))
 test('Talie Toon FTK i Cyber Dragon importują się i silnik wczytuje ich skrypty',()=>{
@@ -33,18 +35,18 @@ test('Wariant „1.3 • FTK / obrażenia” liczy obrażenia linii i ustawia li
   // zwykłe linie nie niosą pól obrażeń
   assert.ok(plain.lines.every(l=>!('damage' in l)&&!('lp' in l)&&!('win' in l)))
   assert.ok(burn.lines.every(l=>Number.isInteger(l.damage)&&l.lp===8000-l.damage&&!l.win))
-  // Toon Cannon Soldier: 500 za każde poświęcenie, dwa poświęcenia
-  assert.equal(burn.stats.damage,1000)
+  // Toon Cannon Soldier: 500 za każde poświęcenie; „poświęć: zadaj” na końcu rozgrywki, więc trzy poświęcenia (Rabbit, Animimicat, on sam)
+  assert.equal(burn.stats.damage,1500)
   assert.equal(burn.stats.wins,0)
-  assert.equal(burn.lines[0].damage,1000)
+  assert.equal(burn.lines[0].damage,1500)
   for(let i=1;i<burn.lines.length;i++)assert.ok(burn.lines[i-1].damage>=burn.lines[i].damage)
   assert.ok(Math.max(...plain.lines.map(l=>l.value))>=burn.lines[0].value)
   for(const l of burn.lines.slice(0,8))assert.ok(replay(ftk,opening,l))
   // inna liczba obrażeń w zapisie: odtworzenie odrzuca linię
   assert.equal(replay(ftk,opening,{...burn.lines[0],damage:500}),false)
   const route=lesson(ftk,opening,burn.lines[0])
-  assert.deepEqual([route.damage,route.lp,route.win],[1000,7000,undefined])
-  assert.deepEqual([route.frames[0].lp,route.frames.at(-1).lp],[8000,7000])
+  assert.deepEqual([route.damage,route.lp,route.win],[1500,6500,undefined])
+  assert.deepEqual([route.frames[0].lp,route.frames.at(-1).lp],[8000,6500])
   // zwykła linia bez obrażeń: zapis bez pól lp
   const quiet=lesson(ftk,opening,plain.lines[0])
   assert.ok(quiet.damage===undefined&&quiet.frames.every(f=>!('lp' in f)))
@@ -54,12 +56,13 @@ test('Wariant FTK: LP rywala spada do 0, linia kończy się zwycięstwem i odtwa
   const opening=[RABBIT,CANNON],settings={rivalLP:1000}
   const r=discover(ftk,opening,{...BURN,settings})
   assert.deepEqual(r.issues,[])
-  assert.equal(r.stats.wins,1)
-  const best=r.lines[0]
+  assert.ok(r.stats.wins>=1)
+  const best=r.lines[0],wins=r.lines.filter(l=>l.win)
   assert.deepEqual([best.win,best.damage,best.lp],[true,1000,0])
-  assert.ok(r.lines.slice(1).every(l=>!l.win))
-  // ostatnia decyzja przed zwycięstwem: poświęcenie dla Toon Cannon Soldier (potem tylko pas w oknie łańcucha)
-  assert.equal(best.steps.filter(s=>!/^(Pas|Przeciwnik pasuje)$/.test(s.label)).at(-1).label,'Wybierz · '+name(CANNON))
+  // linie ze zwycięstwem na czele listy, każda kończy się przy 1000 obrażeń
+  assert.ok(wins.length>=1&&r.lines.slice(0,wins.length).every(l=>l.win&&l.damage===1000&&l.lp===0))
+  // ostatnia akcja przed zwycięstwem: efekt Toon Cannon Soldier (potem jego poświęcenie i odpowiedzi w łańcuchu)
+  assert.equal(best.steps.filter(s=>/^Aktywuj · /.test(s.label)).at(-1).label,'Aktywuj · '+name(CANNON))
   assert.ok(replay(ftk,opening,best,null,settings))
   // bez ostatniego kroku nie ma zwycięstwa; przy 8000 LP ta sama linia nie wygrywa
   assert.equal(replay(ftk,opening,{...best,steps:best.steps.slice(0,-1)},null,settings),false)
@@ -68,7 +71,7 @@ test('Wariant FTK: LP rywala spada do 0, linia kończy się zwycięstwem i odtwa
   assert.deepEqual([route.win,route.damage,route.lp],[true,1000,0])
   assert.deepEqual(route.frames.at(-1).monsters,best.board.monsters)
   assert.equal(route.frames.at(-1).lp,0)
-  assert.ok(route.frames.at(-2).lp>0&&route.frames.at(-2).moves.at(-1)==='Wybierz · '+name(CANNON))
+  assert.ok(route.frames.at(-2).lp>0&&route.frames.at(-2).moves.includes('Aktywuj · '+name(CANNON)))
   // powtórzenie daje to samo
   const again=discover(ftk,opening,{...BURN,settings})
   assert.deepEqual(again.lines.map(l=>[l.steps.map(s=>s.label),l.board,l.damage]),r.lines.map(l=>[l.steps.map(s=>s.label),l.board,l.damage]))
@@ -111,4 +114,42 @@ test('Ręczne FTK na toon-ftk.ydk (Funny Dark Rabbit + Blue-Eyes Toon Dragon): p
   const s=manualState(ftk,e.opening,e.picks)
   assert.deepEqual([s.over,s.win,s.damage,s.lp,s.canEnd],[true,true,8000,0,true])
   assert.equal(manualState(ftk,e.opening,e.picks.slice(0,100)).win,undefined)
+})
+test('Źródła obrażeń z tekstu karty: „za każdą aktywację” i „poświęć: zadaj”; potencjał obrażeń pola',()=>{
+  const WARLOCK=29436665,TOC=89997728,BOOKMARK=91500017,PTW=7293697
+  assert.deepEqual(burnOf(WARLOCK),{kind:'activate',fuel:'normal',amount:1000})
+  assert.deepEqual(burnOf(CANNON),{kind:'tribute',amount:500,once:false})
+  assert.equal(burnOf(RABBIT),null)
+  assert.deepEqual(burnSource('Once per turn: You can Tribute 1 monster; inflict 800 damage to your opponent.',0x21),{kind:'tribute',amount:800,once:true})
+  assert.equal(burnSource('Inflict 500 damage to your opponent.',2),null)
+  const board=(monsters,hand)=>({monsters,spells:[],hand,grave:[],banished:[],facedown:[]})
+  // Warlock razy Normal Spelle w ręce (Field Spell się nie liczy); Toon Cannon Soldier razy potwory na polu
+  assert.equal(burnPotential(board([WARLOCK],[TOC,BOOKMARK,PTW])),2000)
+  assert.equal(burnPotential(board([CANNON,RABBIT,WARLOCK],[TOC])),2500)
+  assert.equal(burnPotential({...board([WARLOCK],[TOC]),facedown:[WARLOCK]}),0)
+  assert.equal(burnPotential(board([RABBIT],[TOC])),0)
+  assert.equal(burnContext(load('demo.ydk')),null)
+})
+test('Wariant FTK od zera: Funny Dark Rabbit + Blue-Eyes Toon Dragon dochodzi do obrażeń Dark Eradicator Warlock',()=>{
+  const r=discover(ftk,[RABBIT,53183600],{budget:24,method:'deep',burn:true})
+  assert.deepEqual(r.issues,[])
+  // przed rankingiem wariantu: 0 obrażeń (Normal Spelle zużyte przed Warlockiem)
+  assert.ok(r.stats.damage>=1000)
+  assert.ok(r.lines[0].damage>=1000&&replay(ftk,[RABBIT,53183600],r.lines[0]))
+})
+test('„Szukaj wariantów” od ręcznej linii z obrażeniami: z pierwszych 160 decyzji FTK solver dogrywa zwycięstwo z 8000',()=>{
+  const e=JSON.parse(readFileSync('toon-ftk-8000.json','utf8')).lines[0]
+  const {line}=manualLine(ftk,e.opening,e.picks.slice(0,160))
+  assert.deepEqual([line.damage,line.win],[3000,undefined])
+  const r=variantsAround(ftk,line,{budget:24})
+  assert.deepEqual(r.issues,[])
+  assert.equal(r.base.damage,3000)
+  const win=r.found.find(f=>f.win)
+  assert.ok(win,'wariant FTK')
+  assert.deepEqual([win.why,win.damage,win.line.win,win.line.damage,win.line.lp],['better',8000,true,8000,0])
+  assert.ok(r.found.every(f=>f.why!=='better'||f.damage>3000))
+  // pełna linia FTK: nic lepszego niż zwycięstwo, bez błędów
+  const {line:full}=manualLine(ftk,e.opening,e.picks)
+  const again=variantsAround(ftk,full,{budget:2})
+  assert.deepEqual([again.issues,again.base.win,again.found.filter(f=>f.why==='better').length],[[],true,0])
 })

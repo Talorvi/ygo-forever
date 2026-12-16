@@ -448,14 +448,18 @@ function showVariants(source,r){
  c.replaceChildren()
  const saved=r.found.map(f=>({...f,line:ownStore(f.line,f.cards)}))
  el(c,'h3',saved.length?'Zapisane warianty • '+saved.length:'Bez lepszego wyniku w tym budżecie')
+ if(r.base.damage!=null)el(c,'p','Linia z obrażeniami (wariant „1.3 • FTK / obrażenia”): lepsza znaczy wygrana w turze 1, potem więcej obrażeń; krótsza to ten sam wynik w mniej decyzjach. Linia źródłowa • obrażenia '+r.base.damage+(r.base.win?' (wygrana)':'')+'.')
  el(c,'p','Linia źródłowa • ocena pola '+learnNumber(r.base.value)+' · interakcje '+r.base.interactions+' · '+r.base.decisions+' decyzji. Rozgrywki • '+r.runs+' · najdłuższa '+r.stats.deepest+' decyzji.')
  for(const msg of r.issues)el(c,'p',msg,'err')
  if(!saved.length)el(c,'p','Solver nie znalazł pola ocenionego wyżej ani krótszej drogi do tego samego pola. Większy budżet sprawdza więcej punktów rozwidlenia.')
  for(const f of saved){
    const card=el(c,'article',null,'rankcard')
-   el(card,'strong',f.why==='shorter'?'Krótsza droga do tego samego pola':'Lepsze pole')
+   // Linia z obrażeniami (FTK): wynik to zwycięstwo i obrażenia, nie ocena pola.
+   const burn=r.base.damage!=null
+   el(card,'strong',burn?(f.why==='shorter'?'Ten sam wynik w mniej decyzjach':f.win?'Linia FTK • wygrana w turze 1':'Więcej obrażeń'):f.why==='shorter'?'Krótsza droga do tego samego pola':'Lepsze pole')
    miniBoard(card,end(f.line))
-   el(card,'p',f.why==='shorter'?f.decisions+' decyzji zamiast '+r.base.decisions+' · ocena pola '+learnNumber(f.value)+' · interakcje '+f.interactions
+   if(burn)el(card,'p',(f.win?'Wygrana · ':'')+'obrażenia '+f.damage+(f.why==='shorter'?'':' zamiast '+r.base.damage)+' · '+f.decisions+' decyzji'+(f.why==='shorter'?' zamiast '+r.base.decisions:''))
+   else el(card,'p',f.why==='shorter'?f.decisions+' decyzji zamiast '+r.base.decisions+' · ocena pola '+learnNumber(f.value)+' · interakcje '+f.interactions
      :'Ocena pola '+learnNumber(f.value)+' zamiast '+learnNumber(r.base.value)+' · interakcje '+f.interactions+' zamiast '+r.base.interactions+(f.towers?' · wieże '+f.towers:'')+' · '+f.decisions+' decyzji')
    button(card,'Otwórz w odtwarzaczu',()=>{close();tab='Odtwarzacz';openLine(f.line)},'primary')
  }

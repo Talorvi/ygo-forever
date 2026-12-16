@@ -251,3 +251,18 @@ export function parsePsct(text,type=0){
  }
  return {segments,blocks:blocks.filter(b=>b.kind!=='merged'),legacy,speed}
 }
+// Źródło obrażeń rywala w tekście karty (wariant „1.3 • FTK / obrażenia”), null gdy go nie ma:
+// {kind:'activate', fuel:'normal'|'spell'|'trap', amount}: „Each time a Normal Spell Card is activated, inflict N damage to your opponent”;
+// {kind:'tribute', amount, once}: efekt z kosztem „Tribute 1 monster” zadający N obrażeń rywalowi (once: z limitem użyć).
+export function burnSource(text,type=0){
+ const t=String(text??'').replace(/\s+/g,' ')
+ const each=t.match(/Each time (?:a|an|you activate a|you activate an) ?(Normal Spell|Spell|Trap)(?: Card)?(?: is activated)?, inflict (\d+) damage to your opponent/i)
+ if(each)return {kind:'activate',fuel:each[1].toLowerCase()==='normal spell'?'normal':each[1].toLowerCase(),amount:Number(each[2])}
+ const {segments,blocks}=parsePsct(text,type)
+ for(const b of blocks){
+   const part=p=>segments.filter(s=>s.effect===b.id&&s.part===p).map(s=>s.text).join(' ')
+   const dmg=part('effect').match(/inflict (\d+) damage to your opponent/i)
+   if(dmg&&/\bTribute (?:1|one) monster\b/i.test(part('cost')))return {kind:'tribute',amount:Number(dmg[1]),once:b.cats.includes('hopt')||b.cats.includes('sopt')}
+ }
+ return null
+}

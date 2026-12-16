@@ -250,10 +250,15 @@ function burnCheck(raw,data){
  if(Number.isInteger(data.damage)&&(raw.damage??0)!==data.damage)throw Object.assign(Error('Plik podaje '+data.damage+' obrażeń, a odtworzenie w tej talii zadaje '+(raw.damage??0)+'.'),{code:'illegal'})
 }
 // Prowadzi `steps` znaczeniowo: ten sam wybór albo wybór o tej samej etykiecie (inna kolumna, inny indeks).
+// Linia wygrywająca kończy się na komunikacie WIN (pole z WIN, win: true).
 function follow(deck,opening,steps){
- const out=[]
- let board
+ const out=[],burn=burnTracker()
+ let board,won=false
  run(deck,opening,(m,snapshot)=>{
+   if(burn.won){
+     if(out.length===steps.length){board=burn.won;won=true}
+     return
+   }
    if(out.length===steps.length){
      if(m.type===M.SELECT_IDLECMD)board=snapshot()
      return
@@ -263,8 +268,9 @@ function follow(deck,opening,steps){
    if(!step)return
    out.push(step)
    return step.response
- })
- return board&&out.length===steps.length?{steps:out,board}:null
+ },{onMessages:(ms,snapshot)=>burn.feed(ms,snapshot)})
+ if(!board&&burn.won&&out.length===steps.length){board=burn.won;won=true}
+ return board&&out.length===steps.length?{steps:out,board,...(burn.dealt?{damage:burn.dealt}:{}),...(won?{win:true}:{})}:null
 }
 // „Szukaj wariantów wokół tej linii”: metoda 1.3 zaczyna od decyzji linii jako najlepszej znanej
 // rozgrywki. Zwraca linie z polem wyżej ocenionym (evaluate.js, czyli interakcje i wieże z
@@ -273,6 +279,9 @@ export function variantsAround(deck,line,{budget=6,better=3,shorter=2}={},progre
  const {opening}=line
  const seed=manualSteps(deck,opening,line.picks)
  if(!Object.keys(seed.board).every(k=>equal(seed.board[k],line.frames.at(-1)[k])))throw Error('Pole kontrolne różni się od zapisu linii.')
+ // Linia z obrażeniami (wariant FTK): szukanie w tym wariancie; lepsza = zwycięstwo, potem więcej obrażeń;
+ // krótsza = ten sam wynik (zwycięstwo albo tyle samo obrażeń) w mniej decyzjach.
+ if(seed.win||seed.damage)return burnVariants(deck,line,seed,{budget,better,shorter},progress)
  const field=fieldKeys(seed.board),base=boardValue(seed.board)
  const count=b=>{const r=boardEffects(b,card);return {interactions:r.interactions.length,towers:r.towers.length}}
  progress?.({stage:'variants',done:0,total:budget*8})
@@ -316,6 +325,48 @@ export function variantsAround(deck,line,{budget=6,better=3,shorter=2}={},progre
  }
  return {source:line.key,runs:found.runs,stats:found.stats,issues:[...issues],
    base:{value:base,...count(seed.board),decisions:seed.steps.length},found:out}
+}
+
+function burnVariants(deck,line,seed,{budget,better,shorter},progress){
+ const {opening}=line,rank=l=>(l.win?1e6:0)+(l.damage??0),base=rank(seed)
+ progress?.({stage:'variants',done:0,total:budget*8})
+ const found=deepen(deck,opening,{budget,burn:true,seed:seed.steps,onRun:(done,total)=>progress?.({stage:'variants',done,total})})
+ const issues=new Set(found.issues),out=[],seen=new Set([JSON.stringify(line.picks)])
+ const info=raw=>({damage:raw.damage??0,...(raw.win?{win:true}:{}),value:boardValue(raw.board),interactions:boardEffects(raw.board,card).interactions.length,towers:boardEffects(raw.board,card).towers.length,decisions:raw.steps.length})
+ function add(raw,why){
+   try{
+     const {line:l,cards}=record(deck,opening,raw,'v',{kind:'variant',from:line.key,why})
+     const id=JSON.stringify(l.picks)
+     if(seen.has(id))return false
+     seen.add(id)
+     out.push({why,line:l,cards,...info(raw)})
+     return true
+   }catch(e){issues.add(e.message);return false}
+ }
+ // (a) wyższy wynik, jeden na wynik (linie wariantu są już ustawione według zwycięstwa i obrażeń)
+ const results=new Set([base])
+ let n=0
+ for(const l of found.lines){
+   if(n>=better||rank(l)<=base)break
+   if(results.has(rank(l)))continue
+   results.add(rank(l))
+   if(add(l,'better'))n++
+ }
+ // (b) ten sam wynik krócej: linie wariantu i powroty na pozycję linii źródłowej
+ const short=found.lines.filter(l=>rank(l)===base&&l.steps.length<seed.steps.length)
+ for(const s of found.shortcuts){
+   const raw=follow(deck,opening,[...s.steps,...seed.steps.slice(s.at)])
+   if(raw&&rank(raw)===base&&raw.steps.length<seed.steps.length)short.push(raw)
+ }
+ short.sort((a,b)=>a.steps.length-b.steps.length)
+ const lengths=new Set()
+ n=0
+ for(const raw of short){
+   if(n>=shorter)break
+   if(lengths.has(raw.steps.length))continue
+   if(add(raw,'shorter')){n++;lengths.add(raw.steps.length)}
+ }
+ return {source:line.key,runs:found.runs,stats:found.stats,issues:[...issues],base:info(seed),found:out}
 }
 
 // Lista combo w jednym pliku (listFile, wersja 2), a także pojedynczy plik linii lub tablica linii.

@@ -2746,6 +2746,18 @@ function parsePsct(text, type = 0) {
   }
   return { segments, blocks: blocks.filter((b2) => b2.kind !== "merged"), legacy, speed };
 }
+function burnSource(text, type = 0) {
+  const t = String(text ?? "").replace(/\s+/g, " ");
+  const each = t.match(/Each time (?:a|an|you activate a|you activate an) ?(Normal Spell|Spell|Trap)(?: Card)?(?: is activated)?, inflict (\d+) damage to your opponent/i);
+  if (each) return { kind: "activate", fuel: each[1].toLowerCase() === "normal spell" ? "normal" : each[1].toLowerCase(), amount: Number(each[2]) };
+  const { segments, blocks } = parsePsct(text, type);
+  for (const b2 of blocks) {
+    const part = (p2) => segments.filter((s) => s.effect === b2.id && s.part === p2).map((s) => s.text).join(" ");
+    const dmg = part("effect").match(/inflict (\d+) damage to your opponent/i);
+    if (dmg && /\bTribute (?:1|one) monster\b/i.test(part("cost"))) return { kind: "tribute", amount: Number(dmg[1]), once: b2.cats.includes("hopt") || b2.cats.includes("sopt") };
+  }
+  return null;
+}
 
 // board-effects.js
 function effectLinkTargets(seq, marker) {
@@ -2871,7 +2883,7 @@ function effectControl(s, mine, self2) {
 }
 function boardEffects(frame, lookup2) {
   const interactions = [], towers = [], protection = [], notes = [], conditions = [], used = /* @__PURE__ */ new Set();
-  const down = [...frame.facedown || []], sources = [];
+  const down = [...frame.facedown || []], sources2 = [];
   for (const [key3, zone] of [["monsters", "pole"], ["spells", "pole"], ["hand", "r\u0119ka"], ["grave", "GY"], ["banished", "wygnanie"]]) {
     ;
     (frame[key3] || []).forEach((id, at2) => {
@@ -2882,10 +2894,10 @@ function boardEffects(frame, lookup2) {
         notes.push({ id, zone, kind: "brak danych", condition: "Pomini\u0119to kart\u0119." });
         return;
       }
-      sources.push({ id, c, zone: i < 0 ? zone : "set", key: key3, at: at2 });
+      sources2.push({ id, c, zone: i < 0 ? zone : "set", key: key3, at: at2 });
     });
   }
-  const field = sources.filter((x2) => x2.zone === "pole"), gy = sources.filter((x2) => x2.zone === "GY");
+  const field = sources2.filter((x2) => x2.zone === "pole"), gy = sources2.filter((x2) => x2.zone === "GY");
   const world2 = field.some(({ c }) => c.name === "Toon World" || /name becomes "Toon World" while in the Field Zone/i.test(c.text));
   const toon = ({ c, zone }) => !!(c.type & 4194304) || zone === "pole" && world2 && /treated as a Toon monster while "Toon World"/i.test(c.text);
   const scan2 = [...field, ...gy].some(toon) && [...field, ...gy].some(({ c }) => c.type & 2 && /\bToon\b/.test(c.name));
@@ -2897,7 +2909,7 @@ function boardEffects(frame, lookup2) {
   const POINTS = /number of monsters (?:it|this card) points to/i;
   const pointed = (text, s) => POINTS.test(text) ? Number(s.match(/^\s*●\s*(\d+)\+?\s*:/)?.[1] || 0) : 0;
   const route = "Chimera w GY: wygnaj j\u0105 i przywo\u0142aj Animimicat (Beast) z GY.";
-  for (const { id, c, zone, key: key3, at: at2 } of sources) {
+  for (const { id, c, zone, key: key3, at: at2 } of sources2) {
     let add = function(kind, condition, limit = true) {
       const token = (c.alias || id) + ":" + kind;
       if (limit && used.has(token)) return;
@@ -2947,7 +2959,7 @@ function boardEffects(frame, lookup2) {
       continue;
     }
     if (zone === "pole" && id === shuraig2) {
-      const enabler = field.some((x2) => x2.id === 52331012) || sources.some((x2) => x2.id === 40975243 && x2.zone === "set");
+      const enabler = field.some((x2) => x2.id === 52331012) || sources2.some((x2) => x2.id === 40975243 && x2.zone === "set");
       if (revive || enabler) add("wygnanie", (revive ? route : "Rugal lub Revolt: potrzebne legalne przywo\u0142anie Beast, Beast-Warrior lub Winged Beast.") + " Po przywo\u0142aniu innego takiego potwora wygnaj kart\u0119 z pola.");
       else note("Brak rozpoznanego przywo\u0142ania Beast, Beast-Warrior lub Winged Beast w turze rywala.");
       continue;
@@ -2977,7 +2989,7 @@ function boardEffects(frame, lookup2) {
       const effect = parts.filter((p2) => p2.part === "effect").map((p2) => p2.text).join("") || s.split(/[:;]/).at(-1);
       const hand = /discard this card|(?:send|banish|reveal) this card from your hand/i.test(s);
       const grave = /this card (?:from|in) your GY/i.test(s), away = /while (?:this card is )?banished|this banished card/i.test(s);
-      const handTrap = zone === "r\u0119ka" && trap && /activate this card from your hand/i.test(text) && (!/If you control no cards/i.test(text) || !sources.some((x2) => x2.zone === "pole" || x2.zone === "set"));
+      const handTrap = zone === "r\u0119ka" && trap && /activate this card from your hand/i.test(text) && (!/If you control no cards/i.test(text) || !sources2.some((x2) => x2.zone === "pole" || x2.zone === "set"));
       if (zone === "r\u0119ka" ? !(hand || handTrap) : zone === "GY" ? !grave : zone === "wygnanie" ? !away : hand || grave || away) continue;
       if (/during your (?:own )?(?:turn|main|end|standby|draw)|if this card is (?:sent|banished|special summoned)/i.test(s)) continue;
       const fast = trap || quickSpell || block.cats.includes("quick") || /opponent's (?:turn|main phase)|when (?:your opponent|an? .*activates)|if your opponent|when a monster declares/i.test(s);
@@ -3983,8 +3995,69 @@ var END_DEPTH = 96;
 var START_LP = 8e3;
 var BURN_UNIT = 250;
 var BURN_WIN = 40;
+var BURN_POTENTIAL = 0.75;
 var HINT_TOGRAVE = 504n;
 var outcome = (b2) => value(b2) + 0.1 * score(b2);
+var sources = /* @__PURE__ */ new Map();
+function burnOf(id) {
+  if (!sources.has(id)) {
+    const c = card(id);
+    sources.set(id, c?.text ? burnSource(c.text, c.type) : null);
+  }
+  return sources.get(id);
+}
+var fuels = (id, fuel) => {
+  const c = card(id);
+  if (!c || !(fuel === "trap" ? c.type & 4 : c.type & 2)) return false;
+  return fuel !== "normal" || !(c.type & (128 | 65536 | 131072 | 262144 | 524288));
+};
+function faceup(b2) {
+  const down = b2.facedown.slice();
+  return b2.monsters.filter((id) => {
+    const i = down.indexOf(id);
+    if (i < 0) return !!id;
+    down.splice(i, 1);
+    return false;
+  });
+}
+function burnPotential(b2) {
+  const up = faceup(b2);
+  let n2 = 0;
+  for (const id of up) {
+    const s = burnOf(id);
+    if (s) n2 += s.kind === "activate" ? s.amount * b2.hand.filter((x2) => fuels(x2, s.fuel)).length : s.amount * (s.once ? 1 : up.length);
+  }
+  return n2;
+}
+function burnContext(deck) {
+  const list2 = [.../* @__PURE__ */ new Set([...deck.main, ...deck.extra])].map(burnOf).filter(Boolean);
+  return list2.length ? { activate: list2.filter((s) => s.kind === "activate") } : null;
+}
+function working(id, b2) {
+  const s = burnOf(id);
+  return !!s && (s.kind === "tribute" || b2.hand.some((x2) => fuels(x2, s.fuel)));
+}
+var MATERIAL_SUMMON = 67108864 | 8388608 | 8192;
+function burnPriority(m2, c, b2, hint, ctx) {
+  const base = deepPriority(m2, c, b2, hint);
+  if (!ctx) return base;
+  const r = c.response;
+  if (m2.type === z.SELECT_IDLECMD) {
+    const src = { 5: m2.activates, 0: m2.summons, 1: m2.special_summons, 4: m2.spell_sets }[r.action][r.index];
+    const own = burnOf(src.code), live = faceup(b2).map(burnOf).filter(Boolean);
+    if ((r.action === 0 || r.action === 1) && own) return base + 6;
+    if (r.action === 5 && own?.kind === "tribute" && src.location === 4) return Math.min(base, 1);
+    if (r.action === 5 && (src.location === 2 || src.location === 8) && ctx.activate.some((s) => fuels(src.code, s.fuel)))
+      return live.some((s) => s.kind === "activate" && fuels(src.code, s.fuel)) ? base + 4 : base - 6;
+    if (r.action === 1 && src.location === 64 && card(src.code)?.type & MATERIAL_SUMMON && live.some((s) => s.kind === "tribute")) return base - 8;
+    return base;
+  }
+  if (m2.type !== z.SELECT_CARD && m2.type !== z.SELECT_UNSELECT_CARD && m2.type !== z.SELECT_TRIBUTE) return base;
+  const picked2 = (r.indicies ?? (r.index == null ? [] : [r.index])).map((i) => (m2.selects ?? m2.select_cards)[i]);
+  if (picked2.some((x2) => x2.location === 1 && burnOf(x2.code) && !b2.hand.includes(x2.code) && !b2.monsters.includes(x2.code))) return base + 5;
+  if (picked2.some((x2) => x2.location === 4 && x2.controller === 0 && working(x2.code, b2))) return base - 3;
+  return base;
+}
 function deepPriority(m2, c, b2, hint) {
   const r = c.response;
   if (m2.type === z.SELECT_IDLECMD && r.action === 5) {
@@ -4006,6 +4079,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
   const seedPlaces = /* @__PURE__ */ new Map(), shortcuts = [];
   const finished = /* @__PURE__ */ new Map();
   let runs = 0, cut = 0, visits = 0;
+  const ctx = burn ? burnContext(deck) : null;
   function play(prefix2, open = false) {
     runs++;
     const steps = [], forks = [], trail = [], used = [];
@@ -4014,7 +4088,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     let topV = -Infinity, topAt = 0, topPlace = "", lastV = -Infinity;
     const sign = (m2, c) => m2.type + "|" + c.label + "|" + (m2.type === z.SELECT_IDLECMD ? "" : chain);
     let dealt = 0, lp = settings?.rivalLP ?? START_LP, won = null;
-    const rated = (b2) => burn ? rate(b2) + dealt / BURN_UNIT + (won ? BURN_WIN : 0) : rate(b2);
+    const rated = (b2) => burn ? rate(b2) + (dealt + (won ? 0 : BURN_POTENTIAL * burnPotential(b2))) / BURN_UNIT + (won ? BURN_WIN : 0) : rate(b2);
     try {
       start(deck, opening, (m2, snapshot, extra, layout) => {
         if (won) return;
@@ -4086,7 +4160,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         }
         if (next && !available.some((c) => equal(c, next))) throw Error("Rozbie\u017Cno\u015B\u0107 prefiksu");
         if (!next || open) {
-          const ranked2 = available.map((c) => ({ c, value: deepPriority(m2, c, current, hint) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
+          const ranked2 = available.map((c) => ({ c, value: (burn ? burnPriority(m2, c, current, hint, ctx) : deepPriority(m2, c, current, hint)) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
           let options = distinct(m2, ranked2.map((x2) => x2.c)).map((c) => ranked2.find((x2) => x2.c === c));
           stats.merged += ranked2.length - options.length;
           cut += ranked2.length - options.length;
@@ -6365,9 +6439,16 @@ function burnCheck(raw, data) {
   if (Number.isInteger(data.damage) && (raw.damage ?? 0) !== data.damage) throw Object.assign(Error("Plik podaje " + data.damage + " obra\u017Ce\u0144, a odtworzenie w tej talii zadaje " + (raw.damage ?? 0) + "."), { code: "illegal" });
 }
 function follow(deck, opening, steps) {
-  const out = [];
-  let board;
+  const out = [], burn = burnTracker();
+  let board, won = false;
   run(deck, opening, (m2, snapshot) => {
+    if (burn.won) {
+      if (out.length === steps.length) {
+        board = burn.won;
+        won = true;
+      }
+      return;
+    }
     if (out.length === steps.length) {
       if (m2.type === z.SELECT_IDLECMD) board = snapshot();
       return;
@@ -6377,13 +6458,18 @@ function follow(deck, opening, steps) {
     if (!step) return;
     out.push(step);
     return step.response;
-  });
-  return board && out.length === steps.length ? { steps: out, board } : null;
+  }, { onMessages: (ms, snapshot) => burn.feed(ms, snapshot) });
+  if (!board && burn.won && out.length === steps.length) {
+    board = burn.won;
+    won = true;
+  }
+  return board && out.length === steps.length ? { steps: out, board, ...burn.dealt ? { damage: burn.dealt } : {}, ...won ? { win: true } : {} } : null;
 }
 function variantsAround(deck, line, { budget = 6, better: better2 = 3, shorter = 2 } = {}, progress2) {
   const { opening } = line;
   const seed = manualSteps(deck, opening, line.picks);
   if (!Object.keys(seed.board).every((k) => equal(seed.board[k], line.frames.at(-1)[k]))) throw Error("Pole kontrolne r\xF3\u017Cni si\u0119 od zapisu linii.");
+  if (seed.win || seed.damage) return burnVariants(deck, line, seed, { budget, better: better2, shorter }, progress2);
   const field = fieldKeys(seed.board), base = value(seed.board);
   const count = (b2) => {
     const r = boardEffects(b2, card);
@@ -6439,6 +6525,51 @@ function variantsAround(deck, line, { budget = 6, better: better2 = 3, shorter =
     base: { value: base, ...count(seed.board), decisions: seed.steps.length },
     found: out
   };
+}
+function burnVariants(deck, line, seed, { budget, better: better2, shorter }, progress2) {
+  const { opening } = line, rank = (l3) => (l3.win ? 1e6 : 0) + (l3.damage ?? 0), base = rank(seed);
+  progress2?.({ stage: "variants", done: 0, total: budget * 8 });
+  const found = deepen(deck, opening, { budget, burn: true, seed: seed.steps, onRun: (done, total2) => progress2?.({ stage: "variants", done, total: total2 }) });
+  const issues = new Set(found.issues), out = [], seen = /* @__PURE__ */ new Set([JSON.stringify(line.picks)]);
+  const info2 = (raw) => ({ damage: raw.damage ?? 0, ...raw.win ? { win: true } : {}, value: value(raw.board), interactions: boardEffects(raw.board, card).interactions.length, towers: boardEffects(raw.board, card).towers.length, decisions: raw.steps.length });
+  function add(raw, why) {
+    try {
+      const { line: l3, cards } = record(deck, opening, raw, "v", { kind: "variant", from: line.key, why });
+      const id = JSON.stringify(l3.picks);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      out.push({ why, line: l3, cards, ...info2(raw) });
+      return true;
+    } catch (e2) {
+      issues.add(e2.message);
+      return false;
+    }
+  }
+  const results = /* @__PURE__ */ new Set([base]);
+  let n2 = 0;
+  for (const l3 of found.lines) {
+    if (n2 >= better2 || rank(l3) <= base) break;
+    if (results.has(rank(l3))) continue;
+    results.add(rank(l3));
+    if (add(l3, "better")) n2++;
+  }
+  const short = found.lines.filter((l3) => rank(l3) === base && l3.steps.length < seed.steps.length);
+  for (const s of found.shortcuts) {
+    const raw = follow(deck, opening, [...s.steps, ...seed.steps.slice(s.at)]);
+    if (raw && rank(raw) === base && raw.steps.length < seed.steps.length) short.push(raw);
+  }
+  short.sort((a, b2) => a.steps.length - b2.steps.length);
+  const lengths = /* @__PURE__ */ new Set();
+  n2 = 0;
+  for (const raw of short) {
+    if (n2 >= shorter) break;
+    if (lengths.has(raw.steps.length)) continue;
+    if (add(raw, "shorter")) {
+      n2++;
+      lengths.add(raw.steps.length);
+    }
+  }
+  return { source: line.key, runs: found.runs, stats: found.stats, issues: [...issues], base: info2(seed), found: out };
 }
 var LIST_VERSION = 2;
 var refuse = (code, reason) => Object.assign(Error(reason), { code });
