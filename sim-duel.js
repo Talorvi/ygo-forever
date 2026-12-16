@@ -23,7 +23,10 @@ export function library(name){
   const rate=l=>{const end=l.frames?.at(-1),fx=end&&boardEffects(end,card);return fx?fx.interactions.length*10+fx.towers.length:0}
   if(name==='toon')return libraries[name]=JSON.parse(readFileSync(new URL('studio-seed.json',import.meta.url),'utf8')).lines.filter(l=>l.picks?.length)
     .map(l=>({key:l.key,opening:l.opening,picks:l.picks,score:rate(l)}))
-  const deck=decks[name],out=[]
+  return libraries[name]=solverLines(decks[name],rate)
+}
+function solverLines(deck,rate){
+  const out=[]
   for(const id of new Set(deck.main)){
     if(out.length>=6)break
     try{
@@ -31,7 +34,14 @@ export function library(name){
       if(raw){const l=lesson(deck,[id],raw);if(l.picks?.length)out.push({key:String(id),opening:l.opening,picks:l.picks,score:rate(l)})}
     }catch{}
   }
-  return libraries[name]=out
+  return out
+}
+// Biblioteka dla dowolnej talii (self-play): talia Toon z przykładu dostaje jego linie, inne krótkie linie solvera jak wyżej.
+export function libraryFor(deck){
+  const same=(a,b)=>a.length===b.length&&a.slice().sort().join()===b.slice().sort().join()
+  if(same(deck.main,decks.toon.main)&&same(deck.extra,decks.toon.extra))return library('toon')
+  const rate=l=>{const end=l.frames?.at(-1),fx=end&&boardEffects(end,card);return fx?fx.interactions.length*10+fx.towers.length:0}
+  return solverLines(deck,rate)
 }
 const GROW=/^(Normal Summon|Special Summon|Aktywuj|Ustaw|Set potwora)/
 // Polityka gracza: w oknach reakcji pas, w Main Phase do ośmiu czynności rozwijających, potem atak każdym potworem i koniec tury.

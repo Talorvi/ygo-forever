@@ -24,7 +24,9 @@ export const STRATEGIES={
 }
 // Poziom trudności to wyłącznie budżet przeszukiwania: build = liczba rozgrywek jednego przeszukiwania przy budowaniu pola, ms = limit czasu
 // jednego przeszukiwania (tura: 4 s + ms czasu myślenia). runs: liczba rozgrywek w wersjach odniesienia (pomiary).
-export const LEVELS={fast:{name:'Szybki',runs:4,build:12,ms:1200},normal:{name:'Normalny',runs:8,build:32,ms:2500},deep:{name:'Głęboki',runs:16,build:64,ms:5000}}
+export const LEVELS={fast:{name:'Szybki',runs:4,build:12,ms:1200},normal:{name:'Normalny',runs:8,build:32,ms:2500},deep:{name:'Głęboki',runs:16,build:64,ms:5000},
+  // Tylko self-play z wiersza poleceń (selfplay.js, tryb untimed): mniej rozgrywek na przeszukiwanie niż Szybki; nie ma go w interfejsie.
+  selfplay:{name:'Self-play',runs:2,build:6,ms:1200}}
 
 const TYPE={MONSTER:1,SPELL:2,TRAP:4,QUICK:0x10000,CONT:0x20000,FIELD:0x80000,EXTRA:0x4802040}
 const RE={

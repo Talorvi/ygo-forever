@@ -311,7 +311,7 @@ function openTable({sides,seed,turns,swap,placed},onMessages){
   const [first,second]=swap?[sides[1],sides[0]]:sides
   const duel=duelSteps(first,[],{startingDrawCount:5,...(turns>1||swap?{turns}:{stopOnTurn:1}),opponentDeck:second.main,opponentExtra:second.extra,
     ...(placed?.length?{placed:placed.map(c=>({...c,player:swap?1-c.player:c.player}))}:{}),
-    seed:[BigInt(seed)+1n,3n,13n,91n],onMessages:messages=>onMessages?.(swap?mirror(messages):messages)})
+    seed:[BigInt(seed)+1n,3n,13n,91n],onMessages:(messages,snapshot)=>onMessages?.(swap?mirror(messages):messages,p=>snapshot(swap?1-p:p))})
   return {
     next(response){
       const n=duel.next(swap&&response?mirror(response):response)
@@ -1607,10 +1607,11 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // notify({kind:'plan',ms,again}): wywoływane tuż przed planowaniem tury, żeby interfejs mógł to pokazać, zanim worker zacznie liczyć.
 // untimed: przeszukiwania AI kończy tylko limit rozgrywek i decyzji (testy powtarzalne niezależnie od zegara); now podany razem
 // z untimed jest zegarem wirtualnym czasu myślenia (bez niego zegar stoi).
+// watch(messages, snapshot): obserwator komunikatów silnika i pola (strona 0 = AI) do zapisu gry; tylko pomiary, nie postMessage.
 // shuffle: wersja tasowania talii z ziarna (trials.js). 1 (domyślnie): rozdania jak dotąd, te same dla tych samych ziaren
 // w testach i zapisanych pomiarach; 2: rzetelne tasowanie dla nowych treningów i pomiarów (studio-worker.js, sim-duel.js).
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
     ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level]||!SHUFFLES.includes(version))throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
@@ -1679,7 +1680,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       else log.push({label:t,note:null,cards:[],meta:{line:null,phase,turn,open:true,thought:true}})
     }
   }
-  const table=openTable(setup,messages=>{
+  // Zapis pojedynku po fakcie (self-play): pełne komunikaty i pole obu stron idą tylko do obserwatora, nic nie wraca do AI.
+  const table=openTable(setup,(messages,snapshot)=>{
+    watch?.(messages,snapshot)
     track.feed(messages)
     motion.feed(messages)
     // Drugi opis kroków liczony od strony gracza: jego podpowiedzi i jego ogniwa łańcucha.
