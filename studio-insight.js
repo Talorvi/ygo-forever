@@ -285,7 +285,7 @@ function learnGuide(report){
    const top=el(card,'div',null,'row')
    el(top,'strong',x.place+'. '+names(r.opening))
    el(top,'b',learnNumber(r.total)+' pkt · nauka '+learnNumber(x.value),'tag')
-   el(card,'p',names(r.field))
+   el(card,'p',(isEndLine(line)?'Cel • pole po End Phase • ':'')+names(r.field))
    lineArt(card,line)
    const actions=el(card,'div',null,'flex')
    button(actions,'Odtwórz',()=>learnOpen(r.key,'Odtwarzacz'),x.place===1?'primary':'')

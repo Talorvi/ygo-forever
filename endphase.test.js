@@ -9,14 +9,14 @@ import {lesson,annotate} from './studio-engine.js'
 import {followup} from './followup.js'
 import {isEndLine,mainLine,lineFile,listFile,manualBrief,undoPicks} from './manual-data.js'
 import {manualState,manualLine,manualSteps,manualImport,manualImportList,textDrive,textMarks} from './manual.js'
-import {stepMarkdown} from './step-notes.js'
+import {stepMarkdown,stepTexts} from './step-notes.js'
 import {plan} from './desktop-plan.js'
 import {interactions} from './evaluate.js'
 import {createTraining} from './simulator.js'
 import {reconstruct} from './studio-probe.js'
 import {probe,RAIGEKI} from './probe-field.js'
 import {resilience} from './insight.js'
-import {insightReport} from './insight-data.js'
+import {insightReport,insightGuide,insightConfig,insightReason} from './insight-data.js'
 
 const load=file=>parse(readFileSync(file,'utf8'))
 test('Talie Branded, Unchained i Skull Servant importują się i silnik wczytuje ich skrypty',()=>{
@@ -427,4 +427,38 @@ test('Ranking linii: linie bez End Phase dają te same wyniki co przed zmianą (
   assert.ok(s.routes.every(r=>!r.line||!isEndLine(r.line)))
   // Odcisk policzony na kodzie sprzed zmiany (91a938d): skrypt .gg/endphase3/d3.mjs, pierwsze otwarcie solo toon.ydk.
   assert.equal(JSON.stringify(s.routes.map(r=>[r.index,r.traps.map(t=>[t.trap,t.status,t.total,t.misses]),r.defense?.map?.(g=>[g.verified,g.best?.independent,g.preserved?.kept])])),EXPECTED_TOON)
+})
+test('Poradnik nauki: linia do końca tury opisuje etap End Phase i podaje pole po End Phase jako cel',()=>{
+  const ECCLESIA=byName('Dogmatika Ecclesia, the Virtuous'),FLEUR=byName('Dogmatika Fleurdelis, the Knighted')
+  const found=discover(branded,[ECCLESIA],{budget:6,method:'deep',endTurn:true})
+  const full=found.lines.map(l=>lesson(branded,[ECCLESIA],l)).find(l=>l.frames.at(-1).monsters.includes(FLEUR)&&!l.frames.at(-2).monsters.includes(FLEUR))
+  const main=mainLine(full),cards={}
+  for(const id of full.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave]))cards[id]={name:name(id),text:card(id).text}
+  // Kolejność nauki bierze jedną linię na otwarcie: osobny poradnik dla całej linii i dla jej części Main Phase.
+  const guideOf=(key,line,end)=>{
+    const s=resilience(branded,line,{traps:3,routes:0,search:12,defense:false})
+    const entries=[{key,opening:line.opening,runs:s.runs,warnings:s.warnings,routes:s.routes.map(({line:l,next,index,...rest})=>({index,key,...rest}))}]
+    const data={title:'Branded',deck:branded,cards,lines:[{...line,key,next:s.routes[0].next}],insight:{version:1,config:{budget:6,scope:'solo',traps:3,routes:0,search:12,defense:false,...(end?{end:true}:{})},entries}}
+    const report=insightReport(data),guide=insightGuide(data,report,20)
+    return {data,report,guide,part:guide.slice(guide.indexOf('### 1. ')).split('\n### ')[0]}
+  }
+  const one=guideOf('koniec',full,true),other=guideOf('main',main,false)
+  const ended=one.report.rows[0],own=one.part
+  assert.ok(own,'sekcja linii do końca tury w poradniku')
+  const stage=full.frames.at(-2)
+  assert.ok(own.includes('Cel linii • pole po End Phase • '+ended.field.map(name).join(' + ')))
+  assert.ok(own.includes('Pole na końcu Main Phase • '+name(ECCLESIA)))
+  assert.ok(own.includes('#### End Phase'))
+  for(const s of stepTexts(stage.moves,stage.notes,id=>({name:name(id)}),160))assert.ok(own.includes(s),s)
+  assert.ok(own.includes('Pole po End Phase (cel linii) • '+name(FLEUR)))
+  assert.ok(own.includes('Ręka po End Phase • ')&&own.includes('Handtrapy działają w Main Phase'))
+  // Kroki Main Phase bez etapu End Phase w numerowanej liście (ten ma własną sekcję).
+  assert.ok(!/^\d+\. End Phase • /m.test(own))
+  // Część Main Phase tej samej linii: dotychczasowy opis.
+  const plain=other.part
+  assert.ok(plain.includes('Pole po sekwencji • '+name(ECCLESIA))&&!plain.includes('#### End Phase')&&plain.includes('Ręka po combo • '))
+  assert.ok(one.guide.includes('Main Phase 1 (linie do końca tury: także End Phase)')&&!other.guide.includes('End Phase)'))
+  assert.ok(insightConfig(one.data.insight.config).includes('do końca tury')&&!insightConfig(other.data.insight.config).includes('do końca tury'))
+  assert.ok(insightReason(one.data,one.report,one.report.first).some(s=>s.startsWith('Pole po End Phase • ')))
+  assert.ok(insightReason(other.data,other.report,other.report.first).some(s=>s.startsWith('Pole • ')))
 })

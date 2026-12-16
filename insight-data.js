@@ -1,5 +1,6 @@
 import {hints} from './studio-analysis.js'
 import {stepTexts,stepMarkdown} from './step-notes.js'
+import {isEndLine} from './manual-data.js'
 
 // TCG Explorer 1.2 • one documented score per line. Every part is kept apart,
 // an unfinished test is worth nothing, and ties end on the line key.
@@ -185,7 +186,8 @@ export function insightReason(data,report,pick){
  out.push(insNames(data,r.opening)+' • kopie '+r.copies.join(' + ')+' z '+data.deck.main.length+' kart, otwarcie w '+insShare(r.odds)+' rąk startowych.')
  out.push('Wynik '+insNumber(r.total)+' / 100 • '+(r.place?'miejsce '+r.place+' z '+report.ranked+' rozwiniętych linii':'linia bez rozwinięcia')+', wartość nauki '+insNumber(pick.value)+' (najwyższa w talii).')
  out.push('Handtrapy '+d.safe+' / '+d.count+' bez utraty pola, odzyskane próby '+d.hits+' / '+d.tests+(d.unknown?', niepełne testy '+d.unknown:'')+'.')
- out.push('Pole • '+insDefense(r)+'. Ręka '+d.hand+', opcje w turze 3 • '+(d.options??'brak danych')+'. Długość • '+d.decisions+' decyzji w '+d.stages+' etapach.')
+ const ended=isEndLine((data.lines||[]).find(l=>l.key===r.key))
+ out.push((ended?'Pole po End Phase • ':'Pole • ')+insDefense(r)+'. Ręka '+(ended?'po End Phase ':'')+d.hand+', opcje w turze 3 • '+(d.options??'brak danych')+'. Długość • '+d.decisions+' decyzji w '+d.stages+' etapach.')
  const choke=r.chokes.find(c=>c.misses)
  if(choke)out.push('Najważniejszy choke point • '+insightStep(data,choke)+', bez pola w '+choke.misses+' z '+choke.tests+' prób ('+
    choke.traps.filter(t=>t.misses).map(t=>insName(data,t.trap)+' '+t.misses+'/'+t.tests).join(', ')+').')
@@ -226,13 +228,13 @@ export function insightChokeTable(data,report){
 // The 0.9 guide grown into a study plan. The order comes from the report.
 export function insightGuide(data,report,limit=20){
  const w=report.weights,lines=new Map(data.lines.map(l=>[l.key,l]))
- const text=['# '+data.title+' • poradnik nauki','','TCG Explorer 1.2 • TCG • pierwszy gracz • Main Phase 1 • ręka minimalna','',
+ const text=['# '+data.title+' • poradnik nauki','','TCG Explorer 1.2 • TCG • pierwszy gracz • Main Phase 1'+(data.lines.some(isEndLine)?' (linie do końca tury: także End Phase)':'')+' • ręka minimalna','',
    'Zakres zadania • '+insightConfig(report.config)+'.','',
    'Wynik linii to suma czterech składników: handtrapy (maks. '+w.traps+'), obrona pola i interakcje (maks. '+w.field+'), zasoby (maks. '+w.resources+') oraz długość (maks. '+w.length+'). '+
    'Ranking zaczyna się od linii rozwiniętych, czyli z co najmniej dwiema kartami na polu oraz aktywacją lub Special Summon. '+
    'To nie jest win rate. Każdy test ma limit przebiegów, a brak odzyskanego pola w limicie nie dowodzi, że linia jest przegrana. Niepełny test daje 0 punktów.','']
  if(!report.first){text.push('Brak linii do uszeregowania.');return text.join('\n')}
- text.push('## Naucz się najpierw tej linii','','**'+insNames(data,report.first.row.opening)+' → '+insNames(data,report.first.row.field)+'**','')
+ text.push('## Naucz się najpierw tej linii','','**'+insNames(data,report.first.row.opening)+' → '+insNames(data,report.first.row.field)+'**'+(isEndLine(lines.get(report.first.row.key))?' (pole po End Phase)':''),'')
  for(const s of insightReason(data,report,report.first))text.push('- '+s)
  text.push('','## Kolejność nauki','','| Nr | Otwarcie | Kopie | Dostępność | Pole | Wynik | Wartość nauki |','|---:|---|---|---:|---|---:|---:|')
  for(const x of report.order)text.push('| '+[x.place,insNames(data,x.row.opening),x.row.copies.join(' + '),insShare(x.row.odds),insNames(data,x.row.field),insNumber(x.row.total),insNumber(x.value)].join(' | ')+' |')
@@ -247,20 +249,32 @@ export function insightGuide(data,report,limit=20){
  text.push('## Linie w kolejności nauki','')
  if(report.order.length>limit)text.push('Poniżej pierwsze '+limit+' z '+report.order.length+' otwarć. Pełna lista jest w tabeli powyżej i w pliku CSV.','')
  for(const x of report.order.slice(0,limit)){
-   const r=x.row,d=r.detail,line=lines.get(r.key),f=line.frames.at(-1)
-   text.push('### '+x.place+'. '+insNames(data,r.opening),'','Pole po sekwencji • '+insNames(data,r.field))
+   const r=x.row,d=r.detail,line=lines.get(r.key),f=line.frames.at(-1),ended=isEndLine(line)
+   // Linia do końca tury: celem jest pole po End Phase, a pole końca Main Phase to etap pośredni.
+   if(ended)text.push('### '+x.place+'. '+insNames(data,r.opening),'','Cel linii • pole po End Phase • '+insNames(data,r.field),
+     'Pole na końcu Main Phase • '+insNames(data,[...line.frames.at(-2).monsters,...line.frames.at(-2).spells]))
+   else text.push('### '+x.place+'. '+insNames(data,r.opening),'','Pole po sekwencji • '+insNames(data,r.field))
    if(f.facedown.length)text.push('Zakryte • '+insNames(data,f.facedown))
    text.push('Wynik '+insNumber(r.total)+' • handtrapy '+insNumber(r.parts.traps)+' · pole '+insNumber(r.parts.field)+' · zasoby '+insNumber(r.parts.resources)+' · długość '+insNumber(r.parts.length)+
      ' · dostępność '+insShare(r.odds)+' · wartość nauki '+insNumber(x.value),'')
    if(!r.eligible)text.push('Linia bez rozwinięcia. W tej talii nie znaleziono lepiej rozwiniętych linii.','')
    text.push('#### Kroki','')
    const look=id=>data.cards[id]
-   text.push(...stepMarkdown(line.frames.slice(0,-1),look))
+   text.push(...stepMarkdown(line.frames.slice(0,ended?-2:-1),look))
+   if(ended){
+     const stage=line.frames.at(-2)
+     text.push('','#### End Phase','','Po Main Phase zakończ turę (End Phase) i rozpatrz efekty w tej kolejności:','')
+     const told=stepTexts(stage.moves,stage.notes,look,160)
+     if(!told.length)text.push('Brak decyzji w End Phase.')
+     told.forEach((s,i)=>text.push((i+1)+'. '+s))
+     text.push('','Pole po End Phase (cel linii) • '+insNames(data,r.field)+(f.facedown.length?' · zakryte • '+insNames(data,f.facedown):'')+' · ręka • '+insNames(data,f.hand))
+   }
    text.push('','#### Choke pointy','')
    const stops=r.chokes.filter(c=>c.misses)
    if(!stops.length)text.push(d.tests?'Brak. Po każdej zbadanej reakcji odtworzono pełne pole.':'Brak okien dla badanych handtrapów.')
    for(const c of stops)text.push('- '+insightStep(data,c)+' • bez pola w '+c.misses+' z '+c.tests+' prób • '+c.traps.filter(t=>t.misses).map(t=>insName(data,t.trap)+' '+t.misses+'/'+t.tests).join(', '))
    text.push('','#### Po handtrapie','')
+   if(ended)text.push('Handtrapy działają w Main Phase: próby dotyczą części Main Phase, a celem odzyskania jest pole na końcu Main Phase.','')
    for(const t of r.traps){
      text.push('- **'+insName(data,t.trap)+'** • '+insOutcome(t)+(t.total?' • odzyskane próby '+(t.total-t.misses)+' / '+t.total:'')+(t.draws?' • dobrania rywala do '+t.draws:''))
      for(const msg of t.issues)text.push('  - Uwaga • '+msg)
@@ -286,7 +300,7 @@ export function insightGuide(data,report,limit=20){
      text.push('- Wynik '+insNumber(alt.total)+' (handtrapy '+insNumber(alt.parts.traps)+', pole '+insNumber(alt.parts.field)+', zasoby '+insNumber(alt.parts.resources)+', długość '+insNumber(alt.parts.length)+') • '+
        alt.detail.decisions+' decyzji'+(at===undefined?'':' • pierwsza różnica w decyzji '+(at+1)+' • '+told(line,at)+' → '+told(other,at)))
    }
-   text.push('','#### Follow-up','','Ręka po combo • '+insNames(data,f.hand))
+   text.push('','#### Follow-up','',(ended?'Ręka po End Phase • ':'Ręka po combo • ')+insNames(data,f.hand))
    const next=line.next
    if(next?.actions)text.push('Tura 3 • liczba opcji '+next.options+' · Normal Summon • '+insNames(data,next.actions.normal)+' · Special Summon • '+insNames(data,next.actions.special)+
      ' · aktywacje • '+insNames(data,next.actions.effects)+(next.draws.length?' · dobranie • '+insNames(data,next.draws):''))
