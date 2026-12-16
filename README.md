@@ -470,6 +470,30 @@ Pomiar na `unchained.ydk`, scenariusz „Ancient Rules”. Liczono najlepszą li
 - W 73 parach przy budżecie 24 jakaś linia usuwa więcej kart rywala niż najlepsza. Ranking stawia wyżej linię, która zachowuje więcej własnych kart.
 - Dla porównania, solo przy budżecie 12: Toon usuwa kartę rywala w 11 z 25 otwarć, Branded w 2 z 24. Żadna z tych talii nie robi Link Summon z potworem rywala.
 
+## Linie dla rąk 3–5 kart
+
+Solo i pary zostają podstawą biblioteki. Dla konkretnej ręki 3–5 kart (6 dla ręki gracza jako drugiego, granej jak tura 1 bez Battle Phase) solver szuka linii używającej całej ręki: wszystkie karty są prawdziwe, bez wypełniaczy. Ziarnem metody 1.3 są najlepsze znane linie solo i par zawarte w tej ręce. Każda jest odtwarzana z całą ręką, a solver rozszerza je o pozostałe karty. Metoda 0.8 szuka bez ziaren. Warianty End Phase, FTK, OTK i przez turę rywala nie dotyczą rąk 3–6 kart.
+
+- „Test talii” → rozdania: przycisk „Szukaj linii dla tej ręki” przy wylosowanej ręce (lista A, gdy to talia otwarta w bibliotece). Liczy w przeglądarce, zwykle 5–30 s.
+- „Kolejka” → „Przeszukaj otwarcia” → zakres „Ręka: wybierz 3–5 kart”: wybór kart z licznikiem kopii. Linie-ziarna strona bierze z biblioteki tej talii, a po „Otwórz linie” wyniki wracają do tej talii.
+- Zakres „Najlepsze trójki”: dla N najlepszych par z biblioteki (domyślnie 20, według interakcji pola) zadanie dokłada każdą inną kartę Main Decku i szuka linii dla trójki. Karta gotowego zadania pokazuje trzy trójki z największym zyskiem. Pełnego wyliczania trójek nie ma: na Toon to 2597 trójek, ok. 3,6 h pracy wątku przy budżecie 12.
+- Linie rąk mają własny klucz (`<karty ręki>_h<n>`), więc klucze solo i par się nie zmieniają, a stare biblioteki otwierają się jak dotąd. Filtr „Ręce 3–5” pokazuje linie z ręki co najmniej 3 kart. Kafel i „Analiza” podają zysk względem najlepszej znanej linii zawartej w ręce, np. „+1 interakcja względem pary X + Y”. Jeśli ta linia nie przechodzi w całości z pozostałymi kartami w ręce, na przykład dlatego, że wyszukuje kartę, która już jest w ręce, opis to zaznacza.
+- Odtwarzacz, drzewo, trening linii, endboardy, próby, analiza i tura 3 działają na takich liniach bez wyjątków. AI treningu bierze linię ręki, gdy ręka AI zawiera wszystkie jej karty, i woli ją od pary przy wyższej ocenie. Ranking linii (Nauka) obejmuje tylko otwarcia solo i par oraz linie ręczne, więc linii rąk w nim nie ma.
+
+Pomiar na tych samych rękach 5-kartowych (tasowanie 2, ziarna 1–200 dla Toon i Branded, 1–100 dla Ars Magna i Unchained). Punktem odniesienia jest dopasowanie, czyli najlepsza linia solo albo pary z biblioteki 1.3 o budżecie 12, zawarta w ręce. Jej pole liczymy z odtworzenia z całą ręką. Dla porównania: cała ręka metodą 1.3 z ziarnami. Czas liczony na wątek przy 20 wątkach równolegle.
+
+| Talia | Interakcje: dopasowanie | Cała ręka, budżet 12 | Cała ręka, budżet 24 | Lepiej / gorzej / bez zmian (12) | Czas na rękę (12 / 24) |
+|---|---|---|---|---|---|
+| Toon | 4,59 | 5,10 | 5,29 | 106 / 16 / 78 | 10,6 / 20,4 s |
+| Branded | 2,65 | 2,91 | 3,02 | 58 / 11 / 131 | 6,1 / 10,3 s |
+| Unchained | 2,42 | 2,70 | 2,76 | 27 / 4 / 69 | 7,3 / 12,2 s |
+| Ars Magna | 1,59 | 1,65 | 1,71 | 9 / 3 / 88 | 10,3 / 18,7 s |
+
+- Gdy cała ręka wygrywa, zysk to zwykle jedna interakcja. Najczęściej wygrywa w Toon (53% rąk), w Branded i Unchained w ok. 28%, a w Ars Magna prawie nic nie wnosi (9%).
+- Prawie wszystkie „gorsze” ręce to te, w których linia pary nie przechodzi w całości z pozostałymi kartami, więc jej pole jest dziś tylko założeniem. Jeśli linia pary przechodzi, cała ręka z ziarnami nie była gorsza w żadnej ręce Toon, Unchained i Ars Magna, a w Branded w jednej ze 165. Takich rąk z linią, która nie przechodzi w całości, jest sporo: Toon 66 z 200, Branded 35 z 200.
+- Bez ziaren, czyli od zera, 1.3 na całej ręce przegrywa z dopasowaniem: Toon 4,57 i Branded 2,32 interakcji przy budżecie 12.
+- „Najlepsze trójki” (20 par, budżet 12) na Toon: 427 trójek, 175 z zyskiem. Najlepsza trójka Dark-Eyes Illusionist Faceless Mage + Foolish Burial + Fire Formation - Tenki daje 5 interakcji, czyli +4 względem pary Dark-Eyes + Tenki. Druga, 2× Funny Dark Rabbit + Tri-Brigade Kitt, daje 6, czyli +3 względem pary. Na Branded jest 384 trójek, 36 z zyskiem, każda o +1. Najlepsza to Dogmatika Fleurdelis + Tri-Brigade Mercourier + Branded Fusion: 4 interakcje względem 3 z samej Branded Fusion.
+
 ## Analiza otwarć i obrony pola
 
 Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema etapami i przejdź do zakładki „Analiza”. W tym przykładzie Foolish Burial wysyła Kitt, która wysyła Fraktalla. Po Normal Summon Nervall wyklucza oba potwory, aby przywołać Ancient Warriors Oath - Double Dragon Lords. Ash Blossom zagrana na Foolish Burial albo na Kitt uniemożliwiła solverowi znalezienie tego pola w przewidzianym limicie.
@@ -486,7 +510,7 @@ Kliknij „Suma”, wpisz „Nervall + Foolish Burial”, wybierz wynik z trzema
 ## Zakres i ograniczenia
 
 - Biblioteka zawiera 1129 sekwencji. Zapisano układ stref oraz wybrane decyzje z ponownej symulacji w silniku. Gracz zaczyna, przeciwnik standardowo pasuje. Etapy odpowiadają powrotom do swobodnej decyzji w Main Phase 1. Nie pokazujemy efektów klatka po klatce, materiałów Xyz ani wszystkich stanów wewnętrznych.
-- Pracę rozdzielamy pomiędzy niezależne moduły Web Worker. Lista par uwzględnia podwójne kopie dostępne w Main. Analiza jest ograniczona liczbą przebiegów, szerokością 4 oraz głębokością 128 decyzji. Metoda 1.3 ma limit 512 decyzji i 8 rozgrywek na jednostkę budżetu. Zapisuje do pięciu różnych układów pola dla otwarcia: trzy pierwsze z rankingu i do dwóch z najcięższym przywołaniem, których ranking nie pokazał. Ręka minimalna ma 1 lub 2 karty, kolejność i ziarno są ustalone. Brak wyniku przy tym budżecie nie wyklucza combo. Nie wszystkie decyzje silnika są obsługiwane. Wysoka ocena zasobów nie gwarantuje silnej pozycji.
+- Pracę rozdzielamy pomiędzy niezależne moduły Web Worker. Lista par uwzględnia podwójne kopie dostępne w Main. Analiza jest ograniczona liczbą przebiegów, szerokością 4 oraz głębokością 128 decyzji. Metoda 1.3 ma limit 512 decyzji i 8 rozgrywek na jednostkę budżetu. Zapisuje do pięciu różnych układów pola dla otwarcia: trzy pierwsze z rankingu i do dwóch z najcięższym przywołaniem, których ranking nie pokazał. Ręka minimalna ma 1 lub 2 karty (linie dla całej ręki 3–6 kart opisuje sekcja „Linie dla rąk 3–5 kart”), kolejność i ziarno są ustalone. Brak wyniku przy tym budżecie nie wyklucza combo. Nie wszystkie decyzje silnika są obsługiwane. Wysoka ocena zasobów nie gwarantuje silnej pozycji.
 - Kontrole TCG wykorzystują przypiętą bazę Project Ignis (baza główna, wydane dodatki i zapowiedzi), listę 2026.10 (obowiązuje od 19.10.2026), daty wydań TCG z data/tcg/released.json oraz korekty z tcg.js. Brak gwarancji zgodności ze wszystkimi rulingami i obecną listą turniejową.
 - Własne wyniki korzystają z IndexedDB, ulubione z localStorage. Dostępność i trwałość pamięci przy otwieraniu lokalnego HTML zależą od przeglądarki, trybu oraz ścieżki pliku. Zachowaj źródłowe YDK. Obrazy wczytane z dysku działają do zamknięcia strony. Wbudowane kafelki są schematyczne. Nie dołączono oficjalnych ilustracji. Aplikacja z kolejką może je pobrać na dysk użytkownika na jego żądanie.
 - Trening decyzji, drzewo i odtwarzacz obsługują nowe talie. Gotowy quiz handtrapów oraz raport 0.5 dotyczą Toon Tri-Brigade. Nowy test losowych rąk obsługuje importowane talie. Ranking linii, choke pointy i poradnik 1.2 obsługują importowane talie przez zadanie w kolejce. Bez kolejki dostępny jest gotowy wynik Toon. Wcześniejsze etapy opisano w V02.md–V11.md.
