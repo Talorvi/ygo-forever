@@ -5,7 +5,8 @@ import {createHash} from 'node:crypto'
 import {parse,card,name,openings} from './cards.js'
 import {boardEffects,effectLinks,effectLayout,effectLinkTargets,effectControl} from './board-effects.js'
 import {value} from './evaluate.js'
-import {equal} from './decisions.js'
+import {equal,choices,placeAbout} from './decisions.js'
+import {OcgMessageType as M} from 'ocgcore-wasm'
 import {deepen,fingerprint} from './discovery.js'
 import {goalNormalize,goalMatch,goalFromBoard,goalLabel,goalNear} from './goal-data.js'
 
@@ -119,4 +120,24 @@ test('Cel z warunkiem strzałek: Mediclius wskazujący N potworów, częściowe 
  assert.deepEqual(from.conds,[{id:MEDI,kind:'points',n:2}])
  assert.equal(goalFromBoard(at([MEDIUS,MEDIUS,0,0,0,MEDI,0])).conds,undefined)
  assert.equal(goalFromBoard(at([0,FIREWALL,0,0,0,FIREWALL,0]),card).conds,undefined)
+})
+
+// Wybór strefy: maska silnika (bit = zajęta) z wolnymi strefami free; kontekst z engine.js (place_card, place_zones).
+const place=(free,code,zones)=>({type:M.SELECT_PLACE,player:0,count:1,field_mask:~free.reduce((a,s)=>a|1<<s,0),place_card:code,place_zones:zones})
+test('Wybór strefy: dodatkowe strefy tylko przy karcie z warunkiem strzałek i tylko o innym układzie wskazań',()=>{
+ const seqs=m=>choices(m,ars).map(c=>c.response.places.map(p=>p.sequence).join())
+ // potwór pod Medicliusem w EMZ lewej: strefa wskazywana (pierwsza wolna, jak dotąd) albo niewskazywana; 1–2 i 3–4 scalone
+ const under=place([0,1,2,3,4],MEDIUS,[0,0,0,0,0,MEDI,0])
+ assert.deepEqual(seqs(under),['0','3'])
+ assert.deepEqual(choices(under,ars).map(c=>c.label),['Strefa 1','Strefa 4'])
+ assert.deepEqual(placeAbout(under,choices(under,ars)[0]),['Strefa potworów 1','wskazywana przez Mediclius the Extraordinary Power Patron','Mediclius the Extraordinary Power Patron wskaże 1 potwora'])
+ assert.deepEqual(placeAbout(under,choices(under,ars)[1]).slice(1),['niewskazywana przez Link','Mediclius the Extraordinary Power Patron wskaże 0 potworów'])
+ // Mediclius do EMZ: lewa i prawa różnią się, gdy pod jedną z nich stoi potwór; przy pustym polu jedna opcja
+ assert.deepEqual(seqs(place([5,6],MEDI,[0,0,0,MEDIUS,MEDIUS,0,0])),['5','6'])
+ assert.deepEqual(seqs(place([5,6],MEDI,[0,0,0,0,0,0,0])),['5'])
+ assert.deepEqual(seqs(place([0,5,6],MEDI,[0,MEDIUS,0,0,0,0,0])),['0','5','6'])
+ // bez karty z warunkiem strzałek albo bez kontekstu: jedna opcja jak dotąd
+ assert.deepEqual(seqs(place([0,1,2,3,4],MEDIUS,[MEDIUS,0,0,0,0,0,0])),['0'])
+ assert.deepEqual(seqs({...under,place_card:undefined,place_zones:undefined}),['0'])
+ assert.equal(placeAbout(place([0,1],MEDIUS,[0,0,0,0,0,0,0]),choices(under,ars)[0]),null)
 })

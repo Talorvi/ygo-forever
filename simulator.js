@@ -1,6 +1,6 @@
 import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} from 'ocgcore-wasm'
 import {duelSteps,run} from './engine.js'
-import {choices,equal,optionAtEnd} from './decisions.js'
+import {choices,equal,optionAtEnd,placeAbout} from './decisions.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
 import {key as matchKey} from './match.js'
 import {isOwn,isEndLine} from './manual-data.js'
@@ -97,7 +97,11 @@ const placeName=(p,who)=>(p.player===who?'':'pole rywala · ')+(p.location===4?p
 export function placeChoices(m,who=1){
   const free=freePlaces(m,who),type=R.SELECT_PLACE
   if(m.count!==1)return [{label:'Strefa '+free.slice(0,m.count).map(x=>x.sequence+1).join(', '),response:{type,places:free.slice(0,m.count)}}]
-  return free.map(place=>({label:'Strefa · '+placeName(place,who),response:{type,places:[place]},place}))
+  return free.map(place=>{
+    // Przy karcie z warunkiem strzałek Link opis mówi, kto wskazuje strefę i ile potworów wskaże taka karta.
+    const about=placeAbout(m,{response:{places:[place]}},who)
+    return {label:'Strefa · '+placeName(place,who)+(about?' · '+about.slice(1).join(' · '):''),response:{type,places:[place]},place}
+  })
 }
 // Polityka zapasowa AI w Main Phase: najwyżej oceniona czynność rozwijająca z rankingu solvera. Zakrywa tylko pułapki i quick-play,
 // tę samą aktywację powtarza najwyżej dwa razy na turę, a potwora słabszego od pola rywala i z DEF wyższym niż ATK zakrywa.

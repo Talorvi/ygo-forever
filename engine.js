@@ -73,11 +73,12 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     }
     const query=(controller,location,flags=3)=>lib.duelQueryLocation(h,{controller,location,flags})
     const hand=controller=>query(controller,2).filter(Boolean).map(c=>c.code)
-    let turn=0
+    let turn=0,hint=0
     for(let i=0;i<(turns?200000:5000);i++){
       const state=lib.duelProcess(h)
       const messages=lib.duelGetMessage(h)
       onMessages?.(messages,snapshot)
+      for(const m of messages)if(m.type===M.HINT&&m.hint_type===3)hint=Number(m.hint)
       if(onDraw)for(const m of messages)if(m.type===M.DRAW&&m.player===0)onDraw(m.drawn)
       if(errors.length) throw Error(errors[0])
       if(messages.some(m=>m.type===M.RETRY)) throw Error('RETRY')
@@ -92,9 +93,12 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
       if(state===P.CONTINUE) continue
       const msg=messages.at(-1)
       if(!msg) throw Error('Brak decyzji')
+      // Wybór strefy: karta z podpowiedzi silnika (HINT_SELECTMSG z jej kodem) i strefy potworów wybierającego (decisions.js).
+      if(msg.type===M.SELECT_PLACE&&card(hint)){msg.place_card=hint;msg.place_zones=query(msg.player,4,1).map(c=>c?c.code:0)}
       const response=yield {msg,snapshot,extra:(p=0)=>zone(64,1,p).map(c=>c.code),layout,hand,query}
       if(!response) return
       lib.duelSetResponse(h,response)
+      hint=0
     }
     throw Error('Limit przetwarzania')
   }finally{lib.destroyDuel(h)}

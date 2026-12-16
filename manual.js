@@ -1,6 +1,6 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn} from './decisions.js'
+import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout} from './decisions.js'
 import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
@@ -105,7 +105,7 @@ export function manualState(deck,hand,picks=[],end=null){
      toEnd:end==null&&!issue&&stages>0&&canTurn(m)?options.length:null,
      // Deklaracja nazwy: filtr silnika dla wyszukiwarki i jawne karty drugiej strony jako skróty.
      ...(declare&&!issue?{declare:{opcodes:m.opcodes.map(String),seen:declareSeen(m,seenCounts(snapshot(1)))}}:{}),
-     options:issue?[]:options.map((c,index)=>({index,label:c.label,note:track.preview(m,c),cards:optionCards(m,c.response)}))}
+     options:issue?[]:options.map((c,index)=>({index,label:placeAbout(m,c)?.join(' · ')??c.label,note:track.preview(m,c),cards:optionCards(m,c.response)}))}
  },{onMessages:ms=>{track.feed(ms);motion.feed(ms)},...(end!=null?{stopOnTurn:1}:{})})
  if(!frame)throw Error('Silnik zakończył rozgrywkę przed kolejną decyzją.')
  for(const key of ['monsters','spells','hand','grave','banished','x'])for(const id of frame[key])ids.add(id)

@@ -50,8 +50,9 @@ export function distinct(m,options){
 }
 // One text per position: zones as sets (order and column do not matter), the
 // offered actions and the effects used so far, whatever order led there.
+// A board that keeps its monster zones (a Link whose effects depend on its arrows) keeps them in order.
 export function position(board,layout,actions,used){
   const set=list=>list.filter(Boolean).map(String).sort()
   return JSON.stringify([set(board.monsters),set(board.spells),set(board.hand),set(board.grave),set(board.banished),set(board.facedown),
-    set(layout.m.map(c=>c&&c.join(':'))),set(layout.s.map(c=>c&&c.join(':'))),set(layout.x),layout.d,actions.toSorted(),used.toSorted()])
+    set(layout.m.map(c=>c&&c.join(':'))),set(layout.s.map(c=>c&&c.join(':'))),set(layout.x),layout.d,actions.toSorted(),used.toSorted(),...(board.zones?[board.zones]:[])])
 }

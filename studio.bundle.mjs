@@ -2774,6 +2774,44 @@ function effectLayout(slots, lookup2) {
   if (!slots.some((c) => c && !(c.position & 10) && effectLayoutCard(lookup2(c.code)))) return null;
   return slots.map((c) => c ? c.code : 0);
 }
+var effectMarks = (zones, lookup2) => zones.map((id) => {
+  const c = id ? lookup2(id) : null;
+  return c && c.type & 67108864 ? c.link_marker || 0 : 0;
+});
+function effectPlaceMatters(zones, code, lookup2) {
+  return effectLayoutCard(lookup2(code)) || zones.some((id) => id && effectLayoutCard(lookup2(id)));
+}
+function effectPlaceState(zones, code, seq, lookup2) {
+  const z2 = zones.slice(0, 7);
+  z2[seq] = code;
+  const marks = effectMarks(z2, lookup2), out = [];
+  z2.forEach((id, s) => {
+    if (!id || !effectLayoutCard(lookup2(id))) return;
+    const to = effectLinkTargets(s, marks[s]);
+    out.push({ id, to: to.filter((t) => z2[t]).length, co: to.filter((t) => marks[t] && effectLinkTargets(t, marks[t]).includes(s)).length, free: to.filter((t) => !z2[t]).length });
+  });
+  return out;
+}
+function effectPlaceSign(zones, code, seq, lookup2) {
+  return effectPlaceState(zones, code, seq, lookup2).map((x2) => [x2.id, x2.to, x2.co, x2.free].join(":")).sort().join("|");
+}
+function effectPlaceValue(zones, code, seq, lookup2) {
+  return effectPlaceState(zones, code, seq, lookup2).reduce((n2, x2) => n2 + x2.to + x2.co + 0.25 * x2.free, 0);
+}
+var effectMonsters = (n2) => n2 === 1 ? "1 potwora" : n2 >= 2 && n2 <= 4 ? n2 + " potwory" : n2 + " potwor\xF3w";
+function effectPlaceAbout(zones, code, seq, lookup2, name2) {
+  const z2 = zones.slice(0, 7);
+  z2[seq] = code;
+  const marks = effectMarks(z2, lookup2);
+  const by = z2.map((id, s) => id && s !== seq && marks[s] && effectLinkTargets(s, marks[s]).includes(seq) ? name2(id) : null).filter(Boolean);
+  const parts = ["Strefa " + (seq > 4 ? "Extra Monster Zone " + (seq === 5 ? "lewa" : "prawa") : "potwor\xF3w " + (seq + 1)), by.length ? "wskazywana przez " + by.join(", ") : "niewskazywana przez Link"];
+  z2.forEach((id, s) => {
+    if (!id || !effectLayoutCard(lookup2(id))) return;
+    const to = effectLinkTargets(s, marks[s]), co = to.filter((t) => marks[t] && effectLinkTargets(t, marks[t]).includes(s)).length;
+    parts.push(name2(id) + " wska\u017Ce " + effectMonsters(to.filter((t) => z2[t]).length) + (/\bco-linked\b/i.test(lookup2(id).text || "") ? ", wzajemnie zlinkowane: " + co : ""));
+  });
+  return parts;
+}
 function effectLinks(frame, lookup2) {
   const zones = frame.zones ?? (Array.isArray(frame.m) ? frame.m.map((x2) => x2 ? x2[0] : 0) : null);
   if (!zones) return null;
@@ -3054,11 +3092,12 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     };
     const query = (controller, location, flags = 3) => lib.duelQueryLocation(h, { controller, location, flags });
     const hand = (controller) => query(controller, 2).filter(Boolean).map((c) => c.code);
-    let turn = 0;
+    let turn = 0, hint = 0;
     for (let i = 0; i < (turns ? 2e5 : 5e3); i++) {
       const state = lib.duelProcess(h);
       const messages = lib.duelGetMessage(h);
       onMessages?.(messages, snapshot);
+      for (const m2 of messages) if (m2.type === z.HINT && m2.hint_type === 3) hint = Number(m2.hint);
       if (onDraw) {
         for (const m2 of messages) if (m2.type === z.DRAW && m2.player === 0) onDraw(m2.drawn);
       }
@@ -3079,9 +3118,14 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
       if (state === w.CONTINUE) continue;
       const msg = messages.at(-1);
       if (!msg) throw Error("Brak decyzji");
+      if (msg.type === z.SELECT_PLACE && card(hint)) {
+        msg.place_card = hint;
+        msg.place_zones = query(msg.player, 4, 1).map((c) => c ? c.code : 0);
+      }
       const response = yield { msg, snapshot, extra: (p2 = 0) => zone(64, 1, p2).map((c) => c.code), layout, hand, query };
       if (!response) return;
       lib.duelSetResponse(h, response);
+      hint = 0;
     }
     throw Error("Limit przetwarzania");
   } finally {
@@ -3341,7 +3385,18 @@ function choices(m2, deck, want) {
       for (let i = 0; i < 32 && places.length < m2.count; i++) {
         if (!(m2.field_mask & 1 << i)) places.push({ player: i >> 4, location: i & 8 ? 8 : 4, sequence: i % 8 });
       }
-      return [make("Strefa " + places.map((x2) => x2.sequence + 1).join(", "), { places })];
+      const out = [make("Strefa " + places.map((x2) => x2.sequence + 1).join(", "), { places })];
+      const zones = m2.place_zones, code = m2.place_card, first = places[0];
+      if (m2.count !== 1 || !zones || !code || !first || first.player !== 0 || first.location !== 4 || !effectPlaceMatters(zones, code, card)) return out;
+      const seen = /* @__PURE__ */ new Set([effectPlaceSign(zones, code, first.sequence, card)]);
+      for (let seq = first.sequence + 1; seq < 7; seq++) {
+        if (m2.field_mask & 1 << seq) continue;
+        const sign = effectPlaceSign(zones, code, seq, card);
+        if (seen.has(sign)) continue;
+        seen.add(sign);
+        out.push(make("Strefa " + (seq + 1), { places: [{ player: 0, location: 4, sequence: seq }] }));
+      }
+      return out;
     }
     case z.SELECT_POSITION: {
       const position2 = [1, 4, 8, 2].find((x2) => x2 & m2.positions);
@@ -3394,6 +3449,11 @@ function choices(m2, deck, want) {
     default:
       return [];
   }
+}
+function placeAbout(m2, c, who = 0) {
+  const places = c.response?.places, p2 = places?.[0];
+  if (m2.type !== z.SELECT_PLACE || places?.length !== 1 || p2.player !== who || p2.location !== 4 || !m2.place_zones || !m2.place_card || !effectPlaceMatters(m2.place_zones, m2.place_card, card)) return null;
+  return effectPlaceAbout(m2.place_zones, m2.place_card, p2.sequence, card, name);
 }
 var unzoned = (x2) => {
   const { zones, ...rest } = x2;
@@ -3705,7 +3765,8 @@ function position(board, layout, actions, used) {
     set(layout.x),
     layout.d,
     actions.toSorted(),
-    used.toSorted()
+    used.toSorted(),
+    ...board.zones ? [board.zones] : []
   ]);
 }
 
@@ -3760,6 +3821,10 @@ function priority(m2, c, b2) {
     return r.yes === accept ? 7 : 2;
   }
   if (m2.type === z.SELECT_OPTION) return r.index === 1 ? 6 : 5;
+  if (m2.type === z.SELECT_PLACE) {
+    const p2 = r.places?.length === 1 ? r.places[0] : null;
+    return p2 && p2.player === 0 && p2.location === 4 && m2.place_zones && m2.place_card && effectPlaceMatters(m2.place_zones, m2.place_card, card) ? 5 + effectPlaceValue(m2.place_zones, m2.place_card, p2.sequence, card) : 5;
+  }
   if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_UNSELECT_CARD) {
     if (r.index === null) return 9;
     const selected = m2.selects ?? m2.select_cards;
@@ -3829,6 +3894,10 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
             const used = /* @__PURE__ */ new Set([next.label]);
             for (const { c, value: value2 } of ranked2.slice(1)) {
               if (used.has(c.label)) {
+                cut++;
+                continue;
+              }
+              if (m2.type === z.SELECT_PLACE && value2 < ranked2[0].value) {
                 cut++;
                 continue;
               }
@@ -3998,7 +4067,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
           const where = place + "|" + since.join(">");
           options.forEach((x2, i) => {
             if (i === 0) return;
-            if (i > alternatives || repeatsOrder(m2, x2.c)) {
+            if (i > alternatives || repeatsOrder(m2, x2.c) || m2.type === z.SELECT_PLACE && x2.value < options[0].value) {
               cut++;
               return;
             }
@@ -6050,7 +6119,7 @@ function manualState(deck, hand, picks = [], end = null) {
       toEnd: end == null && !issue && stages > 0 && canEnd(m2) ? options.length : null,
       // Deklaracja nazwy: filtr silnika dla wyszukiwarki i jawne karty drugiej strony jako skróty.
       ...declare && !issue ? { declare: { opcodes: m2.opcodes.map(String), seen: declareSeen(m2, seenCounts(snapshot(1))) } } : {},
-      options: issue ? [] : options.map((c, index3) => ({ index: index3, label: c.label, note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
+      options: issue ? [] : options.map((c, index3) => ({ index: index3, label: placeAbout(m2, c)?.join(" \xB7 ") ?? c.label, note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
     };
   }, { onMessages: (ms) => {
     track.feed(ms);
@@ -7089,7 +7158,10 @@ var placeName = (p2, who) => (p2.player === who ? "" : "pole rywala \xB7 ") + (p
 function placeChoices(m2, who = 1) {
   const free = freePlaces(m2, who), type = Z.SELECT_PLACE;
   if (m2.count !== 1) return [{ label: "Strefa " + free.slice(0, m2.count).map((x2) => x2.sequence + 1).join(", "), response: { type, places: free.slice(0, m2.count) } }];
-  return free.map((place) => ({ label: "Strefa \xB7 " + placeName(place, who), response: { type, places: [place] }, place }));
+  return free.map((place) => {
+    const about = placeAbout(m2, { response: { places: [place] } }, who);
+    return { label: "Strefa \xB7 " + placeName(place, who) + (about ? " \xB7 " + about.slice(1).join(" \xB7 ") : ""), response: { type, places: [place] }, place };
+  });
 }
 function developChoice(m2, deck, used = /* @__PURE__ */ new Map(), rivalAtk = 0, hold) {
   let best = null;

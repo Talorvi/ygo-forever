@@ -2,6 +2,7 @@ import {cardMatchesOpcode,OcgMessageType as M,OcgResponseType as R} from 'ocgcor
 import {run} from './engine.js'
 import {card,name} from './cards.js'
 import {declareStep,bitChoices} from './declare.js'
+import {effectPlaceMatters,effectPlaceSign,effectPlaceAbout} from './board-effects.js'
 
 function* groups(n,k,start=0,picked=[]){
   if(k===0){yield picked;return}
@@ -82,7 +83,20 @@ export function choices(m,deck,want){
       for(let i=0;i<32 && places.length<m.count;i++){
         if(!(m.field_mask & (1<<i))) places.push({player:i>>4,location:(i&8)?8:4,sequence:i%8})
       }
-      return [make('Strefa '+places.map(x=>x.sequence+1).join(', '),{places})]
+      const out=[make('Strefa '+places.map(x=>x.sequence+1).join(', '),{places})]
+      // Inne strefy potworów tylko przy karcie z warunkiem strzałek i tylko, gdy zmieniają układ wskazań; pierwsza wolna
+      // strefa zostaje opcją 0, więc zapisane linie (picks) i linie innych talii się nie zmieniają.
+      const zones=m.place_zones,code=m.place_card,first=places[0]
+      if(m.count!==1||!zones||!code||!first||first.player!==0||first.location!==4||!effectPlaceMatters(zones,code,card))return out
+      const seen=new Set([effectPlaceSign(zones,code,first.sequence,card)])
+      for(let seq=first.sequence+1;seq<7;seq++){
+        if(m.field_mask&(1<<seq))continue
+        const sign=effectPlaceSign(zones,code,seq,card)
+        if(seen.has(sign))continue
+        seen.add(sign)
+        out.push(make('Strefa '+(seq+1),{places:[{player:0,location:4,sequence:seq}]}))
+      }
+      return out
     }
     case M.SELECT_POSITION:{
       const position=[1,4,8,2].find(x=>x&m.positions)
@@ -136,6 +150,13 @@ export function choices(m,deck,want){
     }
     default:return []
   }
+}
+// Opis opcji wyboru strefy dla gracza (części: strefa, wskazujące ją Linki, ile wskaże karta z warunkiem strzałek);
+// null, gdy strefa nie wpływa na układ wskazań. Etykieta opcji zostaje „Strefa N”, bo trafia do zapisanych linii.
+export function placeAbout(m,c,who=0){
+  const places=c.response?.places,p=places?.[0]
+  if(m.type!==M.SELECT_PLACE||places?.length!==1||p.player!==who||p.location!==4||!m.place_zones||!m.place_card||!effectPlaceMatters(m.place_zones,m.place_card,card))return null
+  return effectPlaceAbout(m.place_zones,m.place_card,p.sequence,card,name)
 }
 // Pole zapisane przed zapisem stref (board.zones) porównujemy bez nich.
 const unzoned=x=>{const {zones,...rest}=x;return rest}

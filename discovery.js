@@ -4,6 +4,7 @@ import {run} from './engine.js'
 import {card} from './cards.js'
 import {value as boardValue,fieldValue} from './evaluate.js'
 import {optionKey,repeatsOrder,distinct,position} from './deep-options.js'
+import {effectPlaceMatters,effectPlaceValue} from './board-effects.js'
 import {createHash} from 'node:crypto'
 
 export const fingerprint=line=>createHash('sha256').update(JSON.stringify([line.steps,line.board])).digest('hex')
@@ -55,6 +56,11 @@ export function priority(m,c,b){
     return r.yes===accept?7:2
   }
   if(m.type===M.SELECT_OPTION)return r.index===1?6:5
+  if(m.type===M.SELECT_PLACE){
+    // Strefa przy karcie z warunkiem strzałek: najpierw ta, w której takie karty wskazują więcej potworów.
+    const p=r.places?.length===1?r.places[0]:null
+    return p&&p.player===0&&p.location===4&&m.place_zones&&m.place_card&&effectPlaceMatters(m.place_zones,m.place_card,card)?5+effectPlaceValue(m.place_zones,m.place_card,p.sequence,card):5
+  }
   if(m.type===M.SELECT_CARD||m.type===M.SELECT_UNSELECT_CARD){
     if(r.index===null)return 9
     const selected=m.selects??m.select_cards
@@ -124,6 +130,7 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
             const used=new Set([next.label])
             for(const {c,value} of ranked.slice(1)){
               if(used.has(c.label)){cut++;continue}
+              if(m.type===M.SELECT_PLACE&&value<ranked[0].value){cut++;continue}
               used.add(c.label)
               const valueAtFork=0.25*score(current)+value-ranked[0].value+0.25*value-0.01*steps.length
               // Explore a lower cost before high-resource boards crowd out numeric forks.
@@ -309,7 +316,8 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
           const where=place+'|'+since.join('>')
           options.forEach((x,i)=>{
             if(i===0)return
-            if(i>alternatives||repeatsOrder(m,x.c)){cut++;return}
+            // Strefa gorsza dla kart z warunkiem strzałek (mniej wskazywanych potworów) nie jest gałęzią solvera.
+            if(i>alternatives||repeatsOrder(m,x.c)||m.type===M.SELECT_PLACE&&x.value<options[0].value){cut++;return}
             // Branches of the seed are tried from its end backwards (endings first), and the
             // ranking that would have chosen otherwise than the seed earns them nothing.
             const seeded=open&&steps.length<prefix.length,gap=x.value-options[0].value

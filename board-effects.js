@@ -23,6 +23,46 @@ export function effectLayout(slots,lookup){
  if(!slots.some(c=>c&&!(c.position&10)&&effectLayoutCard(lookup(c.code))))return null
  return slots.map(c=>c?c.code:0)
 }
+const effectMarks=(zones,lookup)=>zones.map(id=>{const c=id?lookup(id):null;return c&&c.type&0x4000000?c.link_marker||0:0})
+// Wybór strefy (SELECT_PLACE): czy przy tym układzie stref (7 kodów albo 0) i karcie `code` liczy się strefa, czyli
+// stawiamy kartę z warunkiem strzałek albo taka karta już stoi na polu.
+export function effectPlaceMatters(zones,code,lookup){
+ return effectLayoutCard(lookup(code))||zones.some(id=>id&&effectLayoutCard(lookup(id)))
+}
+// Układ po postawieniu karty code w strefie seq: dla każdej karty z warunkiem strzałek ile potworów wskazuje (to), ilu jest
+// z nią wzajemnie zlinkowanych (co) i ile wskazywanych stref zostaje wolnych (free).
+function effectPlaceState(zones,code,seq,lookup){
+ const z=zones.slice(0,7);z[seq]=code
+ const marks=effectMarks(z,lookup),out=[]
+ z.forEach((id,s)=>{
+  if(!id||!effectLayoutCard(lookup(id)))return
+  const to=effectLinkTargets(s,marks[s])
+  out.push({id,to:to.filter(t=>z[t]).length,co:to.filter(t=>marks[t]&&effectLinkTargets(t,marks[t]).includes(s)).length,free:to.filter(t=>!z[t]).length})
+ })
+ return out
+}
+// Podpis układu: ten sam podpis = strefy równoważne.
+export function effectPlaceSign(zones,code,seq,lookup){
+ return effectPlaceState(zones,code,seq,lookup).map(x=>[x.id,x.to,x.co,x.free].join(':')).sort().join('|')
+}
+// Ocena strefy dla kolejności opcji solvera: wskazywane i wzajemnie zlinkowane potwory, trochę za wolne wskazywane strefy.
+export function effectPlaceValue(zones,code,seq,lookup){
+ return effectPlaceState(zones,code,seq,lookup).reduce((n,x)=>n+x.to+x.co+0.25*x.free,0)
+}
+const effectMonsters=n=>n===1?'1 potwora':n>=2&&n<=4?n+' potwory':n+' potworów'
+// Czytelny opis strefy do wyboru (lista części): która to strefa, które Linki ją wskazują i ile potworów wskaże każda karta z warunkiem strzałek.
+export function effectPlaceAbout(zones,code,seq,lookup,name){
+ const z=zones.slice(0,7);z[seq]=code
+ const marks=effectMarks(z,lookup)
+ const by=z.map((id,s)=>id&&s!==seq&&marks[s]&&effectLinkTargets(s,marks[s]).includes(seq)?name(id):null).filter(Boolean)
+ const parts=['Strefa '+(seq>4?'Extra Monster Zone '+(seq===5?'lewa':'prawa'):'potworów '+(seq+1)),by.length?'wskazywana przez '+by.join(', '):'niewskazywana przez Link']
+ z.forEach((id,s)=>{
+  if(!id||!effectLayoutCard(lookup(id)))return
+  const to=effectLinkTargets(s,marks[s]),co=to.filter(t=>marks[t]&&effectLinkTargets(t,marks[t]).includes(s)).length
+  parts.push(name(id)+' wskaże '+effectMonsters(to.filter(t=>z[t]).length)+(/\bco-linked\b/i.test(lookup(id).text||'')?', wzajemnie zlinkowane: '+co:''))
+ })
+ return parts
+}
 // Strzałki potworów pola: numer potwora w frame.monsters → {seq,to (ile potworów wskazuje),max (ile stref wskazuje),co (ilu
 // wzajemnie zlinkowanych)}. Strefy z board.zones albo z układu etapu odtwarzacza (frame.m); null, gdy ich nie znamy.
 export function effectLinks(frame,lookup){
