@@ -52,8 +52,9 @@ export function careful(state,info,memory,view){
 }
 // Jedna gra do rozstrzygnięcia albo limitu tur. onState dostaje każdy stan, który zobaczyłby gracz.
 // shuffle: wersja tasowania (trials.js); 1 = rozdania jak w testach i dawnych pomiarach, pomiary z wiersza poleceń grają SHUFFLE (2).
-export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,policy=choose,onState,first='ai',shuffle=1}){
-  const game=createTraining({ai:decks[ai]??ai,player:decks[player]??player,seed,library:lines,turns,first,shuffle})
+// untimed: przeszukiwania AI kończy limit rozgrywek, nie zegar (powtarzalne testy).
+export function playGame({ai,player,seed,lines=library(ai),turns=TURN_LIMIT,policy=choose,onState,first='ai',shuffle=1,untimed=false}){
+  const game=createTraining({ai:decks[ai]??ai,player:decks[player]??player,seed,library:lines,turns,first,shuffle,untimed})
   const memory={}
   let decisions=0
   try{

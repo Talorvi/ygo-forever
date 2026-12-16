@@ -275,7 +275,8 @@ test('Pełne gry: sześć pojedynków kończy się wynikiem, AI gra linie z bibl
   assert.deepEqual([t.games,t.stopped,t.result,t.limit,t.unhandled,t.issues],[6,0,6,0,{},[]])
   assert.ok(t.lateLines>0&&t.turns>12)
   // To samo ziarno i ta sama polityka gracza dają ten sam przebieg.
-  const run=()=>{const r=playGame({ai:'toon',player:'demo',seed:5});return [r.info,r.log,r.lines.map(l=>[l.turn,l.executed,l.end]),r.replies]}
+  // untimed: przeszukiwania kończy limit rozgrywek, nie zegar, więc powtarzalność nie zależy od obciążenia maszyny.
+  const run=()=>{const r=playGame({ai:'toon',player:'demo',seed:5,untimed:true});return [r.info,r.log,r.lines.map(l=>[l.turn,l.executed,l.end]),r.replies]}
   assert.deepEqual(run(),run())
 })
 for(const first of ['ai','player'])test('Pełna gra: gracz nie dostaje kart, które AI trzyma w ręce albo zakryte, przez wszystkie tury • zaczyna '+first,()=>{
@@ -550,7 +551,7 @@ test('Profil talii i dobór strategii: z listy kart i biblioteki, z uzasadnienie
 test('Nowe AI w silniku: w turze 1 bez linii rozwija pole przeszukiwaniem, po turze 1 gra więcej decyzji z linii niż polityka 3edfd53',()=>{
   // Talia bez linii w bibliotece: stara polityka tylko kończy turę 1, nowe AI szuka od bieżącego stanu i coś zagrywa.
   const turn1=baseline=>{
-    const game=createTraining({ai:player,player:demo,seed:3,library:[],turns:1,baseline})
+    const game=createTraining({ai:player,player:demo,seed:3,library:[],turns:1,baseline,untimed:true})
     try{
       let state=game.step()
       while(state.status==='reaction')state=game.answer(state.options.find(o=>o.pass).id)
@@ -582,9 +583,10 @@ test('Nowe AI w silniku: w turze 1 bez linii rozwija pole przeszukiwaniem, po tu
 const BARONNE=84815190,DARK_HOLE=53129443,POT=55144522,CELTIC=91152256,SOLEMN=41420027,JAMMER=77414722,REBORN=83764718
 const waryAi={main:[DARK_HOLE,POT,CELTIC,CELTIC,CELTIC,CELTIC,CELTIC],extra:[]}
 const openNegate={code:BARONNE,player:1,location:4,sequence:2,position:1}
-// Tura 1 AI. answer: którą opcję wybiera gracz w oknie reakcji (domyślnie pas).
+// Tura 1 AI. answer: którą opcję wybiera gracz w oknie reakcji (domyślnie pas). untimed: sprawdzenia i przeszukiwania kończy limit
+// kopii i rozgrywek, nie zegar, więc porównania przebiegów i liczby rozgrywek nie zależą od obciążenia maszyny.
 function waryTurn({wary,placed=[openNegate],deck=Array(20).fill(CELTIC),seed=7,answer=()=>null}){
-  const game=createTraining({ai:waryAi,player:{main:deck,extra:[]},seed,library:[],turns:1,wary,placed})
+  const game=createTraining({ai:waryAi,player:{main:deck,extra:[]},seed,library:[],turns:1,wary,placed,untimed:true})
   try{
     game.begin()
     const hand=game.peek().hand,offered=new Set()
@@ -841,6 +843,8 @@ test('Mind Scan w treningu: gracz dostaje pytanie o nazwę, silnik przyjmuje dek
 })
 
 // Budowanie pola w turze AI: wybór linii po wartości pola z kopii pojedynku, granie do wyczerpania i limit czasu liczony z czasu myślenia.
+// untimed: przeszukiwania kończy limit rozgrywek i decyzji, nie zegar ścienny, więc wynik nie zależy od obciążenia maszyny;
+// przerwy między krokami idą po zegarze wirtualnym (now), który stoi w trakcie decyzji AI.
 // Ręka AI w ziarnie 22 zawiera Tri-Brigade Fraktall; gracz pasuje. Interakcje liczone z samego pola (bez ręki AI).
 const fieldCount=board=>boardEffects({...board,hand:[]},card).interactions.length
 function fraktallLines(){
@@ -857,7 +861,7 @@ function fraktallLines(){
   return {manual,solver}
 }
 function buildTurn(library,more={},onStep){
-  const game=createTraining({ai,player,seed:22,library,...more})
+  const game=createTraining({ai,player,seed:22,library,untimed:true,...more})
   try{
     let state=game.begin()
     for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported';n++){
@@ -886,9 +890,9 @@ test('Budowanie pola: z ręką z Tri-Brigade Fraktall AI kończy turę 1 polem n
 })
 test('Budowanie pola: przerwy między pokazanymi krokami (animacje, czekanie na gracza) nie skracają tury AI',()=>{
   const {manual}=fraktallLines()
-  // Wstrzyknięty zegar: każdy pokazany krok trwa na nim 2 s, więc tura zajmuje kilka minut, a limit czasu tury to 6,5 s czasu myślenia.
+  // Zegar wirtualny: każdy pokazany krok trwa na nim 2 s, więc tura zajmuje kilka minut, a limit czasu tury to 6,5 s czasu myślenia.
   let skew=0
-  const now=()=>Date.now()+skew
+  const now=()=>skew
   const quick=buildTurn([manual])
   const slow=buildTurn([manual],{now},()=>{skew+=2000})
   assert.equal(slow.cut,false)
@@ -903,7 +907,7 @@ test('Budowanie pola: przerwy między pokazanymi krokami (animacje, czekanie na 
 test('Budowanie pola na talii Toon (ziarna 10 i 13): przerwy między krokami nie zmieniają pola, a pole po turze nie jest gorsze niż po ukończonej pierwszej linii',()=>{
   const toon=decks.toon,lines=library('toon')
   const turn=(seed,more={},onStep)=>{
-    const game=createTraining({ai:toon,player:decks.demo,seed,library:lines,first:'ai',...more})
+    const game=createTraining({ai:toon,player:decks.demo,seed,library:lines,first:'ai',untimed:true,...more})
     try{
       let state=game.begin(),first=null
       for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported';n++){
@@ -918,7 +922,7 @@ test('Budowanie pola na talii Toon (ziarna 10 i 13): przerwy między krokami nie
   }
   for(const seed of [10,13]){
     let skew=0
-    const quick=turn(seed),slow=turn(seed,{now:()=>Date.now()+skew},()=>{skew+=2000})
+    const quick=turn(seed),slow=turn(seed,{now:()=>skew},()=>{skew+=2000})
     assert.deepEqual(quick.state,{status:'handed',issue:null})
     assert.ok(quick.first!=null,'ziarno '+seed+': pierwsza linia nieukończona')
     assert.deepEqual([slow.cut,slow.field],[false,quick.field],'ziarno '+seed)
@@ -945,7 +949,7 @@ test('Podsumowanie tury AI w przebiegu: liczba interakcji pola i najlepsza znana
 // Plan tury na całej ręce: tura 1 AI na talii Fraktall z biblioteką (linie solvera i linia ręczna), do początku tury gracza.
 function planTurn(more={},interrupt=false){
   const {manual,solver}=fraktallLines()
-  const game=createTraining({ai,player,seed:22,library:[...solver,manual],turns:2,...more}),seen=[]
+  const game=createTraining({ai,player,seed:22,library:[...solver,manual],turns:2,untimed:true,...more}),seen=[]
   try{
     let state=game.begin(),used=false
     for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported'&&game.info().turn<2;n++){
@@ -990,7 +994,8 @@ test('Plan tury na całej ręce: jedna sekwencja z linią gracza na czele, pole 
 })
 test('Plan tury na całej ręce: po odpowiedzi gracza AI przelicza plan od bieżącego stanu i gra dalej, a wpisy o planie nie zdradzają ukrytych kart',()=>{
   const calls=[]
-  const cut=planTurn({notify:m=>calls.push(m)},true)
+  // Na zegarze: test sprawdza budżet czasu myślenia przeliczenia planu (reszta budżetu tury), a przy zatrzymanym zegarze reszta jest pełna.
+  const cut=planTurn({notify:m=>calls.push(m),untimed:false},true)
   assert.ok(cut.used,'gracz nie dostał okna z Ash Blossom')
   assert.deepEqual(calls.map(c=>c.again),[false,true])
   assert.ok(calls[1].ms>=500&&calls[0].ms+calls[1].ms<=6500)

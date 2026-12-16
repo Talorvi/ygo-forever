@@ -390,9 +390,10 @@ const NO_LINE={key:null,opening:[],picks:[]}
 // 8 rozgrywek na 40 decyzji, limit czasu tury liczony zegarem od początku tury), do porównań.
 // now: zegar w ms (domyślnie systemowy); testy wstrzykują własny, żeby symulować przerwy między decyzjami.
 // whole: tura budowania pola zaczyna się od planu na całej ręce (draft); notify({kind:'plan',ms,again}): sygnał tuż przed planowaniem.
-// untimed: przeszukiwania kończy tylko limit rozgrywek i decyzji, a zegar stoi (powtarzalne testy niezależne od zegara ściennego).
+// untimed: przeszukiwania kończy tylko limit rozgrywek i decyzji, a zegar stoi (powtarzalne testy niezależne od zegara ściennego);
+// wstrzyknięty now zostaje wtedy zegarem czasu myślenia (testy przerw między krokami na zegarze wirtualnym).
 function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true}){
-  if(untimed)now=()=>0
+  if(untimed&&now===Date.now)now=()=>0
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
   let drafted=false,replan=false
@@ -1604,7 +1605,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // placed: scenariusz startowy, karty położone w strefach przed rozdaniem [{code, player (0 AI, 1 gracz), location, sequence, position}].
 // whole (domyślnie włączone): tura budowania pola zaczyna się od planu na całej ręce (false: linia, potem dogrywanie, do porównań).
 // notify({kind:'plan',ms,again}): wywoływane tuż przed planowaniem tury, żeby interfejs mógł to pokazać, zanim worker zacznie liczyć.
-// untimed: przeszukiwania AI kończy tylko limit rozgrywek i decyzji (testy powtarzalne niezależnie od zegara).
+// untimed: przeszukiwania AI kończy tylko limit rozgrywek i decyzji (testy powtarzalne niezależnie od zegara); now podany razem
+// z untimed jest zegarem wirtualnym czasu myślenia (bez niego zegar stoi).
 // shuffle: wersja tasowania talii z ziarna (trials.js). 1 (domyślnie): rozdania jak dotąd, te same dla tych samych ziaren
 // w testach i zapisanych pomiarach; 2: rzetelne tasowanie dla nowych treningów i pomiarów (studio-worker.js, sim-duel.js).
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
