@@ -16,6 +16,21 @@ export function originShort(l){
  return ({manual:'ręczna',import:'import pliku',text:'import tekstu',variant:'wariant solvera',goal:'cel'})[l?.source?.kind]||'solver'
 }
 export function isOwn(l){return !!(l?.source&&l.picks)}
+// Linia „do końca tury” (wariant metody 1.3): pole `end` to indeks decyzji „Zakończ turę” w picks, przedostatni etap
+// (phase 'end') niesie decyzje End Phase, ostatni to pole po End Phase.
+export function isEndLine(l){return Number.isInteger(l?.end)&&Array.isArray(l.picks)&&l.end<l.picks.length}
+// Część Main Phase takiej linii w formacie zwykłej linii, dla zadań prowadzących grę dalej z Main Phase
+// (tura 3, presja, sondy, ranking, warianty, biblioteka AI). Zwykłą linię oddaje bez zmian.
+export function mainLine(l){
+ if(!isEndLine(l))return l
+ const {end,...rest}=l
+ const out={...rest,picks:l.picks.slice(0,end)}
+ if(Array.isArray(l.frames)&&l.frames.length>1){
+   const {phase,...last}=l.frames.at(-2)
+   out.frames=[...l.frames.slice(0,-2),{...last,moves:[],...(last.notes?{notes:[]}:{}),...(last.quizzes?{quizzes:[]}:{})}]
+ }
+ return out
+}
 function cleanText(s,max){return typeof s==='string'?s.replace(/\s+/g,' ').trim().slice(0,max):''}
 // Notatki gracza: [[numer kroku, tekst]], rosnąco, bez pustych.
 export function cleanRemarks(list,limit=Infinity){
@@ -33,7 +48,7 @@ export function listFile(deck,title,lines){
  const known=new Set([...deck.main,...deck.extra])
  const flat=x=>[...new Set(x.filter(id=>known.has(id)))]
  return {app:'TCG Explorer',kind:'lines',version:2,deck:{title:cleanText(title,120),main:deck.main,extra:deck.extra},
-   lines:lines.filter(l=>l.picks).map(l=>{
+   lines:lines.filter(l=>l.picks).map(mainLine).map(l=>{
      const end=l.frames.at(-1),name=cleanText(l.title,120)
      return {key:l.key,...(name?{name}:{}),origin:l.source?.kind||'solver',opening:l.opening,picks:l.picks,moves:l.frames.flatMap(f=>f.moves),
        cards:flat(l.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]).filter(Boolean)),
@@ -43,7 +58,9 @@ export function listFile(deck,title,lines){
 }
 export function isManual(l){return !!l?.tags?.includes('manual')}
 // Plik linii do eksportu i importu: ręka, wybory i etykiety etapów do kontroli. Resztę odtwarza silnik.
-export function lineFile(deck,l){
+export function lineFile(deck,line){
+ // Plik linii to zapis dla „Własnego combo”, które kończy w Main Phase: linia do końca tury idzie bez etapu End Phase.
+ const l=mainLine(line)
  return {app:'TCG Explorer',kind:'line',version:1,key:l.key,origin:lineOrigin(l)||'znaleziona przez solver',opening:l.opening,picks:l.picks,
    ...(l.title?{name:l.title}:{}),...(l.remarks?{remarks:cleanRemarks(l.remarks)}:{}),
    frames:l.frames.map(f=>({moves:f.moves})),deck:{main:deck.main,extra:deck.extra}}

@@ -34,6 +34,8 @@ export function pickFields(lines,lookup,{limit=FIELDS,boss=BOSS_FIELDS,usable=()
   for(const l of lines){
     const keys=fieldKeys(l.board),k=keys.join(),group=layouts.get(k)
     if(!group)layouts.set(k,{keys,best:l})
+    // Linie do końca tury (pole `end`): to samo pole z gorszą ręką po End Phase nie wypiera lepszej linii tylko dlatego, że jest krótsze.
+    else if(group.best.end!=null&&l.value<group.best.value)continue
     else if(l.actions<group.best.actions||l.actions===group.best.actions&&l.steps.length<group.best.steps.length)group.best=l
   }
   const groups=[...layouts.values()],chosen=[],rest=[]

@@ -242,3 +242,25 @@ await assert.rejects(async()=>send({type:'goal',scope:'solo',budget:3,goal:{mons
 await assert.rejects(async()=>send({type:'goal',scope:'solo',budget:2,goal:{cards:[]}}),/żadnego wymagania/)
 await assert.rejects(async()=>send({type:'goal',scope:'x',budget:2,goal:{monsters:1}}),/Nieznany zakres/)
 console.log('Droga do celu OK',{decyzje:goalOne[0].result.decisions,rozgrywki:goalOne[0].result.runs,solo:goalAll.filter(m=>m.result.reached).length+'/25',pary:goalWith.length})
+// Wariant „1.3 • do końca tury”: linia z etapem End Phase, w którym efekt z cmentarza wyszukuje kartę.
+results.length=0
+await send({type:'parse',ydk:read('branded.ydk')})
+const brandedDeck=results.at(-1).deck,WHITE_DRAGON=73819701,MERCOURIER=19096726
+const endIndex=[...new Set(brandedDeck.main)].indexOf(WHITE_DRAGON)
+assert.ok(endIndex>=0)
+await send({type:'job',index:endIndex,scope:'solo',budget:2,deep:true})
+assert.ok(results.at(-1).lines.length&&results.at(-1).lines.every(l=>l.end===undefined&&l.frames.every(f=>!f.phase)))
+await send({type:'job',index:endIndex,scope:'solo',budget:2,deep:true,end:true,simulate:true})
+const ended=results.at(-1)
+assert.deepEqual(ended.coverage.issues,[])
+assert.ok(ended.lines.length&&ended.lines.every(l=>Number.isInteger(l.end)&&l.frames.at(-2).phase==='end'&&l.picks.length>l.end))
+const endLine=ended.lines.find(l=>l.frames.at(-1).hand.includes(MERCOURIER))
+assert.ok(endLine,'efekt End Phase dodaje Tri-Brigade Mercourier do ręki')
+assert.ok(!endLine.frames.at(-2).hand.includes(MERCOURIER)&&endLine.frames.at(-2).moves.length)
+// tura 3 liczona z części Main Phase tej linii; opisy kroków odtwarzają całą linię razem z End Phase
+assert.ok(ended.lines.every(l=>Number.isInteger(l.next.options)))
+await send({type:'followup',line:endLine})
+assert.deepEqual(results.at(-1).next,endLine.next)
+await send({type:'describe',lines:[{opening:endLine.opening,picks:endLine.picks,end:endLine.end,frames:endLine.frames.map(f=>({moves:f.moves}))}]})
+assert.deepEqual(results.at(-1).rows[0].notes,endLine.frames.map(f=>f.notes))
+console.log('Do końca tury OK',{linie:ended.lines.length,etapy:endLine.frames.length-1,endPhase:endLine.frames.at(-2).moves})

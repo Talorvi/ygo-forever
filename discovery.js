@@ -1,5 +1,5 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
-import {choices,equal,cutIssue} from './decisions.js'
+import {choices,equal,cutIssue,END_STEP,canEnd} from './decisions.js'
 import {run} from './engine.js'
 import {card} from './cards.js'
 import {value as boardValue,fieldValue} from './evaluate.js'
@@ -68,8 +68,8 @@ export function priority(m,c,b){
   }
   return 5
 }
-export function discover(deck,opening,{budget=10,width=4,depth,settings,variants=false,optimize=true,method}={}){
-  if(method==='deep')return deepen(deck,opening,{budget,depth,settings,variants})
+export function discover(deck,opening,{budget=10,width=4,depth,settings,variants=false,optimize=true,method,endTurn=false}={}){
+  if(method==='deep')return deepen(deck,opening,{budget,depth,settings,variants,endTurn})
   depth??=128
   const boards=new Map(),seen=new Set(),issues=new Set()
   // Only an identical decision history in this search may reuse a result.
@@ -184,7 +184,7 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
 // reaches a position already played on from stops there, and a choice that
 // failed in one place stands lower wherever the same prompt returns.
 // Nothing here names a card, a deck or a sequence.
-export const DEEP_RUNS=8,DEEP_DEPTH=512
+export const DEEP_RUNS=8,DEEP_DEPTH=512,END_DEPTH=96
 const HINT_TOGRAVE=504n
 const outcome=b=>boardValue(b)+0.1*score(b)
 function deepPriority(m,c,b,hint){
@@ -206,11 +206,17 @@ function deepPriority(m,c,b,hint){
 // `run`, `outcome`, `runs`, `deadline`: the training AI searches from a duel in progress with its own
 // runner (a replayed duel instead of an empty-field turn 1), its own outcome, an exact playout count and a time limit.
 // `until`: asked before each playout; the search ends when it answers true (the goal search stops soon after its goal is met).
-export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until}={}){
+// `endTurn` (the variant "1.3 • do końca tury"): a playout that has nothing left in Main Phase 1 goes on to the End
+// Phase (turn 1 has no Battle Phase) and its End Phase prompts are decisions like any other, branch points included,
+// until the opponent's turn begins. Its outcome and its line are the board after the End Phase (`end`: the index of
+// the step that leaves the Main Phase), so cards waiting for the End Phase count for what they then give. When the
+// playout passed a better Main Phase board than the one it ended on, the turn is also ended from that board (one
+// more run, not counted in the limit). No text of any card is read for this.
+export function deepen(deck,opening,{budget=10,depth,settings,variants=false,seed,onRun,run:start=run,outcome:rate=outcome,runs:exact,deadline,until,endTurn=false}={}){
   depth??=DEEP_DEPTH
   const limit=exact??budget*DEEP_RUNS,alternatives=2+Math.floor(Math.log2(Math.max(2,limit)))
   const boards=new Map(),seen=new Set(),issues=new Set(),groups=new Map()
-  const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0,merged:0}
+  const stats={prefixHits:0,positions:0,revisits:0,resumed:0,deepest:0,outcome:0,merged:0,...(endTurn?{finishes:0}:{})}
   // Learned within this search only, per prompt and option, wherever the prompt
   // returns: a choice that raised the outcome as the single change to a playout
   // is preferred by later playouts; one that did not is branched to later.
@@ -218,6 +224,8 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
   // Positions already played on from, and how often each decision was reopened.
   const states=new Map(),decisions=new Map()
   const seedPlaces=new Map(),shortcuts=[]
+  // endTurn: positions the turn has been ended from, with the outcome.
+  const finished=new Map()
   let runs=0,cut=0,visits=0
   // One playout: follow `prefix`, then the top-ranked option to the end.
   // `open`: the prefix is the seed, so its own decisions are branch points too.
@@ -225,19 +233,30 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     runs++
     const steps=[],forks=[],trail=[],used=[]
     let current,active=0,place='',since=[],hint,chain=0,best=-Infinity,bestAt=0,bestKey='',joined
+    // endTurn: the step that left the Main Phase, the board when the turn ended, the rating of the last Main Phase board and the place of the best.
+    let endAt=-1,final=null,lastQ=-Infinity,peakPlace=''
+    // endTurn: the same for the value that ranks the lines (fieldValue), which may prefer another board than the search does.
+    let topV=-Infinity,topAt=0,topPlace='',lastV=-Infinity
     const sign=(m,c)=>m.type+'|'+c.label+'|'+(m.type===M.SELECT_IDLECMD?'':chain)
     try{
       start(deck,opening,(m,snapshot,extra,layout)=>{
+        if(!m){final=snapshot();return}
         const idle=m.type===M.SELECT_IDLECMD
         if(idle||!current)current=snapshot()
-        const available=steps.length<depth?choices(m,deck):[]
+        const room=endAt<0?depth:depth+END_DEPTH
+        const available=steps.length<room?choices(m,deck):[]
         if(available.cut)issues.add(cutIssue(m))
         if(idle&&active){
           visits++
           const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current)
           const q=rate(current)
-          if(q>best){best=q;bestAt=steps.length;bestKey=key}
-          if(steps.length>=prefix.length){
+          lastQ=q
+          if(q>best){best=q;bestAt=steps.length;bestKey=key;peakPlace=''}
+          if(endTurn){
+            lastV=fieldValue(current)
+            if(lastV>topV){topV=lastV;topAt=steps.length;topPlace=''}
+          }
+          if(!endTurn&&steps.length>=prefix.length){
             const line={board:current,steps:steps.slice(),actions:active,score:score(current),value:fieldValue(current)}
             const old=boards.get(key)
             if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
@@ -256,15 +275,25 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
             if(at>steps.length)shortcuts.push({steps:steps.slice(),at})
             return
           }
-          trail.push({place,q:active?rate(current):-Infinity,key:JSON.stringify(current)})
+          trail.push({place,q:active?rate(current):-Infinity,key:JSON.stringify(current),at:steps.length,v:endTurn&&active?lastV:-Infinity})
+          if(bestAt===steps.length&&!peakPlace)peakPlace=place
+          if(topAt===steps.length&&!topPlace)topPlace=place
           if(open&&steps.length<=prefix.length)seedPlaces.set(place,steps.length)
         }
-        if(steps.length>=depth){cut++;return}
+        let next=prefix[steps.length]
+        // endTurn: with nothing left in the Main Phase (or at its decision limit, or where the prefix says so) the turn ends.
+        if(endTurn&&endAt<0&&canEnd(m)&&(next?equal(next,END_STEP):!available.length)){
+          endAt=steps.length
+          since.push('end')
+          steps.push(END_STEP)
+          hint=undefined
+          return END_STEP.response
+        }
+        if(steps.length>=room){cut++;return}
         if(!available.length){
           if(!idle)issues.add('Brak obsługi: '+(M[m.type]??m.type))
           return
         }
-        let next=prefix[steps.length]
         if(next&&!available.some(c=>equal(c,next)))throw Error('Rozbieżność prefiksu')
         if(!next||open){
           const ranked=available.map(c=>({c,value:deepPriority(m,c,current,hint)+(learned.get(sign(m,c))||0)})).sort((a,b)=>b.value-a.value)
@@ -292,7 +321,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         steps.push(next)
         hint=undefined
         return next.response
-      },{...settings,onMessages:ms=>{
+      },{...settings,...(endTurn?{stopOnTurn:1}:{}),onMessages:ms=>{
         settings?.onMessages?.(ms)
         for(const m of ms){
           if(m.type===M.HINT&&m.hint_type===3&&m.player===0)hint=m.hint
@@ -304,16 +333,34 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
       }})
     }catch(e){issues.add(e.message)}
     stats.deepest=Math.max(stats.deepest,steps.length)
+    // endTurn: the only rated board is the one the turn ended on; the best Main Phase board passed is kept as `peak`.
+    const peak={q:best,at:bestAt,place:peakPlace,last:lastQ},top={q:topV,at:topAt,place:topPlace,last:lastV,known:joined?.top??-Infinity}
+    if(endTurn){
+      best=-Infinity;bestAt=0;bestKey=''
+      for(const t of trail)t.q=-Infinity
+      if(final&&active){
+        const key=JSON.stringify(variants?[final,steps.map(s=>s.label)]:final)
+        const line={board:final,steps:steps.slice(),actions:active,score:score(final),value:fieldValue(final),end:endAt}
+        const old=boards.get(key)
+        if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
+        seen.add(fingerprint(line))
+        best=rate(final);bestAt=endAt;bestKey=JSON.stringify(final)
+      }
+    }
     // What each position of this playout led to, for playouts that join it later.
     let tail=joined?.tail??-Infinity,tailKey=joined?.key??''
+    if(endTurn&&best>tail){tail=best;tailKey=bestKey}
+    let topTail=top.known
     for(let i=trail.length-1;i>=0;i--){
       const t=trail[i]
       if(t.q>=tail){tail=t.q;tailKey=t.key}
-      if(!states.has(t.place))states.set(t.place,{tail,key:tailKey})
+      if(t.v>topTail)topTail=t.v
+      if(!states.has(t.place))states.set(t.place,endTurn?{tail,key:tailKey,top:topTail}:{tail,key:tailKey})
     }
     if(joined&&joined.tail>best){best=joined.tail;bestAt=steps.length;bestKey=joined.key}
     if(best>stats.outcome)stats.outcome=best
-    return {steps,forks,best,bestAt,bestKey,joined:!!joined}
+    if(endTurn&&endAt>=0)for(const p of [peak,top])if(p.at===endAt&&p.place&&!finished.has(p.place))finished.set(p.place,{best,key:bestKey})
+    return {steps,forks,best,bestAt,bestKey,joined:!!joined,peak,top,endAt,trail}
   }
   // Rozgrywka, która nie doszła do ocenianego pola (np. zagrała kartę przed Main Phase i została bez opcji),
   // liczy się jak puste pole; inaczej żadne jej rozwidlenie nie zostałoby wybrane.
@@ -322,6 +369,29 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
   while(prefix&&runs<limit&&!(deadline&&runs&&Date.now()>deadline)&&!until?.()){
     const r=play(prefix,!!seed&&runs===0)
     onRun?.(runs,limit)
+    // endTurn: the playout went past its best Main Phase board (best for the search, or best in the ranking of
+    // lines), or stopped at a known position that led to less than that board: end the turn from that board too
+    // (once per position). The playout then stands for the best of its ends, and so do the positions before that board.
+    const extras=[]
+    if(endTurn)for(const p of [r.peak,r.top]){
+      if(!p.place)continue
+      let done=finished.get(p.place)
+      if(!done&&(r.endAt<0?p.q>(p===r.peak?r.best:p.known)+1e-9:r.endAt>p.at&&p.q>p.last+1e-9)){
+        const extra=play([...r.steps.slice(0,p.at),END_STEP])
+        runs--
+        stats.finishes++
+        extras.push(extra)
+        done={best:extra.best,key:extra.bestKey}
+        finished.set(p.place,done)
+      }
+      if(done&&done.best>r.best){
+        r.best=done.best;r.bestAt=p.at;r.bestKey=done.key
+        for(const t of r.trail)if(t.at<=p.at){
+          const s=states.get(t.place)
+          if(s&&done.best>s.tail){s.tail=done.best;s.key=done.key}
+        }
+      }
+    }
     if(origin){
       const gain=known(r.best)-known(origin.line.best)
       if(gain>0.05)learned.set(origin.sign,Math.min(6,(learned.get(origin.sign)||0)+Math.min(3,gain)))
@@ -330,15 +400,17 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
       x.lost+=gain>0.05?0:Math.max(1,-gain)
       failed.set(origin.sign,x)
     }
-    if(!groups.has(r.bestKey))groups.set(r.bestKey,{spawned:0})
-    const line={steps:r.steps,best:r.best,bestAt:r.bestAt,group:groups.get(r.bestKey)}
-    // A playout that rejoined a known position only repeats the branches of the one it joined,
-    // unless neither has reached a rated board: then its own decisions are the only way on.
-    if(!r.joined||!(r.best>-Infinity))for(const f of r.forks){
-      f.line=line
-      if(!decisions.has(f.where))decisions.set(f.where,{tried:0})
-      f.node=decisions.get(f.where)
-      pool.push(f)
+    for(const x of [r,...extras]){
+      if(!groups.has(x.bestKey))groups.set(x.bestKey,{spawned:0})
+      const line={steps:x.steps,best:x.best,bestAt:x.bestAt,group:groups.get(x.bestKey)}
+      // A playout that rejoined a known position only repeats the branches of the one it joined,
+      // unless neither has reached a rated board: then its own decisions are the only way on.
+      if(!x.joined||!(x.best>-Infinity))for(const f of x.forks){
+        f.line=line
+        if(!decisions.has(f.where))decisions.set(f.where,{tried:0})
+        f.node=decisions.get(f.where)
+        pool.push(f)
+      }
     }
     let pick=-1,top=-Infinity
     for(let i=0;i<pool.length;i++){

@@ -2,6 +2,7 @@ import {pressure} from './pressure.js'
 import {fieldTrial} from './pressure-field.js'
 import {alignDecks,handTest} from './hands09.js'
 import {discover} from './discovery.js'
+import {mainLine} from './manual-data.js'
 import {parse,openings,format} from './cards.js'
 import {lesson,lookup,annotate} from './studio-engine.js'
 import {fieldKeys} from './studio-analysis.js'
@@ -49,9 +50,9 @@ async function init(data){
  globalThis.scripts=scripts
  send({type:'ready'})
 }
-function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false){
- // Metoda 1.3 zastępuje 0.8; wynik sortuje według interakcji pola.
- const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined})
+function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,deep=false,endTurn=false){
+ // Metoda 1.3 zastępuje 0.8; wynik sortuje według interakcji pola. endTurn: wariant „1.3 • do końca tury”.
+ const r=discover(deck,opening,{budget,width:4,method:deep?'deep':undefined,endTurn:deep&&endTurn})
  if(dual&&!deep){
    const old=discover(deck,opening,{budget,width:4,optimize:false})
    r.runs+=old.runs
@@ -71,7 +72,7 @@ function analyze(deck,opening,budget,target,reference,dual=false,simulate=false,
  }
  if(!reference)for(const {best:l,boss} of pickFields(r.lines,card,{usable})){
    const route=routes.get(l)
-   if(simulate)route.next=followup(deck,route)
+   if(simulate)route.next=followup(deck,mainLine(route))
    for(const f of route.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])ids.add(id)
    // Pole dodane poza rankingiem: gwarantowane miejsce dla najcięższego przywołania otwarcia.
    lines.push({...route,key:opening.join('-')+'_'+lines.length,tags:[],...(boss?{boss}:{})})
@@ -93,6 +94,9 @@ self.onmessage=async({data})=>{
   }
   if(!session)throw Error('Wczytaj talię ponownie.')
   const {deck,all}=session
+  // Zadania prowadzące grę dalej z Main Phase dostają część Main Phase linii „do końca tury”; opisy (describe) całą linię.
+  if(data.line&&typeof data.line==='object')data.line=mainLine(data.line)
+  if(Array.isArray(data.library))data.library=data.library.map(mainLine)
   if(data.type==='pressure'){
     const defense=fieldTrial(deck,data.line,progress)
     const report=pressure(deck,data.line,data.ids,data.policy,progress)
@@ -241,7 +245,7 @@ self.onmessage=async({data})=>{
   if(data.type==='job'){
     const opening=all[data.index]
     if(!opening)throw Error('Brak otwarcia')
-    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true)})
+    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true,data.end===true)})
   }
   if(data.type!=='go')throw Error('Nieznane zadanie')
   const jobs=all.filter(h=>scope==='all'||scope==='solo'&&h.length===1||scope==='pairs'&&h.length===2)

@@ -77,7 +77,7 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
       if(errors.length) throw Error(errors[0])
       if(messages.some(m=>m.type===M.RETRY)) throw Error('RETRY')
       // Tura przeszła na wskazanego gracza: ostatni odczyt pola przed zamknięciem pojedynku.
-      if(stopOnTurn!=null&&messages.some(m=>m.type===M.NEW_TURN&&m.player===stopOnTurn)){yield {over:true,snapshot,hand,query};return}
+      if(stopOnTurn!=null&&messages.some(m=>m.type===M.NEW_TURN&&m.player===stopOnTurn)){yield {over:true,snapshot,hand,query,layout};return}
       // Trening: pojedynek trwa wskazaną liczbę tur albo do rozstrzygnięcia (komunikat WIN); ostatni odczyt pola przed zamknięciem.
       if(turns){
         turn+=messages.filter(m=>m.type===M.NEW_TURN).length

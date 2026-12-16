@@ -61,7 +61,7 @@ export function plan(input){
    // Filtr „Wymagana karta na polu” jak przy imporcie w przeglądarce: 0 albo karta tej talii.
    const target=input.target??0
    if(!Number.isSafeInteger(target)||target&&![...deck.extra,...deck.main].includes(target))throw Error('Wymagana karta spoza talii')
-   return {...p,scope,total,dual:!!input.dual&&!input.deep,deep:!!input.deep,simulate:!!input.simulate,...(target?{target}:{})}
+   return {...p,scope,total,dual:!!input.dual&&!input.deep,deep:!!input.deep,...(input.deep&&input.end?{end:true}:{}),simulate:!!input.simulate,...(target?{target}:{})}
  }
  if(kind==='insight'){
    if(!['all','solo'].includes(scope))throw Error('Nieprawidłowy zakres')
@@ -120,7 +120,7 @@ export function reopen(id,p,records){
  const references=records.filter(r=>r.coverage.opening.length===1&&!r.coverage.manual).map(r=>r.coverage)
  const solos=new Map(references.map(r=>[r.opening[0],r]))
  const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,
-   budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,threads:p.threads,simulate:p.simulate,...(p.target?{target:p.target}:{})}
+   budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,...(p.end?{end:true}:{}),threads:p.threads,simulate:p.simulate,...(p.target?{target:p.target}:{})}
  for(const r of records){
    if(p.scope==='pairs'&&r.coverage.opening.length===1)continue
    // Linia ręczna nie jest przeszukanym otwarciem: dochodzi do linii, nie do listy otwarć.

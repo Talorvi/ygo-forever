@@ -53,6 +53,13 @@ function sumChoices(m,make){
 }
 // Opcja z zapisu linii: indeks z choices() albo, przy deklaracji nazwy, minus kod karty (declare.js).
 export const optionAt=(m,options,pick)=>pick<0?(m.player?undefined:declareStep(m,-pick)??undefined):options[pick]
+// Linie „do końca tury”: przejście z Main Phase do End Phase jako krok linii. Nie ma go na liście choices(),
+// więc zwykłe linie i ich zapisy się nie zmieniają; w zapisie (picks) to indeks o jeden większy niż ostatnia opcja.
+// Linia z polem `end` (indeks tego kroku) kończy się wraz z turą, a jej pole to stan po End Phase.
+export const END_STEP={label:'Zakończ turę (End Phase)',response:{type:R.SELECT_IDLECMD,action:7,index:null}}
+export const canEnd=m=>m.type===M.SELECT_IDLECMD&&m.player===0&&!!m.to_ep
+// Jak optionAt(), ale decyzję o indeksie `end` czyta jako przejście do End Phase.
+export const optionAtEnd=(m,options,pick,isEnd)=>isEnd?(canEnd(m)&&pick===options.length?END_STEP:undefined):optionAt(m,options,pick)
 // want: krok z zapisu linii; jego zadeklarowana nazwa spoza talii dołącza do listy, o ile filtr silnika ją dopuszcza.
 export function choices(m,deck,want){
   const type=R[M[m.type]]
@@ -133,15 +140,18 @@ export function choices(m,deck,want){
 export const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
 export function replay(deck,opening,line,frames,settings){
   let i=0,ok=false
+  // Linia do końca tury: po kroku `end` gra toczy się w End Phase i kończy z turą (stopOnTurn).
+  const end=line.end!=null
   run(deck,opening,(m,snapshot)=>{
+    if(!m){ok=end&&i===line.steps.length&&equal(snapshot(),line.board);return}
     if(frames&&m.type===M.SELECT_IDLECMD) frames.push({offset:i,board:snapshot()})
     if(i===line.steps.length){
-      ok=m.type===M.SELECT_IDLECMD && equal(snapshot(),line.board)
+      ok=!end&&m.type===M.SELECT_IDLECMD && equal(snapshot(),line.board)
       return
     }
     const step=line.steps[i++]
-    if(!choices(m,deck,step).some(c=>equal(c,step))) throw Error('Rozbieżność decyzji')
+    if(end&&i-1===line.end?!(canEnd(m)&&equal(step,END_STEP)):!choices(m,deck,step).some(c=>equal(c,step))) throw Error('Rozbieżność decyzji')
     return step.response
-  },settings)
+  },end?{...settings,stopOnTurn:1}:settings)
   return ok
 }
