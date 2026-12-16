@@ -7505,7 +7505,44 @@ function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, sett
 }
 
 // trials.js
-function shuffle(cards, seed) {
+var SHUFFLES = [1, 2];
+var SHUFFLE = 2;
+var hash32 = (x2) => {
+  x2 = Math.imul(x2 ^ x2 >>> 16, 2146121005);
+  x2 = Math.imul(x2 ^ x2 >>> 15, 2221713035);
+  return (x2 ^ x2 >>> 16) >>> 0;
+};
+function generator(seed, stream = 0) {
+  if (!Number.isSafeInteger(seed) || !Number.isInteger(stream)) throw Error("invalid-seed");
+  const hi = Math.floor(seed / 4294967296) >>> 0;
+  let a = hash32(seed >>> 0 ^ hash32(hi ^ hash32((stream ^ 2654435769) >>> 0)));
+  const next = () => {
+    a = a + 1831565813 >>> 0;
+    let t = Math.imul(a ^ a >>> 15, a | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return (t ^ t >>> 14) >>> 0;
+  };
+  for (let i = 0; i < 4; i++) next();
+  const below = (n2) => {
+    const limit = 4294967296 - 4294967296 % n2;
+    let x2;
+    do
+      x2 = next();
+    while (x2 >= limit);
+    return x2 % n2;
+  };
+  return { next, below };
+}
+function shuffle(cards, seed, version = 1, stream = 0) {
+  if (!SHUFFLES.includes(version)) throw Error("invalid-shuffle");
+  if (version === 2) {
+    const { below } = generator(seed, stream);
+    for (let i = cards.length - 1; i > 0; i--) {
+      const j2 = below(i + 1);
+      [cards[i], cards[j2]] = [cards[j2], cards[i]];
+    }
+    return;
+  }
   let x2 = seed + 2654435769;
   for (let i = cards.length - 1; i > 0; i--) {
     x2 ^= x2 << 13;
@@ -7898,7 +7935,7 @@ var END_TAILS = 3;
 var END_QUEUE = 512;
 var NO_LINE = { key: null, opening: [], picks: [] };
 function createBrain({ deck, library, unknown = () => null, baseline = false, strategy = "midrange", level = "normal", fork = null, wary = false, previous = false, now = Date.now, whole = false, notify = null, untimed = false, endPhase = true }) {
-  if (untimed) now = () => 0;
+  if (untimed && now === Date.now) now = () => 0;
   const links = [], lines = [], tried = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Map(), replies = [], used = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], thoughts = [];
   const careful = wary && !baseline && !!fork;
   let drafted = false, replan = false;
@@ -9215,12 +9252,17 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats: () => ({ ...stats })
   };
 }
-function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true }) {
-  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first) || strategy !== "auto" && !STRATEGIES[strategy] || !LEVELS[level]) throw Error("invalid-settings");
+function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1 }) {
+  if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first) || strategy !== "auto" && !STRATEGIES[strategy] || !LEVELS[level] || !SHUFFLES.includes(version)) throw Error("invalid-settings");
   for (const deck of [ai, player]) if (!Array.isArray(deck?.main) || deck.main.length < 5 || !Array.isArray(deck.extra)) throw Error("invalid-deck");
   const main = ai.main.slice(), opponentDeck = player.main.slice();
-  shuffle(main, seed);
-  shuffle(opponentDeck, seed ^ 305419896);
+  if (version === 1) {
+    shuffle(main, seed);
+    shuffle(opponentDeck, seed ^ 305419896);
+  } else {
+    shuffle(main, seed, version);
+    shuffle(opponentDeck, seed, version, 1);
+  }
   const starter = firstTurn(first, seed), swap = starter === "player";
   const chain = [], track = stepTracker(), mine = stepTracker(), motion = motionRecorder(z), log = [], stops = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], history = [];
   let ended = false, waiting = null, asked = null, serial = 0, phase = null, started = false, resume = null, issue = null, last = null, final = null;
@@ -9776,7 +9818,9 @@ self.onmessage = async ({ data }) => {
         const strategy = data.strategy ?? "auto", level = data.level ?? "normal";
         if (strategy !== "auto" && !STRATEGIES[strategy]) throw Error("Nieznana strategia AI.");
         if (!LEVELS[level]) throw Error("Nieznany poziom przeszukiwania.");
-        training = createTraining({ ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first, strategy, level, notify: (m2) => send({ type: "trainPlan", ms: m2.ms, again: !!m2.again }) });
+        const version = data.shuffle ?? SHUFFLE;
+        if (!SHUFFLES.includes(version)) throw Error("Nieznana wersja tasowania.");
+        training = createTraining({ ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first, strategy, level, shuffle: version, notify: (m2) => send({ type: "trainPlan", ms: m2.ms, again: !!m2.again }) });
         return send(trainReport(training.begin()));
       }
       if (!training) throw Error("Zacznij now\u0105 gr\u0119.");
