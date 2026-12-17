@@ -2881,6 +2881,30 @@ function effectControl(s, mine, self2) {
   const have = mine.filter((x2) => !(m2[1] === "another" && x2.at === self2) && tests.every((f) => f(x2.c))).length;
   return { kind: "kontrola", ok: have >= need, have, need, label: "kontrolujesz " + (m2[1] === "another" ? "innego " : "") + (m2[2] + m2[3] + m2[4]).trim() + " " + Math.min(have, need) + "/" + need };
 }
+var EFFECT_TARGET = /\btarget (\d+|an?) "([^"]+)"( monsters?)?(?: you control| on your field)/i;
+function effectTarget(s, mine) {
+  const m2 = s.match(EFFECT_TARGET);
+  if (!m2) return null;
+  const q2 = m2[2], kin = !!m2[3], need = /^\d+$/.test(m2[1]) ? Number(m2[1]) : 1;
+  const hits = mine.filter((x2) => kin ? (x2.c.name || "").includes(q2) : x2.c.name === q2);
+  const per = s.match(/up to (twice|three times|(\d+) times) per turn/i);
+  const cost = s.match(/loses exactly (\d+) ATK/i);
+  let uses = 1, why = "raz";
+  if (per) {
+    uses = per[2] ? Number(per[2]) : per[1].toLowerCase() === "twice" ? 2 : 3;
+    why = "do " + uses + " razy na tur\u0119";
+  } else if (cost && /once per Chain/i.test(s) && !/once per turn/i.test(s)) {
+    const step = Number(cost[1]);
+    uses = step > 0 ? hits.reduce((n2, x2) => n2 + Math.floor(Math.max(0, x2.c.attack || 0) / step), 0) : 1;
+    why = "raz na \u0142a\u0144cuch, cel traci po " + step + " ATK";
+  }
+  const ok2 = hits.length >= need && uses > 0;
+  return { kind: "kontrola celu", ok: ok2, have: hits.length, need, uses: ok2 ? uses : 0, why, name: q2 };
+}
+function effectTimes(n2, kind) {
+  const nouns = { negacja: ["negacja", "negacje", "negacji"], usuwanie: ["usuni\u0119cie", "usuni\u0119cia", "usuni\u0119\u0107"] }[kind] || ["aktywacja", "aktywacje", "aktywacji"];
+  return n2 + " " + (n2 === 1 ? nouns[0] : n2 % 10 >= 2 && n2 % 10 <= 4 && (n2 % 100 < 10 || n2 % 100 >= 20) ? nouns[1] : nouns[2]);
+}
 function boardEffects(frame, lookup2) {
   const interactions2 = [], towers = [], protection = [], notes = [], conditions = [], used = /* @__PURE__ */ new Set();
   const down = [...frame.facedown || []], sources2 = [];
@@ -2915,6 +2939,8 @@ function boardEffects(frame, lookup2) {
       if (limit && used.has(token)) return;
       if (limit) used.add(token);
       interactions2.push({ ...row(kind, condition), worth: kind === "negacja" ? 3 : kind === "lock" ? 2 : 2.5 });
+    }, again = function(kind, condition, n2) {
+      for (let i = 1; i < n2; i++) interactions2.push({ ...row(kind, condition), worth: (kind === "negacja" ? 3 : kind === "lock" ? 2 : 2.5) / 2, repeat: i + 1 });
     };
     const text = c.text || "", trap = !!(c.type & 4), quickSpell = !!(c.type & 2 && c.type & 65536);
     const row = (kind, condition) => ({ id, zone, kind, condition });
@@ -3018,7 +3044,25 @@ function boardEffects(frame, lookup2) {
             continue;
           }
         }
-        add(kind, handTrap || /any of these effects/i.test(s) ? text : s, hard || kind === "lock");
+        const aim = zone === "pole" || zone === "set" ? effectTarget(s, mine) : null;
+        if (aim) {
+          cond({
+            kind: aim.kind,
+            ok: aim.ok,
+            have: aim.have,
+            need: aim.need,
+            uses: aim.uses,
+            exact: true,
+            label: aim.name + (aim.have ? " na polu" : " \u2014 brak na polu") + " \xB7 " + (aim.ok ? "do " : "") + effectTimes(aim.uses, kind) + (aim.ok ? " (" + aim.why + ")" : "")
+          });
+          if (!aim.ok) {
+            note("Warunek niespe\u0142niony: efekt wymaga odkrytej karty \u201E" + aim.name + "\u201D na Twoim polu; teraz 0 aktywacji.");
+            continue;
+          }
+        }
+        const said = handTrap || /any of these effects/i.test(s) ? text : s, before = interactions2.length;
+        add(kind, said, hard || kind === "lock");
+        if (aim && aim.uses > 1 && interactions2.length > before) again(kind, said, aim.uses);
         break;
       }
     }

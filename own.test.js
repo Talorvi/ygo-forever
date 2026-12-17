@@ -1,0 +1,59 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {parse,card,name} from './cards.js'
+import {discover} from './discovery.js'
+import {lesson} from './studio-engine.js'
+import {manualLine,manualImportList} from './manual.js'
+import {fieldValue} from './evaluate.js'
+import {lineFacts,mergeOwn,handMatches,originMatch,lineSpot} from './line-facts.js'
+
+// Własne combo jako pełnoprawna linia talii: te same miary co linia solvera, jedna pozycja przy tym samym polu z tych samych kart.
+const load=f=>parse(readFileSync(f,'utf8'))
+const memento=load('memento.ydk')
+const byName=n=>[...memento.main,...memento.extra].find(id=>name(id)===n)
+const DARK=byName('Mementotlan Dark Blade')
+const solverLine=(deck,opening)=>{
+ const raw=discover(deck,opening,{budget:1,method:'deep'}).lines[0]
+ return {...lesson(deck,opening,raw),key:opening.join('-')+'_0',tags:[]}
+}
+let solver=null,own=null
+test('Własne combo i ta sama linia solvera: te same interakcje, wieże, wartość pola, klucz pola i ręki',()=>{
+ solver=solverLine(memento,[DARK])
+ own=manualLine(memento,[DARK],solver.picks,{kind:'manual'},{title:'Dark Blade (z solvera)'}).line
+ const a=lineFacts(solver,card,fieldValue),b=lineFacts(own,card,fieldValue)
+ assert.equal(a.own,false);assert.equal(b.own,true);assert.equal(b.origin,'ręczna')
+ for(const k of ['interactions','towers','protection','field','hand','size','end','win','damage','decisions','value'])assert.deepEqual(b[k],a[k],k)
+ assert.equal(lineSpot(own,card),lineSpot(solver,card))
+ // jedna pozycja: linia solvera znika, własne combo zostaje ze znacznikiem „także solver”
+ const merged=mergeOwn([solver,own],card)
+ assert.deepEqual(merged.lines,[own])
+ assert.ok(merged.twins.has(own))
+ assert.deepEqual([originMatch(own,'own'),originMatch(own,'solver'),originMatch(solver,'solver'),originMatch(solver,'all')],[true,false,true,true])
+})
+test('Import listy combo: każda zaimportowana linia ma te same miary co przy odtworzeniu (przeliczane z etapów przy wczytaniu)',()=>{
+ const file=JSON.parse(readFileSync('memento-combos.json','utf8'))
+ const r=manualImportList(memento,{...file,lines:file.lines.slice(0,2)})
+ assert.ok(r.results.every(x=>x.ok))
+ for(const x of r.results){
+  const f=lineFacts(x.line,card,fieldValue)
+  assert.equal(f.own,true);assert.equal(f.origin,'import pliku')
+  assert.ok(f.interactions>=1&&f.value>0&&f.field.length)
+  // stary zapis bez żadnych pól wyliczeń (tylko etapy): to samo po ponownym wczytaniu
+  const old=JSON.parse(JSON.stringify(x.line))
+  assert.deepEqual(lineFacts(old,card,fieldValue),f)
+ }
+})
+test('Dopasowanie linii do ręki: własne combo i linia solvera zawarte w ręce; wygrywa lepsza ocena, nie pochodzenie',()=>{
+ assert.ok(solver&&own)
+ const hand=[DARK,byName('Ash Blossom & Joyous Spring'),byName('Mementotlan Angwitch')]
+ // linia z kartą spoza ręki nie pasuje
+ assert.equal(handMatches([own],[byName('Mementotlan Angwitch')],card).length,0)
+ const top=handMatches([solver,own],hand,card,5)
+ assert.equal(top.length,2)
+ // ta sama ocena: remis rozstrzyga długość ręki i decyzje, nie pochodzenie (obie linie mają te same kroki)
+ assert.equal(top[0].rate,top[1].rate)
+ // lepsza linia solvera (wyższa ocena) wygrywa z własną
+ const fake={...solver,key:'x',frames:[...solver.frames.slice(0,-1),{...solver.frames.at(-1),monsters:[...solver.frames.at(-1).monsters,byName('Mementomictlan Tecuhtlica - Creation King')]}]}
+ assert.equal(handMatches([own,fake],hand,card)[0].l,fake)
+})

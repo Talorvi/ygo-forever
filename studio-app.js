@@ -79,10 +79,18 @@ function keywords(l){
  if(!terms.has(l))terms.set(l,[names(l.opening),goal(l),names([...end(l).monsters,...end(l).spells]),...l.frames.flatMap(f=>f.moves)].join(' ').toLowerCase())
  return terms.get(l)
 }
+// Ręce własnych combo, których nie ma w otwarciach analizy (deck.coverage).
+function ownOpenings(d){
+ const have=new Set((d.coverage||[]).map(r=>r.opening.join())),out=new Map()
+ for(const l of d.lines)if(isOwn(l)&&!have.has(l.opening.join()))out.set(l.opening.join(),l.opening)
+ return [...out.values()]
+}
 function showList(){
  const q=$('query').value.trim().toLowerCase()
  const source=tab==='Quiz Toon'?deck.lines.filter(l=>l.probes):deck.lines
- const rows=source.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Ręce 3–5'&&l.opening.length>=3||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&l.source||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
+ // Solver i własne combo z tym samym polem z tych samych kart: jedna pozycja (własne combo ze znaczkiem „także solver”).
+ const look=k=>deck.cards[k],merged=filter==='Solver'||filter==='Własne'?{lines:source,twins:new Set()}:mergeOwn(source,look)
+ const rows=merged.lines.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Ręce 3–5'&&l.opening.length>=3||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&isOwn(l)||filter==='Solver'&&!isOwn(l)||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
  if(sort===2)rows.sort((a,b)=>(b.next?.options??-1)-(a.next?.options??-1))
  if(sort===1)rows.sort((a,b)=>a.frames.length-b.frames.length)
  $('count').textContent='LINIE  ·  '+rows.length+' / '+source.length
@@ -101,8 +109,10 @@ function showList(){
   if(isBattleLine(l))el(b,'small','Jako drugi • tura 2 z Battle Phase','ok ownbadge')
   const burn=burnLabel(l)
   if(burn)el(b,'small',burn,'ok ownbadge')
-  if(l.source)el(b,'small',l.source.kind==='variant'?'Wariant linii ręcznej':l.source.kind==='goal'?'Droga do celu':'Linia ręczna','ok ownbadge')
-  el(b,'span',(l.frames.length-1)+' et.  ·  '+(t.length>39?t.slice(0,38)+'…':t),'muted')
+  if(l.source)el(b,'small','Własne · '+(l.source.kind==='variant'?'wariant linii ręcznej':l.source.kind==='goal'?'droga do celu':originShort(l))+(merged.twins.has(l)?' · także solver':''),'ok ownbadge')
+  // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
+  const fx=lineFacts(l,look)
+  el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
   b.title=t
  }
@@ -574,10 +584,11 @@ function draw(){
  }}
  artButton()
  if(old){archive();return}
- $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+deck.coverage.length+' otwarć'
+ const extraOpen=ownOpenings(deck).length
+ $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+(deck.coverage.length+extraOpen)+' otwarć'+(extraOpen?' (w tym '+extraOpen+' z własnych combo)':'')
  $('filters').replaceChildren()
- for(const type of ['Wszystkie','Solo','Pary',...(deck.lines.some(l=>l.opening.length>=3)?['Ręce 3–5']:[]),...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(l=>l.source)?['Własne']:[]),'★']){
-  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Linie wprowadzone ręcznie i warianty znalezione wokół nich',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo','Ręce 3–5':'Linie dla całej ręki 3–6 kart (szukanie dla ręki, najlepsze trójki, linie ręczne)' })[type]||type
+ for(const type of ['Wszystkie','Solo','Pary',...(deck.lines.some(l=>l.opening.length>=3)?['Ręce 3–5']:[]),...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(isOwn)?['Solver','Własne']:[]),'★']){
+  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Własne combo: linie wprowadzone ręcznie, zaimportowane, warianty i drogi do celu',Solver:'Tylko linie znalezione przez solver',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo','Ręce 3–5':'Linie dla całej ręki 3–6 kart (szukanie dla ręki, najlepsze trójki, linie ręczne)' })[type]||type
  }
  if(endFilter)button($('filters'),'Pole • '+(endFilter.label.length>34?endFilter.label.slice(0,33)+'…':endFilter.label)+'  ✕',endClear,'on endchip').title='Linie do wybranego endboardu'+(endFilter.opening?' z tego otwarcia':'')+'. Kliknij, aby wyłączyć filtr.'
  showList()
@@ -650,6 +661,8 @@ function manage(){
    const lines=deck.lines.filter(l=>l.opening.join()===r.opening.join()).length
    el(t,'p',names(r.opening)+' • '+(deck.scope==='pairs'&&r.fields?'porównanie solo':lines+' linii')+(r.issues?.length?' • '+r.issues.join(', '):''),r.issues?.length?'err':'')
  }
+ // Otwarcia dane tylko przez własne combo (ręka spoza analizy solvera): pełnoprawne otwarcia talii.
+ for(const o of ownOpenings(deck))el(t,'p',names(o)+' • '+deck.lines.filter(l=>l.opening.join()===o.join()).length+' linii · Własne')
  if(window.tcgToken){
    el(c,'h3','Obrazki kart')
    button(c,'Pobierz obrazki talii…',artDialog)

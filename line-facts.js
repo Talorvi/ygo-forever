@@ -1,0 +1,51 @@
+import {boardEffects} from './board-effects.js'
+import {fieldKeys} from './studio-analysis.js'
+import {isOwn,isEndLine,isWinLine,originShort} from './manual-data.js'
+
+// Te same wyliczenia dla każdej linii biblioteki, niezależnie od pochodzenia (solver albo własne combo: ręczne, import pliku
+// lub tekstu, wariant, droga do celu): interakcje, wieże i ochrona z board-effects.js (z warunkami i licznikiem aktywacji),
+// klucz pola (fieldKeys ostatniego etapu), klucz ręki (karty otwarcia, 1–6), znaczniki End Phase / FTK i obrażenia.
+// Liczone z zapisanych etapów przy każdym wczytaniu, więc stare zapisy dostają bieżącą ocenę bez migracji danych.
+// value: opcjonalna wycena pola (evaluate.js fieldValue; poza stroną), lookup: dane kart (strona: deck.cards, Node: card).
+// Bez silnika i bez DOM.
+const factCache=new WeakMap()
+export function lineFacts(l,lookup,value=null){
+ const hit=factCache.get(l)
+ if(hit&&hit.lookup===lookup&&(!value||hit.facts.value!=null))return hit.facts
+ const end=l.frames.at(-1),fx=boardEffects(end,lookup)
+ const facts={own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.length,towers:fx.towers.length,protection:fx.protection.length,
+  conditions:fx.conditions.map(c=>({id:c.id,ok:c.ok,label:c.label})),field:fieldKeys(end).join(' '),hand:lineHand(l),size:l.opening.length,
+  end:isEndLine(l),win:isWinLine(l),damage:Number.isInteger(l.damage)?l.damage:0,decisions:l.picks?.length??null,
+  ...(value?{value:value(end)}:{})}
+ factCache.set(l,{lookup,facts})
+ return facts
+}
+// Klucz ręki: karty otwarcia rosnąco (ta sama ręka niezależnie od kolejności zapisu).
+export function lineHand(l){return l.opening.slice().sort((a,b)=>a-b).join('-')}
+// Ta sama pozycja: to samo pole z tych samych kart startowych (solver i własne combo dają wtedy jedną pozycję).
+export function lineSpot(l,lookup){const f=lineFacts(l,lookup);return f.hand+'|'+f.field+(f.end?'|end':'')+(f.win?'|win':'')}
+// Filtr pochodzenia: 'all' (wszystkie), 'solver', 'own'.
+export function originMatch(l,mode){return mode==='own'?isOwn(l):mode==='solver'?!isOwn(l):true}
+// Lista bez powtórzeń: linia solvera z tym samym polem z tych samych kart co własne combo znika, a własne combo
+// dostaje znacznik twin (solver znalazł to samo). Kolejność wejściowa zostaje.
+export function mergeOwn(lines,lookup){
+ const own=new Map()
+ for(const l of lines)if(isOwn(l)){const k=lineSpot(l,lookup);if(!own.has(k))own.set(k,l)}
+ const twins=new Set(),out=[]
+ for(const l of lines){
+  if(!isOwn(l)&&own.has(lineSpot(l,lookup))){twins.add(own.get(lineSpot(l,lookup)));continue}
+  out.push(l)
+ }
+ return {lines:out,twins}
+}
+// Ocena linii do wyboru (trening, ziarna, dopasowanie ręki): 10 × interakcje + wieże, jak w całej aplikacji.
+export function lineRate(l,lookup){const f=lineFacts(l,lookup);return f.interactions*10+f.towers}
+// Najlepsze linie biblioteki zawarte w ręce (karty otwarcia ⊆ ręka, także cała ręka), od najwyżej ocenionej;
+// remis: więcej kart ręki użytych, potem krótsza linia. Bez linii OTK i przez turę rywala (nie są liniami tury 1).
+export function handMatches(lines,hand,lookup,max=3){
+ const left=new Map()
+ for(const id of hand)left.set(id,(left.get(id)||0)+1)
+ const fits=l=>{const m=new Map(left);for(const id of l.opening){const n=m.get(id)||0;if(!n)return false;m.set(id,n-1)}return true}
+ return lines.filter(l=>Array.isArray(l.picks)&&l.picks.length&&!l.battle&&!l.rival&&l.opening.length<=hand.length&&fits(l))
+  .map(l=>({l,rate:lineRate(l,lookup)})).sort((a,b)=>b.rate-a.rate||b.l.opening.length-a.l.opening.length||a.l.picks.length-b.l.picks.length).slice(0,max)
+}

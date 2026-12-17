@@ -3,7 +3,7 @@
 const art={small:new Set(),full:new Set(),dir:'',source:null}
 const boardCache=new WeakMap()
 let statNote=''
-let picked=null,pickedBlock=null,endFilter=null,endSort='count',endTower='all',endShown=24,psctOff=new Set(),psctOpen=false
+let picked=null,pickedBlock=null,endFilter=null,endSort='count',endTower='all',endShown=24,endOrigin='all',psctOff=new Set(),psctOpen=false
 try{psctOff=new Set(JSON.parse(localStorage.getItem('tcg12.psct')||'[]'))}catch{}
 
 // ───── Obrazki ─────
@@ -470,7 +470,13 @@ function boardScores(){
    map.set(route.key,{total:route.total,safe:route.detail.safe,count:route.detail.count,place:route.key===r.key?r.place:null})
  return map
 }
-function boards(){
+// Filtr pochodzenia endboardów (line-facts.js originMatch): 'all', 'solver', 'own'.
+function boards(origin='all'){
+ if(origin!=='all'){
+  const all=boards(),hit=all.origins??=new Map()
+  if(!hit.has(origin))hit.set(origin,endboards(deck.lines.filter(l=>originMatch(l,origin)),all.scores,all.count))
+  return {...all,all:hit.get(origin)}
+ }
  let hit=boardCache.get(deck)
  if(!hit||hit.size!==deck.lines.length){
    const scores=boardScores()
@@ -484,7 +490,7 @@ function boards(){
      }
      return seen.get(id)
    }
-   hit={size:deck.lines.length,scores,all:endboards(deck.lines,scores,count),byOpening:new Map()}
+   hit={size:deck.lines.length,scores,count,all:endboards(deck.lines,scores,count),byOpening:new Map()}
    boardCache.set(deck,hit)
  }
  return hit
@@ -506,6 +512,13 @@ function endPick(g,opening){
  tab='Odtwarzacz';openLine(g.best)
 }
 function endClear(){endFilter=null;draw()}
+// Znaczek „Własne” przy polu albo linii: pole osiągane własnym combo (i czy solver znalazł to samo pole).
+function ownChip(parent,lines){
+ const own=lines.filter(isOwn)
+ if(!own.length)return
+ const solver=lines.length>own.length
+ el(parent,'span','Własne'+(own.length>1?' ×'+own.length:'')+(solver?' · także solver':''),'chip ownchip').title=solver?'To pole daje własne combo i linia solvera':'To pole daje tylko własne combo (ręczne, import, wariant lub droga do celu)'
+}
 // Cel linii i wszystkie pola końcowe tego otwarcia, nad planszą.
 // range: zakres po wszystkich liniach pola (endboards z licznikiem) albo nic, gdy opisujemy jedną linię.
 function effectCount(parent,l,label,range){
@@ -531,9 +544,12 @@ function effectCount(parent,l,label,range){
    if(!items.length)continue
    el(box,'strong',title)
    for(const x of items){
+     // Kolejne aktywacje tego samego efektu (licznik, np. Cranium Burst przy Combined Creation) w jednym wierszu „× N”.
+     if(x.repeat)continue
+     const times=items===interactions?1+items.filter(y=>y.repeat&&y.id===x.id&&y.kind===x.kind&&y.condition===x.condition).length:1
      const p=el(box,'p')
      el(p,'b',nm(x.id)+' ('+x.zone+')')
-     if(items!==notes)el(p,'span',' → '+x.kind)
+     if(items!==notes)el(p,'span',' → '+x.kind+(times>1?' × '+times:''))
      el(p,'small',x.condition)
    }
  }
@@ -581,7 +597,7 @@ function endStrip(parent){
  }
 }
 function endboardsView(){
- const hit=boards(),all=hit.all
+ const hit=boards(endOrigin),all=hit.all
  const box=el(v,'section',null,'box inspect')
  const openings=new Set(deck.lines.map(l=>l.opening.join())).size
  el(box,'span','CAŁA TALIA  /  '+deck.lines.length+' LINII  /  '+openings+' OTWARĆ','tag')
@@ -611,6 +627,12 @@ function endboardsView(){
  const towers=select(bar,[['all','Wszystkie pola'],['tower','Zawiera wieżę'],['guard','Wieża lub ochrona częściowa']],'Filtr wież')
  towers.value=endTower
  towers.onchange=()=>{endTower=towers.value;endShown=24;content()}
+ // Pochodzenie linii: własne combo (ręczne, import, warianty, drogi do celu) liczone tymi samymi miarami co linie solvera.
+ if(deck.lines.some(isOwn)){
+  const origin=select(bar,[['all','Solver i własne'],['solver','Tylko solver'],['own','Tylko własne']],'Pochodzenie linii')
+  origin.value=endOrigin
+  origin.onchange=()=>{endOrigin=origin.value;endShown=24;content()}
+ }
  if(endFilter)button(bar,'Wyłącz filtr pola',endClear)
  const rows=endboardOrder(endboardFilter(all,endTower),endSort)
  el(bar,'span',(endTower==='all'?all.length+' różnych pól':rows.length+' z '+all.length+' pól')+(hit.scores?' · z wynikami rankingu 1.2':' · bez rankingu 1.2 (zadanie „Ranking linii”)'),'muted').setAttribute('role','status')
@@ -624,6 +646,7 @@ function endboardsView(){
    const card=el(grid,'article',null,'rankcard endboard'+(endFilter?.key===g.key&&!endFilter.opening?' on':''))
    miniBoard(card,g.frame)
    el(card,'strong',g.cards?names([...g.frame.monsters,...g.frame.spells]):'Puste pole')
+   ownChip(card,g.lines)
    if(g.frame.facedown.length)el(card,'span','zakryte • '+names(g.frame.facedown),'muted')
    if(g.lines.some(isRivalLine))el(card,'span',g.lines.every(isRivalLine)?'pole po turze rywala':'pole osiągane także po turze rywala','chip')
    else if(g.lines.some(isEndLine))el(card,'span',g.lines.every(isEndLine)?'pole po End Phase':'pole osiągane także po End Phase','chip')
