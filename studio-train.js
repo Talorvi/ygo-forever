@@ -133,9 +133,14 @@ function trainHome(){
  el(box,'p','Narzędzie treningowe: pełny pojedynek tura po turze, do LP 0, braku kart w talii, poddania albo limitu 40 tur. Obie strony dobierają po 5 kart. Zaczynającego wybierasz albo losujesz z ziarna. AI zaczyna turę budowania pola od planu na całej ręce: składa go z linii z biblioteki talii (Twoje własne i zaimportowane combo na równi z liniami solvera: wygrywa linia z najlepszą oceną pola, przełącznik niżej) i z przeszukiwania zagrań od bieżącego stanu gry, a potem gra jako jedną sekwencję. Gdy odpowiesz w jego turze, przelicza plan. Ty odpowiadasz w oknach reakcji i grasz własne tury przeciw polu AI.')
  const lines=deck.lines.filter(l=>l.picks?.length),mine=lines.filter(isOwn).length
  el(box,'label','TALIA AI')
- const ai=select(box,[...library.values()].map(d=>[d.id,d.title]),'Talia AI')
+ // Talie wbudowane spoza biblioteki: wybór wczytuje je z gotowymi liniami i combo jako bibliotekę AI.
+ const built=presetIndex().filter(p=>!presetHome(p.id)).map(p=>['preset:'+p.id,'Wbudowana • '+p.name+(p.combos?' • '+p.combos+' combo':'')])
+ const ai=select(box,[...[...library.values()].map(d=>[d.id,d.title]),...built],'Talia AI')
  ai.value=deck.id
- ai.onchange=()=>{const d=library.get(ai.value);if(d){chooseDeck(d);tab=TRAIN_TAB;draw()}}
+ ai.onchange=()=>{
+  if(ai.value.startsWith('preset:'))return presetOpen(ai.value.slice(7),d=>{chooseDeck(d);tab=TRAIN_TAB;draw()})
+  const d=library.get(ai.value);if(d){chooseDeck(d);tab=TRAIN_TAB;draw()}
+ }
  el(box,'p','Linie z zapisem decyzji • '+lines.length+' · własne i importowane '+mine+' · solvera '+(lines.length-mine)+(lines.length?'':'. Bez linii AI od razu odda turę. Dodaj combo w zakładce „Własne combo” albo policz talię w kolejce.'),lines.length?'muted':'err')
  el(box,'label','WŁASNE COMBO')
  const useOwn=el(el(box,'label',null,'flex trainown'),'input');useOwn.type='checkbox';useOwn.checked=s.own!==false

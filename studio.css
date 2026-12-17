@@ -275,3 +275,7 @@ header .headtools{display:flex;align-items:center;gap:8px;margin-left:auto}.soun
 .handpickrow{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto auto;gap:6px;align-items:center;padding:4px 6px 4px 4px;border:1px solid var(--line);border-radius:6px;background:var(--well);color:var(--fg);font-size:13px}
 .handpickrow>span:not(.thumb){min-width:0;overflow-wrap:anywhere}.handpickrow .thumb{width:34px}.handpickrow b{min-width:34px;text-align:center;font-size:12px}
 .handpickrow button{min-width:30px;min-height:30px;padding:0 6px}.handpickrow.on{border-color:var(--hi)}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin:8px 0 4px;min-width:0}
+.presets .preset{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;padding:10px 12px;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.presets .preset b{font-size:15px}.presets .preset span{font-size:13px;line-height:1.35}.presets .preset .flex{gap:4px;flex-wrap:wrap}
+@media(max-width:710px){.presets{grid-template-columns:minmax(0,1fr)}header .headtools{flex-wrap:wrap;justify-content:flex-end}}

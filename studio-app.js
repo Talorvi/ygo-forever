@@ -645,6 +645,8 @@ function manage(){
  const actions=el(c,'div',null,'flex')
  button(actions,'Eksport YDK',()=>download(deck.title+'.ydk',ydk(deck.deck)))
  button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title))
+ const preset=presetFor(deck)
+ if(preset)button(actions,'Przywróć wbudowane linie',()=>presetOpen(preset.id)).title='Dokłada brakujące linie solvera i własne combo talii wbudowanej „'+preset.name+'”. Niczego nie usuwa.'
  if(deck!==base)button(actions,'Usuń z biblioteki',()=>{
    if(!confirm('Usunąć tę analizę z pamięci przeglądarki?'))return
    if(db)db.transaction('decks','readwrite').objectStore('decks').delete(deck.id)
@@ -692,7 +694,9 @@ function importBox(){
  zone.ondragover=e=>e.preventDefault()
  zone.ondrop=e=>{e.preventDefault();e.stopPropagation();readFile(e.dataTransfer.files[0])}
  button(c,'Przetestuj import na przykładowej talii',()=>begin($('sample').textContent,'Utopia • demo'))
+ presetTiles(c)
 }
+$('presetsBtn').onclick=presetBox
 async function readFile(file){
  if(!file)return
  if(!/\.ydk$/i.test(file.name)||file.size>65536){modal('Nieprawidłowy plik');el(c,'p','Wybierz plik .ydk do 64 KB.');return}

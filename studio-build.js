@@ -2,6 +2,8 @@ import {build} from 'esbuild'
 import {readdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {card,ids} from './cards.js'
+import {presetManifest,presetLoad} from './presets.js'
+import {presetStatus} from './preset-data.js'
 // Same output from a checkout with Windows line endings.
 const read=f=>readFileSync(f,'utf8').replaceAll('\r\n','\n')
 if(!process.argv.includes('--ui')){
@@ -47,8 +49,20 @@ if(!process.argv.includes('--ui')){
  console.log('Baza',Object.keys(db).length,'Skrypty',Object.keys(scripts).length)
 }
 if(existsSync('studio-page.html')){
+ // Talie wbudowane: mały spis (kafle) jawnie, pliki talii, pakiety combo i gotowe linie skompresowane (gzip, base64).
+ const presetIndex=[],presetData={}
+ for(const p of presetManifest()){
+   const {ydk,combos,lines,expected}=presetLoad(p)
+   const status=presetStatus(lines,expected)
+   let pack=0
+   try{pack=combos?(JSON.parse(combos).lines?.length??0):0}catch{}
+   presetIndex.push({id:p.id,name:p.name,description:p.description,style:p.style||'',method:p.method||'deep',...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{}),
+     ...(p.source?{source:p.source}:{}),file:p.ydk,combos:pack,own:status.ok?lines.own.length:0,lines:status.ok?lines.lines.length:0,...(status.ok?{}:{stale:status.reason})})
+   if(!status.ok)console.log('Talia wbudowana '+p.id+': '+status.reason+' (npm run build:presets)')
+   presetData[p.id]={ydk,combos,lines,expected}
+ }
  const content=read('studio-page.html').replace('/*STYLE*/',()=>read('studio.css'))
- .replace('/*APP*/',()=>read('studio-eta.js').replaceAll('export function','function')+'\n'+read('studio-progress.js')+'\n'+read('studio-analysis.js').replaceAll('export function','function')+'\n'+read('studio-lab-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-lab.js')+'\n'+read('desktop-ui.js')+'\n'+read('studio-pressure-data.js').replaceAll('export function','function')+'\n'+read('studio-pressure.js')+'\n'+read('insight-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-insight.js')+'\n'+read('studio-strategy.js')+'\n'+read('psct.js').replaceAll('export function','function')+'\n'+read('step-notes.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-endboard-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('board-effects.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('board-motion.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('board-sound.js').replace(/^import .*$/gm,'').replaceAll('export function','function').replaceAll('export const','const')+'\n'+read('studio-sound.js')+'\n'+read('studio-motion.js')+'\n'+read('studio-view.js')+'\n'+read('manual-data.js').replaceAll('export function','function')+'\n'+read('line-facts.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-manual.js')+'\n'+read('goal-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function').replaceAll('export const','const')+'\n'+read('studio-goal.js')+'\n'+read('hand-data.js').replaceAll('export function','function').replaceAll('export const','const')+'\n'+read('studio-hands.js')+'\n'+read('studio-train.js')+'\n'+read('studio-app.js'))
+ .replace('/*APP*/',()=>read('studio-eta.js').replaceAll('export function','function')+'\n'+read('studio-progress.js')+'\n'+read('studio-analysis.js').replaceAll('export function','function')+'\n'+read('studio-lab-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-lab.js')+'\n'+read('desktop-ui.js')+'\n'+read('studio-pressure-data.js').replaceAll('export function','function')+'\n'+read('studio-pressure.js')+'\n'+read('insight-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-insight.js')+'\n'+read('studio-strategy.js')+'\n'+read('psct.js').replaceAll('export function','function')+'\n'+read('step-notes.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('studio-endboard-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('board-effects.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('board-motion.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('board-sound.js').replace(/^import .*$/gm,'').replaceAll('export function','function').replaceAll('export const','const')+'\n'+read('studio-sound.js')+'\n'+read('studio-motion.js')+'\n'+read('studio-view.js')+'\n'+read('manual-data.js').replaceAll('export function','function')+'\n'+read('line-facts.js').replace(/^import .*$/gm,'').replaceAll('export function','function')+'\n'+read('preset-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function').replaceAll('export const','const')+'\n'+read('studio-manual.js')+'\n'+read('goal-data.js').replace(/^import .*$/gm,'').replaceAll('export function','function').replaceAll('export const','const')+'\n'+read('studio-goal.js')+'\n'+read('hand-data.js').replaceAll('export function','function').replaceAll('export const','const')+'\n'+read('studio-hands.js')+'\n'+read('studio-train.js')+'\n'+read('studio-presets.js')+'\n'+read('studio-app.js'))
  .replace('/*TRIALS*/',()=>gzipSync(read('pressure-samples.json')).toString('base64'))
  .replace('/*INSIGHT*/',()=>existsSync('insight-example.json.gz')?readFileSync('insight-example.json.gz').toString('base64'):'')
  .replace('/*HANDS*/',()=>read('sample09.json').replaceAll('<','\\u003c'))
@@ -58,6 +72,8 @@ if(existsSync('studio-page.html')){
  .replace('/*WORKER*/',()=>Buffer.from(read('studio.bundle.mjs')).toString('base64'))
  .replace('/*PAYLOAD*/',()=>read('studio.payload'))
  .replace('/*OLD*/',()=>gzipSync(read('explorer05.html')).toString('base64'))
+ .replace('/*PRESETINDEX*/',()=>JSON.stringify(presetIndex).replaceAll('<','\\u003c'))
+ .replace('/*PRESETS*/',()=>gzipSync(JSON.stringify(presetData),{level:9}).toString('base64'))
  .replace('/*SAMPLE*/',()=>read('demo.ydk'))
  .replace('/*LICENSE*/',()=>[read('NOTICE.txt'),read('node_modules/ocgcore-wasm/LICENSE.md'),read('data/scripts/COPYING')].join('\n').replaceAll('&','&amp;').replaceAll('<','&lt;'))
  writeFileSync('studio.html',content)
