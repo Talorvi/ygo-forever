@@ -155,6 +155,10 @@ test('API procesu desktop zwraca pola postępu, a log dostaje pasek z ETA',async
    const token=/window\.tcgToken="([0-9a-f]+)"/.exec(await (await fetch(origin)).text())[1]
    const api=async body=>(await fetch(origin+'/api',{method:'POST',body:JSON.stringify(body),
      headers:{'Content-Type':'application/json','X-TCG':token,Origin:origin}})).json()
+   // Ikona karty: wbudowane SVG pod /favicon.ico (wcześniej 403 i błąd w konsoli przeglądarki).
+   const icon=await fetch(origin+'/favicon.ico')
+   assert.deepEqual([icon.status,icon.headers.get('content-type')],[200,'image/svg+xml'])
+   assert.match(await icon.text(),/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"[^]*<\/svg>$/)
    const {id}=await api({...scan,action:'add'})
    assert.ok(id)
    let job,seen=false

@@ -35,6 +35,8 @@ function openApp(){
  app.on('error',()=>console.log('Otwórz ręcznie '+origin))
  app.unref()
 }
+// Ikona karty przeglądarki: logo z nagłówka strony, wbudowane SVG (bez plików i sieci); to samo logo ma strona w <link rel="icon">.
+const ICON='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42"><rect width="42" height="42" rx="9" fill="#0e151d"/><path d="M21 2 38 12 38 30 21 40 4 30 4 12Z M4 12 21 22 38 12 M21 22V40 M12 7 30 17 30 27 21 32 M12 17V26L21 31" fill="none" stroke="#82e8cd" stroke-width="2.4" stroke-linejoin="round"/></svg>'
 const server=http.createServer(async(req,res)=>{
  const send=(code,obj)=>{
    res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'})
@@ -47,6 +49,10 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src 'self' blob:")
  if(req.headers.host!==host)return send(403,{error:'Host'})
  if(req.method==='GET'&&req.url==='/status')return send(200,{app:'TCG-Explorer-1'})
+ if(req.method==='GET'&&req.url==='/favicon.ico'){
+   res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'private, max-age=86400'})
+   return res.end(ICON)
+ }
  if(req.method==='GET'&&req.url==='/'&&queue){
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
    return res.end(page)
