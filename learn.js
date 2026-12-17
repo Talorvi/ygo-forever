@@ -4,6 +4,7 @@
 import {card} from './cards.js'
 import {boardEffects} from './board-effects.js'
 import {fieldKeys} from './studio-analysis.js'
+import {isHandtrap} from './sim-ai.js'
 
 // Zapis pola jednej strony (selfplay.js): dokładne klucze pola, liczba interakcji i wież, karty z interakcjami, liczba kart w ręce.
 export function boardRecord(snap,lookup=card){
@@ -53,7 +54,7 @@ export function benjaminiHochberg(ps){
 // o sile PRIOR obserwacji), więc wpis z małą próbą prawie nic nie zmienia. Zwraca null, gdy raport dotyczy innej talii.
 export const PRIOR=30,LEARN_W={field:8,next:8,line:8}
 export function knowledge(report,hash){
-  if(!report||report.format!=='tcg-deck-report'||report.version!==2||!report.learn)return null
+  if(!report||report.format!=='tcg-deck-report'||report.version<2||!report.learn)return null
   if(hash&&report.deck?.hash!==hash)return null
   const out={}
   for(const role of ['first','second']){
@@ -76,4 +77,45 @@ export function fieldBonus(k,role,rec,lookup=card){
 export function lineBonus(k,role,key){
   const v=k?.[role]?.lines.get(String(key))
   return v?LEARN_W.line*v:0
+}
+
+// Wybór linii w pierwszej własnej turze (learned w wersji 2). Cechy ręki są jawne i proste: ile handtrapów i ile przedłużeń (kart, które same
+// otwierają linię z biblioteki) zostaje w ręce poza kartami linii (0, 1, 2+). Rola (pierwszy / drugi) jest osobnym wymiarem tabeli.
+export const CHOICE_N=3,CHOICE_MARGIN=0.02
+export const startersOf=library=>new Set(library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&l.opening.length===1).map(l=>l.opening[0]))
+export function handFeatures(hand,opening,starters,lookup=card){
+  const rest=hand.slice()
+  for(const id of opening??[]){const i=rest.indexOf(id);if(i>=0)rest.splice(i,1)}
+  let ht=0,ex=0
+  for(const id of rest){if(isHandtrap(lookup(id)))ht++;else if(starters.has(id))ex++}
+  return 'ht'+Math.min(ht,2)+(ht>=2?'+':'')+' ex'+Math.min(ex,2)+(ex>=2?'+':'')
+}
+// Tabela z raportu (sekcja choices.learn, tylko gry z wyborem losowym spośród CHOICE_N najlepszych): estymata wygranej dla (rola, cechy ręki, linia)
+// ściągnięta ku estymacie linii w tej roli, a ta ku średniej roli (Beta z siłą PRIOR), więc komórka z małą próbą nie zmienia wyboru.
+export function choiceKnowledge(report){
+  const L=report?.format==='tcg-deck-report'&&report.version>=3?report.choices?.learn:null
+  if(!L)return null
+  const out={}
+  for(const role of ['first','second']){
+    const r=L[role]
+    if(!r?.n)continue
+    out[role]={mean:r.wins/r.n,lines:new Map(Object.entries(r.lines)),cells:new Map(Object.entries(r.cells))}
+  }
+  return out
+}
+export function choiceEstimate(k,role,features,key){
+  const r=k?.[role]
+  if(!r)return null
+  const line=r.lines.get(String(key)),base=line?(line.wins+PRIOR*r.mean)/(line.n+PRIOR):r.mean
+  const cell=r.cells.get(features+'|'+key)
+  return cell?(cell.wins+PRIOR*base)/(cell.n+PRIOR):base
+}
+// pool: kandydaci w kolejności AI ({key, opening}), pierwszy to wybór AI. Zwraca indeks: inny niż 0 tylko wtedy, gdy jego estymata
+// przewyższa estymatę wyboru AI o co najmniej CHOICE_MARGIN.
+export function choosePick(k,role,hand,pool,starters,lookup=card){
+  if(!k?.[role]||pool.length<2)return 0
+  const est=pool.map(l=>choiceEstimate(k,role,handFeatures(hand,l.opening,starters,lookup),String(l.key??'')))
+  let best=0
+  for(let i=1;i<est.length;i++)if(est[i]>est[best])best=i
+  return best&&est[best]>=est[0]+CHOICE_MARGIN?best:0
 }

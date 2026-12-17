@@ -9,9 +9,10 @@ import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {card} from './cards.js'
 import {dataDir,readDeck,deckHash,readGames,runName} from './selfplay.js'
-import {coarseKey,coarseLabel,twoProportionP,benjaminiHochberg} from './learn.js'
+import {coarseKey,coarseLabel,twoProportionP,benjaminiHochberg,handFeatures,startersOf,choiceKnowledge,choiceEstimate} from './learn.js'
 
-export const REPORT_FORMAT='tcg-deck-report',REPORT_VERSION=2,MIN_SAMPLE=30,Z=1.96,FDR=0.05
+// Wersja 3: tabela wyborów linii w pierwszej własnej turze (choices) z gier z eksploracją. Wersję 2 nadal można wczytać (learned w trybie 1).
+export const REPORT_FORMAT='tcg-deck-report',REPORT_VERSION=3,REPORT_VERSIONS=[2,3],MIN_SAMPLE=30,Z=1.96,FDR=0.05
 const name=id=>card(id)?.name??String(id)
 // Przedział Wilsona 95% dla k sukcesów na n prób.
 export function wilson(k,n,z=Z){
@@ -54,7 +55,7 @@ export function observations(games,sides){
         end:g.end,turns:g.turns,hand:g.hands[s],
         plays:own?own.plays.filter(p=>p[0]===s).map(playKey):[],
         field,coarse:field?coarseKey(field):null,lostNext,
-        lines:g.log.flatMap(t=>t.lines.filter(l=>l.s===s))})
+        lines:g.log.flatMap(t=>t.lines.filter(l=>l.s===s)),pick:g.pick?.[s]??null})
     }
   }
   return obs
@@ -94,6 +95,36 @@ function firstTurn(obs){
     lostNext:rate(obs.reduce((s,o)=>s+o.lostNext,0),obs.length),
     fields:{distinct:fields.length,common:fields.slice(0,15),ranked,
       coarse,coarseDistinct:coarse.length,coarseMedianSample:sizes.length?sizes[sizes.length>>1]:0,coarseCovered:sizes.length?r4(sizes.filter(n=>n>=MIN_SAMPLE).length/sizes.length):0,byInteractions:[...byIx].sort((x,y)=>x[0]-y[0]).map(([ix,v])=>({interactions:ix,...rate(v.wins,v.n)}))}}
+}
+// Tabela wyborów linii w pierwszej własnej turze. Do tabeli trafiają tylko wybory losowe (pick.x = 1): przy tej samej ręce AI mogło
+// zagrać każdą z puli najlepszych linii, więc różnica wygranych między liniami nie jest skutkiem samej ręki.
+const PRIOR_N=30
+function choiceTable(obs,libraries){
+  const openings=new Map(libraries.filter(l=>l?.key!=null&&Array.isArray(l.opening)).map(l=>[String(l.key),l.opening]))
+  const starters=startersOf(libraries)
+  const picked=obs.filter(o=>o.pick?.x===1&&o.pick.k!=null&&o.decided)
+  const learn={}
+  const rows=[]
+  for(const role of ['first','second']){
+    const o=picked.filter(x=>x.role===role),lines={},cells={},groups={}
+    for(const x of o){
+      const f=handFeatures(x.pick.h,openings.get(x.pick.k)??[],starters),k=x.pick.k
+      const l=lines[k]??={n:0,wins:0};l.n++;l.wins+=x.won
+      const c=cells[f+'|'+k]??={n:0,wins:0};c.n++;c.wins+=x.won
+      const g=groups[f]??={n:0,wins:0};g.n++;g.wins+=x.won
+    }
+    learn[role]={n:o.length,wins:o.reduce((s,x)=>s+x.won,0),lines,cells}
+    for(const [key,c] of Object.entries(cells)){
+      const [f,k]=[key.slice(0,key.indexOf('|')),key.slice(key.indexOf('|')+1)],g=groups[f]
+      rows.push({role,features:f,line:k,with:rate(c.wins,c.n),without:rate(g.wins-c.wins,g.n-c.n)})
+    }
+  }
+  const k=choiceKnowledge({format:REPORT_FORMAT,version:REPORT_VERSION,choices:{learn}})
+  for(const r of rows){r.estimate=r4(choiceEstimate(k,r.role,r.features,r.line));r.diff=r.with.n&&r.without.n?r4(r.with.rate-r.without.rate):null;r.verdict=verdict(r.with,r.without)}
+  rows.sort((x,y)=>x.role.localeCompare(y.role)||x.features.localeCompare(y.features)||y.with.n-x.with.n||x.line.localeCompare(y.line))
+  const all=obs.filter(o=>o.pick),multi=all.filter(o=>o.pick.n>1)
+  return {games:all.length,withChoice:multi.length,explored:picked.length,agree:multi.filter(o=>o.pick.k===o.pick.a).length,
+    cells:rows,compared:rows.filter(r=>r.with.n>=MIN_SAMPLE&&r.without.n>=MIN_SAMPLE),learn}
 }
 // libraries: linie bibliotek z katalogu przebiegu (library-a.json / library-b.json), do podpisania linii kartami otwarcia.
 export function buildReport(games,{deck,meta,sides,libraries=[]}){
@@ -149,20 +180,22 @@ export function buildReport(games,{deck,meta,sides,libraries=[]}){
     }
     learn[role]={n:o.length,wins:o.reduce((s,x)=>s+x.won,0),lostNext:o.reduce((s,x)=>s+x.lostNext,0),fields,lines}
   }
+  const choices=choiceTable(obs,libraries)
   const report={format:REPORT_FORMAT,version:REPORT_VERSION,deck:{name:deck.name,hash:deckHash(deck)},
     source:{rival:meta?.rival??null,level:meta?.level??null,shuffle:meta?.shuffle??null,games:all,excluded:{crash,stopped},sides,mirror:sides.length===2},
     method:{interval:'Wilson 95%',minSample:MIN_SAMPLE,verdict:'lepsza/gorsza tylko gdy przedziały 95% są rozłączne',
       multiple:'p: test dwóch proporcji (z cechą / bez); q: poprawka Benjaminiego–Hochberga na wszystkie porównania raportu (karty, pary, zagrania, linie, pola); significant: q < '+FDR,
       coarse:'zgrubne pole: interakcje (0–3, 4+), wieże (0, 1+), potwory (0–2, 3+), negacja wśród interakcji, suma bazowego ATK odkrytych potworów (0, <3000, <6000, 6000+)',
-      observations:sides.length===2?'lustro: dwie obserwacje na grę (obie strony), wyniki obu stron są zależne':'jedna obserwacja na grę',firstTurn:'pierwsza własna tura strony (tura 1, gdy zaczyna, tura 2, gdy gra jako druga)'},
+      observations:sides.length===2?'lustro: dwie obserwacje na grę (obie strony), wyniki obu stron są zależne':'jedna obserwacja na grę',firstTurn:'pierwsza własna tura strony (tura 1, gdy zaczyna, tura 2, gdy gra jako druga)',
+      choices:'wybór linii w pierwszej własnej turze: tylko wybory losowe (self-play z --explore) spośród najlepszych kandydatów AI; komórka = rola + cechy ręki poza kartami linii (handtrapy ht, przedłużenia ex: 0, 1, 2+) + linia; estymata ściągnięta ku linii w roli, a ta ku średniej roli (siła a priori '+PRIOR_N+' gier); porównanie z innymi wyborami w tej samej roli i przy tych samych cechach'},
     overall,handCards,handCardsSmall:small,handPairs,
-    firstTurn:{first:firstTurn(obs.filter(o=>o.role==='first')),second:firstTurn(obs.filter(o=>o.role==='second'))},lines,learn}
+    firstTurn:{first:firstTurn(obs.filter(o=>o.role==='first')),second:firstTurn(obs.filter(o=>o.role==='second'))},lines,learn,choices}
   correct(report)
   return report
 }
 // Wszystkie porównania raportu (wpisy z with/without albo z rate/without).
 export function comparisons(r){
-  const list=[...r.handCards,...r.handPairs,...r.lines.filter(x=>x.without&&x.without.n>=MIN_SAMPLE&&x.n>=MIN_SAMPLE)]
+  const list=[...r.handCards,...r.handPairs,...r.lines.filter(x=>x.without&&x.without.n>=MIN_SAMPLE&&x.n>=MIN_SAMPLE),...(r.choices?.compared??[])]
   for(const role of ['first','second']){
     const f=r.firstTurn[role]
     list.push(...f.plays,...f.fields.ranked.filter(x=>x.without),...f.fields.coarse.filter(x=>x.without))
@@ -220,6 +253,14 @@ export function formatReport(r){
   }
   out.push('','== Linie z biblioteki (gry z linią / bez) ==')
   rows(r.lines,x=>x.label+': użyta w '+x.games+' grach ('+x.starts+' razy) • '+ci(x)+' / '+ci(x.without)+mark(x.verdict)+sig(x),12)
+  const c=r.choices
+  if(c){
+    out.push('','== Wybór linii w pierwszej własnej turze (tylko wybory losowe z --explore) ==')
+    out.push('Obserwacji z zapisem wyboru '+c.games+', z co najmniej dwoma kandydatami '+c.withChoice+' (zagrany = wybór AI w '+c.agree+'), wyborów losowych '+c.explored+' • komórek '+c.cells.length+', porównanych (próba ≥ '+MIN_SAMPLE+') '+c.compared.length)
+    if(!c.explored)out.push('  brak gier z eksploracją: tabela pusta (npm run selfplay -- --explore 1)')
+    const shown=c.cells.filter(x=>x.with.n>=10).sort((x,y)=>Math.abs(y.estimate-0.5)-Math.abs(x.estimate-0.5)).slice(0,12)
+    for(const x of shown)out.push('  '+(x.role==='first'?'pierwszy':'drugi')+' • '+x.features+' • linia '+x.line+': '+ci(x.with)+' / inne wybory '+ci(x.without)+' • estymata '+pct(x.estimate)+mark(x.verdict)+sig(x))
+  }
   return out.join('\n')
 }
 // Katalogi przebiegów badanej talii: --from albo przebieg lustrzany na poziomie fast w katalogu danych.
@@ -238,8 +279,8 @@ export function readReport(file){
   let r
   try{r=JSON.parse(readFileSync(file,'utf8'))}catch(e){throw Error('Nie da się odczytać raportu '+file+': '+e.message)}
   if(r?.format!==REPORT_FORMAT)throw Error('Plik '+file+' nie jest raportem talii (format '+(r?.format??'brak')+').')
-  if(r.version!==REPORT_VERSION)throw Error('Raport '+file+' ma wersję '+r.version+', a obsługiwana jest wersja '+REPORT_VERSION
-    +(r.version<REPORT_VERSION?' (stary raport: bez poprawki na wielokrotne porównania, zgrubnych pól i danych dla AI). Przebuduj go: npm run report -- --deck '+(r.deck?.name??'talia')+'.ydk':'.'))
+  if(!REPORT_VERSIONS.includes(r.version))throw Error('Raport '+file+' ma wersję '+r.version+', a obsługiwana jest wersja '+REPORT_VERSION
+    +(r.version<REPORT_VERSIONS[0]?' (stary raport: bez poprawki na wielokrotne porównania, zgrubnych pól i danych dla AI). Przebuduj go: npm run report -- --deck '+(r.deck?.name??'talia')+'.ydk':'.'))
   return r
 }
 const USAGE='Użycie: npm run report -- --deck A.ydk [--from katalog[,katalog2…]] [--save plik.json]'

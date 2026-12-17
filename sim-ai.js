@@ -68,6 +68,11 @@ export function deckProfile(deck,library=[],lookup=card){
     lineTowers:round(mean(lines.map(l=>(l.score??0)%10)))
   }
 }
+// Handtrap: potwór z efektem z ręki w turze rywala albo pułapka aktywowana z ręki (ten sam test co w profilu talii).
+export function isHandtrap(c){
+  const t=String(c?.text||'')
+  return !!c&&(!!(c.type&TYPE.MONSTER&&RE.handtrap.test(t)&&RE.fast.test(t))||!!(c.type&TYPE.TRAP&&/activate this card from your hand/i.test(t)))
+}
 // Dobór strategii z profilu. Zwraca punkty każdej strategii, wybraną i krótkie uzasadnienie po polsku.
 export function pickStrategy(p){
   const pct=x=>Math.round(x*100)+'%'

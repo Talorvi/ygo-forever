@@ -6,7 +6,7 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {buildReport,formatReport,wilson,verdict,rate,MIN_SAMPLE,readReport,comparisons} from './report.js'
-import {coarseKey,benjaminiHochberg,twoProportionP} from './learn.js'
+import {coarseKey,benjaminiHochberg,twoProportionP,handFeatures,choiceKnowledge,choosePick,choiceEstimate,startersOf,PRIOR} from './learn.js'
 
 const near=(x,y,eps=1e-3)=>assert.ok(Math.abs(x-y)<eps,x+' ≠ '+y)
 
@@ -15,7 +15,7 @@ test('Raport talii: statystyki na sztucznym pliku przykładowym',()=>{
   assert.equal(games.length,81)
   const X=68468459,F=45883110,E=69680031,Y=1984618,R=19304410
   const r=buildReport(games,{deck:{name:'example',main:[X],extra:[]},meta:{rival:{name:'rywal'},level:'fast',shuffle:2},sides:['a']})
-  assert.equal(r.format,'tcg-deck-report');assert.equal(r.version,2)
+  assert.equal(r.format,'tcg-deck-report');assert.equal(r.version,3)
   assert.deepEqual(r.source.excluded,{crash:1,stopped:0})
   const o=r.overall
   assert.equal(o.games,80);assert.equal(o.turnLimit,1);assert.equal(o.draws,0)
@@ -105,14 +105,59 @@ test('Raport talii w wersji 2: zgrubne pola, poprawka Benjaminiego–Hochberga i
   assert.deepEqual([lx[0].n+lx[1].n,lx[0].wins+lx[1].wins],[40,30])
   assert.match(formatReport(r),/istotne po poprawce: tak/)
   assert.match(formatReport(r),/Poprawka Benjaminiego–Hochberga na \d+ porównań/)
-  // Plik raportu: wersja 2 czytana, wersja 1 odrzucana z komunikatem, jak przebudować.
+  // Plik raportu: wersje 3 i 2 czytane, wersja 1 odrzucana z komunikatem, jak przebudować.
   const dir=mkdtempSync(join(tmpdir(),'report-v-'))
   try{
-    writeFileSync(join(dir,'v2.json'),JSON.stringify(r))
+    writeFileSync(join(dir,'v3.json'),JSON.stringify(r))
+    assert.equal(readReport(join(dir,'v3.json')).version,3)
+    writeFileSync(join(dir,'v2.json'),JSON.stringify({...r,version:2,choices:undefined}))
     assert.equal(readReport(join(dir,'v2.json')).version,2)
     writeFileSync(join(dir,'v1.json'),JSON.stringify({format:'tcg-deck-report',version:1,deck:{name:'branded'}}))
     assert.throws(()=>readReport(join(dir,'v1.json')),/wersję 1.*Przebuduj go: npm run report -- --deck branded\.ydk/)
     writeFileSync(join(dir,'x.json'),'{"a":1}')
     assert.throws(()=>readReport(join(dir,'x.json')),/nie jest raportem talii/)
   }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('Raport talii w wersji 3: tabela wyborów linii w pierwszej turze (tylko wybory losowe), estymata ściągnięta ku średniej, wybór AI z tabeli',()=>{
+  // Sztuczne gry: ręka z kartami obu linii; linia A (otwarcie X) wygrywa 30 z 40 losowych wyborów, linia B (otwarcie F) 10 z 40.
+  // Gry bez losowego wyboru (x = 0) nie trafiają do tabeli, nawet gdy wygrywa w nich zawsze B.
+  const X=68468459,F=45883110,Y=1984618,ASH=14558127
+  const lib=[{key:'A',opening:[X],picks:[0]},{key:'B',opening:[F],picks:[0]}]
+  const games=[]
+  const game=(seed,k,won,x)=>({v:2,seed,first:'a',hands:{a:[X,F,Y,Y,Y]},winner:won?'a':'b',end:'win',turns:5,lp:{a:8000,b:0},
+    log:[{t:1,p:'a',plays:[],dmg:[0,0],lp:[8000,8000],board:{a:{fk:[],ix:0,tw:0,ic:[],h:3},b:{fk:[],ix:0,tw:0,ic:[],h:5}},lines:[]}],
+    pick:{a:{t:1,h:[X,F,Y,Y,Y],c:[['B',5],['A',4.5]],a:'B',k,n:2,x}}})
+  for(let i=0;i<40;i++)games.push(game(i,'A',i<30,1))
+  for(let i=0;i<40;i++)games.push(game(100+i,'B',i<10,1))
+  for(let i=0;i<20;i++)games.push(game(200+i,'B',true,0))
+  const r=buildReport(games,{deck:{name:'example',main:[X],extra:[]},meta:null,sides:['a'],libraries:lib})
+  const c=r.choices
+  assert.deepEqual([c.games,c.withChoice,c.explored,c.agree],[100,100,80,60])
+  // Cechy ręki poza kartami linii: przy A zostaje F (przedłużenie: sama otwiera linię B), przy B zostaje X; Y nie otwiera linii.
+  const starters=startersOf(lib)
+  assert.equal(handFeatures([X,F,Y,Y,Y],[X],starters),'ht0 ex1')
+  assert.equal(handFeatures([X,F,ASH,ASH,Y],[],starters),'ht2+ ex2+')
+  const a=c.cells.find(x=>x.line==='A'),b=c.cells.find(x=>x.line==='B')
+  assert.deepEqual([a.role,a.features,a.with.n,a.with.wins,a.without.n,a.without.wins],['first','ht0 ex1',40,30,40,10])
+  assert.equal(a.verdict,'lepsza');assert.equal(b.verdict,'gorsza')
+  // Porównania komórek są w poprawce Benjaminiego–Hochberga całego raportu.
+  assert.ok(comparisons(r).includes(a)&&typeof a.q==='number'&&a.significant===true)
+  // Estymata: komórka ściągnięta ku linii, linia ku średniej roli (40/80) z siłą PRIOR.
+  const line=(30+PRIOR*0.5)/(40+PRIOR)
+  near(a.estimate,(30+PRIOR*line)/(40+PRIOR),1e-4)
+  const k=choiceKnowledge(r)
+  near(choiceEstimate(k,'first','ht0 ex1','A'),a.estimate,1e-4)
+  // Nieznana komórka: estymata linii; nieznana linia: średnia roli.
+  near(choiceEstimate(k,'first','ht2+ ex0','A'),line)
+  near(choiceEstimate(k,'first','ht0 ex1','Z'),0.5)
+  // Wybór: AI stawia B wyżej, tabela przestawia na A; przy odwrotnej kolejności zostaje wybór AI.
+  assert.equal(choosePick(k,'first',[X,F,Y,Y,Y],lib.slice().reverse(),starters),1)
+  assert.equal(choosePick(k,'first',[X,F,Y,Y,Y],lib,starters),0)
+  assert.equal(choosePick(k,'second',[X,F,Y,Y,Y],lib.slice().reverse(),starters),0)
+  assert.equal(choiceKnowledge({...r,version:2}),null)
+  assert.match(formatReport(r),/Wybór linii w pierwszej własnej turze[\s\S]*wyborów losowych 80/)
+  // Wiersze wersji 1 (bez pola pick) nadal dają raport z pustą tabelą.
+  const old=buildReport(readGames(new URL('selfplay-example.jsonl',import.meta.url).pathname),{deck:{name:'example',main:[X],extra:[]},meta:null,sides:['a']})
+  assert.deepEqual([old.choices.games,old.choices.explored,old.choices.cells.length],[0,0,0])
 })
