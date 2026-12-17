@@ -3318,7 +3318,7 @@ function declareStep(m2, id) {
   if (m2.type !== z.ANNOUNCE_CARD || !Number.isSafeInteger(id) || id <= 0 || !announceMatch(card(id), m2.opcodes)) return null;
   return { label: label(id), response: { type: Z.ANNOUNCE_CARD, card: id } };
 }
-var pickOk = (p2) => Number.isInteger(p2) && (p2 >= 0 && p2 <= 255 || p2 < 0 && p2 >= -999999999);
+var pickOk = (p2) => Number.isInteger(p2) && (p2 >= 0 && p2 <= 255 || p2 < 0 && p2 >= -(2 ** 48 - 1));
 var fold = (s) => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 var index = null;
 function names() {
@@ -4118,7 +4118,7 @@ function sumChoices(m2, make) {
   }
   return out;
 }
-var CARD_SET_MAX = 29;
+var CARD_SET_MAX = 48;
 var groupCount = (n2, lo, hi) => {
   let all2 = 0;
   for (let k = lo; k <= Math.min(hi, n2); k++) {
