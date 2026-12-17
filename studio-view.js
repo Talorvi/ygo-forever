@@ -145,6 +145,24 @@ function tile(parent,id,pos=0,loc=0){
  el(b,'strong',nm(id))
  return b
 }
+// Strzałki Link na potworach Link w strefach potworów planszy (area), w układzie stołu z boardLinks (strona bottom u dołu).
+// Strzałka wskazująca zajętą strefę potworów (którejkolwiek strony) jest zapalona. Osobny element w komórce siatki karty, jak
+// pasek statystyk: wystaje poza kartę, nie obraca się z obrazkiem karty rywala i chowa się z kartą na czas animacji (node._links).
+function linkArrows(area,bottom=0){
+ const busy=k=>[...area.querySelectorAll('[data-zone="'+k+'"],[data-alias="'+k+'"]')].some(n=>n.classList.contains('tile')||n.classList.contains('trainback'))
+ for(const n of area.querySelectorAll('.tile[data-zone]')){
+   const at=/^(\d):4:(\d)$/.exec(n.dataset.zone),c=at&&motionCard(Number(n.dataset.id))
+   if(!c||!(c.type&0x4000000)||!c.link_marker)continue
+   const links=boardLinks(Number(at[1]),Number(at[2]),c.link_marker,bottom),lit=links.filter(l=>l.to&&busy(l.to.p+':4:'+l.to.seq))
+   const box=el(n.parentNode,'div',null,'links')
+   box.style.gridColumn=n.style.gridColumn;box.style.gridRow=n.style.gridRow
+   box.setAttribute('aria-hidden','true')
+   for(const l of links)el(box,'i',null,'lk '+l.at+(lit.includes(l)?' on':''))
+   n._links=box
+   n.title+=' · strzałki Link: '+links.length+(lit.length?', wskazują zajęte strefy: '+lit.length:'')
+   n.setAttribute('aria-label',n.title)
+ }
+}
 // Pasek statystyk karty na polu (ATK / DEF, poziom, znaczniki; części z boardStatParts). Osobny element w tej samej
 // komórce siatki, zaraz po kafelku: nie obraca się z kartą w obronie i znika razem z nią na czas animacji (.mo-hold+.stat).
 // Te same dane idą do podpowiedzi kafelka i do panelu karty po kliknięciu (na telefonie podpowiedzi nie ma).

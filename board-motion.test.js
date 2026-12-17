@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,card} from './cards.js'
 import {manualState} from './manual.js'
-import {motionSolo,motionLine,motionStepKind,motionAttacks,motionPlan,motionPublic,motionTiming,motionLinks,boardPose,boardColumn,boardShare,boardShareSeq,boardShared,boardStat,boardStats,boardStatBase,boardStatParts} from './board-motion.js'
+import {motionSolo,motionLine,motionStepKind,motionAttacks,motionPlan,boardLinks,motionPublic,motionTiming,motionLinks,boardPose,boardColumn,boardShare,boardShareSeq,boardShared,boardStat,boardStats,boardStatBase,boardStatParts} from './board-motion.js'
 
 const toon=parse(readFileSync('toon.ydk','utf8')),RABBIT=45536531
 const kinds=plan=>plan.beats.flatMap(b=>b.steps.map(s=>s.k+(s.how?':'+s.how:'')))
@@ -81,8 +81,8 @@ test('Animacje: limit czasu skraca i łączy takty, strzałki Link wskazują str
  assert.ok(groups.length<60)
  assert.equal(groups.reduce((n,g)=>n+g.beats.length,0),60)
  assert.ok(groups.reduce((n,g)=>n+g.ms,0)<=2000+groups.length)
- assert.deepEqual(motionLinks(0,5,1|4),[{d:'BL',to:{p:0,loc:4,seq:0}},{d:'BR',to:{p:0,loc:4,seq:2}}])
- assert.deepEqual(motionLinks(0,0,8),[{d:'L',to:null}])
+ assert.deepEqual(motionLinks(0,5,1|4),[{d:'BL',at:'BL',to:{p:0,loc:4,seq:0}},{d:'BR',at:'BR',to:{p:0,loc:4,seq:2}}])
+ assert.deepEqual(motionLinks(0,0,8),[{d:'L',at:'L',to:null}])
 })
 test('Plansza: bity pozycji silnika dają widok karty, poziomo leży tylko potwór w obronie',()=>{
  // Strefa potworów (4): ATK pionowo, DEF poziomo, zakryty potwór poziomo jako rewers.
@@ -177,7 +177,7 @@ test('Animacje: materiały Link i Xyz zbiegają się w strefę przywołania w je
  const [beat]=plan.beats
  assert.equal(beat.label,'Link Summon')
  assert.deepEqual(beat.steps.filter(s=>s.k==='move'&&s.c!==LINK).map(s=>[s.c,s.how,s.via,s.to.loc]),[[A,'material',{p:0,loc:4,seq:5},16],[B,'material',{p:0,loc:4,seq:5},16]])
- assert.deepEqual(beat.steps.find(s=>s.k==='summon').links,[{d:'BL',to:{p:0,loc:4,seq:0}},{d:'BR',to:{p:0,loc:4,seq:2}}])
+ assert.deepEqual(beat.steps.find(s=>s.k==='summon').links,[{d:'BL',at:'BL',to:{p:0,loc:4,seq:0}},{d:'BR',at:'BR',to:{p:0,loc:4,seq:2}}])
  assert.ok(motionTiming(plan.beats,1)[0].ms<=700)
  // Xyz: materiały idą pod potwora (strefa 128 z gospodarzem), bez przelotu na cmentarz.
  const xb={sides:[side(field([0,A],[1,B]),[XYZ])]},xa={sides:[side(field([2,XYZ]),[])]}
@@ -187,4 +187,26 @@ test('Animacje: materiały Link i Xyz zbiegają się w strefę przywołania w je
  assert.equal(xyz.beats.length,1)
  assert.equal(xyz.beats[0].label,'Xyz Summon')
  assert.deepEqual(xyz.beats[0].steps.filter(s=>s.to?.loc===128).map(s=>s.to.host),[{p:0,loc:4,seq:2},{p:0,loc:4,seq:2}])
+})
+test('Strzałki Link: kierunki w układzie stołu, przez wspólną EMZ na strefy rywala, karta drugiej strony obrócona',()=>{
+ const T=128,B=2,L=8,R=32,TL=64,TR=256,BL=1,BR=4
+ const at=list=>list.map(l=>[l.d,l.at,l.to&&l.to.p+':'+l.to.seq])
+ // Gracz pojedynku (strona 1 u dołu) w lewej EMZ (swoja 5): w górę na strefy AI (kolumny 0–2 stołu = sekwencje AI 4, 3, 2), w dół na swoje.
+ assert.deepEqual(at(boardLinks(1,5,TL|T|TR|BL|B|BR,1)),[['BL','BL','1:0'],['B','B','1:1'],['BR','BR','1:2'],['TL','TL','0:4'],['T','T','0:3'],['TR','TR','0:2']])
+ // Ta sama fizyczna strefa należąca do AI (jego 6): jego „dół” to góra ekranu; strzałka T wskazuje kolumnę 1 gracza.
+ assert.deepEqual(at(boardLinks(0,6,T|B|L|R,1)),[['B','T','0:3'],['L','R',null],['R','L',null],['T','B','1:1']])
+ // Strefa główna: T z M2 i M4 do EMZ (jako sekwencja strony u dołu), skośne z M1/M3/M5, boki do sąsiadów, brzeg stołu bez celu.
+ assert.deepEqual(at(boardLinks(1,1,T|L|R,1)),[['L','L','1:0'],['R','R','1:2'],['T','T','1:5']])
+ assert.deepEqual(at(boardLinks(1,4,TL|TR|R,1)),[['R','R',null],['TL','TL','1:6'],['TR','TR',null]])
+ // Potwór AI w swojej strefie głównej 1 (kolumna 3 stołu): jego TL na ekranie to BR, wskazuje prawą EMZ.
+ assert.deepEqual(at(boardLinks(0,1,TL|T,1)),[['TL','BR',null],['T','B','1:6']])
+ // Odtwarzacz linii: gracz to strona 0 u dołu, potwory rywala jako strona 1 u góry.
+ assert.deepEqual(at(boardLinks(0,6,TL|T,0)),[['TL','TL','1:2'],['T','T','1:1']])
+ // Plan przywołania Link na stole pojedynku dostaje strzałki w układzie gracza u dołu.
+ const LINK=901,lookup=id=>id===LINK?{type:0x4000021,link_marker:T|B}:{type:0x21}
+ const side=(m,extra)=>({m,s:Array(6).fill(null),hand:[],grave:[],banished:[],extra,deck:30})
+ const m=Array(7).fill(null),m2=m.slice();m2[5]=[LINK,1]
+ const plan=motionPlan({sides:[side(m.slice(),[LINK]),side(m.slice(),[])]},{sides:[side(m2,[]),side(m.slice(),[])]},{lookup,events:[
+  {t:'move',c:LINK,f:[0,64,0,10],to:[0,4,5,1],r:0},{t:'summon',k:'p',c:LINK,at:[0,4,5,1]}]})
+ assert.deepEqual(at(plan.beats[0].steps.find(s=>s.k==='summon').links),[['B','T','0:1'],['T','B','1:3']])
 })

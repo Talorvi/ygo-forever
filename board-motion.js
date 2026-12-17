@@ -6,6 +6,8 @@ import {stepLabels} from './step-notes.js'
 const MOTION_EXTRA=0x4802040
 const MOTION_PHASES=new Set([8,256,512])
 const MOTION_DIRS=[['BL',1],['B',2],['BR',4],['L',8],['R',32],['TL',64],['T',128],['TR',256]]
+const MOTION_STEP={BL:[-1,-1],B:[0,-1],BR:[1,-1],L:[-1,0],R:[1,0],TL:[-1,1],T:[0,1],TR:[1,1]}
+const MOTION_OPP={BL:'TR',B:'T',BR:'TL',L:'R',R:'L',TL:'BR',T:'B',TR:'BL'}
 // Widok karty z bitów pozycji silnika (1 ATK odkryta, 2 ATK zakryta, 4 DEF odkryta, 8 DEF zakryta) i strefy.
 // Poziomo leży tylko potwór w obronie; zakryta karta S/T ma w silniku bity obrony, ale zostaje pionowo.
 export function boardPose(pos=0,loc=0){
@@ -187,28 +189,29 @@ export function motionPublic(events,viewer){
   return e
  })
 }
-// Strzałki Link karty w strefie seq: kierunek i strefa tej samej strony, na którą wskazuje (albo null).
-export function motionLinks(p,seq,marker){
+// Strzałki Link karty strony p w strefie potworów seq, na stole oglądanym od strony bottom (u dołu); druga strona siedzi
+// naprzeciw, obrócona o 180°. Siatka stołu: rząd 0 strefy główne strony bottom (kolumna = sekwencja), rząd 1 dwie wspólne EMZ
+// (kolumny 1 i 3), rząd 2 strefy główne drugiej strony (kolumna = 4 − sekwencja). d: kierunek na karcie, at: kierunek na ekranie,
+// to: strefa potworów, na którą strzałka wskazuje (także strefa rywala przez EMZ; EMZ jako sekwencja strony bottom) albo null.
+export function boardLinks(p,seq,marker,bottom=0){
+ const mine=p===bottom,flip=mine?1:-1
+ const row=seq>4?1:mine?0:2,col=seq>4?(mine?seq-5:6-seq)*2+1:mine?seq:4-seq
  const out=[]
  for(const [d,bit] of MOTION_DIRS){
   if(!(marker&bit))continue
+  const x=col+MOTION_STEP[d][0]*flip,y=row+MOTION_STEP[d][1]*flip
   let to=null
-  if(seq<5){
-   if(d==='L'&&seq>0)to=seq-1
-   else if(d==='R'&&seq<4)to=seq+1
-   else if(d==='T')to=seq===1?5:seq===3?6:null
-   else if(d==='TL')to=seq===2?5:seq===4?6:null
-   else if(d==='TR')to=seq===0?5:seq===2?6:null
-  }else{
-   const mid=seq===5?1:3
-   if(d==='BL')to=mid-1
-   else if(d==='B')to=mid
-   else if(d==='BR')to=mid+1
+  if(x>=0&&x<=4){
+   if(y===0)to={p:bottom,loc:4,seq:x}
+   else if(y===2)to={p:1-bottom,loc:4,seq:4-x}
+   else if(y===1&&x%2)to={p:bottom,loc:4,seq:5+(x-1)/2}
   }
-  out.push({d,to:to==null?null:{p,loc:4,seq:to}})
+  out.push({d,at:mine?d:MOTION_OPP[d],to})
  }
  return out
 }
+// Strzałki Link w planie animacji (akcent przywołania Link): to samo co boardLinks.
+export function motionLinks(p,seq,marker,bottom=0){return boardLinks(p,seq,marker,bottom)}
 const motionJoin=(...xs)=>xs.filter(Boolean).join(' ')
 const motionField=loc=>!!(loc&12)&&!(loc&128)
 // Podpis czynności z tych samych słów co przebieg combo (STEP_ZONE i STEP_HINT ze step-notes.js).
@@ -306,7 +309,7 @@ function motionSettle(hands,sim,after){
 const motionAt=a=>({p:a[0],loc:a[1],seq:a[2]})
 const motionSame=(a,b)=>a&&b&&a.p===b.p&&a.loc===b.loc&&a.seq===b.seq
 // Plan ze zdarzeń silnika. Zwraca null, gdy zdarzenia nie prowadzą od stanu przed do stanu po (wtedy liczy się różnica stanów).
-function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHASES}){
+function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHASES,bottom=0}){
  const start=motionStart(before),sim=start.hands.map(h=>h.slice()),all=start.hands.map(h=>h.slice())
  const field=before.sides.map(s=>({4:s.m.map(x=>x?x[0]:null),8:s.s.map(x=>x?x[0]:null)}))
  const beats=[],chain=new Map(open.map(x=>[x.cl,{...x}])),lp=before.lp?before.lp.slice():null
@@ -384,7 +387,7 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
    host.main.how=how;host.main.tint='summon'
    host.label=motionLabel(how,host.main.from.loc,4)
    const mark=card?.link_marker
-   host.steps.push({k:'summon',c:e.c,at,how,...(how==='link'&&mark?{links:motionLinks(at.p,at.seq,mark)}:{})})
+   host.steps.push({k:'summon',c:e.c,at,how,...(how==='link'&&mark?{links:motionLinks(at.p,at.seq,mark,bottom)}:{})})
    if(beat===host)beat=null
    continue
   }
@@ -575,7 +578,7 @@ function motionList(x,y,p,loc,out,into,sim){
  if(sim)for(const i of gone.reverse())sim.splice(i,1)
 }
 // Plan z różnicy stanów; notatki step-notes.js (notes) nadają ruchom kolejność, rodzaj i wiersz przebiegu combo.
-function motionFromDiff(before,after,{notes,lookup}){
+function motionFromDiff(before,after,{notes,lookup,bottom=0}){
  const {moves,loose,turns,start,all,sim}=motionPairs(before,after,lookup)
  const anchor=(x,c)=>{
   const out={p:x.p,loc:x.loc,seq:x.seq}
@@ -639,7 +642,7 @@ function motionFromDiff(before,after,{notes,lookup}){
    }
    s.how=how;s.tint=how==='set'?'go':'summon'
    const mark=how==='link'?lookup?.(n.c)?.link_marker:0
-   push(j,[...group,s,...(how==='set'?[]:[{k:'summon',c:n.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how,...(mark?{links:motionLinks(s.to.p,s.to.seq,mark)}:{})}])],{label:motionLabel(how,s.from.loc,s.to.loc),at:s.to})
+   push(j,[...group,s,...(how==='set'?[]:[{k:'summon',c:n.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how,...(mark?{links:motionLinks(s.to.p,s.to.seq,mark,bottom)}:{})}])],{label:motionLabel(how,s.from.loc,s.to.loc),at:s.to})
    return
   }
   if('aj'.includes(n.k)&&n.c){
@@ -698,7 +701,7 @@ function motionFromDiff(before,after,{notes,lookup}){
  for(const s of rest.filter(s=>motionExtraKind(lookup?.(s.c)?.type)&&s.from.loc===64&&motionField(s.to.loc))){
   const mats=rest.filter(x=>!used.has(x)&&x.src.mat===s.src)
   const mark=s.how==='link'?lookup?.(s.c)?.link_marker:0
-  push(null,[...mats,s,{k:'summon',c:s.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how:s.how,...(mark?{links:motionLinks(s.to.p,s.to.seq,mark)}:{})}],{label:motionLabel(s.how,64,4),at:s.to})
+  push(null,[...mats,s,{k:'summon',c:s.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how:s.how,...(mark?{links:motionLinks(s.to.p,s.to.seq,mark,bottom)}:{})}],{label:motionLabel(s.how,64,4),at:s.to})
  }
  const tail=[]
  for(const how of [...order,...new Set(rest.map(s=>s.how))]){
@@ -731,9 +734,11 @@ function motionFromDiff(before,after,{notes,lookup}){
  return {source:notes?.some(Boolean)?'notes':'diff',beats,counts:start.counts,hands,open:[],...(before.lp?{lp:before.lp.slice()}:{})}
 }
 // before, after: stany z motionSolo/motionDuel. events: zdarzenia z motionRecorder (opcjonalne), notes: notatki decyzji etapu,
-// lookup(id): dane karty (type, link_marker), open: ogniwa łańcucha otwarte po poprzednim planie.
+// lookup(id): dane karty (type, link_marker), open: ogniwa łańcucha otwarte po poprzednim planie,
+// bottom: strona u dołu stołu dla strzałek Link (domyślnie gracz pojedynku, w stanie jednej strony ta strona).
 export function motionPlan(before,after,options={}){
  if(!before||!after||before.sides.length!==after.sides.length)return null
+ options={...options,bottom:options.bottom??(before.sides.length>1?1:0)}
  let plan=null
  if(options.events?.length){
   try{plan=motionFromEvents(before,after,options.events,options)}catch{plan=null}

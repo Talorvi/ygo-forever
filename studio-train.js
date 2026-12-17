@@ -328,6 +328,7 @@ function trainBoard(parent,view,lp,spots,onSpot){
  hand.dataset.zone='1:2'
  if(!view.you.cards.length)el(hand,'span','Brak kart w ręce','muted')
  view.you.cards.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='1:2:'+i;mark(t,1,2,i)})
+ linkArrows(area,1)
  return area
 }
 // Pasek stanu: numer tury, czyja tura i faza. Punkty życia stoją na stole przy rękach; bez stołu zostają w pasku.

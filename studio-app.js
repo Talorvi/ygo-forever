@@ -194,6 +194,7 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  hand.dataset.zone='0:2'
  if(!f.hand.length)el(hand,'span','Brak kart w ręce','muted')
  f.hand.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='0:2:'+i;mark?.(t,2,i)})
+ linkArrows(area,0)
  return area
 }
 // how: 'scrub' (suwak) zmienia etap zawsze bez animacji.
@@ -208,7 +209,7 @@ function lineMotion(from,to,how){
  const f=line.frames[from],g=line.frames[to]
  if(!f||!g||motionStepKind(from,to,{scrub:how==='scrub',gap})!=='animate'){motionForget();return}
  const rival=Array.isArray(f.rival)&&Array.isArray(g.rival)
- motionRequest({before:motionLine(f,rival),notes:f.notes,attacks:f.attacks,rival})
+ motionRequest({before:motionLine(f,rival),notes:f.notes,attacks:f.attacks,rival,bottom:0})
  if(to===line.frames.length-1&&isWinLine(line))soundCue('win',.35)
 }
 function player(){

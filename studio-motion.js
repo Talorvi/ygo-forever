@@ -100,7 +100,7 @@ function motionPlay(box,after,hooks={}){
  if(!ask||!old||!box)return false
  const carry=ask.prev&&motionOpen?.key===ask.prev?motionOpen.links:[]
  let plan=null
- try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,lookup:motionCard,open:carry})}catch{plan=null}
+ try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,bottom:ask.bottom,lookup:motionCard,open:carry})}catch{plan=null}
  motionOpen=ask.key&&plan?{key:ask.key,links:plan.open}:null
  if(!plan||!plan.beats.length&&!carry.length)return false
  motionRun=motionStage(box,plan,ask.before,old,hooks,carry)
@@ -145,7 +145,8 @@ function motionStage(box,plan,before,old,hooks,carry){
  const rival=hooks.foe!==undefined?hooks.foe:before.sides.length>1?0:null
  const lean=(pos,loc,foe)=>boardPose(pos,loc).def?(foe?90:-90):0
  const tone=g=>g.classList.toggle('turned',!!g._foe&&!g._deg&&!!g._c)
- const hide=node=>{node.classList.add('mo-hold');held.push(node)}
+ // Strzałki Link karty (node._links, studio-view.js) chowają się razem z nią.
+ const hide=node=>{for(const n of [node,node._links])if(n){n.classList.add('mo-hold');held.push(n)}}
  // Duch karty: kafelek jak na planszy albo rewers, gdy karta jest ukryta (c = 0).
  function ghost(c,pos,r,loc=0,p=1){
    const g=document.createElement('div')
@@ -418,12 +419,14 @@ function motionStage(box,plan,before,old,hooks,carry){
    const color=tileKind(cardOf(s.c))[1],big=['link','synchro','xyz','fusion','ritual'].includes(s.how)
    const n=mark('mo-burst h-'+s.how+(big?' big':''),r,ms)
    n.style.setProperty('--tile',color)
-   for(const link of s.links||[]){
-     const turn=MOTION_TURN[link.d],rad=turn*Math.PI/180
+   // Strzałki Link wyskakują po kolei wokół karty (kierunek na ekranie: karta drugiej strony jest obrócona).
+   for(const [i,link] of (s.links||[]).entries()){
+     const turn=MOTION_TURN[link.at||link.d],rad=turn*Math.PI/180
      const cx=r.x+r.w/2+Math.sin(rad)*(r.w/2+3)*(turn%90?1.02:1),cy=r.y+r.h/2-Math.cos(rad)*(r.h/2+3)*(turn%90?1.02:1)
      const arrow=mark('mo-arrow',{x:cx-7,y:cy-10,w:0,h:0},ms)
      arrow.style.setProperty('--tile',color)
      arrow.style.transform='rotate('+turn+'deg)'
+     arrow.style.animationDelay=Math.round(i*ms*.06)+'ms'
      const zone=link.to&&now.get(key(link.to))
      if(zone)mark('mo-zone',zone,ms).style.setProperty('--tile',color)
    }

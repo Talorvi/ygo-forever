@@ -53,6 +53,8 @@ if(existsSync('studio-page.html')){
  .replace('/*INSIGHT*/',()=>existsSync('insight-example.json.gz')?readFileSync('insight-example.json.gz').toString('base64'):'')
  .replace('/*HANDS*/',()=>read('sample09.json').replaceAll('<','\\u003c'))
  .replace('/*SEED*/',()=>read('studio-seed.json').replaceAll('<','\\u003c'))
+ // Strzałki Link z bazy (zapis talii ich nie ma): kod → znaczniki, dla kart bez link_marker w danych strony.
+ .replace('/*LINKS*/',()=>JSON.stringify(Object.fromEntries(ids().map(id=>[id,card(id)]).filter(([,c])=>c&&c.type&0x4000000&&c.link_marker).map(([id,c])=>[id,c.link_marker]))))
  .replace('/*WORKER*/',()=>Buffer.from(read('studio.bundle.mjs')).toString('base64'))
  .replace('/*PAYLOAD*/',()=>read('studio.payload'))
  .replace('/*OLD*/',()=>gzipSync(read('explorer05.html')).toString('base64'))
