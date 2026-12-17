@@ -136,6 +136,35 @@ Zagrania na planszy mają krótkie, ciche dźwięki (40–180 ms, niskie i śred
 
 Gdy efekt każe zadeklarować nazwę karty (na przykład Mind Scan), „Własne combo” i „Trening z AI” zatrzymują się na tym pytaniu. Pole „Nazwa karty z całej bazy” szuka po fragmencie nazwy we wszystkich kartach bazy i pokazuje tylko te, które filtr silnika dopuszcza dla tego efektu (Mind Scan: bez potworów Normalnych i bez kart aktywowanych w tym samym łańcuchu). Strzałki w górę i w dół chodzą po liście, Enter deklaruje, Escape czyści listę. Nad polem są skróty do jawnych kart przeciwnika: odkrytych na polu, z cmentarza, z odkrytych wygnanych, a w treningu także kart AI aktywowanych wcześniej w tej grze. We „Własnym combo” pierwsza opcja to dotychczasowy wybór domyślny solvera. Wybrana nazwa jest w przebiegu jako „Zadeklaruj nazwę · …”. W zapisie linii (picks) ma postać liczby ujemnej, minus kod karty, więc eksport, import i odtwarzacz oddają tę samą nazwę, a starsze linie znaczą to samo co dotąd. AI deklaruje kartę, którą najczęściej widziało u przeciwnika (pole, cmentarz, aktywacje), a gdy nic nie widziało, kartę odpowiadającą z ręki z własnej talii; nie czyta ręki ani zakrytych kart. Solver przy pasującym przeciwniku zostaje przy wyborze domyślnym. Deklaracja typu potwora i atrybutu ma listę dostępnych wartości zamiast odpowiedzi domyślnej.
 
+## Talie wbudowane
+
+Część talii jest wbudowana w aplikację razem z gotowymi liniami solvera i własnymi combo. Przycisk „Talie wbudowane” w nagłówku i sekcja o tej samej nazwie w oknie „Importuj YDK” pokazują kafle: nazwę, krótki opis i styl gry, zalecaną metodę szukania, liczbę własnych combo i linii solvera. Kliknięcie kafla wczytuje talię od razu, bez liczenia i bez importowania plików. Działa to w samym `studio.html` (dane są w stronie, nic nie jest pobierane z sieci) i w aplikacji z kolejką. Dalej talia działa jak zaimportowana: lista linii z filtrami Solver i Własne, endboardy, odtwarzacz, trening linii, ranking, Trening z AI, „Szukaj wariantów” i dalsze szukanie, które dopisuje linie.
+
+| Talia | Plik | Styl | Zalecana metoda | Własne combo | Linie solvera |
+|---|---|---|---|---|---|
+| Memento | `memento.ydk` | combo | 1.3 • pogłębianie | 10 (`memento-combos.json`) | 29 |
+| Toon FTK | `toon-ftk.ydk` | FTK | 1.3 • FTK / obrażenia | 1 (`toon-ftk-8000.json`) | 73 |
+| Branded | `branded.ydk` | combo | 1.3 • do końca tury | — | 79 |
+| Unchained | `unchained.ydk` | gra w turze rywala | 1.3 • przez turę rywala (Ancient Rules) | — | 56 |
+| Cyber Dragon | `cyber-dragon.ydk` | OTK jako drugi | 1.3 • OTK jako drugi (1 potwór) | — | 77 |
+| Skull Servant | `skull-servant.ydk` | OTK jako drugi | 1.3 • OTK jako drugi (1 potwór) | — | 75 |
+| Toon Tri-Brigade | `toon.ydk` | combo / kontrola | 1.3 • pogłębianie | — | 74 |
+| Ars Magna | `ars-magna.ydk` | combo | 1.3 • pogłębianie | — | 71 |
+
+Wszystkie przechodzą zwykłą kontrolę importu (pula TCG, limity kopii, lista 2026.10 TCG), a własne combo z pakietów tę samą kontrolę co import listy combo; na liście linii mają znaczek „Własne”. Linie solvera to otwarcia solo liczone metodą 1.3 z budżetem 12 i zalecaną metodą talii, do pięciu linii na otwarcie i metodę (jak w analizie w aplikacji).
+
+- **Twoje dane zostają.** Gdy masz już tę talię w bibliotece (wcześniej wczytaną albo zaimportowaną z identyczną listą), wczytanie talii wbudowanej dokłada do niej tylko brakujące linie i otwarcia. To samo pole z tych samych kart startowych to jedna pozycja, a własne combo z tymi samymi wyborami nie powtarza się. Nic nie jest usuwane ani podmieniane. „Zarządzaj” → „Przywróć wbudowane linie” robi to samo dla wybranej talii.
+- **Trening z AI.** Lista „Talia AI” zawiera także talie wbudowane („Wbudowana • …”); wybór wczytuje talię z jej liniami i combo jako biblioteką AI. AI nadal nie widzi Twojej ręki ani zakrytych kart.
+- **Nieaktualne linie.** Plik linii zapisuje wersję formatu i odcisk listy talii oraz bazy kart (dane i skrypty kart talii, wspólne skrypty silnika, lista TCG, wersja ocgcore-wasm). Gdy coś z tego się zmieni, aplikacja pomija gotowe linie z komunikatem, wczytuje samą talię i importuje pakiet combo w silniku. Linie odtworzy `npm run build:presets`.
+
+Dodanie kolejnej talii:
+
+1. Plik YDK w repozytorium (nagłówek `#created by …` zostaje bez zmian) i opcjonalnie pakiet własnych combo: lista combo JSON w wersji 2 z eksportu „Własnego combo”.
+2. Wpis w `presets/index.json`: `id` (małe litery, cyfry, myślnik), `name`, `description`, `style`, `ydk`, opcjonalnie `combos`, `lines` (`presets/<id>.lines.json`), `method` (`deep`, `end`, `burn`, `battle` z polem `battle`: `empty`/`one`/`two`, albo `rival` z polem `rival`: `special`/`summon`) i `source`.
+3. `npm run build:presets` (albo `npm run build:presets -- <id>`), potem `npm run build:desktop`, żeby dane trafiły do `studio.html`. Każda talia liczy się w osobnym procesie; dla tych ośmiu to od 25 do 60 s na talię. Wynik nie zależy od zegara ani liczby procesów, więc kolejne uruchomienie daje te same pliki. Talia lub pakiet, które nie przechodzą kontroli TCG, zatrzymują skrypt z nazwą karty.
+
+Rozmiar: osiem plików linii zajmuje około 3,2 MB w repozytorium i około 280 KB w `studio.html` (skompresowane).
+
 ## Trening z AI (wersja wstępna)
 
 Zakładka „Trening z AI” (grupa TALIA) to narzędzie treningowe: grasz swoją talią pełny pojedynek przeciw AI, które pilotuje inną talię z biblioteki. Wybierz talię AI, swoją talię (z biblioteki albo plik YDK), kto zaczyna, strategię AI, poziom przeszukiwania i ziarno rozdania, potem kliknij „Start”. Obie strony dobierają po 5 kart. Talie są tasowane z ziarna (mieszanie ziarna i tasowanie Fishera–Yatesa), więc to samo ziarno daje to samo rozdanie na każdym komputerze, a sąsiednie ziarna dają niezależne ręce; od tej wersji to samo ziarno daje inne rozdanie niż w wersjach wcześniejszych, w których pierwsza karta ręki AI powtarzała się dla większości małych ziaren. Gra toczy się tura po turze do LP 0, braku kart do dobrania, poddania przyciskiem „Poddaj się” (z potwierdzeniem) albo limitu 40 tur, po którym kończy się bez rozstrzygnięcia.
