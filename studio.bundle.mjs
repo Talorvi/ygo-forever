@@ -10235,7 +10235,7 @@ function carry(deck, hand, own) {
 }
 function handSeeds(deck, hand, library, max = HAND_SEEDS) {
   const known = [];
-  const fit = (library || []).filter((l3) => Array.isArray(l3?.opening) && Array.isArray(l3.picks) && l3.picks.length && l3.opening.length < hand.length && handContains(hand, l3.opening));
+  const fit = (library || []).filter((l3) => Array.isArray(l3?.opening) && Array.isArray(l3.picks) && l3.picks.length && l3.opening.length <= hand.length && handContains(hand, l3.opening));
   for (const l3 of fit.slice(0, HAND_LIBRARY)) {
     let raw, moved;
     try {

@@ -228,7 +228,22 @@ function showStudy(study){
          const d=el(pages,'details')
          const status=r.hit?'Cel osiągnięty':r.issues.length?'Niepełna próba':r.stalled?'Bez rozwinięcia':'Brak celu w limicie'
          el(d,'summary','#'+(r.index+1)+' · '+status+' · '+list(r.hand),r.hit?'':'err')
-         if(own)button(d,'Szukaj linii dla tej ręki',()=>handSearch(r.hand.slice()),'plain').title='Linie dla całej ręki metodą 1.3 (ziarna: znane linie solo i par z tej ręki) albo 0.8; wynik trafia do biblioteki talii'
+         if(own){
+           // Dopasowanie linii biblioteki do ręki (line-facts.js): solver i własne combo na równi, wygrywa ocena pola.
+           const fit=handMatches(deck.lines,r.hand,k=>deck.cards[k],3)
+           if(fit.length){
+             const box=el(d,'div',null,'handfit')
+             el(box,'p','Pasujące linie z biblioteki • '+fit.length+(fit.length===3?' najlepsze':''),'muted')
+             for(const {l} of fit){
+               const fx=lineFacts(l,k=>deck.cards[k])
+               const row=el(box,'div',null,'flex')
+               el(row,'span',list(l.opening)+' → '+(l.title||goal(l)).slice(0,60)+' · interakcje '+fx.interactions+(fx.towers?' · wieże '+fx.towers:''))
+               if(fx.own)el(row,'span','Własne · '+fx.origin,'chip ownchip')
+               button(row,'Otwórz',()=>{tab='Odtwarzacz';openLine(l)},'plain')
+             }
+           }else el(d,'p','Brak linii z biblioteki zawartej w tej ręce.','muted')
+           button(d,'Szukaj linii dla tej ręki',()=>handSearch(r.hand.slice()),'plain').title='Linie dla całej ręki metodą 1.3 (ziarna: znane linie z tej ręki, także własne combo) albo 0.8; wynik trafia do biblioteki talii'
+         }
          if(rows.length===2){
            const other=rows[1-i][r.index]
            el(d,'p',(i?'A':'B')+' • '+list(other.hand)+(other.hit?' · cel osiągnięty':' · brak potwierdzenia'))

@@ -28,13 +28,13 @@ function carry(deck,hand,own){
  })
  return {steps:out,complete:out.length===own.length,board}
 }
-// Znane linie zawarte w ręce (krótsze od niej), każda przeniesiona na całą rękę. Linia, która przechodzi w całości, ma pole
+// Znane linie zawarte w ręce (także z całą ręką, np. własne combo z tymi kartami), każda przeniesiona na całą rękę. Linia, która przechodzi w całości, ma pole
 // z tego odtworzenia; inna (np. wyszukuje kartę, która jest teraz w ręce) tylko pole „linia + reszta ręki” i oznaczenie partial.
 // Punkt odniesienia: najlepsza linia przenoszona w całości, a gdy takiej nie ma, najlepsza z pozostałych (partial: true).
 // Ziarna: do HAND_SEEDS najlepszych (najpierw przenoszone w całości), najwyżej dwie z tego samego otwarcia.
 export function handSeeds(deck,hand,library,max=HAND_SEEDS){
  const known=[]
- const fit=(library||[]).filter(l=>Array.isArray(l?.opening)&&Array.isArray(l.picks)&&l.picks.length&&l.opening.length<hand.length&&handContains(hand,l.opening))
+ const fit=(library||[]).filter(l=>Array.isArray(l?.opening)&&Array.isArray(l.picks)&&l.picks.length&&l.opening.length<=hand.length&&handContains(hand,l.opening))
  for(const l of fit.slice(0,HAND_LIBRARY)){
    let raw,moved
    try{raw=manualSteps(deck,manualHand(deck,l.opening),l.picks);moved=carry(deck,hand,raw.steps)}catch{continue}

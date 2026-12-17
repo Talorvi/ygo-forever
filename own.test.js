@@ -57,3 +57,27 @@ test('Dopasowanie linii do ręki: własne combo i linia solvera zawarte w ręce;
  const fake={...solver,key:'x',frames:[...solver.frames.slice(0,-1),{...solver.frames.at(-1),monsters:[...solver.frames.at(-1).monsters,byName('Mementomictlan Tecuhtlica - Creation King')]}]}
  assert.equal(handMatches([own,fake],hand,card)[0].l,fake)
 })
+test('Własne combo w szukaniu: ziarno szukania dla ręki (także z całą ręką), ziarno drogi do pola, endboard z filtrem pochodzenia',async()=>{
+ assert.ok(solver&&own)
+ const {handSeeds}=await import('./hand-lines.js')
+ const {goalSeed}=await import('./manual.js')
+ const {endboards}=await import('./studio-endboard-data.js')
+ // ręka = dokładnie ręka własnego combo: dawniej pomijana (tylko linie krótsze od ręki), teraz ziarno i punkt odniesienia
+ const seeds=handSeeds(memento,[DARK],[own])
+ assert.equal(seeds.seeds.length,1)
+ assert.equal(seeds.base.key,own.key)
+ assert.equal(seeds.seeds[0].steps.length,own.picks.length)
+ // większa ręka: własne combo przeniesione na całą rękę
+ const ash=byName('Ash Blossom & Joyous Spring')
+ assert.ok(handSeeds(memento,[DARK,ash],[own]).known===1)
+ // „Szukaj drogi do pola”: własne combo jako linia-ziarno
+ assert.equal(goalSeed(memento,[DARK],own).length,own.picks.length)
+ // endboardy: solver i własne combo z tym samym polem = jedna pozycja; filtr „Tylko własne” / „Tylko solver”
+ const count=l=>{const f=lineFacts(l,card);return {interactions:f.interactions,towers:f.towers,protection:f.protection}}
+ const all=endboards([solver,own],null,count)
+ assert.equal(all.length,1)
+ assert.deepEqual(all[0].lines,[solver,own])
+ assert.equal(all[0].effects.interactions[1],lineFacts(own,card).interactions)
+ assert.deepEqual(endboards([solver,own].filter(l=>originMatch(l,'own')),null,count)[0].lines,[own])
+ assert.deepEqual(endboards([solver,own].filter(l=>originMatch(l,'solver')),null,count)[0].lines,[solver])
+})

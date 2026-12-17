@@ -103,10 +103,10 @@ export function lineFile(deck,l){
    ...(l.title?{name:l.title}:{}),...(l.remarks?{remarks:cleanRemarks(l.remarks)}:{}),
    frames:l.frames.map(f=>({moves:f.moves})),deck:{main:deck.main,extra:deck.extra}}
 }
-// Linie ręczne talii w zwartej postaci dla zadania „Ranking linii” w kolejce.
+// Własne combo talii (ręczne, import, warianty, drogi do celu) w zwartej postaci dla zadania „Ranking linii” w kolejce.
 export function manualBrief(lines,limit=12){
  // Linia do końca tury idzie w całości (z `end`): ranking ocenia pole po End Phase.
- return lines.filter(l=>isManual(l)&&l.picks).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:l.picks,source:l.source,...(isEndLine(l)?{end:l.end}:{})}))
+ return lines.filter(isOwn).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:l.picks,source:l.source,...(isEndLine(l)?{end:l.end}:{})}))
 }
 // Liczba kopii każdej karty Main Decku wolnych po odjęciu wybranej ręki.
 export function handLeft(main,hand){
