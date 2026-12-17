@@ -4162,6 +4162,32 @@ function boardShared(sides){
 function motionSolo(f){
  return {sides:[{m:f.m||[],s:f.s||[],hand:f.hand||[],grave:f.grave||[],banished:f.banished||[],extra:f.x||[],deck:f.d??0}]}
 }
+// Etap zapisanej linii (odtwarzacz): strona 0 to gracz; potwory rywala (linie OTK jako drugi i przez turę rywala) jako strona 1.
+// lp: [LP gracza, LP rywala] z początku etapu (lps), a w liniach tylko z LP rywala (lp) gracz ma 0 bez zmian.
+function motionLine(f,rival=false){
+ const out=motionSolo(f)
+ if(rival)out.sides.push({m:(f.rival||[]).slice(),s:[],hand:[],grave:[],banished:[],extra:[],deck:0})
+ if(Array.isArray(f.lps))out.lp=f.lps.slice(0,2)
+ else if(Number.isFinite(f.lp))out.lp=[0,f.lp]
+ return out
+}
+// Rodzaj przejścia odtwarzacza linii: animacja tylko przy kroku o jeden etap naprzód. Krok wstecz, skok o wiele etapów,
+// przeciąganie suwaka (scrub) i szybkie klikanie (gap: ms od poprzedniego przejścia, krótszy niż fast) zmieniają planszę od razu.
+function motionStepKind(from,to,{scrub=false,gap=Infinity,fast=300}={}){
+ return !scrub&&to===from+1&&gap>=fast?'animate':'instant'
+}
+// Ataki etapu Battle Phase z zapisu linii ({a: kod atakującego, t: kod celu albo null}): strefy ze stanu przed etapem.
+function motionAttacks(before,attacks=[]){
+ const zone=(p,c)=>{const i=c?before.sides[p]?.m.findIndex(x=>x&&x[0]===c)??-1:-1;return i>=0?{p,loc:4,seq:i}:null}
+ const out=[]
+ for(const a of attacks){
+  const from=zone(0,a.a)
+  if(!from)continue
+  const to=a.t?zone(1,a.t):null
+  out.push({row:null,label:to?'Atak':'Atak bezpośredni',at:from,steps:[{k:'attack',from,to,p:0}]})
+ }
+ return out
+}
 function motionDuel(view,lp){
  const side=(v,cards)=>({m:v.m,s:v.s,hand:cards||Array(v.hand).fill(0),grave:v.grave,banished:v.banished,extra:Array(v.extra).fill(0),deck:v.deck})
  return {sides:[side(view.ai),side(view.you,view.you.cards)],...(lp?{lp:lp.slice()}:{})}
@@ -4767,6 +4793,7 @@ function motionPlan(before,after,options={}){
   try{plan=motionFromEvents(before,after,options.events,options)}catch{plan=null}
  }
  if(!plan)plan=motionFromDiff(before,after,options)
+ if(options.attacks?.length&&plan.source!=='events')plan.beats.unshift(...motionAttacks(before,options.attacks))
  if(before.lp&&after.lp&&plan.source!=='events'){
   const steps=before.lp.map((from,p)=>({k:'lp',p,from,to:after.lp[p]})).filter(s=>s.from!==s.to)
   if(steps.length)plan.beats.push({row:null,label:'',at:null,steps})
@@ -5123,6 +5150,8 @@ function motionRequest(ask){
  motionAsk=ask
 }
 function motionForget(){motionAsk=null;motionOpen=null}
+// Zgłoszone, jeszcze nienarysowane przejście (widok bierze z niego kształt stanu po).
+function motionPending(){return motionAsk}
 // Początek content(): kończy trwającą animację i zapamiętuje położenia stref starej planszy.
 function motionBegin(){
  motionStop()
@@ -5152,13 +5181,13 @@ function motionPlay(box,after,hooks={}){
  const ask=motionAsk,old=motionOld
  motionAsk=motionOld=null
  if(ask?.quiet){
-   try{soundPlan(motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,lookup:motionCard}))}catch{}
+   try{soundPlan(motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,lookup:motionCard}))}catch{}
    return false
  }
  if(!ask||!old||!box)return false
  const carry=ask.prev&&motionOpen?.key===ask.prev?motionOpen.links:[]
  let plan=null
- try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,lookup:motionCard,open:carry})}catch{plan=null}
+ try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,lookup:motionCard,open:carry})}catch{plan=null}
  motionOpen=ask.key&&plan?{key:ask.key,links:plan.open}:null
  if(!plan||!plan.beats.length&&!carry.length)return false
  motionRun=motionStage(box,plan,ask.before,old,hooks,carry)
@@ -5199,7 +5228,8 @@ function motionStage(box,plan,before,old,hooks,carry){
    return T(s)+' translate('+unit.w/2+'px,'+unit.h/2+'px) rotate('+deg+'deg) scale('+(q*fx).toFixed(3)+','+q.toFixed(3)+') translate('+(-unit.w/2)+'px,'+(-unit.h/2)+'px)'
  }
  // Wspólny stół pojedynku: karty strony 0 (AI) leżą do góry nogami, a w obronie obracają się w drugą stronę.
- const duel=before.sides.length>1
+ // hooks.foe: strona obrócona (null: żadna, jak potwory rywala w odtwarzaczu linii, które stoją prosto).
+ const rival=hooks.foe!==undefined?hooks.foe:before.sides.length>1?0:null
  const lean=(pos,loc,foe)=>boardPose(pos,loc).def?(foe?90:-90):0
  const tone=g=>g.classList.toggle('turned',!!g._foe&&!g._deg&&!!g._c)
  const hide=node=>{node.classList.add('mo-hold');held.push(node)}
@@ -5219,7 +5249,7 @@ function motionStage(box,plan,before,old,hooks,carry){
    }
    g.style.width=unit.w+'px';g.style.height=unit.h+'px'
    g._s=fit(r);g._c=c;g._pos=pos
-   g._foe=duel&&p===0&&!!(loc&12)&&loc!==128
+   g._foe=rival!=null&&p===rival&&!!(loc&12)&&loc!==128
    g._deg=lean(pos,loc,g._foe)
    tone(g)
    g.style.transform=P(g._s,g._deg)
@@ -5398,7 +5428,7 @@ function motionStage(box,plan,before,old,hooks,carry){
  function land(g,s,ms){
    const a=s.to,o={...FLY[s.tint==='summon'?'summon':s.how],...(g._fresh?{from:0}:{})}
    g._fresh=false
-   g._foe=duel&&a.p===0&&!!(a.loc&12)&&a.loc!==128
+   g._foe=rival!=null&&a.p===rival&&!!(a.loc&12)&&a.loc!==128
    if(a.loc===128){
      const r=spot(a.host)
      if(r)fly(g,r,ms,{...o,to:0,end:.7})
@@ -8425,14 +8455,19 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  // Licznik LP rywala (linie z obrażeniami): zmiana względem poprzedniego etapu, gdy krok zadał obrażenia.
  if(Number.isFinite(f.lp)){
    const before=line?.frames?.[at-1]?.lp,drop=line?.frames?.[at]===f&&Number.isFinite(before)&&before>f.lp
-   const lp=el(top,'span','LP rywala • '+(drop?before+' → ':'')+f.lp,drop?'tag':'muted')
+   const lp=el(top,'span','LP rywala • '+(drop?before+' → ':''),drop?'tag':'muted')
+   // Liczba osobno (data-lp: strona 1 = rywal), żeby animacja przejścia mogła ją odliczać.
+   el(lp,'span',String(f.lp)).dataset.lp='1'
    lp.setAttribute('role','status')
  }
  // Linia przez turę rywala: LP obu stron na początku etapu, ze zmianą względem poprzedniego etapu.
  if(Array.isArray(f.lps)){
    const before=line?.frames?.[at-1]?.lps,mine=line?.frames?.[at]===f&&Array.isArray(before)
-   const show=(k,who)=>who+' • '+(mine&&before[k]!==f.lps[k]?before[k]+' → ':'')+f.lps[k]
-   const lp=el(top,'span',show(0,'LP gracza')+'  ·  '+show(1,'LP rywala'),mine&&(before[0]!==f.lps[0]||before[1]!==f.lps[1])?'tag':'muted')
+   const lp=el(top,'span',null,mine&&(before[0]!==f.lps[0]||before[1]!==f.lps[1])?'tag':'muted')
+   ;[[0,'LP gracza • '],[1,'  ·  LP rywala • ']].forEach(([k,who])=>{
+     lp.append(who+(mine&&before[k]!==f.lps[k]?before[k]+' → ':''))
+     el(lp,'span',String(f.lps[k])).dataset.lp=String(k)
+   })
    lp.setAttribute('role','status')
  }
  // Linia OTK jako drugi i linia przez turę rywala: strefy potworów rywala nad planszą gracza.
@@ -8475,13 +8510,19 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  f.hand.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='0:2:'+i;mark?.(t,2,i)})
  return area
 }
-function navigate(n){stop();const from=frame;frame=Math.max(0,Math.min(n,line.frames.length-1));lineSound(from,frame);content()}
-// Dźwięk etapu odtwarzacza tylko o jeden etap naprzód: plan z notatek etapu albo różnicy stanów, jak w animacjach (board-motion.js).
-function lineSound(from,to){
- if(to!==from+1||!soundActive())return
+// how: 'scrub' (suwak) zmienia etap zawsze bez animacji.
+function navigate(n,how){stop();const from=frame;frame=Math.max(0,Math.min(n,line.frames.length-1));lineMotion(from,frame,how);content()}
+let lineLast=-Infinity
+// Przejście etapu odtwarzacza: animacja (i dźwięk z jej taktów) tylko o jeden etap naprzód, z notatek etapu albo różnicy stanów
+// (board-motion.js, ten sam plan co „Własne combo” i „Trening z AI”). Inaczej trwająca animacja kończy się od razu, bez kolejki.
+function lineMotion(from,to,how){
+ motionStop()
+ const now=performance.now(),gap=how==='auto'?Infinity:now-lineLast
+ lineLast=now
  const f=line.frames[from],g=line.frames[to]
- if(!f||!g)return
- try{soundPlan(motionPlan(motionSolo(f),motionSolo(g),{notes:f.notes,lookup:motionCard}))}catch{}
+ if(!f||!g||motionStepKind(from,to,{scrub:how==='scrub',gap})!=='animate'){motionForget();return}
+ const rival=Array.isArray(f.rival)&&Array.isArray(g.rival)
+ motionRequest({before:motionLine(f,rival),notes:f.notes,attacks:f.attacks,rival})
  if(to===line.frames.length-1&&isWinLine(line))soundCue('win',.35)
 }
 function player(){
@@ -8493,7 +8534,7 @@ function player(){
  field(left,line.frames[frame])
  const max=line.frames.length-1
  const range=el(left,'input');range.type='range';range.min=0;range.max=max;range.value=frame;range.setAttribute('aria-label','Etap combo')
- range.oninput=()=>navigate(+range.value)
+ range.oninput=()=>navigate(+range.value,'scrub')
  const controls=el(left,'div',null,'controls')
  button(controls,'↤',()=>navigate(0)).disabled=!frame
  button(controls,'← Wstecz',()=>navigate(frame-1)).disabled=!frame
@@ -8501,12 +8542,13 @@ function player(){
   if(timer)stop()
   else{
    if(frame===max)frame=0
-   timer=setInterval(()=>{frame++;lineSound(frame-1,frame);if(frame>=max)stop();content()},2400)
+   timer=setInterval(()=>{frame++;lineMotion(frame-1,frame,'auto');if(frame>=max)stop();content()},2400)
   }
   content()
  },'primary')
  button(controls,'Dalej →',()=>navigate(frame+1)).disabled=frame===max
  button(controls,'↦',()=>navigate(max)).disabled=frame===max
+ motionControl(left)
  el(left,'p','Kliknij kartę, aby zobaczyć ją w panelu karty z podziałem tekstu na warunek, koszt i efekt. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const right=el(split,'div',null,'box timeline')
  el(right,'div','PRZEBIEG COMBO','tag')
@@ -8538,6 +8580,8 @@ function player(){
  pane.id='cardpane'
  pane.setAttribute('aria-label','Wybrana karta')
  cardPanel(pane,picked)
+ // Animacja przejścia (zgłoszona w lineMotion) rysuje się nad gotową planszą; przy autoodtwarzaniu mieści się w odstępie etapów.
+ motionPlay(left,motionLine(line.frames[frame],!!motionPending()?.rival),{cap:timer?1900:4500,foe:null})
 }
 function tree(){
  const related=deck.lines.filter(l=>l.opening.join()===line.opening.join())

@@ -141,14 +141,19 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  // Licznik LP rywala (linie z obrażeniami): zmiana względem poprzedniego etapu, gdy krok zadał obrażenia.
  if(Number.isFinite(f.lp)){
    const before=line?.frames?.[at-1]?.lp,drop=line?.frames?.[at]===f&&Number.isFinite(before)&&before>f.lp
-   const lp=el(top,'span','LP rywala • '+(drop?before+' → ':'')+f.lp,drop?'tag':'muted')
+   const lp=el(top,'span','LP rywala • '+(drop?before+' → ':''),drop?'tag':'muted')
+   // Liczba osobno (data-lp: strona 1 = rywal), żeby animacja przejścia mogła ją odliczać.
+   el(lp,'span',String(f.lp)).dataset.lp='1'
    lp.setAttribute('role','status')
  }
  // Linia przez turę rywala: LP obu stron na początku etapu, ze zmianą względem poprzedniego etapu.
  if(Array.isArray(f.lps)){
    const before=line?.frames?.[at-1]?.lps,mine=line?.frames?.[at]===f&&Array.isArray(before)
-   const show=(k,who)=>who+' • '+(mine&&before[k]!==f.lps[k]?before[k]+' → ':'')+f.lps[k]
-   const lp=el(top,'span',show(0,'LP gracza')+'  ·  '+show(1,'LP rywala'),mine&&(before[0]!==f.lps[0]||before[1]!==f.lps[1])?'tag':'muted')
+   const lp=el(top,'span',null,mine&&(before[0]!==f.lps[0]||before[1]!==f.lps[1])?'tag':'muted')
+   ;[[0,'LP gracza • '],[1,'  ·  LP rywala • ']].forEach(([k,who])=>{
+     lp.append(who+(mine&&before[k]!==f.lps[k]?before[k]+' → ':''))
+     el(lp,'span',String(f.lps[k])).dataset.lp=String(k)
+   })
    lp.setAttribute('role','status')
  }
  // Linia OTK jako drugi i linia przez turę rywala: strefy potworów rywala nad planszą gracza.
@@ -191,13 +196,19 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  f.hand.forEach((id,i)=>{const t=tile(hand,id);t.dataset.zone='0:2:'+i;mark?.(t,2,i)})
  return area
 }
-function navigate(n){stop();const from=frame;frame=Math.max(0,Math.min(n,line.frames.length-1));lineSound(from,frame);content()}
-// Dźwięk etapu odtwarzacza tylko o jeden etap naprzód: plan z notatek etapu albo różnicy stanów, jak w animacjach (board-motion.js).
-function lineSound(from,to){
- if(to!==from+1||!soundActive())return
+// how: 'scrub' (suwak) zmienia etap zawsze bez animacji.
+function navigate(n,how){stop();const from=frame;frame=Math.max(0,Math.min(n,line.frames.length-1));lineMotion(from,frame,how);content()}
+let lineLast=-Infinity
+// Przejście etapu odtwarzacza: animacja (i dźwięk z jej taktów) tylko o jeden etap naprzód, z notatek etapu albo różnicy stanów
+// (board-motion.js, ten sam plan co „Własne combo” i „Trening z AI”). Inaczej trwająca animacja kończy się od razu, bez kolejki.
+function lineMotion(from,to,how){
+ motionStop()
+ const now=performance.now(),gap=how==='auto'?Infinity:now-lineLast
+ lineLast=now
  const f=line.frames[from],g=line.frames[to]
- if(!f||!g)return
- try{soundPlan(motionPlan(motionSolo(f),motionSolo(g),{notes:f.notes,lookup:motionCard}))}catch{}
+ if(!f||!g||motionStepKind(from,to,{scrub:how==='scrub',gap})!=='animate'){motionForget();return}
+ const rival=Array.isArray(f.rival)&&Array.isArray(g.rival)
+ motionRequest({before:motionLine(f,rival),notes:f.notes,attacks:f.attacks,rival})
  if(to===line.frames.length-1&&isWinLine(line))soundCue('win',.35)
 }
 function player(){
@@ -209,7 +220,7 @@ function player(){
  field(left,line.frames[frame])
  const max=line.frames.length-1
  const range=el(left,'input');range.type='range';range.min=0;range.max=max;range.value=frame;range.setAttribute('aria-label','Etap combo')
- range.oninput=()=>navigate(+range.value)
+ range.oninput=()=>navigate(+range.value,'scrub')
  const controls=el(left,'div',null,'controls')
  button(controls,'↤',()=>navigate(0)).disabled=!frame
  button(controls,'← Wstecz',()=>navigate(frame-1)).disabled=!frame
@@ -217,12 +228,13 @@ function player(){
   if(timer)stop()
   else{
    if(frame===max)frame=0
-   timer=setInterval(()=>{frame++;lineSound(frame-1,frame);if(frame>=max)stop();content()},2400)
+   timer=setInterval(()=>{frame++;lineMotion(frame-1,frame,'auto');if(frame>=max)stop();content()},2400)
   }
   content()
  },'primary')
  button(controls,'Dalej →',()=>navigate(frame+1)).disabled=frame===max
  button(controls,'↦',()=>navigate(max)).disabled=frame===max
+ motionControl(left)
  el(left,'p','Kliknij kartę, aby zobaczyć ją w panelu karty z podziałem tekstu na warunek, koszt i efekt. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const right=el(split,'div',null,'box timeline')
  el(right,'div','PRZEBIEG COMBO','tag')
@@ -254,6 +266,8 @@ function player(){
  pane.id='cardpane'
  pane.setAttribute('aria-label','Wybrana karta')
  cardPanel(pane,picked)
+ // Animacja przejścia (zgłoszona w lineMotion) rysuje się nad gotową planszą; przy autoodtwarzaniu mieści się w odstępie etapów.
+ motionPlay(left,motionLine(line.frames[frame],!!motionPending()?.rival),{cap:timer?1900:4500,foe:null})
 }
 function tree(){
  const related=deck.lines.filter(l=>l.opening.join()===line.opening.join())

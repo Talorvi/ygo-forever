@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,card} from './cards.js'
 import {manualState} from './manual.js'
-import {motionSolo,motionPlan,motionPublic,motionTiming,motionLinks,boardPose,boardColumn,boardShare,boardShareSeq,boardShared,boardStat,boardStats,boardStatBase,boardStatParts} from './board-motion.js'
+import {motionSolo,motionLine,motionStepKind,motionAttacks,motionPlan,motionPublic,motionTiming,motionLinks,boardPose,boardColumn,boardShare,boardShareSeq,boardShared,boardStat,boardStats,boardStatBase,boardStatParts} from './board-motion.js'
 
 const toon=parse(readFileSync('toon.ydk','utf8')),RABBIT=45536531
 const kinds=plan=>plan.beats.flatMap(b=>b.steps.map(s=>s.k+(s.how?':'+s.how:'')))
@@ -141,4 +141,25 @@ test('Statystyki nad kartą: wartość zmieniona ma strzałkę i oryginał w opi
  // Zapis etapu linii: wartości z bazy bez wyróżnień; zakryta karta i karta S/T bez paska.
  assert.deepEqual(boardStatParts(boardStatBase(1,base)).map(p=>[p.t,p.dir]),[['1900',null],['1600',null],['★4',null]])
  assert.equal(boardStatBase(8,base),null);assert.equal(boardStatBase(1,{type:2}),null)
+})
+test('Odtwarzacz linii: animacja tylko o jeden etap naprzód; wstecz, skok, suwak i szybkie klikanie bez animacji',()=>{
+ assert.equal(motionStepKind(3,4),'animate')
+ assert.equal(motionStepKind(3,4,{gap:2400}),'animate')
+ for(const [from,to,o] of [[4,3],[0,7],[7,0],[3,3],[3,4,{scrub:true}],[3,4,{gap:120}]])assert.equal(motionStepKind(from,to,o),'instant',from+'→'+to)
+})
+test('Odtwarzacz linii: etap z potworami rywala i LP daje atak z zapisu Battle Phase i zmianę LP rywala',()=>{
+ const empty=()=>Array(7).fill(null),frame=(m,rival,lps)=>({m,s:Array(6).fill(null),hand:[],grave:[],banished:[],x:[],d:30,rival,lps})
+ const mine=empty();mine[2]=[KITT,1]
+ const theirs=[null,[ALMIRAJ,1],null,null,null]
+ const f=frame(mine,theirs,[8000,8000]),g=frame(mine,[null,null,null,null,null],[8000,7500])
+ const before=motionLine(f,true),after=motionLine(g,true)
+ assert.equal(before.sides.length,2);assert.deepEqual(before.lp,[8000,8000])
+ assert.deepEqual(motionLine(f).sides.length,1)
+ const plan=motionPlan(before,after,{lookup:card,attacks:[{a:KITT,t:ALMIRAJ,damage:500,kill:true}]})
+ assert.deepEqual(plan.beats[0].steps,[{k:'attack',from:{p:0,loc:4,seq:2},to:{p:1,loc:4,seq:1},p:0}])
+ assert.ok(plan.beats.some(b=>b.steps.some(s=>s.k==='vanish'&&s.at.p===1&&s.c===ALMIRAJ)))
+ assert.ok(plan.beats.some(b=>b.steps.some(s=>s.k==='lp'&&s.p===1&&s.from===8000&&s.to===7500)))
+ // Atak bezpośredni: bez celu, podpis jak w treningu z AI.
+ assert.deepEqual(motionAttacks(before,[{a:KITT,t:null}]).map(b=>[b.label,b.steps[0].to]),[['Atak bezpośredni',null]])
+ assert.deepEqual(motionAttacks(before,[{a:12345,t:null}]),[])
 })

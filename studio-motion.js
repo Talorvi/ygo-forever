@@ -63,6 +63,8 @@ function motionRequest(ask){
  motionAsk=ask
 }
 function motionForget(){motionAsk=null;motionOpen=null}
+// Zgłoszone, jeszcze nienarysowane przejście (widok bierze z niego kształt stanu po).
+function motionPending(){return motionAsk}
 // Początek content(): kończy trwającą animację i zapamiętuje położenia stref starej planszy.
 function motionBegin(){
  motionStop()
@@ -92,13 +94,13 @@ function motionPlay(box,after,hooks={}){
  const ask=motionAsk,old=motionOld
  motionAsk=motionOld=null
  if(ask?.quiet){
-   try{soundPlan(motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,lookup:motionCard}))}catch{}
+   try{soundPlan(motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,lookup:motionCard}))}catch{}
    return false
  }
  if(!ask||!old||!box)return false
  const carry=ask.prev&&motionOpen?.key===ask.prev?motionOpen.links:[]
  let plan=null
- try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,lookup:motionCard,open:carry})}catch{plan=null}
+ try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,lookup:motionCard,open:carry})}catch{plan=null}
  motionOpen=ask.key&&plan?{key:ask.key,links:plan.open}:null
  if(!plan||!plan.beats.length&&!carry.length)return false
  motionRun=motionStage(box,plan,ask.before,old,hooks,carry)
@@ -139,7 +141,8 @@ function motionStage(box,plan,before,old,hooks,carry){
    return T(s)+' translate('+unit.w/2+'px,'+unit.h/2+'px) rotate('+deg+'deg) scale('+(q*fx).toFixed(3)+','+q.toFixed(3)+') translate('+(-unit.w/2)+'px,'+(-unit.h/2)+'px)'
  }
  // Wspólny stół pojedynku: karty strony 0 (AI) leżą do góry nogami, a w obronie obracają się w drugą stronę.
- const duel=before.sides.length>1
+ // hooks.foe: strona obrócona (null: żadna, jak potwory rywala w odtwarzaczu linii, które stoją prosto).
+ const rival=hooks.foe!==undefined?hooks.foe:before.sides.length>1?0:null
  const lean=(pos,loc,foe)=>boardPose(pos,loc).def?(foe?90:-90):0
  const tone=g=>g.classList.toggle('turned',!!g._foe&&!g._deg&&!!g._c)
  const hide=node=>{node.classList.add('mo-hold');held.push(node)}
@@ -159,7 +162,7 @@ function motionStage(box,plan,before,old,hooks,carry){
    }
    g.style.width=unit.w+'px';g.style.height=unit.h+'px'
    g._s=fit(r);g._c=c;g._pos=pos
-   g._foe=duel&&p===0&&!!(loc&12)&&loc!==128
+   g._foe=rival!=null&&p===rival&&!!(loc&12)&&loc!==128
    g._deg=lean(pos,loc,g._foe)
    tone(g)
    g.style.transform=P(g._s,g._deg)
@@ -338,7 +341,7 @@ function motionStage(box,plan,before,old,hooks,carry){
  function land(g,s,ms){
    const a=s.to,o={...FLY[s.tint==='summon'?'summon':s.how],...(g._fresh?{from:0}:{})}
    g._fresh=false
-   g._foe=duel&&a.p===0&&!!(a.loc&12)&&a.loc!==128
+   g._foe=rival!=null&&a.p===rival&&!!(a.loc&12)&&a.loc!==128
    if(a.loc===128){
      const r=spot(a.host)
      if(r)fly(g,r,ms,{...o,to:0,end:.7})

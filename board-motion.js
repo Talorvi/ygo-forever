@@ -108,6 +108,32 @@ export function boardShared(sides){
 export function motionSolo(f){
  return {sides:[{m:f.m||[],s:f.s||[],hand:f.hand||[],grave:f.grave||[],banished:f.banished||[],extra:f.x||[],deck:f.d??0}]}
 }
+// Etap zapisanej linii (odtwarzacz): strona 0 to gracz; potwory rywala (linie OTK jako drugi i przez turę rywala) jako strona 1.
+// lp: [LP gracza, LP rywala] z początku etapu (lps), a w liniach tylko z LP rywala (lp) gracz ma 0 bez zmian.
+export function motionLine(f,rival=false){
+ const out=motionSolo(f)
+ if(rival)out.sides.push({m:(f.rival||[]).slice(),s:[],hand:[],grave:[],banished:[],extra:[],deck:0})
+ if(Array.isArray(f.lps))out.lp=f.lps.slice(0,2)
+ else if(Number.isFinite(f.lp))out.lp=[0,f.lp]
+ return out
+}
+// Rodzaj przejścia odtwarzacza linii: animacja tylko przy kroku o jeden etap naprzód. Krok wstecz, skok o wiele etapów,
+// przeciąganie suwaka (scrub) i szybkie klikanie (gap: ms od poprzedniego przejścia, krótszy niż fast) zmieniają planszę od razu.
+export function motionStepKind(from,to,{scrub=false,gap=Infinity,fast=300}={}){
+ return !scrub&&to===from+1&&gap>=fast?'animate':'instant'
+}
+// Ataki etapu Battle Phase z zapisu linii ({a: kod atakującego, t: kod celu albo null}): strefy ze stanu przed etapem.
+export function motionAttacks(before,attacks=[]){
+ const zone=(p,c)=>{const i=c?before.sides[p]?.m.findIndex(x=>x&&x[0]===c)??-1:-1;return i>=0?{p,loc:4,seq:i}:null}
+ const out=[]
+ for(const a of attacks){
+  const from=zone(0,a.a)
+  if(!from)continue
+  const to=a.t?zone(1,a.t):null
+  out.push({row:null,label:to?'Atak':'Atak bezpośredni',at:from,steps:[{k:'attack',from,to,p:0}]})
+ }
+ return out
+}
 export function motionDuel(view,lp){
  const side=(v,cards)=>({m:v.m,s:v.s,hand:cards||Array(v.hand).fill(0),grave:v.grave,banished:v.banished,extra:Array(v.extra).fill(0),deck:v.deck})
  return {sides:[side(view.ai),side(view.you,view.you.cards)],...(lp?{lp:lp.slice()}:{})}
@@ -713,6 +739,7 @@ export function motionPlan(before,after,options={}){
   try{plan=motionFromEvents(before,after,options.events,options)}catch{plan=null}
  }
  if(!plan)plan=motionFromDiff(before,after,options)
+ if(options.attacks?.length&&plan.source!=='events')plan.beats.unshift(...motionAttacks(before,options.attacks))
  if(before.lp&&after.lp&&plan.source!=='events'){
   const steps=before.lp.map((from,p)=>({k:'lp',p,from,to:after.lp[p]})).filter(s=>s.from!==s.to)
   if(steps.length)plan.beats.push({row:null,label:'',at:null,steps})
