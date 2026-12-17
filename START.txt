@@ -1,10 +1,14 @@
-TCG Explorer 1.2
+TCG Explorer 1.3.0
 
 Wersja bez instalacji • po rozpakowaniu otwórz studio.html w Chrome lub Edge.
-Kolejka zadań wymaga Node.js 24. W pakiecie z GitHuba zainstaluj Node.js
-z https://nodejs.org/ przed użyciem skryptu startowego.
+Pakiety przenośne mają już Node.js. Jeśli używasz kodu źródłowego,
+przed uruchomieniem kolejki zainstaluj Node.js 24 z https://nodejs.org/.
 
-Jeśli działa wersja 1.0 lub 1.1, najpierw użyj w niej „Kolejka” → „Zakończ proces”.
+Jeśli działa starsza wersja, najpierw użyj w niej „Kolejka” → „Zakończ proces”.
+
+W „Treningu z AI” przeciągnij kartę z ręki na planszę. W Battle Phase
+przeciągnij potwora na cel albo licznik LP rywala. Esc anuluje gest.
+Spacja pasuje w opcjonalnym oknie łańcucha.
 
 1. Rozpakuj cały ZIP. Nie uruchamiaj programu z wnętrza archiwum.
 2. Windows x64 • dwukrotnie kliknij Start.cmd.

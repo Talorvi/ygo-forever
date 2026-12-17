@@ -57,7 +57,7 @@ function artSummary(s){
  const head={done:'Gotowe',cancelled:'Przerwano',failed:'Zatrzymano',running:'Pobieranie',idle:''}[s.state]
  return head+' • '+s.done+' / '+s.total+' · nowe '+s.saved+' · już na dysku '+s.cached+' · brak w źródle '+s.missing+(s.bytes?' · '+(s.bytes/1048576).toFixed(1).replace('.',',')+' MB':'')
 }
-async function artDialog(){
+async function artDialog(options={}){
  modal('Obrazki kart')
  if(!window.tcgToken){
    el(c,'p','Ta kopia działa bez procesu Node, więc niczego nie pobiera z sieci. Karty pokazujemy jako schematyczne kafelki albo z grafik, które wczytasz sam poniżej.')
@@ -68,10 +68,10 @@ async function artDialog(){
  if(!$('modal').open)return
  c.replaceChildren()
  if(!info){el(c,'p','Nie można połączyć się z procesem aplikacji.','err');return}
- const ids=artIds(),have=ids.filter(id=>art.small.has(id)).length,haveFull=ids.filter(id=>art.full.has(id)).length
+ const ids=options.duelIds||artIds(),have=ids.filter(id=>art.small.has(id)).length,haveFull=ids.filter(id=>art.full.has(id)).length
  el(c,'p','Aplikacja może pobrać obrazki kart tej talii z '+info.source.name+' ('+info.source.host+') i zapisać je na tym komputerze. To jedyna funkcja, która łączy się z internetem, i działa tylko po kliknięciu przycisku poniżej.')
  const list=el(c,'ul',null,'learnwhy')
- for(const s of ['Zakres • Main, Extra i Side Deck talii „'+deck.title+'” oraz karty rywala z testów (handtrapy, Raigeki, Harpie’s Feather Duster): '+ids.length+' kart.',
+ for(const s of [options.aiOnly?'Zakres • talia AI. Wczytaj plik YDK, aby dołączyć karty gracza.':options.duelIds?'Zakres • obie talie pojedynku (Main, Extra i Side), łącznie '+ids.length+' różnych kart.':'Zakres • Main, Extra i Side Deck talii „'+deck.title+'” oraz karty rywala z testów (handtrapy, Raigeki, Harpie’s Feather Duster): '+ids.length+' kart.',
    'Na dysku jest '+have+' małych i '+haveFull+' pełnych obrazków z tego zestawu. Każdy plik pobieramy raz, po kolei, najwyżej kilka zapytań na sekundę.',
    'Do źródła trafia tylko numer karty w adresie pliku. Nie wysyłamy talii, linii ani wyników.',
    'Pliki leżą w '+info.dir+' i nie są częścią aplikacji ani repozytorium. Ilustracje należą do ich właścicieli.'])el(list,'li',s)
@@ -342,18 +342,28 @@ function cardPanel(parent,id,roomy,used){
  if(window.tcgToken&&!photos.has(id)&&!art.full.has(id)){
    const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
    button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
- }else if(!src)el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
+ }else if(!src){
+   if(tab===TRAIN_TAB)button(side,'Wczytaj grafiki z dysku',trainArt,'plain')
+   else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
+ }
  psctText(parent,x,used)
  psctLegend(parent)
 }
 // block: numer bloku PSCT (z explainStep) do podświetlenia jako efekt użyty w klikniętym kroku.
-function cardInfo(id,block){
+function cardInfo(id,block,actionable=false){
  pickedBlock=block??null
  const pane=document.getElementById('cardpane')
  if(pane&&!$('modal').open){
    picked=id
    cardPanel(pane,id,false,pickedBlock)
    for(const t of document.querySelectorAll('#view .tile'))t.classList.toggle('sel',+t.dataset.id===id)
+   if(document.body.classList.contains('playing')){
+     pane.scrollTop=0
+     if(matchMedia('(max-width: 1030px)').matches&&!actionable){
+       modal(nm(id));cardPanel(c,id,true,pickedBlock)
+     }
+     return
+   }
    if(pane.getBoundingClientRect().top>innerHeight-80)pane.scrollIntoView({block:'nearest'})
    pane.querySelector('.psct-block.used')?.scrollIntoView({block:'nearest'})
    return

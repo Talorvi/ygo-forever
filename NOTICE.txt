@@ -1,5 +1,5 @@
-TCG Explorer • Studio 1.1
-Source code and build scripts accompany this offline application in the project repository at https://github.com/Talorvi/ygo-forever and in TCG-Explorer-1.1-source.zip.
+TCG Explorer • Studio 1.3.0
+Source code and build scripts for this offline application are available at https://github.com/Talorvi/ygo-forever/tree/v1.3.0.
 The integrated program uses the GNU Affero General Public License version 3.
 Names, game data and other third-party materials remain subject to the rights of their respective holders.
 This project is independent and unofficial.

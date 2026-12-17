@@ -1699,7 +1699,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // spośród n najlepszych kandydatów w pierwszej własnej turze, los z ziarna gry. guard (domyślnie wyłączone): model ryzyka OTK z informacji
 // jawnych w ocenie własnego pola i obrona potworami przywoływanymi w turze bez własnej Battle Phase. rival.learn / explore / guard: to samo dla drugiego AI.
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false,own=true}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false,own=true,attackTargets=false}){
   // own:false = „AI używa własnych combo” wyłączone: biblioteka bez własnych combo (tylko linie solvera).
   if(Array.isArray(library)&&own===false)library=library.filter(l=>!isOwn(l))
   if(Array.isArray(rival?.library)&&rival.own===false)rival={...rival,library:rival.library.filter(l=>!isOwn(l))}
@@ -1866,6 +1866,51 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     motion.mark(log.length-1)
     return true
   }
+  // Na kopii pojedynku sprawdzamy tylko pytania o cel deklarowanego ataku.
+  // Interfejs dostaje wyłącznie numery stref (również zakrytych potworów) lub 'lp'.
+  function attackPaths(response){
+    const paths=new Map()
+    let copy,declared
+    try{
+      copy=fork(messages=>{
+        const hit=messages.find(x=>x.type===M.ATTACK&&x.card.controller===1)
+        if(hit)declared=hit.target?.location?hit.target.sequence:'lp'
+      })
+      if(copy.value?.msg?.type!==M.SELECT_BATTLECMD||copy.value.msg.player!==1)return paths
+      let q=copy.next(response)?.msg
+      const direct=declared==null&&q?.player===1&&q.type===M.SELECT_YESNO&&Number(q.description)===31
+      if(direct){
+        paths.set('lp',['direct'])
+        q=copy.next({type:R.SELECT_YESNO,yes:false})?.msg
+      }
+      const prefix=direct?['direct']:[]
+      if(declared!=null)paths.set(declared,prefix)
+      else if(q?.player===1&&q.type===M.SELECT_CARD&&q.min===1&&q.max===1){
+        for(const target of q.selects){
+          if(target.controller===0&&target.location===4)paths.set(target.sequence,[...prefix,'monster'])
+        }
+      }
+    }catch{
+      // Przy niedostępnym podglądzie zostaje zwykłe menu ataku.
+      paths.clear()
+    }finally{copy?.close()}
+    return paths
+  }
+  function attackReply(m,aim){
+    if(m.player!==1||!aim?.steps.length)return null
+    if(aim.steps[0]==='direct'&&m.type===M.SELECT_YESNO&&Number(m.description)===31){
+      aim.steps.shift()
+      return {type:R.SELECT_YESNO,yes:aim.target==='lp'}
+    }
+    if(aim.steps[0]==='monster'&&m.type===M.SELECT_CARD&&m.min===1&&m.max===1){
+      const index=m.selects.findIndex(c=>c.controller===0&&c.location===4&&c.sequence===aim.target)
+      if(index>=0){
+        aim.steps.shift()
+        return {type:R.SELECT_CARD,indicies:[index]}
+      }
+    }
+    return null
+  }
   function ask(m,hand){
     if(pass(m)&&!m.selects.length)return pass(m)
     if(m.type===M.ANNOUNCE_CARD)return askName(m,hand)
@@ -1876,15 +1921,17 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     waiting=legal.map(c=>{
       const cards=picked(m,c.response),hidden=cards.some(x=>x.controller===0&&concealed(x))
       const isPass=m.type===M.SELECT_CHAIN&&c.response.index===null
+      const paths=attackTargets&&m.type===M.SELECT_BATTLECMD&&c.response.action===1?attackPaths(c.response):null
       const at=c.place?[c.place.player,c.place.location,c.place.sequence]:cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:null
       return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,note:hidden||direct||c.place?null:mine.preview({...m,player:0},c),...(c.place?{zone:true}:{}),
         label:hidden?c.label.split(' · ')[0]+' · zakryta karta rywala':isPass?'Pas':direct?'Atak bezpośredni • '+(c.response.yes?'tak':'nie, wybierz cel'):c.label,
         codes:hidden?[]:cards.map(x=>x.code),...(!hidden&&cards[0]?{code:cards[0].code}:{}),...(at?{at}:{}),
+        ...(paths?.size?{paths,targets:[...paths.keys()]}:{}),
         ...(m.type===M.SELECT_CHAIN&&cards[0]?{effect:String(cards[0].description)}:{})}
     })
     asked=m
     return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
-      options:waiting.map(({response,raw,hidden,...o})=>o)}
+      options:waiting.map(({response,raw,hidden,paths,...o})=>o)}
   }
   // Deklaracja nazwy: gracz szuka nazwy w całej bazie (declare: filtr silnika dla wyszukiwarki), a opcje to skróty
   // do jawnych kart AI: odkrytych na polu, z cmentarza, z odkrytych wygnanych i aktywowanych wcześniej w tej grze.
@@ -1907,7 +1954,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     if(problem)return finish(problem,value)
     other?.open(flipView(value),swap)
   }
-  function advance(response,single){
+  function advance(response,single,aim=null){
     let paused=false
     try{
       for(let n=0;n<(other?400000:2048);n++){
@@ -1938,6 +1985,11 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
               +' • '+(known<0?'w bibliotece nie ma linii dla tej ręki':'najlepsza znana linia dla tej ręki: '+Math.floor(known/10)),
               note:null,cards:[],meta:{line:null,phase:null,turn:turn-1,open:true,recap:true,interactions:n,known:known<0?null:Math.floor(known/10),...(done?{done}:{})}})
           }
+        }
+        if(aim){
+          const selected=attackReply(m,aim)
+          if(selected){response=selected;continue}
+          aim=null
         }
         if(m.player===1){
           if(other){
@@ -1984,9 +2036,11 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       if(ended||waiting)throw Error('not-ready')
       return advance(undefined,single)
     },
-    answer(id,single=false){
+    answer(id,single=false,target=undefined){
       const option=waiting?.find(o=>o.id===id)
       if(!option)throw Error('invalid-answer')
+      if(target!==undefined&&!option.paths?.has(target))throw Error('Nie można zaatakować tego celu.')
+      const aim=target===undefined?null:{target,steps:[...option.paths.get(target)]}
       waiting=null
       const top=chain.at(-1),m=asked
       if(m.type===M.SELECT_CHAIN&&!option.pass&&active===0){
@@ -1998,7 +2052,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
         log.push({label:option.label,note:option.hidden||option.note===null?null:n,cards:[],meta:{rival:true,codes:option.codes,phase,turn}})
         motion.mark(log.length-1)
       }
-      return advance(option.response,single)
+      return advance(option.response,single,aim)
     },
     // Nazwa wybrana przez gracza w wyszukiwarce; silnik dostaje ją tylko wtedy, gdy przechodzi przez jego filtr.
     declare(code,single=false){

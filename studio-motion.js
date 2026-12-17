@@ -210,7 +210,11 @@ function motionStage(box,plan,before,old,hooks,carry){
  }
  const pulse=(zone,tint,ms)=>{const r=now.get(zone);if(r)mark('mo-ring t-'+tint,r,ms)}
  // Ręka gracza: wirtualny układ kart. Karty, które zostają, to prawdziwe kafelki przesuwane transformacją; reszta to duchy.
- function slotOf(H,i){return {x:H.r.x+(i%H.per)*(H.w+8),y:H.r.y+Math.floor(i/H.per)*(H.h+8),w:H.w,h:H.h}}
+ function slotOf(H,i){
+   const start=Math.floor(i/H.per)*H.per,n=Math.min(H.per,Math.max(1,H.order.length-start))
+   const pad=H.center?Math.max(0,(H.r.w-n*H.w-(n-1)*H.gap)/2):0
+   return {x:H.r.x+pad+(i%H.per)*(H.w+H.gap),y:H.r.y+Math.floor(i/H.per)*(H.h+H.gap),w:H.w,h:H.h}
+ }
  function seat(H,item,i,ms,exact){
    const s=exact||slotOf(H,i)
    if(item.at&&Math.abs(item.at.x-s.x)<.5&&Math.abs(item.at.y-s.y)<.5)return
@@ -227,7 +231,8 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(!row||!r||!row.classList.contains('rowcards'))return
    const find=map=>[...map].find(([k])=>k.startsWith(p+':2:'))?.[1]
    const sample=find(now)||find(old),w=sample?sample.w:Math.max(62,Math.min(96,r.w*.13)),h=sample?sample.h:w*86/59
-   const H={p,r,w,h,per:Math.max(1,Math.floor((r.w+8)/(w+8))),order:[],ent:new Map()}
+   const css=getComputedStyle(row),gap=parseFloat(css.columnGap)||8
+   const H={p,r,w,h,gap,center:css.justifyContent==='center',per:Math.max(1,Math.floor((r.w+gap+.01)/(w+gap))),order:[],ent:new Map()}
    for(const e of list){
      const node=e.a!=null?els.get(p+':2:'+e.a):null
      const item={e,node:e.b!=null?node:null,home:node?now.get(p+':2:'+e.a):null,g:null,at:null}
@@ -425,6 +430,55 @@ function motionStage(box,plan,before,old,hooks,carry){
    after(hop,()=>g.remove())
    if(now.has(zone))after(settle,()=>{bump(zone,1);pulse(zone,s.tint==='summon'?'go':s.tint,320*factor)})
  }
+ // Efekty korzystają ze współrzędnych warstwy stołu. play() i after() sprzątają też po przerwaniu ruchu.
+ const duelFx=box.querySelector('.duel')&&!calm&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ function sigil(r,color,ms,kind,big=false){
+   const size=Math.max(42,Math.min(unit.w*2.7,Math.max(r.w,unit.w)*(big?2.55:1.9)))
+   const node=mark('duel-sigil fx-'+kind,{x:r.x+r.w/2-size/2,y:r.y+r.h/2-size/2,w:size,h:size},ms)
+   node.style.setProperty('--flare',color)
+   const ring=el(node,'i',null,'fx-seal'),core=el(node,'i',null,'fx-core')
+   const summon=kind==='summon',impact=kind==='hit'
+   play(ring,[
+     {transform:'scale(.16) rotate(-95deg)',opacity:0},
+     {transform:'scale(.87) rotate(-18deg)',opacity:1,offset:.32},
+     {transform:'scale(1) rotate(12deg)',opacity:.96,offset:.64},
+     {transform:'scale(1.23) rotate(55deg)',opacity:0}
+   ],{duration:ms,easing:'linear'})
+   play(core,[{opacity:0,transform:'scale(.18)'},{opacity:.9,transform:'scale(.9)',offset:.23},{opacity:0,transform:'scale(1.16)'}],{duration:ms*.86})
+   const n=big?20:impact?14:10
+   for(let i=0;i<n;i++){
+     const spark=el(node,'i',null,'fx-spark')
+     const angle=i*360/n+17,rad=size*(.35+.32*((i*7)%11)/10)
+     const path=(distance,scale)=>'rotate('+angle+'deg) translateX('+distance+'px) scaleX('+scale+')'
+     play(spark,[{transform:path(summon?rad:0,.2),opacity:0},
+       {transform:path(rad*.47,1),opacity:1,offset:.36},
+       {transform:path(rad*(summon?.13:1.12),.12),opacity:0}],
+       {duration:ms*.77,delay:ms*(i%4)*.045,easing:'ease-out'})
+   }
+   if(summon){
+     const column=el(node,'i',null,'fx-column')
+     play(column,[{opacity:0,transform:'scale(.3,0)'},{opacity:.86,transform:'scale(1,1)',offset:.52},{opacity:0,transform:'scale(1.15,.85)'}],{duration:ms,easing:'ease-in-out'})
+     // Przy lądowaniu pierścień rozchodzi się po powierzchni pola.
+     const wave=el(node,'i',null,'fx-seal')
+     play(wave,[{opacity:0,transform:'scale(.15,.06)'},{opacity:1,transform:'scale(.65,.28)',offset:.25},{opacity:0,transform:'scale(1.55,.65)'}],{duration:ms*.47,delay:ms*.53,easing:'ease-out'})
+   }
+ }
+ function strike(a,r,ms){
+   const x=a.x+a.w/2,y=a.y+a.h/2,dx=r.x+r.w/2-x,dy=r.y+r.h/2-y
+   const length=Math.hypot(dx,dy),angle=Math.atan2(dy,dx)
+   const route=mark('duel-strike',{x,y:y-2,w:length,h:4},ms)
+   route.style.transform='rotate('+angle+'rad)'
+   const slash=el(route,'i')
+   play(slash,[{transform:'scaleX(0)',opacity:0},{transform:'scaleX(.18)',opacity:.75,offset:.23},
+     {transform:'scaleX(1)',opacity:1,offset:.49},{transform:'scaleX(1)',opacity:0}],{duration:ms*.92,easing:'linear'})
+   for(const side of [-1,1]){
+     const trail=el(route,'b')
+     play(trail,[{transform:'translate(0,0)',opacity:0},
+       {transform:'translate('+length*.26+'px,'+side*13+'px)',opacity:1,offset:.53},
+       {transform:'translate('+length*.76+'px,0)',opacity:0}],{duration:ms*.46,delay:ms*.14})
+   }
+   after(ms*.43,()=>sigil(r,'#ff9947',ms*.56,'hit'))
+ }
  function burst(s,ms){
    const r=spot(s.at)
    if(!r)return
@@ -479,6 +533,7 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(!a)return
    mark('mo-ring t-chain',a,ms*.6)
    if(!r)return
+   if(duelFx)strike(a,r,ms)
    after(ms*.45,()=>mark('mo-ring t-destroy',r,ms*.5,3))
    if(!g||calm)return
    const here=g._s,cx=r.x+r.w/2-unit.w*here.k/2,cy=r.y+r.h/2-unit.h*here.k/2
@@ -516,9 +571,17 @@ function motionStage(box,plan,before,old,hooks,carry){
      else move(s,lead,(ms-lead)*.62)
    }
    for(const s of b.steps){
-     if(s.k==='summon')after(moves.length?landed*.92:0,()=>burst(s,Math.max(260,ms-landed)))
+     if(s.k==='summon'){
+       const r=spot(s.at)
+       if(duelFx&&r){
+         const big=['fusion','synchro','xyz','link','ritual'].includes(s.how)
+         sigil(r,big?tileKind(cardOf(s.c))[1]:'#ffd373',ms,'summon',big)
+       }
+       after(moves.length?landed*.92:0,()=>burst(s,Math.max(260,ms-landed)))
+     }
      else if(s.k==='chain'){
        const r=spot(s.at)
+       if(duelFx&&r)sigil(r,'#73f4e3',ms,'effect')
        if(r)mark('mo-ring t-chain',r,Math.max(300,lead||ms*.8),2)
        if(s.num){badge(s);if(s.brief)after(ms,()=>{badges.get(s.cl)?.remove();badges.delete(s.cl)})}
      }else if(s.k==='solve'||s.k==='negate'){

@@ -223,11 +223,16 @@ function lineMotion(from,to,how){
  motionRequest({before:motionLine(f,rival),notes:f.notes,attacks:f.attacks,rival,bottom:0})
  if(to===line.frames.length-1&&isWinLine(line))soundCue('win',.35)
 }
+let compareOpen=false
 function player(){
  if(picked==null||!deck.cards[picked]){picked=line.opening[0];pickedBlock=null}
  fillNotes([line])
- const stage=el(v,'div',null,'stage')
- endStrip(stage)
+ const stage=el(v,'div',null,'stage playback')
+ const compare=el(stage,'details',null,'compareFields')
+ el(compare,'summary','Porównaj pola końcowe tego otwarcia')
+ compare.open=compareOpen
+ compare.ontoggle=()=>{if(compare.isConnected)compareOpen=compare.open}
+ endStrip(compare)
  const split=el(stage,'div',null,'work'),left=el(split,'div',null,'boardcol')
  field(left,line.frames[frame])
  const max=line.frames.length-1
@@ -530,6 +535,13 @@ function showReport(parent,report){
  el(parent,'p','Każda próba dotyczy jednej aktywacji. Brak wyniku oznacza, że w limicie nie odnaleziono celu. Liczba prób zależy od liczby okien i możliwych celów. Nie jest to prawdopodobieństwo wygranej.','muted')
 }
 function content(){
+ const training=tab===TRAIN_TAB,playing=training&&!!trainGame?.state
+ document.body.classList.toggle('watching',tab==='Odtwarzacz')
+ document.body.classList.toggle('training',training)
+ document.body.classList.toggle('playing',playing)
+ $('leaveTable').hidden=!playing
+ $('duelArt').hidden=!training
+ if(training)$('duelArt').textContent=window.tcgToken?'Pobierz grafiki kart':'Grafiki kart'
  motionBegin()
  clearTimeout(jobPoll)
  v.replaceChildren()
@@ -562,6 +574,9 @@ async function archive(){
 }
 function draw(){
  const old=tab==='Raport 0.5'
+ if(old)document.body.classList.remove('training','playing')
+ $('duelArt').hidden=tab!==TRAIN_TAB
+ $('leaveTable').hidden=tab!==TRAIN_TAB||!trainGame?.state
  $('layout').hidden=old;$('previous').hidden=!old
  $('tabs').replaceChildren()
  // Dwie grupy: praca z wybraną linią i widoki całej talii.
@@ -673,8 +688,10 @@ function manage(){
 }
 $('manage').onclick=manage
 $('art').onclick=artDialog
+$('duelArt').onclick=()=>trainArt()
+$('leaveTable').onclick=()=>trainExit(true)
 $('about').onclick=()=>{
- modal('TCG Explorer • 1.2')
+ modal('TCG Explorer • 1.3.0')
  el(c,'p','Obliczenia są lokalne. Jedyny wyjątek to pobieranie obrazków kart z YGOPRODeck w aplikacji z kolejką, uruchamiane wyłącznie przyciskiem „Pobierz obrazki talii” lub „Pobierz obrazek tej karty”. Pliki trafiają do folderu danych na tym komputerze. Aplikacja nie zawiera ilustracji kart.')
  el(c,'p','Kolorowanie tekstu kart (PSCT) to nieoficjalna, heurystyczna pomoc w czytaniu, nie orzeczenie rulingowe.')
  el(c,'p','Lokalny analizator talii TCG. Dane Project Ignis 2026.10 oraz korekty kart z listy Nathana Oh. Gra jako pierwszy, ręka minimalna, stałe ziarno, przeciwnik pasuje. Nie wszystkie decyzje są obsługiwane. Brak wyniku przy limicie nie wyklucza combo.')
@@ -838,5 +855,6 @@ window.addEventListener('keydown',e=>{
  if($('modal').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||tab!=='Odtwarzacz'||!line)return
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();navigate(frame+(e.key==='ArrowLeft'?-1:1))}
 })
+if(location.hash==='#trening')tab=TRAIN_TAB
 decks();draw()
 if(window.tcgToken)artRefresh().then(r=>{if(r)draw()})

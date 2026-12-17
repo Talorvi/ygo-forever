@@ -138,13 +138,13 @@ self.onmessage=async({data})=>{
       // Nowe gry tasują rzetelnie (wersja 2); shuffle:1 odtwarza rozdania sprzed zmiany dla tych samych ziaren.
       const version=data.shuffle??SHUFFLE
       if(!SHUFFLES.includes(version))throw Error('Nieznana wersja tasowania.')
-      training=createTraining({ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again})})
+      training=createTraining({attackTargets:true,ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again})})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')
     if(data.op==='surrender')return send(trainReport(training.surrender()))
     if(data.op==='declare')return send(trainReport(training.declare(Number(data.code),data.single===true)))
-    return send(trainReport(data.op==='answer'?training.answer(data.id,data.single===true):training.step(data.single===true)))
+    return send(trainReport(data.op==='answer'?training.answer(data.id,data.single===true,data.attackTarget):training.step(data.single===true)))
   }
   if(data.type==='variants'){
     if(![2,6,12,24,48].includes(data.budget))throw Error('Nieznany budżet')

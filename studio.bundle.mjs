@@ -9789,7 +9789,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats: () => ({ ...stats })
   };
 }
-function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1, watch = null, reuse = false, learned = null, learn = 1, explore: explore2 = null, guard = false, own = true }) {
+function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1, watch = null, reuse = false, learned = null, learn = 1, explore: explore2 = null, guard = false, own = true, attackTargets = false }) {
   if (Array.isArray(library) && own === false) library = library.filter((l3) => !isOwn(l3));
   if (Array.isArray(rival?.library) && rival.own === false) rival = { ...rival, library: rival.library.filter((l3) => !isOwn(l3)) };
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first) || strategy !== "auto" && !STRATEGIES[strategy] || !LEVELS[level] || !SHUFFLES.includes(version) || ![1, 2].includes(learn) || ![1, 2].includes(rival?.learn ?? 1)) throw Error("invalid-settings");
@@ -9969,6 +9969,50 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     motion.mark(log.length - 1);
     return true;
   }
+  function attackPaths(response) {
+    const paths = /* @__PURE__ */ new Map();
+    let copy, declared;
+    try {
+      copy = fork((messages) => {
+        const hit = messages.find((x2) => x2.type === z.ATTACK && x2.card.controller === 1);
+        if (hit) declared = hit.target?.location ? hit.target.sequence : "lp";
+      });
+      if (copy.value?.msg?.type !== z.SELECT_BATTLECMD || copy.value.msg.player !== 1) return paths;
+      let q2 = copy.next(response)?.msg;
+      const direct = declared == null && q2?.player === 1 && q2.type === z.SELECT_YESNO && Number(q2.description) === 31;
+      if (direct) {
+        paths.set("lp", ["direct"]);
+        q2 = copy.next({ type: Z.SELECT_YESNO, yes: false })?.msg;
+      }
+      const prefix = direct ? ["direct"] : [];
+      if (declared != null) paths.set(declared, prefix);
+      else if (q2?.player === 1 && q2.type === z.SELECT_CARD && q2.min === 1 && q2.max === 1) {
+        for (const target of q2.selects) {
+          if (target.controller === 0 && target.location === 4) paths.set(target.sequence, [...prefix, "monster"]);
+        }
+      }
+    } catch {
+      paths.clear();
+    } finally {
+      copy?.close();
+    }
+    return paths;
+  }
+  function attackReply(m2, aim) {
+    if (m2.player !== 1 || !aim?.steps.length) return null;
+    if (aim.steps[0] === "direct" && m2.type === z.SELECT_YESNO && Number(m2.description) === 31) {
+      aim.steps.shift();
+      return { type: Z.SELECT_YESNO, yes: aim.target === "lp" };
+    }
+    if (aim.steps[0] === "monster" && m2.type === z.SELECT_CARD && m2.min === 1 && m2.max === 1) {
+      const index2 = m2.selects.findIndex((c) => c.controller === 0 && c.location === 4 && c.sequence === aim.target);
+      if (index2 >= 0) {
+        aim.steps.shift();
+        return { type: Z.SELECT_CARD, indicies: [index2] };
+      }
+    }
+    return null;
+  }
   function ask(m2, hand) {
     if (pass2(m2) && !m2.selects.length) return pass2(m2);
     if (m2.type === z.ANNOUNCE_CARD) return askName(m2, hand);
@@ -9979,6 +10023,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     waiting = legal.map((c) => {
       const cards = picked(m2, c.response), hidden = cards.some((x2) => x2.controller === 0 && concealed(x2));
       const isPass = m2.type === z.SELECT_CHAIN && c.response.index === null;
+      const paths = attackTargets && m2.type === z.SELECT_BATTLECMD && c.response.action === 1 ? attackPaths(c.response) : null;
       const at2 = c.place ? [c.place.player, c.place.location, c.place.sequence] : cards.length === 1 ? [cards[0].controller, cards[0].location, cards[0].sequence] : null;
       return {
         id: ++serial,
@@ -9992,6 +10037,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         codes: hidden ? [] : cards.map((x2) => x2.code),
         ...!hidden && cards[0] ? { code: cards[0].code } : {},
         ...at2 ? { at: at2 } : {},
+        ...paths?.size ? { paths, targets: [...paths.keys()] } : {},
         ...m2.type === z.SELECT_CHAIN && cards[0] ? { effect: String(cards[0].description) } : {}
       };
     });
@@ -10002,7 +10048,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       prompt: z[m2.type],
       hand: hand(1),
       chain: chain.map((c) => ({ ...c })),
-      options: waiting.map(({ response, raw, hidden, ...o3 }) => o3)
+      options: waiting.map(({ response, raw, hidden, paths, ...o3 }) => o3)
     };
   }
   function askName(m2, hand) {
@@ -10029,7 +10075,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     if (problem) return finish(problem, value2);
     other?.open(flipView(value2), swap);
   }
-  function advance(response, single) {
+  function advance(response, single, aim = null) {
     let paused = false;
     try {
       for (let n2 = 0; n2 < (other ? 4e5 : 2048); n2++) {
@@ -10061,6 +10107,14 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
               meta: { line: null, phase: null, turn: turn - 1, open: true, recap: true, interactions: n3, known: known < 0 ? null : Math.floor(known / 10), ...done ? { done } : {} }
             });
           }
+        }
+        if (aim) {
+          const selected = attackReply(m2, aim);
+          if (selected) {
+            response = selected;
+            continue;
+          }
+          aim = null;
         }
         if (m2.player === 1) {
           if (other) {
@@ -10113,9 +10167,11 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       if (ended || waiting) throw Error("not-ready");
       return advance(void 0, single);
     },
-    answer(id, single = false) {
+    answer(id, single = false, target = void 0) {
       const option = waiting?.find((o3) => o3.id === id);
       if (!option) throw Error("invalid-answer");
+      if (target !== void 0 && !option.paths?.has(target)) throw Error("Nie mo\u017Cna zaatakowa\u0107 tego celu.");
+      const aim = target === void 0 ? null : { target, steps: [...option.paths.get(target)] };
       waiting = null;
       const top = chain.at(-1), m2 = asked;
       if (m2.type === z.SELECT_CHAIN && !option.pass && active === 0) {
@@ -10127,7 +10183,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         log.push({ label: option.label, note: option.hidden || option.note === null ? null : n2, cards: [], meta: { rival: true, codes: option.codes, phase, turn } });
         motion.mark(log.length - 1);
       }
-      return advance(option.response, single);
+      return advance(option.response, single, aim);
     },
     // Nazwa wybrana przez gracza w wyszukiwarce; silnik dostaje ją tylko wtedy, gdy przechodzi przez jego filtr.
     declare(code, single = false) {
@@ -10461,13 +10517,13 @@ self.onmessage = async ({ data }) => {
         if (!LEVELS[level] || LEVELS[level].cli) throw Error("Nieznany poziom przeszukiwania.");
         const version = data.shuffle ?? SHUFFLE;
         if (!SHUFFLES.includes(version)) throw Error("Nieznana wersja tasowania.");
-        training = createTraining({ ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first, strategy, level, shuffle: version, notify: (m2) => send({ type: "trainPlan", ms: m2.ms, again: !!m2.again }) });
+        training = createTraining({ attackTargets: true, ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first, strategy, level, shuffle: version, notify: (m2) => send({ type: "trainPlan", ms: m2.ms, again: !!m2.again }) });
         return send(trainReport(training.begin()));
       }
       if (!training) throw Error("Zacznij now\u0105 gr\u0119.");
       if (data.op === "surrender") return send(trainReport(training.surrender()));
       if (data.op === "declare") return send(trainReport(training.declare(Number(data.code), data.single === true)));
-      return send(trainReport(data.op === "answer" ? training.answer(data.id, data.single === true) : training.step(data.single === true)));
+      return send(trainReport(data.op === "answer" ? training.answer(data.id, data.single === true, data.attackTarget) : training.step(data.single === true)));
     }
     if (data.type === "variants") {
       if (![2, 6, 12, 24, 48].includes(data.budget)) throw Error("Nieznany bud\u017Cet");

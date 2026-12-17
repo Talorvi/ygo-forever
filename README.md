@@ -1,6 +1,12 @@
-# TCG Explorer 1.2 • Desktop
+# TCG Explorer 1.3.0 • Desktop
 
 TCG Explorer wyszukuje i odtwarza linie combo dla jedno- i dwukartowych otwarć w Yu-Gi-Oh! TCG. Pozwala wczytać własną talię YDK, porównać warianty i przećwiczyć reakcje na handtrapy. Od wersji 1.2 układa też ranking linii i wskazuje, której nauczyć się najpierw.
+
+## Nowości w wersji 1.3.0
+
+W „Treningu z AI” możesz przeciągać karty z ręki na stół, a podczas walki wskazywać potwora lub LP rywala strzałką. Okna decyzji pokazują tekst efektów. Przełącznik łańcucha pozwala wybrać „Wszystkie”, „Auto” lub „Ignoruj”. Spacja pasuje przy opcjonalnej odpowiedzi, a Esc anuluje przeciąganie.
+
+[Pobierz wydanie przenośne na Windows lub Linux](https://github.com/Talorvi/ygo-forever/releases/tag/v1.3.0) · [Podgląd walki](docs/ui-ux/atak.png)
 
 ## Pobieranie z GitHuba
 
@@ -14,7 +20,7 @@ Rozpakuj cały pakiet dla swojego systemu. Na Windows x64 otwórz `Start.cmd`. N
 
 Zamknięcie okna interfejsu nie zatrzymuje obliczeń. Pozostaw działającą konsolę. Ponowne uruchomienie skryptu otwiera okno aktywnej aplikacji. Jeśli port 43651 jest zajęty przez inny program, można przed uruchomieniem ustawić zmienną środowiskową TCG_PORT na inny wolny port. Nie uruchamiaj dwóch instancji na tej samej bazie. Zmiana portu oznacza także inną pamięć przeglądarki.
 
-Przy przejściu z wersji 1.0 lub 1.1 wybierz w poprzedniej aplikacji „Kolejka” → „Zakończ proces”. Wszystkie trzy wersje korzystają z tego samego katalogu i pliku `jobs-v1.sqlite`. Wersja 1.2 nie zmienia schematu bazy, a wcześniejsze zadania i wyniki pozostają dostępne. Starsza aplikacja nie zna zadania „Ranking linii”. Niedokończone zadanie tego typu oznaczy jako błąd, a gotowego nie otworzy.
+Przy przejściu ze starszej wersji wybierz w poprzedniej aplikacji „Kolejka” → „Zakończ proces”. Wersje 1.x korzystają z tego samego katalogu i pliku `jobs-v1.sqlite`. Wersja 1.3.0 nie zmienia schematu bazy, a wcześniejsze zadania i wyniki pozostają dostępne. Aplikacja sprzed wersji 1.2 nie zna zadania „Ranking linii”. Niedokończone zadanie tego typu oznaczy jako błąd, a gotowego nie otworzy.
 
 ## Widok: plansza z obrazkami, tekst kart PSCT i endboardy
 
@@ -166,6 +172,26 @@ Dodanie kolejnej talii:
 Rozmiar: osiem plików linii zajmuje około 3,2 MB w repozytorium i około 280 KB w `studio.html` (skompresowane).
 
 ## Trening z AI (wersja wstępna)
+
+[Otwórz stół treningowy](studio.html#trening). W Desktop uruchom Start.cmd lub Start.sh i otwórz „Trening z AI”. Przycisk „Pobierz grafiki obu talii” korzysta z kart obu wybranych talii, z usunięciem duplikatów. W wersji plikowej można wczytać grafiki z dysku.
+
+**Zagranie z ręki.** Przeciągnij kartę na podświetloną strefę myszą albo palcem. Wybierz zagranie w oknie pośrodku stołu. Upuszczenie poza podświetleniem nie wykonuje ruchu. Program wykorzysta wybrane miejsce, gdy silnik bezpośrednio po zagraniu zapyta o strefę i udostępni wskazaną pozycję. Przy dodatkowych pytaniach, np. o materiały, wybierz strefę osobno. Aktywacja efektu potwora z ręki nie musi oznaczać przywołania. Nadal można klikać karty i używać listy akcji.
+
+**Atak w Battle Phase.** Przeciągnij swojego potwora na podświetloną kartę AI (również zakrytą) lub na licznik LP przeciwnika, jeśli atak bezpośredni jest dozwolony. Gdy strzałka zmieni kolor na czerwony, puść przycisk myszy albo oderwij palec, żeby zadeklarować atak. Esc lub puszczenie poza celem anuluje gest. Nadal możesz kliknąć kartę i wybrać atak z menu. Zobacz [atak na potwora](docs/ui-ux/atak.png) i [atak bezpośredni](docs/ui-ux/atak-lp.png).
+
+**Okna decyzji.** Opisy efektów pochodzą z bazy kart i podpowiedzi silnika. „Pokaż stół” zamyka okno bez udzielenia odpowiedzi. „Pokaż wybór” otwiera je ponownie. Wybór strefy i deklaracja nazwy pozostają bezpośrednio przy stole.
+
+| Sterowanie | Działanie |
+| --- | --- |
+| 1–9 | Wybór aktywnej karty na odpowiednim miejscu w ręce |
+| ↑ / ↓ i Enter | Wybór i zatwierdzenie akcji w menu karty |
+| Spacja | Pas w aktualnym oknie łańcucha, jeśli silnik na to pozwala |
+| Esc | Anulowanie przeciągania lub zamknięcie menu bądź okna |
+| Prawy przycisk myszy | Zamknięcie menu karty |
+
+**Łańcuch.** Przełącznik jest dostępny przed rozdaniem i podczas gry. „Wszystkie” to ustawienie początkowe. Pokazuje każdą reakcję, którą udostępnia silnik. „Auto” pasuje przy opcjonalnej odpowiedzi na Twoje ostatnie ogniwo. „Ignoruj” automatycznie pasuje we wszystkich opcjonalnych pytaniach o dołączenie do łańcucha. Zmiana trybu dotyczy również bieżącego okna. Obowiązkowe efekty, wybór celu, kosztu i osobne pytania tak/nie nadal wymagają decyzji.
+
+Szybkość animacji i ich wyłączenie są dostępne w „Animacje i szczegóły rozdania”. Dodatkowe efekty świetlne są wyłączone przy systemowym ograniczeniu ruchu.
 
 Zakładka „Trening z AI” (grupa TALIA) to narzędzie treningowe: grasz swoją talią pełny pojedynek przeciw AI, które pilotuje inną talię z biblioteki. Wybierz talię AI, swoją talię (z biblioteki albo plik YDK), kto zaczyna, strategię AI, poziom przeszukiwania i ziarno rozdania, potem kliknij „Start”. Obie strony dobierają po 5 kart. Talie są tasowane z ziarna (mieszanie ziarna i tasowanie Fishera–Yatesa), więc to samo ziarno daje to samo rozdanie na każdym komputerze, a sąsiednie ziarna dają niezależne ręce; od tej wersji to samo ziarno daje inne rozdanie niż w wersjach wcześniejszych, w których pierwsza karta ręki AI powtarzała się dla większości małych ziaren. Gra toczy się tura po turze do LP 0, braku kart do dobrania, poddania przyciskiem „Poddaj się” (z potwierdzeniem) albo limitu 40 tur, po którym kończy się bez rozstrzygnięcia.
 
