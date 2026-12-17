@@ -5226,7 +5226,7 @@ function stepTracker() {
         if (i < 0) i = open.wait.findIndex(same);
         if (i >= 0) {
           open.wait.splice(i, 1);
-          (open.note.mv ??= []).push([m2.card, m2.from.location, m2.to.location, (m2.reason & 128 ? 1 : 0) | (m2.reason & 8 ? 2 : 0)]);
+          (open.note.mv ??= []).push([m2.card, m2.from.location, m2.to.location, (m2.reason & 128 ? 1 : 0) | (m2.reason & 8 ? 2 : 0) | (m2.reason & 32 ? 4 : 0)]);
         }
       }
     }

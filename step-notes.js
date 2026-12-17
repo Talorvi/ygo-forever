@@ -102,7 +102,8 @@ export function stepTracker(){
      if(i<0)i=open.wait.findIndex(same)
      if(i>=0){
        open.wait.splice(i,1)
-       ;(open.note.mv??=[]).push([m.card,m.from.location,m.to.location,(m.reason&0x80?1:0)|(m.reason&8?2:0)])
+       // Flagi ruchu: 1 koszt, 2 materiał, 4 zniszczenie w walce (cel ataku w Battle Phase).
+       ;(open.note.mv??=[]).push([m.card,m.from.location,m.to.location,(m.reason&0x80?1:0)|(m.reason&8?2:0)|(m.reason&0x20?4:0)])
      }
    }
   }
@@ -299,7 +300,7 @@ export function explainStep(label,note,lookup,max=130){
    const hint=typeof note.h==='number'?STEP_HINT[note.h]:null
    const mv=note.mv||[],to=mv.length&&mv.every(x=>x[2]===mv[0][2])?mv[0][2]:0
    const src=mv.length&&mv.every(x=>x[1]===mv[0][1])?mv[0][1]:note.z
-   const cost=mv.some(x=>x[3]&1),material=mv.some(x=>x[3]&2)
+   const cost=mv.some(x=>x[3]&1),material=mv.some(x=>x[3]&2),battle=mv.some(x=>x[3]&4)
    let verb=hint?.[0],dest=hint?.[1]?STEP_ZONE[hint[1]][1]:''
    if(k==='r')verb='Poświęć'
    // Wskazówka silnika mówi o poświęceniu także wtedy, gdy materiał z cmentarza jest wygnany.
@@ -314,7 +315,7 @@ export function explainStep(label,note,lookup,max=130){
      if(note.ids.length)cards(note.ids);else parts.push('pomiń')
      if(note.sum!=null)parts.push(' (suma poziomów '+note.sum+')')
      if(ctx?.phase===2&&(material||/^Materiały/.test(verb))){parts.push(' → ');cardPart(ctx.c)}
-     if(to&&src)out.detail.push('Ruch kart: '+from(src)+' '+STEP_ZONE[to][1]+(cost?' jako koszt aktywacji':material?' jako materiał':' efektem')+'.')
+     if(to&&src)out.detail.push('Ruch kart: '+from(src)+' '+STEP_ZONE[to][1]+(cost?' jako koszt aktywacji':material?' jako materiał':battle?' po zniszczeniu w walce':' efektem')+'.')
      else if(!mv.length)out.detail.push('Silnik nie pokazał przeniesienia tych kart zaraz po wyborze (np. wskazanie celu).')
      if(Array.isArray(note.h)){const s=lookup(note.h[0])?.strings?.[note.h[1]];if(s)out.detail.push('Polecenie karty: „'+s+'”.')}
      out.card=note.ids[0]??null

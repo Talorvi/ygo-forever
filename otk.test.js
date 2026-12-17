@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {OcgMessageType as M} from 'ocgcore-wasm'
-import {parse} from './cards.js'
+import {parse,card} from './cards.js'
+import {explainStep} from './step-notes.js'
 import {discover} from './discovery.js'
 import {replay,battleChoices,BP_STEP} from './decisions.js'
 import {lesson,annotate} from './studio-engine.js'
@@ -52,6 +53,10 @@ test('Wariant „1.3 • OTK jako drugi”: ataki w Battle Phase, obrażenia i L
   assert.deepEqual([route.frames[0].lp,fight.lp,route.frames.at(-1).lp],[8000,8000,6700])
   const notes=annotate(skull,{...route,opening:[FOOLISH]})
   assert.equal(notes.notes.length,route.frames.length)
+  // Cel ataku ginie w walce: opis kroku nie mówi o efekcie, a plan animacji pokazuje zniszczenie.
+  const target=explainStep(fight.moves[1],notes.notes[route.frames.length-2][1],card)
+  assert.match(target.detail.join(' '),/Ruch kart: z pola na cmentarz po zniszczeniu w walce\./)
+  assert.doesNotMatch(target.detail.join(' '),/efektem/)
   assert.ok(isBattleLine(route)&&!isWinLine(route))
   assert.equal(burnLabel(route),'Obrażenia • 1300 • 1 potwór')
   // powtarzalność

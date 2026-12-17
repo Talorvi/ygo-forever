@@ -253,6 +253,7 @@ function motionHow(from,to,pos,hint,flag){
  if(to===16){
   if(from&128)return 'detach'
   if(flag&2)return 'material'
+  if(flag&4)return 'destroy'
   if(hint===502)return 'destroy'
   if(hint===500||hint===531)return 'tribute'
   if(hint===501)return 'discard'
