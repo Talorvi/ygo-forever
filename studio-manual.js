@@ -217,9 +217,9 @@ function ownAppend(owner,results){
    const id=owner===base?'own-'+base.id:owner.id
    const tx=db.transaction('decks','readwrite'),store=tx.objectStore('decks'),req=store.get(id)
    let d,added=0,reason='Nie udało się zapisać listy w pamięci lokalnej.'
-   const skipped=[]
+   const skipped=[],kinds={}
    tx.onabort=()=>reject(Error(reason))
-   tx.oncomplete=()=>resolve({d,added,skipped})
+   tx.oncomplete=()=>resolve({d,added,skipped,kinds})
    req.onsuccess=()=>{
      d=req.result||structuredClone(library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:base.cards,format:base.format,coverage:[],lines:[],scope:'solo',budget:base.budget})
      if(JSON.stringify(d.deck)!==JSON.stringify(owner.deck)){
@@ -227,8 +227,8 @@ function ownAppend(owner,results){
      }
      const signature=l=>l.opening.join()+'|'+l.picks.join()
      const seen=new Set(d.lines.filter(isOwn).map(signature))
-     results.forEach(({ok,label,line:l,cards,reason},i)=>{
-       if(!ok||seen.has(signature(l))){skipped.push((i+1)+'. '+label+': '+(ok?'duplikat':reason));return}
+     results.forEach(({ok,label,line:l,cards,reason,code},i)=>{
+       if(!ok||seen.has(signature(l))){skipped.push((i+1)+'. '+label+': '+(ok?'duplikat':reason));kinds[ok?'dup':code||'illegal']=(kinds[ok?'dup':code||'illegal']||0)+1;return}
        seen.add(signature(l))
        const same=x=>x.opening.join()===l.opening.join()
        if(owner===base&&!d.lines.some(same)){
@@ -248,7 +248,7 @@ async function ownImport(text){
  try{
    const {results}=await ownCall({type:'manualList',text})
    if(deck!==owner)return
-   const {d,added,skipped}=await ownAppend(owner,results)
+   const {d,added,skipped,kinds}=await ownAppend(owner,results)
    if(added)library.set(d.id,d)
    if(deck!==owner)return
    if(added){
@@ -256,7 +256,7 @@ async function ownImport(text){
      if(ownEngine)ownEngine.deck=d
      decks();ownJson=''
    }
-   ownReport={added,skipped}
+   ownReport={added,skipped,kinds}
  }catch(e){if(deck===owner)ownIssue=e.message}
  ownBusy=false
  if(tab===OWN_TAB)draw()
@@ -265,7 +265,7 @@ function ownImportBox(){
  const box=el(v,'section',null,'box inspect manualimport ownlock')
  el(box,'span','IMPORT','tag')
  el(box,'h2','Wczytaj listę combo lub jedną linię')
- el(box,'p','Wybierz plik JSON lub wklej jego treść. Silnik sprawdzi każdą linię na tej talii. Duplikaty i błędne linie zostaną pominięte.')
+ el(box,'p','Wybierz plik JSON lub wklej jego treść. Silnik sprawdzi każdą linię na tej talii. Duplikaty, błędne linie oraz linie z kartami spoza talii albo niezgodnymi z TCG (pula, limity, lista zakazanych) zostaną pominięte z powodem; reszta pliku się importuje. Talia musi przechodzić kontrolę TCG.')
  const text=el(box,'textarea')
  text.setAttribute('aria-label','Zawartość pliku linii JSON');text.placeholder='{"app":"TCG Explorer","kind":"line", …}';text.spellcheck=false
  text.value=ownJson;text.oninput=()=>{ownJson=text.value}
@@ -284,7 +284,10 @@ function ownImportBox(){
  },'primary')
  if(ownIssue&&ownImporting)el(box,'p','Nie zaimportowano • '+ownIssue,'err').setAttribute('role','alert')
  if(ownReport){
-   el(box,'strong','Zapisano: '+ownReport.added+' · Pominięto: '+ownReport.skipped.length).setAttribute('role','status')
+   // Podsumowanie importu: ile przyjęto, ile odrzucono i z jakich powodów (TCG, karta spoza talii, silnik, duplikat, format).
+   const why={tcg:'niezgodne z TCG',card:'karta spoza talii',deck:'inna talia',illegal:'nielegalne w silniku',format:'błędny zapis',dup:'duplikaty'}
+   const parts=Object.entries(ownReport.kinds||{}).map(([k,n])=>(why[k]||k)+': '+n)
+   el(box,'strong','Przyjęto: '+ownReport.added+' · Odrzucono: '+ownReport.skipped.length+(parts.length?' ('+parts.join(' · ')+')':'')).setAttribute('role','status')
    for(const reason of ownReport.skipped)el(box,'p',reason)
  }
  const section=el(box,'details');section.open=!!ownDraft

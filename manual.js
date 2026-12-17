@@ -8,7 +8,7 @@ import {motionRecorder,boardStats,boardFlags} from './board-motion.js'
 import {score,deepen} from './discovery.js'
 import {value as boardValue} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
-import {card} from './cards.js'
+import {card,tcgIssue,tcgProblems,format} from './cards.js'
 import {fieldKeys} from './studio-analysis.js'
 import {undoPicks,cleanRemarks} from './manual-data.js'
 import {parseComboText,cardMatcher,comboSteps,stepChoice,stepMatches} from './combo-text.js'
@@ -215,14 +215,21 @@ function record(deck,opening,raw,tag,source,extra){
  return {line:{...route,key:opening.join('-')+'_'+tag+route.picks.length+'-'+hash(route.picks),tags:[source.kind==='variant'?'variant':'manual'],source},
    cards:lookup([...ids].filter(id=>!known.has(id)))}
 }
+// Własne combo zapisujemy i importujemy tylko dla talii zgodnej z TCG (pula, limity kopii, lista zakazanych, rozmiar).
+export function tcgDeck(deck){
+ const problems=tcgProblems(deck)
+ if(problems.length)throw Object.assign(Error('Talia nie przechodzi kontroli TCG (lista '+format+'), więc własnego combo nie można zapisać ani zaimportować: '+problems.slice(0,3).join('; ')+(problems.length>3?' i '+(problems.length-3)+' innych':'')+'.'),{code:'tcg'})
+}
 // end: indeks kroku „Zakończ turę” w picks; linia przerwana w trakcie End Phase jest dogrywana odmową do końca tury.
 export function manualLine(deck,hand,picks,source={kind:'manual'},extra,end=null){
+ tcgDeck(deck)
  const opening=manualHand(deck,hand)
  if(!picks.length)throw Error('Linia nie ma żadnej decyzji.')
  return record(deck,opening,manualSteps(deck,opening,picks,end,true),'m',source,extra)
 }
 // Import pliku linii (lineFile z manual-data.js albo pełny zapis linii): wszystko sprawdza silnik na bieżącej talii.
 export function manualImport(deck,text){
+ tcgDeck(deck)
  let data
  try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON linii z TCG Explorera.')}
  if(Array.isArray(data?.lines))data=data.lines[0]
@@ -414,9 +421,12 @@ function importEntry(deck,e,fileDeck){
  if(!e.picks.length)throw refuse('format','linia nie ma żadnej decyzji')
  checkPicks(e.picks)
  if(e.end!=null&&!(Number.isInteger(e.end)&&e.end>=0&&e.end<e.picks.length))throw refuse('format','nieprawidłowy zapis kroku End Phase (end)')
- if(e.labels||(!e.moves&&e.frames))return {...manualImport(deck,e),how:'exact'}
  const have=new Set([...deck.main,...deck.extra])
  const used=[...new Set([...e.opening,...(Array.isArray(e.cards)?e.cards.filter(Number.isInteger):[])])]
+ // Karta niezgodna z TCG (zakazana, spoza puli, zapowiedź) odrzuca linię z nazwą karty i powodem, zanim cokolwiek gra silnik.
+ const banned=used.map(id=>[id,tcgIssue(id)]).filter(x=>x[1])
+ if(banned.length)throw refuse('tcg','karta niezgodna z TCG • '+banned.slice(0,4).map(([id,why])=>(card(id)?.name??'#'+id)+' ('+why+')').join(', ')+(banned.length>4?' i '+(banned.length-4)+' innych':''))
+ if(e.labels||(!e.moves&&e.frames))return {...manualImport(deck,e),how:'exact'}
  const missing=used.filter(id=>!have.has(id))
  if(missing.length){
    const other=e.opening.every(id=>!have.has(id))||missing.length*2>=used.length
@@ -451,6 +461,7 @@ function importEntry(deck,e,fileDeck){
  return {...record(deck,opening,raw,'m',{kind:'import',...(typeof e.key==='string'?{from:e.key.slice(0,120)}:{}),...(was?{was}:{})},{title:e.name??e.title,remarks:e.remarks}),how}
 }
 export function manualImportList(deck,text){
+ tcgDeck(deck)
  let data
  try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON z TCG Explorera. Listę spisaną tekstem wklej w polu „Lista tekstowa od gracza”.')}
  if(!data||typeof data!=='object')throw Error('Plik nie zawiera linii.')

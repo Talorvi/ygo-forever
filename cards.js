@@ -82,6 +82,21 @@ export function parse(text){
   if(problems.length)throw Error(problems.slice(0,12).join('\n')+(problems.length>12?'\n… i jeszcze '+(problems.length-12):''))
   return deck
 }
+// Powód, dla którego karta nie może grać w TCG (pula, zapowiedź, lista zakazanych), albo null.
+export function tcgIssue(code){
+  const c=card(code)
+  if(!c)return 'brak w bazie kart'
+  if(c.type&0x4000)return 'żeton, poza pulą TCG'
+  if(c.ot&0x100)return 'zapowiedź, jeszcze niewydana w TCG'
+  if(!(c.ot&2))return 'karta tylko z OCG, poza pulą TCG'
+  if((limits.get(c.alias||c.code)??3)===0)return 'zakazana na liście '+format
+  return null
+}
+// Talia jako YDK z powrotem przez parse(): pula TCG, limity kopii, lista zakazanych i rozmiar; lista problemów (pusta = zgodna).
+export function tcgProblems(deck){
+  try{parse(['#main',...deck.main,'#extra',...deck.extra,'!side',...(deck.side||[])].join('\n'));return []}
+  catch(e){return e.message.split('\n')}
+}
 export function openings(main){
   const ids=[...new Set(main)]
   return [...ids.map(a=>[a]),...ids.flatMap((a,i)=>ids.slice(i)

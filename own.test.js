@@ -81,3 +81,40 @@ test('Własne combo w szukaniu: ziarno szukania dla ręki (także z całą ręk�
  assert.deepEqual(endboards([solver,own].filter(l=>originMatch(l,'own')),null,count)[0].lines,[own])
  assert.deepEqual(endboards([solver,own].filter(l=>originMatch(l,'solver')),null,count)[0].lines,[solver])
 })
+test('Self-play: lista własnych combo talii trafia do biblioteki AI (memento-combos.json obok memento.ydk), ocena jak w aplikacji',async()=>{
+ const {ownLibrary}=await import('./sim-duel.js')
+ const {readCombos,runName}=await import('./selfplay.js')
+ const c=readCombos('memento.ydk')
+ assert.ok(c&&c.file==='memento-combos.json'&&c.hash.length===12)
+ assert.equal(readCombos('toon.ydk'),null)
+ const own=ownLibrary(memento,{...c.list,lines:c.list.lines.slice(0,2)})
+ assert.equal(own.lines.length,2);assert.deepEqual(own.skipped,[])
+ for(const l of own.lines){
+  assert.equal(l.source.kind,'import')
+  assert.ok(l.score>=10&&l.picks.length>0)
+ }
+ // katalog przebiegu z własnymi combo ma inną nazwę niż bez nich
+ const a={name:'memento',main:memento.main,extra:memento.extra}
+ assert.notEqual(runName(a,a,'fast',null,null,null,{a:c.hash,b:c.hash}),runName(a,a,'fast'))
+})
+test('TCG dla własnych combo: import listy odrzuca linie z kartami zakazanymi lub spoza talii (reszta się importuje), talia niezgodna z TCG nie zapisze combo',async()=>{
+ const {tcgDeck}=await import('./manual.js')
+ const {tcgIssue}=await import('./cards.js')
+ const file=JSON.parse(readFileSync('memento-combos.json','utf8'))
+ const good=file.lines[0],CALLED=24224830,MAXX=23434538
+ assert.match(tcgIssue(CALLED),/zakazana na liście/)
+ assert.equal(tcgIssue(DARK),null)
+ const toon=load('toon.ydk'),outside=toon.main.find(id=>!memento.main.includes(id)&&!memento.extra.includes(id)&&!tcgIssue(id))
+ const list={...file,lines:[good,{...good,name:'z zakazaną kartą',opening:[...good.opening,CALLED]},{...good,name:'Maxx w kartach',cards:[...good.cards,MAXX]},{...good,name:'karta spoza talii',opening:[outside]}]}
+ const r=manualImportList(memento,list).results
+ assert.deepEqual(r.map(x=>x.ok),[true,false,false,false])
+ assert.deepEqual(r.slice(1).map(x=>x.code),['tcg','tcg','deck'])
+ assert.match(r[1].reason,/^karta niezgodna z TCG • Called by the Grave \(zakazana na liście /)
+ assert.match(r[2].reason,/Maxx "C"/)
+ // talia z 4 kopiami karty: brak zapisu i importu z czytelnym komunikatem
+ const bad={...memento,main:[...memento.main,DARK]}
+ assert.throws(()=>tcgDeck(bad),e=>e.code==='tcg'&&/kontroli TCG/.test(e.message)&&/Mementotlan Dark Blade/.test(e.message))
+ assert.throws(()=>manualLine(bad,[DARK],own.picks),/kontroli TCG/)
+ assert.throws(()=>manualImportList(bad,list),/kontroli TCG/)
+ assert.doesNotThrow(()=>tcgDeck(memento))
+})
