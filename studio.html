@@ -4698,10 +4698,11 @@ function motionFromDiff(before,after,{notes,lookup,bottom=0}){
     if(kind)how=kind
     // Materiały: późniejsze wybory w ramach procedury tego przywołania (e[4]===2) z ruchem oznaczonym jako materiał.
     list.forEach((m,i)=>{
-     if(i<=j||!m?.mv||m.e?.[0]!==n.c||m.e?.[4]!==2)return
-     for(const mv of m.mv){
-      if(!(mv[3]&2))continue
-      const mat=free(x=>!group.includes(x)&&x.c===mv[0]&&sameLoc(x.from.loc,mv[1]))
+     if(i<=j||m?.e?.[0]!==n.c||m.e?.[4]!==2)return
+     // Silnik przenosi materiały dopiero po ostatnim wyborze, więc wcześniejsze wybory mają tylko karty (ids) bez ruchu.
+     const mvs=m.mv?.length?m.mv.filter(mv=>mv[3]&2):(m.ids||[]).map(id=>[id,0,0,2])
+     for(const mv of mvs){
+      const mat=free(x=>!group.includes(x)&&x.c===mv[0]&&(mv[1]?sameLoc(x.from.loc,mv[1]):x.from.loc!==64&&!motionField(x.to.loc)))
       if(!mat)continue
       if(mat.to.loc===128)mat.to.host={p:s.to.p,loc:4,seq:s.to.seq}
       else{

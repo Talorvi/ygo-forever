@@ -210,3 +210,14 @@ test('Strzałki Link: kierunki w układzie stołu, przez wspólną EMZ na strefy
   {t:'move',c:LINK,f:[0,64,0,10],to:[0,4,5,1],r:0},{t:'summon',k:'p',c:LINK,at:[0,4,5,1]}]})
  assert.deepEqual(at(plan.beats[0].steps.find(s=>s.k==='summon').links),[['B','T','0:1'],['T','B','1:3']])
 })
+test('Animacje z notatek: oba materiały Link zbiegają się, także wybrany wcześniej bez zapisanego ruchu',()=>{
+ const LINK=901,A=911,B=912,lookup=id=>id===LINK?{type:0x4000021,link_marker:5}:{type:0x21}
+ const side=(m,grave,extra)=>({m,s:Array(6).fill(null),hand:[],grave,banished:[],extra,deck:30})
+ const m0=Array(7).fill(null),m1=m0.slice();m0[0]=[A,1];m0[2]=[B,1];m1[5]=[LINK,1]
+ // Ruch materiałów silnik zgłasza po ostatnim wyborze, więc trafia tylko do notatki drugiego wyboru.
+ const notes=[{k:'p',c:LINK,l:64},{k:'s',e:[LINK,64,-1,0,2],ids:[A],h:533},{k:'s',e:[LINK,64,-1,0,2],mv:[[B,4,16,2]],ids:[B],h:533}]
+ const plan=motionPlan({sides:[side(m0,[],[LINK])]},{sides:[side(m1,[A,B],[])]},{notes,lookup})
+ assert.equal(plan.source,'notes')
+ assert.deepEqual(plan.beats.map(b=>b.label),['Link Summon'])
+ assert.deepEqual(plan.beats[0].steps.filter(s=>s.k==='move'&&s.c!==LINK).map(s=>[s.c,s.how,s.via]).sort(),[[A,'material',{p:0,loc:4,seq:5}],[B,'material',{p:0,loc:4,seq:5}]])
+})
