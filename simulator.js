@@ -13,7 +13,7 @@ import {priority,deepen} from './discovery.js'
 import {traits} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
 import {knowledge,fieldBonus,lineBonus,boardRecord,choiceKnowledge,choosePick,startersOf,CHOICE_N} from './learn.js'
-import {STRATEGIES,LEVELS,deckProfile,pickStrategy,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,respondsFast} from './sim-ai.js'
+import {STRATEGIES,LEVELS,deckProfile,pickStrategy,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,respondsFast,threat as otkThreat} from './sim-ai.js'
 
 // Trening z AI. Tura 1: AI prowadzi linię z biblioteki, gracz odpowiada w oknach reakcji.
 // Tury parzyste: gracz prowadzi swoją turę przez legalne opcje silnika, a AI odpowiada interakcjami.
@@ -400,8 +400,19 @@ const NO_LINE={key:null,opening:[],picks:[]}
 // reuse: skompilowane linie biblioteki wspólne dla kolejnych gier z tą samą talią (kompilacja zależy tylko od talii i linii).
 const compiledLines=new WeakMap()
 const compiledFor=deck=>compiledLines.get(deck)??compiledLines.set(deck,new WeakMap()).get(deck)
-function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null,learn=1,explore=null}){
+function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null,learn=1,explore=null,shield=false}){
   if(untimed&&now===Date.now)now=()=>0
+  // shield (createTraining guard; inna nazwa, bo guard to funkcja wary niżej): model ryzyka OTK z informacji jawnych (sim-ai.js threat) w ocenie pola własnej tury, a potwory przywoływane w turze bez własnej
+  // Battle Phase (tura 1, Main Phase 2) stają w obronie. Pozycja jest zmieniana na styku z silnikiem (przy stole i w kopiach pojedynku),
+  // więc plany i ich klucze się nie zmieniają, a kopie liczą to samo pole, które powstanie przy stole.
+  if(shield&&fork){
+    const raw=fork
+    fork=listener=>{
+      const f=raw(listener)
+      let last=f.value
+      return {value:f.value,next(r){last=f.next(last?.msg?defend(last.msg,r):r);return last},close:f.close}
+    }
+  }
   // learned: wiedza z raportu talii (learn.js knowledge), tylko gdy raport dotyczy tej talii; role: rola AI w tej grze (pierwszy / drugi).
   // learn 1: dodatek do oceny pola i linii (etap 3); learn 2: wybór linii w pierwszej własnej turze z tabeli (rola, cechy ręki, linia).
   const know=learned&&learn===1?knowledge(learned):null,table=learned&&learn===2?choiceKnowledge(learned):null
@@ -424,7 +435,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // wary*: ile razy sprawdzono najgorszy przypadek, ile kopii pojedynku to kosztowało, ile razy zmieniło to decyzję (wabienie, inna linia), czas.
   const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
     waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0,endChecks:0,endRuns:0,endGains:0,endMs:0,
-    learnedRates:0,learnedRounds:0,learnedSwitches:0}
+    learnedRates:0,learnedRounds:0,learnedSwitches:0,guardRates:0,guardDefense:0}
   let spent=0,began=now(),lineRounds=0,linesOpen=true
   // Limit czasu tury dotyczy czasu myślenia AI (suma czasu jego decyzji w tej turze), a nie zegara: między decyzjami interfejs odtwarza
   // animacje i czeka na odpowiedzi gracza, co nie może skracać tury AI.
@@ -632,16 +643,23 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       theirOpen:[...theirs.filter(t=>t.code).map(t=>t.code),...back.filter(c=>!(c.position&10)).map(c=>c.code)],
       theirGrave:v.query(1,16).filter(Boolean).map(c=>c.code),theirBack:back.filter(c=>c.position&10).length,battle:turn>1&&phase===4}
   }
+  // Obrona w turze bez własnej Battle Phase: potwór przywoływany odkryty staje w obronie, gdy silnik na to pozwala.
+  function defend(q,r){
+    if(q.type!==M.SELECT_POSITION||q.player!==0||!own||!(turn===1||phase===0x100)||!(q.positions&4)||r?.position!==1)return r
+    return {...r,position:4}
+  }
   const rated=new Map()
   // learned: w pierwszej własnej turze do oceny dochodzi nauczony związek zgrubnego pola z wygraną i z przegraną w następnej turze
   // rywala (z własnego pola, które AI zna w całości; nic o ukrytych kartach rywala).
   function rate(b){
     const learn=know&&own&&stats.turns===1&&role
-    const k=(learn?'L':'')+JSON.stringify(b)
+    const safe=shield&&own
+    const k=(learn?'L':'')+(safe?'G':'')+JSON.stringify(b)
     if(!rated.has(k)){
       if(rated.size>4000)rated.clear()
       if(learn)stats.learnedRates++
-      rated.set(k,duelValue({...b.duel,board:b},w).total+(learn?fieldBonus(know,role,boardRecord(b)):0))
+      if(safe)stats.guardRates++
+      rated.set(k,duelValue({...b.duel,board:b},w).total+(learn?fieldBonus(know,role,boardRecord(b)):0)+(safe?otkThreat(b.duel,boardEffects(b,card).interactions.length).value:0))
     }
     return rated.get(k)
   }
@@ -1610,6 +1628,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         mark('hand',{hand,best})
       }
       const move=own?(baseline?decide:decideNew)(m,value):react(m,value)
+      if(shield&&move?.step&&m.type===M.SELECT_POSITION){
+        const r=defend(m,move.step.response)
+        if(r!==move.step.response){move.step={...move.step,label:'Pozycja DEF',response:r};stats.guardDefense++}
+      }
       made++
       if(own&&m.type===M.SELECT_IDLECMD&&phase===4&&move?.step.response.action>=6){
         const b=value.snapshot()
@@ -1673,9 +1695,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // linii z biblioteki i nauczoną wartość zgrubnego pola końca pierwszej własnej tury (learn.js). rival.learned: to samo dla drugiego AI.
 // learn: 1 (domyślnie, dodatek do oceny z etapu 3) albo 2 (learned z raportu w wersji 3: wybór linii w pierwszej własnej turze z tabeli
 // (rola, cechy ręki, linia) spośród CHOICE_N najlepszych kandydatów). explore ({p, n}, tylko self-play): z prawdopodobieństwem p wybór losowy
-// spośród n najlepszych kandydatów w pierwszej własnej turze, los z ziarna gry. rival.learn / explore: to samo dla drugiego AI.
+// spośród n najlepszych kandydatów w pierwszej własnej turze, los z ziarna gry. guard (domyślnie wyłączone): model ryzyka OTK z informacji
+// jawnych w ocenie własnego pola i obrona potworami przywoływanymi w turze bez własnej Battle Phase. rival.learn / explore / guard: to samo dla drugiego AI.
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
     ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level]||!SHUFFLES.includes(version)||![1,2].includes(learn)||![1,2].includes(rival?.learn??1))throw Error('invalid-settings')
   for(const x of [explore,rival?.explore])if(x&&!(x.p>=0&&x.p<=1&&Number.isInteger(x.n??CHOICE_N)&&(x.n??CHOICE_N)>=1&&(x.n??CHOICE_N)<=10))throw Error('invalid-settings')
@@ -1735,8 +1758,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
   }
   const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse,learned,learn,explore:explore&&{...explore,seed,stream:0}})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse,learned:rival.learned??null,learn:rival.learn??1,explore:rival.explore&&{...rival.explore,seed,stream:1}})
+  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse,learned,learn,explore:explore&&{...explore,seed,stream:0},shield:!!guard})
+  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse,learned:rival.learned??null,learn:rival.learn??1,explore:rival.explore&&{...rival.explore,seed,stream:1},shield:!!rival.guard})
   // Wpisy AI o decyzji zmienionej przez jawne interakcje gracza: wymieniają tylko jawne karty.
   // Wpis o planie tury (plan:true) podaje tylko liczbę decyzji i liczbę sprawdzonych rozgrywek (bez czasu: przebieg jest powtarzalny).
   const drain=()=>{

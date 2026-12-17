@@ -9,7 +9,7 @@ import {readDeck,deckHash,runGames,prepare,readGames,playSelfGame,firstOf,dataDi
 import {buildReport} from './report.js'
 import {knowledge,fieldBonus,PRIOR,LEARN_W} from './learn.js'
 import {createTraining} from './simulator.js'
-import {LEVELS} from './sim-ai.js'
+import {LEVELS,threat,GUARD} from './sim-ai.js'
 import {spareCores,twinStats} from './engine.js'
 
 const deck=readDeck(new URL('branded.ydk',import.meta.url).pathname),TURNS=4,LEVEL='selfplay',SEED=1
@@ -159,4 +159,59 @@ test('Self-play z eksploracją (--explore): wybór losowy spośród najlepszych 
     assert.throws(()=>prepare({a:deck,b:deck,level:LEVEL,turns:2,dir:join(root,'x'),explore:{p:1,n:3}}),/innym ustawieniem explore/)
     assert.throws(()=>createTraining({ai:deck,player:deck,seed:1,library:lib,explore:{p:2}}),/invalid-settings/)
   }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('Model ryzyka OTK (guard): tylko informacja jawna, kara za zabójcze obrażenia, obrona w turze 1, bez opcji gra jak dotąd',async()=>{
+  await spareCores(2)
+  // threat: rywal z 5 kartami w ręce (6 po dobraniu) to 3 nieznanych atakujących (3000, 2500, 2500); każda interakcja AI zatrzymuje najsilniejszego.
+  const empty={mine:[],theirs:[],lp:[8000,8000],hand:[3,5]}
+  assert.deepEqual([threat(empty).damage,threat(empty).lethal,threat(empty).value],[8000,true,-(GUARD.w+GUARD.lethal)])
+  assert.equal(threat(empty,2).damage,2500)
+  assert.equal(threat({...empty,hand:[3,1]}).damage,3000)
+  // Potwór w obronie z DEF 2600 zatrzymuje oba ataki 2500 (bez obrażeń, bez ataku bezpośredniego); w ataku z ATK 2000 ginie i przepuszcza 500 + 2500.
+  assert.equal(threat({...empty,mine:[{position:4,attack:0,defense:2600}]},1).damage,0)
+  assert.equal(threat({...empty,mine:[{position:1,attack:2000,defense:0}]},1).damage,3000)
+  // Odkryty potwór rywala liczy się jak w incomingDamage; zakryty (bez statystyk) nie.
+  assert.equal(threat({...empty,theirs:[{attack:1000,position:1},{position:10}]},3).damage,1000)
+  // Tura 1 AI (branded, gracz pasuje): z guard ocena liczy model, a potwory przywoływane w turze 1 stają w obronie; bez guard licznik stoi.
+  const lib=JSON.parse(JSON.stringify(prepare({a:deck,b:deck,level:LEVEL,turns:1,dir:mkdtempSync(join(tmpdir(),'selfplay-guard-'))}).libA))
+  const CELTIC=91152256,ASH=14558127
+  const turn1=(guard,main=Array(40).fill(CELTIC))=>{
+    const g=createTraining({ai:deck,player:{main,extra:[]},seed:1,library:lib,turns:1,first:'ai',guard,untimed:true,shuffle:2,level:LEVEL})
+    try{
+      let s=g.begin();if(s.status==='ready')s=g.step()
+      for(let n=0;n<60&&s.status==='reaction';n++)s=g.answer(s.options.find(o=>o.pass).id)
+      return {s,labels:g.log().filter(e=>!e.rival).map(e=>e.label),stats:g.stats().ai,board:JSON.stringify(g.board())}
+    }finally{g.close()}
+  }
+  const plain=turn1(false),safe=turn1(true)
+  assert.deepEqual([plain.s.status,safe.s.status],['handed','handed'])
+  assert.deepEqual([plain.stats.guardRates,plain.stats.guardDefense],[0,0])
+  assert.ok(safe.stats.guardRates>0&&safe.stats.guardDefense>0,JSON.stringify(safe.stats))
+  assert.notDeepEqual(safe.labels,plain.labels)
+  // Wyciek: inna (ukryta) ręka i talia gracza przy tej samej liczbie kart nie zmienia decyzji AI z guard.
+  for(const main of [Array(40).fill(ASH),deck.main.slice()]){
+    const other=turn1(true,main)
+    assert.deepEqual(other.labels.filter(l=>!/^Gracz/.test(l)),safe.labels.filter(l=>!/^Gracz/.test(l)))
+    assert.equal(other.stats.guardDefense,safe.stats.guardDefense)
+  }
+})
+
+test('Self-play z learned w trybie 2: AI zmienia wybór linii w pierwszej turze tylko według tabeli z raportu w wersji 3',async()=>{
+  await spareCores(2)
+  const lib=JSON.parse(JSON.stringify(prepare({a:deck,b:deck,level:LEVEL,turns:2,dir:mkdtempSync(join(tmpdir(),'selfplay-learn2-'))}).libA))
+  const game=(more={})=>playSelfGame({a:deck,b:deck,libA:lib,libB:lib,level:LEVEL,seed:SEED,turns:2,...more})
+  const plain=game(),p=plain.pick.b
+  assert.ok(p&&p.n>1&&p.t===1,JSON.stringify(p))
+  const other=p.c[1][0]
+  // Tabela: druga linia z puli wygrywa jako pierwszy 900 z 1000 gier, średnia roli 50%; reszta bez danych.
+  const report={format:'tcg-deck-report',version:3,deck:{name:deck.name,hash:deckHash(deck)},learn:{first:{n:0,wins:0,lostNext:0,fields:{},lines:{}},second:{n:0,wins:0,lostNext:0,fields:{},lines:{}}},
+    choices:{learn:{first:{n:1000,wins:500,lines:{[other]:{n:1000,wins:900}},cells:{}},second:{n:1000,wins:500,lines:{},cells:{}}}}}
+  const taught=game({learned:report,learnedSide:'b',learn:2})
+  assert.deepEqual([taught.pick.b.a,taught.pick.b.k,taught.pick.b.l],[p.a,other,1])
+  // Tabela bez przewagi (wszystkie linie na średniej): wybór AI zostaje, gra taka sama jak bez raportu.
+  const flat=game({learned:{...report,choices:{learn:{first:{n:1000,wins:500,lines:{},cells:{}},second:{n:1000,wins:500,lines:{},cells:{}}}}},learnedSide:'b',learn:2})
+  assert.equal(flat.pick.b.l,0)
+  delete flat.learned;delete flat.pick.b.l
+  assert.deepEqual(flat,plain)
 })

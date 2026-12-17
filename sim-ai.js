@@ -160,6 +160,19 @@ export function incomingDamage(theirs,mine){
   const walls=mine.map((c,i)=>({sequence:i,position:c.position&1?1:4,attack:c.attack,defense:c.defense}))
   return battlePlan(attackers,walls,{lp:0,mode:'damage',w:{...STRATEGIES.midrange,blind:0}}).damage
 }
+// Model ryzyka OTK (opcja guard) wyłącznie z informacji jawnych: ile obrażeń rywal może zadać w swojej następnej turze.
+// Rywal ma odkryte potwory (znane statystyki) i rękę, której AI nie zna; z ręki po dobraniu przyjmujemy do GUARD.attackers.length nowych
+// atakujących (jeden na dwie karty) o typowym ATK bossa. Każda interakcja AI na turę rywala (pole i ręka, board-effects) zatrzymuje najsilniejszego
+// z nich. Potwory AI bronią się jak w incomingDamage (pozycja, ATK/DEF). Wynik: obrażenia i kara do oceny pola (zabójcze obrażenia ponad wszystko).
+// s: {mine, theirs, lp, hand:[AI, rywal]} jak w duelValue; stops: liczba interakcji AI.
+export const GUARD={attackers:[3000,2500,2500],w:2,lethal:2}
+export function threat(s,stops=0,g=GUARD){
+  const next=(s.hand?.[1]??5)+1,k=Math.min(g.attackers.length,Math.max(1,Math.ceil(next/2)))
+  const unseen=g.attackers.slice(0,k).sort((x,y)=>y-x).slice(Math.max(0,Math.min(stops,k)))
+  const theirs=[...s.theirs.filter(t=>t.attack!=null),...unseen.map(attack=>({attack,position:1}))]
+  const damage=incomingDamage(theirs,s.mine),lp=Math.max(1,s.lp[0])
+  return {damage,lethal:damage>=lp,value:damage>=lp?-(g.w+g.lethal):-g.w*damage/lp}
+}
 // Ocena stanu pojedynku od strony AI. s: {board (pełne własne pole z silnika), mine, theirs (potwory z pozycją i statystykami;
 // zakryte rywala bez statystyk), lp:[AI, rywal], hand:[AI, rywal] (liczby), theirOpen (kody odkrytych kart rywala na polu),
 // theirGrave, theirBack (liczba zakrytych S/T rywala), battle (czy w tej turze jest jeszcze Battle Phase)}.
