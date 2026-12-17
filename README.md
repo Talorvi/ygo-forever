@@ -114,7 +114,13 @@ We „Własnym combo” i w „Treningu z AI” karta przelatuje po planszy ze s
 
 Prędkość ustawia lista „ANIMACJE” pod planszą: wyłączone, szybko, normalnie, wolno. Wybór jest zapamiętany w przeglądarce. Przy systemowym ustawieniu ograniczenia ruchu domyślnie jest „wyłączone”.
 
-Ograniczenia: odtwarzacz linii i pozostałe widoki nie mają jeszcze animacji. Przy przywołaniu z Extra Decku materiały odchodzą osobnym ruchem przed wejściem potwora (nie zbiegają się w jego miejsce), bez strzałek Link.
+Odtwarzacz linii używa tego samego planu ruchów (z notatek kroków): animuje się tylko krok o jeden etap naprzód („Dalej →”, „▶ Odtwórz”). Krok wstecz, skok o kilka etapów i przeciąganie suwaka zmieniają planszę od razu, bez kolejki zaległych animacji; dźwięk gra razem z taktem animacji.
+
+Przywołanie Fusion, Synchro, Xyz, Link, Ritual i Contact Fusion: materiały zlatują ze swoich stref do strefy nowego potwora i tam znikają, potwór pojawia się z krótkim rozbłyskiem, a dopiero potem materiały trafiają na cmentarz albo do wygnania (Xyz: pod potwora); całość trwa około 700 ms. Przy własnym Link Summon w treningu materiały czekają przygaszone na swoich strefach, dopóki nie wybierzesz strefy. Czas myślenia AI nie obejmuje animacji.
+
+Potwory Link mają strzałki na krawędziach karty; strzałka wskazująca zajętą strefę świeci. Działa to także w Extra Monster Zone obu stron (karta rywala jest obrócona), a Link Summon ma krótki rozbłysk strzałek.
+
+Ograniczenia: pozostałe widoki nie mają animacji ruchu.
 
 ### Dźwięki
 
