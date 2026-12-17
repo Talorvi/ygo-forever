@@ -138,7 +138,7 @@ self.onmessage=async({data})=>{
       // Nowe gry tasują rzetelnie (wersja 2); shuffle:1 odtwarza rozdania sprzed zmiany dla tych samych ziaren.
       const version=data.shuffle??SHUFFLE
       if(!SHUFFLES.includes(version))throw Error('Nieznana wersja tasowania.')
-      training=createTraining({attackTargets:true,ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again})})
+      training=createTraining({attackTargets:true,ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again,recover:m.recover})})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')

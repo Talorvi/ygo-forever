@@ -376,8 +376,9 @@ const IDLE_TYPE=String(M.SELECT_IDLECMD),SIM_CHECKS=4,SEARCH_DEPTH=40,SEARCHES=2
 const WARY_WINDOWS=3,WARY_OFFERS=2,WARY_BAITS=2,WARY_LINES=2,WARY_EDGE=0.1
 // Budowanie pola: limit decyzji na turę, ile linii biblioteki AI porównuje w kopiach pojedynku na rundę, ile rund linii i przeszukiwań na turę,
 // głębokość rozgrywki przeszukiwania i różnica oceny, przy której linia gracza ma pierwszeństwo przed lepiej ocenioną linią solvera.
-// OWN_EDGE: przewaga oceny, przy której linia gracza (własne combo) wygrywa z lepszą linią solvera; 0 = na równi, własne wygrywa tylko remis.
-const BUILD_DECISIONS=400,LINE_SIMS=6,LINE_ROUNDS=8,LINE_COMPILES=16,BUILD_SEARCHES=6,BUILD_DEPTH=160,OWN_EDGE=0,GAIN=0.1
+// Premia dotyczy tylko porównania zagranych wariantów. Nigdy nie służy do zaliczenia zysku GAIN.
+const BUILD_DECISIONS=400,LINE_SIMS=6,LINE_ROUNDS=8,LINE_COMPILES=16,BUILD_SEARCHES=6,BUILD_DEPTH=160,OWN_EDGE=1.5,GAIN=0.1
+const playerLine=l=>isOwn(l)&&['manual','import','text'].includes(l.source.kind)
 // Plan tury na całej ręce: jaka część limitu myślenia tury idzie na plan, jaka część tego czasu najwyżej na linie biblioteki i na cały łańcuch linii i przeszukiwań (ziarno),
 // ile rozgrywek ma przeszukiwanie (krotność budżetu poziomu), jego głębokość,
 // przy ilu własnych kartach na polu tura po pierwszej też zaczyna się od planu i ile kosztuje w ocenie jedna decyzja planu.
@@ -431,7 +432,11 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   const w=STRATEGIES[strategy]??STRATEGIES.midrange,think=LEVELS[level]??LEVELS.normal,turnMs=baseline?AI_MS:AI_MS+think.ms
   const old=baseline||previous||!fork,cap=old?AI_DECISIONS:BUILD_DECISIONS
   // Budowanie pola zostawia część limitu myślenia tury na End Phase.
-  const buildMs=old?turnMs:turnMs-END_MS
+  const personal=old?[]:library.filter(l=>playerLine(l)&&l.picks?.length&&Array.isArray(l.opening))
+  // Zostaw czas na szukanie innego wejścia po kontrze, także przy długiej pierwszej symulacji.
+  const reserve=personal.length?Math.min(1400,Math.round(think.ms*0.4)+300):0
+  const limit=old?turnMs:turnMs-END_MS
+  let buildMs=limit-reserve
   // Liczniki do pomiaru (npm run test:duel): przeszukiwania, ile razy dały coś lepszego niż zachłanny przebieg, sprawdzenia reakcji w silniku.
   // wary*: ile razy sprawdzono najgorszy przypadek, ile kopii pojedynku to kosztowało, ile razy zmieniło to decyzję (wabienie, inna linia), czas.
   const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
@@ -469,6 +474,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(own&&stats.turns===1)role=turn===1?'first':'second'
         spent=0;lineRounds=0;linesOpen=true
         drafted=replan=false
+        buildMs=limit-reserve
         ending=null;endTried=false
         // Nowa tura: linia z poprzedniej tury jest zamknięta, a limity i próby linii liczą się od zera.
         if(current)leave('turn-end')
@@ -485,7 +491,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(m.type===M.CHAINING){
         links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description,size:m.chain_size})
         // Odpowiedź rywala w Main Phase tury AI: plan tury zostanie przeliczony przy najbliższej swobodnej decyzji.
-        if(m.triggering_controller===1){theirActs++;show(m.code);if(own&&drafted&&phase===4)replan=true}
+        if(m.triggering_controller===1){theirActs++;show(m.code);if(own&&phase===4&&(drafted||personal.length&&current))replan=true}
         // Wpis o wabieniu pojawia się dopiero, gdy karta-przynęta jest aktywowana, czyli jawna.
         else if(bait){
           if(bait.code===m.code)thoughts.push(bait.label)
@@ -577,12 +583,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   }
   // Wybór linii po wartości pola. Kandydaci: linie biblioteki, których któraś czynność jest teraz legalna (pasujące do ręki najpierw, po ocenie
   // z biblioteki, najwyżej dwie na to samo otwarcie, osobno dla własnych combo i linii solvera). Każdą AI rozgrywa w kopii pojedynku i bierze tę,
-  // po której ocena pojedynku jest najwyższa, niezależnie od pochodzenia (własne combo wygrywa tylko pełny remis). Linia jest grana do miejsca, w którym ocena była najwyższa, a linia, która
+  // która daje najlepszą ocenę z preferencją dla ręcznych i importowanych linii. Linia jest grana do miejsca, w którym ocena była najwyższa, a linia, która
   // nie poprawia bieżącego stanu, odpada na tę turę. Tak samo dobierane są kolejne linie dla pozostałych kart.
   const candidates=(hand,near)=>library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&!tried.has(l))
     .map(l=>({l,fit:fits(hand,l.opening),share:l.opening.filter(id=>near.has(id)).length/Math.max(1,l.opening.length)}))
     .filter(x=>x.fit||x.share>0)
-    .sort((a,b)=>Number(b.fit)-Number(a.fit)||(b.l.score??0)-(a.l.score??0)||b.share-a.share||Number(isOwn(b.l))-Number(isOwn(a.l)))
+    .sort((a,b)=>Number(b.fit)-Number(a.fit)||Number(playerLine(b.l))-Number(playerLine(a.l))||(b.l.score??0)-(a.l.score??0)||b.share-a.share||Number(isOwn(b.l))-Number(isOwn(a.l)))
   function bestLine(m,value,legal){
     const start=now(),hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
     const keys=legal.map(c=>key(m,c)),base=rate(stateOf(value))
@@ -590,7 +596,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     const hits=[],per=new Map()
     let owned=0,compiled=0
     for(const {l,fit} of pool){
-      if(hits.length>=LINE_SIMS||elapsed()>buildMs-600)break
+      if(hits.length>=LINE_SIMS+Math.min(owned,3)||elapsed()>buildMs-600)break
       const mine=isOwn(l),sig=l.opening.slice().sort((x,y)=>x-y).join(',')+(mine?'o':'')
       if((per.get(sig)||0)>=2)continue
       if(!plans.has(l)&&++compiled>LINE_COMPILES)break
@@ -599,7 +605,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const hit=matchPlan(p,0,keys,{idle:true,idleType:IDLE_TYPE})
       if(!hit)continue
       per.set(sig,(per.get(sig)||0)+1)
-      if(mine)owned++
+      if(playerLine(l))owned++
       stats.lineSims++
       const sim=foresee(p,hit.at,null)
       if(!sim||sim.peak<base+GAIN||sim.peakAt<=hit.at){tried.add(l);continue}
@@ -608,7 +614,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     stats.lineMs+=now()-start
     if(!hits.length)return false
     learnedOrder(hits,h=>h.value+lineWorth(h.l),h=>h.value)
-    const first=hits.find(h=>isOwn(h.l)&&h.value>=hits[0].value-OWN_EDGE)??hits[0],order=[first,...hits.filter(h=>h!==first)]
+    const first=hits.find(h=>playerLine(h.l)&&h.value>=hits[0].value-OWN_EDGE)??hits[0],order=[first,...hits.filter(h=>h!==first)]
     // Jawne interakcje rywala: najlepsze linie porównane dodatkowo najgorszym przypadkiem.
     const safe=careful&&exposed(value)?guard(value,order.slice(0,WARY_LINES+1).map(h=>({steps:h.p,from:h.at,h}))):null
     const h=safe?.h??first,p=safe?.bait?safe.steps:h.p
@@ -819,10 +825,40 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     chosen={t:turn,h:hand.slice(),c:hits.map(h=>[keyOf(h),Math.round(h.peak*100)/100]),a:top?keyOf(top):null,k:pick?keyOf(pick):null,n:pool.length,x,...(table?{l}:{})}
     return pick
   }
-  function draft(m,value,legal,rest=null){
+  // Po kontrze starter może już nie występować w żadnej strefie AI. Szukamy więc po legalnych
+  // akcjach Main Phase, także w zapisach uwzględnionych w poprzednim planie. Najpierw inna
+  // linia, później kolejne wejścia do tych samych linii. Każde wejście wymaga symulacji.
+  function recover(keys,base,rest,deadline){
+    const hits=[],later=[]
+    let runs=0
+    function probe(l,p,at){
+      runs++;stats.lineSims++
+      const r=rehearse(p.slice(at))
+      if(r?.keys.length&&r.peak>=base+GAIN)hits.push({...r,lead:l,parts:[l],own:true,entry:at})
+    }
+    const pool=personal.slice().sort((a,b)=>Number(a===rest?.line)-Number(b===rest?.line)||Number(tried.has(a))-Number(tried.has(b))||(b.score??0)-(a.score??0))
+    for(const l of pool.slice(0,LINE_COMPILES*2)){
+      if(now()>=deadline||runs>=LINE_SIMS*2)break
+      const p=plan(l)
+      if(!p)continue
+      const hit=matchPlan(p,0,keys,{idle:true,idleType:IDLE_TYPE})
+      if(!hit)continue
+      probe(l,p,hit.at)
+      for(let at=hit.at+1;at<p.length;at++){
+        if(String(p[at].id).startsWith(IDLE_TYPE+':')&&keys.includes(p[at].id))later.push({l,p,at})
+      }
+    }
+    for(const {l,p,at} of later){
+      if(now()>=deadline||runs>=LINE_SIMS*2)break
+      probe(l,p,at)
+    }
+    mark('recover',{runs,hits:hits.length})
+    return hits
+  }
+  function draft(m,value,legal,rest=null,again=false){
     const start=now(),budget=Math.min(buildMs-elapsed()-500,Math.round(turnMs*PLAN_SHARE))
     if(budget<500)return null
-    notify?.({kind:'plan',ms:budget,again:!!rest})
+    notify?.({kind:'plan',ms:budget,again,recover:again&&!!personal.length})
     const hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
     const keys=legal.map(c=>key(m,c)),base=rate(stateOf(value)),seeds=[]
     const worth=s=>s.peak-PLAN_STEP*s.keys.length
@@ -832,20 +868,21 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       seeds.push(s)
       return s
     }
-    if(rest)add(rehearse(rest.plan.slice(rest.offset)),rest.line===NO_LINE?null:rest.line,rest.parts??[])
+    const retries=again&&personal.length?recover(keys,base,rest,start+budget*0.35):[]
+    if(rest)add(rehearse(rest.plan.slice(rest.offset)),rest.line===NO_LINE||rest.search?null:rest.line,rest.parts??[])
     // Łańcuch jak przy stole, tylko w kopiach pojedynku. Runda linii: kandydaci dobierani do stanu po dotychczasowym łańcuchu, każdy zagrany
-    // za nim w kopii; zostaje ten o najwyższej ocenie (własne combo i linie solvera na równi), dopóki ocena rośnie. Gdy żadna linia nie pomaga,
+    // za nim w kopii. Preferencja dla linii gracza działa tylko przy wzroście oceny. Gdy żadna linia nie pomaga,
     // przeszukiwanie od końca łańcucha; jego wynik przedłuża łańcuch i wraca kolej na linie.
     let cur={keys:[],choices:[],peak:base,at:{keys,hand,near},lead:null,parts:[]},compiled=0,rounds=0,probes=0,runs=0,spare=false
     const spentMs=()=>now()-start
     for(let open=true;;){
       if(open&&rounds<LINE_ROUNDS){
         rounds++
-        const hits=[],per=new Map()
+        const hits=rounds===1?retries.slice():[],per=new Map()
         let owned=0
         for(const {l} of candidates(cur.at.hand,cur.at.near)){
-          if(hits.length>=LINE_SIMS||spentMs()>budget*PLAN_LINES)break
-          if(cur.parts.includes(l))continue
+          if(hits.length>=(rounds===1?retries.length:0)+LINE_SIMS+Math.min(owned,3)||spentMs()>budget*PLAN_LINES)break
+          if(cur.parts.includes(l)||rounds===1&&retries.some(h=>h.lead===l))continue
           const own=isOwn(l),sig=l.opening.slice().sort((x,y)=>x-y).join(',')+(own?'o':'')
           if((per.get(sig)||0)>=2)continue
           if(!plans.has(l)&&++compiled>LINE_COMPILES*2)break
@@ -854,12 +891,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
           const hit=matchPlan(p,0,cur.at.keys,{idle:true,idleType:IDLE_TYPE})
           if(!hit)continue
           per.set(sig,(per.get(sig)||0)+1)
-          if(own)owned++
+          if(playerLine(l))owned++
           stats.lineSims++
           const r=rehearse([...cur.keys,...p.slice(hit.at)])
-          if(r&&r.keys.length>cur.keys.length&&r.peak>=cur.peak+GAIN)hits.push({...r,lead:cur.lead??l,parts:[...cur.parts,l],own})
+          if(r&&r.keys.length>cur.keys.length&&r.peak>=cur.peak+GAIN)hits.push({...r,lead:cur.lead??l,parts:[...cur.parts,l],own:playerLine(l),entry:cur.entry})
         }
-        const opening=rounds===1&&!rest&&!chosen&&stats.turns===1
+        const opening=rounds===1&&!again&&!chosen&&stats.turns===1
         if(hits.length){
           learnedOrder(hits,h=>h.peak+lineWorth(h.parts.at(-1)),h=>h.peak)
           cur=hits.find(h=>h.own&&h.peak>=hits[0].peak-OWN_EDGE)??hits[0]
@@ -885,12 +922,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       // Dokładne decyzje i stan po przedłużeniu: ta sama sekwencja zagrana jeszcze raz z zapisem.
       const r=rehearse([...cur.keys,...best.l.steps])
       if(!r||r.keys.length<=cur.keys.length||r.peak<cur.peak+GAIN)break
-      cur={...r,lead:cur.lead,parts:cur.parts}
+      cur={...r,lead:cur.lead,parts:cur.parts,entry:cur.entry}
       seeds.push(cur)
       open=true
     }
     const top=list=>list.reduce((x,s)=>!x||worth(s)>=worth(x)?s:x,null)
-    const lead=top(seeds),mine=top(seeds.filter(s=>s.lead&&isOwn(s.lead)))
+    const lead=top(seeds),mine=top(seeds.filter(s=>playerLine(s.lead)))
     const seed=mine&&worth(mine)>=worth(lead)-OWN_EDGE?mine:lead
     // Reszta budżetu: przeszukiwanie całej tury od bieżącego stanu z łańcuchem jako pierwszą rozgrywką (rozwidlenia także w jego środku).
     const left=budget-spentMs()
@@ -900,26 +937,27 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     let pick=null
     for(const l of found?.lines??[])if(!pick||l.total>pick.total)pick=l
     // Wynik, który zaczyna się całą linią gracza, wygrywa przy porównywalnej ocenie.
-    if(pick&&seed?.lead&&isOwn(seed.lead)&&!same(pick)){
-      let kept=null
-      for(const l of found.lines)if(same(l)&&(!kept||l.total>kept.total))kept=l
-      if(kept&&kept.total>=pick.total-OWN_EDGE)pick=kept
+    if(pick&&playerLine(seed?.lead)&&!same(pick)){
+      let kept={steps:seed.keys,total:worth(seed)}
+      for(const l of found.lines)if(same(l)&&l.total>kept.total)kept=l
+      if(kept.total>=pick.total-OWN_EDGE)pick=kept
     }
     if(seed&&(!pick||pick.total<worth(seed)))pick={steps:seed.keys,total:worth(seed)}
     let steps=pick&&pick.total>=base+GAIN?pick.steps:null
-    const from=steps&&seed&&same({steps})?seed:null
     // Jawne interakcje rywala: plan i kolejne znalezione sekwencje porównane najgorszym przypadkiem.
     if(steps&&careful&&exposed(value)){
       const others=(found?.lines??[]).filter(l=>l.steps!==steps&&l.total>=base+GAIN).sort((x,y)=>y.total-x.total).slice(0,WARY_LINES)
       const safe=guard(value,[{steps},...others.map(l=>({steps:l.steps}))])
       steps=safe.steps
     }
+    const from=steps&&seed&&same({steps})?seed:null
     const ms=now()-start
     mark('plan',{base,seeds:seeds.length,seed:seed?worth(seed):null,seedSteps:seed?.keys.length??0,own:!!seed?.lead&&isOwn(seed.lead),joined:seed?.parts.length??0,
-      best:pick?.total??null,steps:steps?.length??0,runs:found?.runs??0,deepest:found?.deepest??0,ms,again:!!rest,kept:!!from})
+      best:pick?.total??null,steps:steps?.length??0,runs:found?.runs??0,deepest:found?.deepest??0,ms,again,kept:!!from,entry:from?.entry})
     if(!steps)return null
     for(const l of from?.parts??[])tried.add(l)
-    thoughts.push({label:(rest?'AI przelicza plan tury po Twojej odpowiedzi':'AI planuje turę na całej ręce')+' • plan: '+steps.length+' decyzji',plan:true,runs:found?.runs??runs})
+    const label=from?.entry!=null?(from.entry?'AI kontynuuje własne combo od dalszego kroku':'AI wybiera własne combo po przerwaniu'):again?'AI przelicza plan tury po Twojej odpowiedzi':'AI planuje turę na całej ręce'
+    thoughts.push({label:label+' • plan: '+steps.length+' decyzji',plan:true,runs:found?.runs??runs})
     // sated: plan to cały łańcuch, który sam wyczerpał linie i przeszukiwania; po jego ukończeniu nie ma czego dogrywać.
     return {line:from?.lead??NO_LINE,plan:steps,offset:0,executed:0,skipped:0,drift:0,end:null,turn,whole:true,parts:from?.parts??[],sated:spare&&from===cur&&steps===pick.steps}
   }
@@ -1370,10 +1408,16 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const hit=endMove(m,value,legal)
       if(hit)return hit
     }
-    // Rywal odpowiedział w tej turze: plan liczony od nowa od bieżącego stanu w pozostałym budżecie; bez lepszego planu zostaje dotychczasowy.
+    // Także bez nowego łańcucha (np. inny wynik doboru) kolejna akcja może być niedostępna.
+    if(personal.length&&current&&idle&&phase===4&&!replan&&!tired){
+      const goal=current.plan.slice(current.offset).find(g=>!g.pass)
+      if(goal&&!legal.some(c=>key(m,c)===goal.id))replan=true
+    }
+    // Przeliczamy dopiero po rozstrzygnięciu łańcucha. Bez lepszego planu zostaje dotychczasowy.
     if(replan&&idle&&phase===4&&!tired){
       replan=false
-      const next=draft(m,value,legal,current?.whole?current:null)
+      buildMs=limit
+      const next=draft(m,value,legal,(current?.whole||personal.length)?current:null,true)
       if(next){
         if(current)leave('interrupted')
         planned=false

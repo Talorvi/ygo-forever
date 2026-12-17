@@ -5,6 +5,7 @@ import {parse} from './cards.js'
 import {discover} from './discovery.js'
 import {lesson} from './studio-engine.js'
 import {drive} from './fraktall-path.js'
+import {shuffle} from './trials.js'
 import {manualLine} from './manual.js'
 import {OcgMessageType as M,OcgResponseType as R,OcgOpCode as O} from 'ocgcore-wasm'
 import {announceMatch,declareStep,declareNames,declareGuess,declareSeen,pickOk} from './declare.js'
@@ -1091,7 +1092,7 @@ test('Spis linii w widoku gracza: linia z kartą otwarcia, która została w rę
     assert.deepEqual(game.shown().map(x=>[x.key,x.own]),[[line.key,false]])
   }finally{game.close()}
 })
-test('Własne combo w AI: na równi z liniami solvera; przełącznik own:false daje przebieg identyczny jak biblioteka bez własnych combo',()=>{
+test('Własne combo w AI: przełącznik own:false daje przebieg identyczny jak biblioteka bez własnych combo',()=>{
   const {manual,solver}=fraktallLines()
   // Ta sama linia jako własne combo z niższą oceną niż linia solvera: wybór po ocenie, nie po pochodzeniu.
   const weak={...manual,key:'weak',score:0}
@@ -1104,4 +1105,61 @@ test('Własne combo w AI: na równi z liniami solvera; przełącznik own:false d
   const on=planTurn()
   assert.deepEqual([on.lines[0].line.key,on.lines[0].end],['manual','complete'])
   assert.ok(on.field>=manual.field)
+})
+
+// Pot of Desires, Umi i Terraforming. Pozostałe karty to zwykłe potwory wymagające trybutu.
+function recoveryDeck(available=true){
+  const cards=[35261759,22702055,13069066,10949074,6740720,28546905,17658803,6368038,28279543,31477025,
+    27054370,32626733,15023985,17192817,28103028,16972957,2964201,4179849,14977074,30113682,
+    26378150,31447217,7562372,31122090,14214060,29172562,20624263,3797883,11761845,19737320,
+    6631034,13140300,24311372,24433920,32012841,4035199,14015067,18246479,10538007,73628505]
+  if(!available)[cards[1],cards[18]]=[cards[18],cards[1]]
+  const order=cards.map((_,i)=>i),main=[]
+  shuffle(order,22)
+  order.forEach((v,i)=>main[v]=cards[cards.length-1-i])
+  return parse('#main\n'+main.join('\n')+'\n#extra\n!side')
+}
+test('AI preferuje ręczne otwarcie przy podobnej wartości w silniku, nawet gdy solver ma wyższą ocenę w bibliotece',()=>{
+  const pot=35261759,umi=22702055,deck=recoveryDeck()
+  const solver={key:'draw',opening:[pot],picks:Array(6).fill(0),score:20}
+  const manual={key:'field',opening:[umi],picks:Array(5).fill(0),score:0,source:{kind:'manual'}}
+  for(const whole of [true,false]){
+    const first=line=>buildTurn([solver,line],{ai:deck,level:'fast',strategy:'combo',whole}).lines[0].line.key
+    assert.equal(first(manual),'field')
+    assert.equal(first({...manual,source:null}),'draw')
+  }
+})
+
+test('Po Ash AI wchodzi w inną ręczną linię bez jej startera i odrzuca niedostępne wejścia',()=>{
+  const pot=35261759,terraform=73628505,umi=22702055
+  const potLine={key:'pot',opening:[pot],picks:Array(6).fill(0),source:{kind:'manual'}}
+  // Terraforming → wyszukaj Umi → aktywuj Umi. Terraforming zostaje w talii.
+  const fieldLine={key:'field',opening:[terraform],picks:Array(12).fill(0),source:{kind:'import'}}
+  function duel(available){
+    const deck=recoveryDeck(available)
+    const calls=[],game=createTraining({ai:deck,player,seed:22,library:[potLine,fieldLine],level:'fast',strategy:'combo',untimed:true,notify:e=>calls.push(e)})
+    try{
+      let state=game.step()
+      while(state.status==='reaction'&&!state.options.some(o=>o.code===ash))state=game.answer(state.options.find(o=>o.pass).id)
+      assert.equal(state.chain[0].code,pot)
+      state=game.answer(state.options.find(o=>o.code===ash).id)
+      while(state.status==='reaction')state=game.answer(state.options.find(o=>o.pass).id)
+      assert.deepEqual(state,{status:'handed',issue:null})
+      assert.deepEqual(calls.map(c=>c.recover),[false,true])
+      assert.ok(!game.trace().find(e=>e.ev==='hand').hand.includes(terraform))
+      const retry=game.trace().find(e=>e.ev==='plan'&&e.again)
+      if(available){
+        assert.ok(retry.entry>0)
+        assert.equal(game.lines()[1].line.key,'field')
+        assert.equal(game.lines()[1].end,'complete')
+        assert.ok(game.board().spells.includes(umi))
+        assert.ok(!game.log().some(e=>e.label.includes('Terraforming')))
+      }else{
+        assert.equal(game.trace().find(e=>e.ev==='recover').hits,0)
+        assert.ok(!game.lines().some(l=>l.line.key==='field'))
+      }
+    }finally{game.close()}
+  }
+  duel(true)
+  duel(false)
 })

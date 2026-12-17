@@ -24,7 +24,7 @@ const c=$('content'),v=$('view')
 let deck=base,line=base.lines[1],frame=line.frames.length-1,tab='Odtwarzacz',filter='Wszystkie',sort=0
 let timer,notice,quiz,worker,db,photos=new Map(),stars=new Set()
 try{stars=new Set(JSON.parse(localStorage.getItem('tcg06.stars')||'[]'))}catch{}
-const nm=id=>deck.cards[id]?.name||'#'+id
+const nm=id=>cardOf(id)?.name||'#'+id
 const names=ids=>ids.map(nm).join(' + ')||'—'
 const end=l=>l.frames.at(-1)
 const key=l=>deck.id+':'+l.key
@@ -56,7 +56,11 @@ try{
  req.onsuccess=()=>{
   db=req.result
   const get=db.transaction('decks').objectStore('decks').getAll()
-  get.onsuccess=()=>{for(const d of get.result)library.set(d.id,d);decks()}
+  get.onsuccess=()=>{
+    for(const d of get.result)if(!library.has(d.id))library.set(d.id,d)
+    decks()
+    if(tab===TRAIN_TAB&&!trainGame&&!trainLoading)content()
+  }
  }
 }catch{}
 function chooseDeck(d){
@@ -595,7 +599,7 @@ function draw(){
    draw()
   },tab===label?'on':'')
   if(label==='Quiz Toon')b.title='Ćwiczenia Toon Tri-Brigade'
-  if(label===TRAIN_TAB)b.title='Wersja wstępna: AI gra turę 1 linią z biblioteki, Ty przerywasz'
+  if(label===TRAIN_TAB)b.title='Wybierz talie dla siebie i AI, przejrzyj combo i rozegraj pojedynek'
  }}
  artButton()
  if(old){archive();return}

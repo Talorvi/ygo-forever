@@ -14,6 +14,7 @@ import {format,card} from './cards.js'
 // Otwarcia solo, metoda 1.3 z budżetem 12 oraz zalecana metoda talii; limity w rozgrywkach, bez zegara, więc wynik jest
 // ten sam przy każdym uruchomieniu. Każda talia liczy się w osobnym procesie.
 export const PRESET_BUDGET=12
+export const PAIR_BUDGET=48
 // Rozmiar: najwyżej tyle linii na otwarcie i metodę (najlepsze według kolejności pickFields; analiza strony daje do 5).
 export const PRESET_PER_OPENING=5
 const methodArgs=p=>{
@@ -45,6 +46,26 @@ export function presetLines(p,{budget=PRESET_BUDGET,openings,log=()=>{}}={}){
   }
   log(p.id+' '+card(opening[0])?.name+' · linii '+n)
  }
+ // Pary wybrane do ćwiczeń. Dla każdej zapisujemy jedną sprawdzoną linię
+ // zalecanej metody, opcjonalnie z konkretną kartą na polu końcowym.
+ const pairs=openings?[]:p.pairs||[]
+ for(const {opening,target} of pairs){
+  const pool=deck.main.slice()
+  if(opening.length!==2||!opening.every(id=>{
+   const i=pool.indexOf(id)
+   if(i<0)return false
+   pool.splice(i,1)
+   return true
+  }))throw Error(p.id+': nieprawidłowa para '+opening)
+  const r=analyze(deck,opening,PAIR_BUDGET,0,false,false,false,true,...methodArgs(p))
+  const line=r.lines.find(l=>{
+   const f=l.frames.at(-1)
+   return !target||f.monsters.includes(target)||f.spells.includes(target)
+  })
+  if(!line||coverage.has(opening.join()))throw Error(p.id+': brak unikalnej linii dla '+opening)
+  coverage.set(opening.join(),r.coverage)
+  lines.push(line)
+ }
  let own=[]
  if(combos){
   const res=manualImportList(deck,combos)
@@ -54,7 +75,7 @@ export function presetLines(p,{budget=PRESET_BUDGET,openings,log=()=>{}}={}){
  }
  for(const l of [...lines,...own])for(const f of l.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished,...(f.rival||[]).filter(Boolean).map(x=>x[0])])if(id)ids.add(id)
  return {format:PRESET_FORMAT,version:PRESET_VERSION,id:p.id,fingerprint:{deck:expected.deck,cards:expected.cards},cardFormat:format,
-  settings:{budget,methods,openings:'solo',perOpening:PRESET_PER_OPENING,...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{})},
+  settings:{budget,methods,openings:pairs.length?'solo+selected-pairs':'solo',...(pairs.length?{pairs:pairs.length,pairBudget:PAIR_BUDGET}:{}),perOpening:PRESET_PER_OPENING,...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{})},
   deck,coverage:[...coverage.values()],cards:lookup([...deck.main,...deck.extra,...deck.side,...traps,...ids]),lines,own}
 }
 // Plik: nagłówek w jednym wierszu, potem jedna linia na wiersz (czytelne różnice w gicie).

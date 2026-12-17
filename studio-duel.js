@@ -12,6 +12,16 @@ export function duelPass(s){
 export function duelSkip(s,mode){
  return !!duelPass(s)&&(mode==='off'||mode==='auto'&&s.chain.at(-1)?.player===1)
 }
+// Sprawdzamy tylko dostępność starterów, bez zakładania, że AI przepuści combo.
+export function duelHasOpening(hand,opening){
+ const pool=hand.slice()
+ for(const id of opening){
+   const i=pool.indexOf(id)
+   if(i<0)return false
+   pool.splice(i,1)
+ }
+ return opening.length>0
+}
 function duelModes(parent,update){
  const group=el(parent,'div',null,'duelmodes')
  group.setAttribute('role','group');group.setAttribute('aria-label','Reakcje na łańcuch')

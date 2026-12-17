@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {duelDropActions,duelPass,duelPlace,duelSkip} from './studio-duel.js'
+import {duelHasOpening,duelDropActions,duelPass,duelPlace,duelSkip} from './studio-duel.js'
+
+test('Podpowiedź combo sprawdza każdą kopię startera i nie zmienia ręki',()=>{
+ const hand=[11,12,11,14,15]
+ assert.ok(duelHasOpening(hand,[12,11]))
+ assert.ok(duelHasOpening(hand,[11,11]))
+ for(const cards of [[12,12],[13],[],[11,11,11]])assert.equal(duelHasOpening(hand,cards),false)
+ assert.deepEqual(hand,[11,12,11,14,15])
+})
 
 const pass={pass:true,id:22},respond={id:21}
 const chain={status:'reaction',prompt:'SELECT_CHAIN',options:[respond,pass],chain:[{player:0}]}

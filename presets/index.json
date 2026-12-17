@@ -9,6 +9,12 @@
    "ydk": "memento.ydk",
    "combos": "memento-combos.json",
    "lines": "presets/memento.lines.json",
+   "pairs": [
+    {"opening":[54550967,80722024],"target":23288411},
+    {"opening":[18165869,54550967],"target":23288411},
+    {"opening":[81677154,66518509],"target":23288411},
+    {"opening":[54550967,43338320],"target":14529511}
+   ],
    "method": "deep",
    "source": "Talia: Lucky (https://cardcluster.com/deck/5N1yLj). Comba: poradnik „Introduction to Mementotlan”, Biggstarr (https://www.masterduelmeta.com/articles/guides/memento-biggstarr)"
   },
@@ -20,6 +26,12 @@
    "ydk": "toon-ftk.ydk",
    "combos": "toon-ftk-8000.json",
    "lines": "presets/toon-ftk.lines.json",
+   "pairs": [
+    {"opening":[45536531,91500017],"target":29436665},
+    {"opening":[45536531,89997728],"target":79875176},
+    {"opening":[45536531,7293697],"target":53094821},
+    {"opening":[7293697,53183600],"target":34298391}
+   ],
    "method": "burn",
    "source": "Talia: Adrien_x23 (https://cardcluster.com/deck/0ok9dO)"
   },
@@ -30,6 +42,12 @@
    "style": "combo",
    "ydk": "branded.ydk",
    "lines": "presets/branded.lines.json",
+   "pairs": [
+    {"opening":[44362883,19096726],"target":44146295},
+    {"opening":[62962630,73819701],"target":69680031},
+    {"opening":[62962630,95515789],"target":24915933},
+    {"opening":[36637374,68468459],"target":51409648}
+   ],
    "method": "end"
   },
   {
@@ -39,6 +57,12 @@
    "style": "gra w turze rywala",
    "ydk": "unchained.ydk",
    "lines": "presets/unchained.lines.json",
+   "pairs": [
+    {"opening":[26236560,53417695]},
+    {"opening":[41165831,53417695]},
+    {"opening":[41165831,80801743]},
+    {"opening":[27412542,26236560]}
+   ],
    "method": "rival",
    "rival": "special"
   },
@@ -49,6 +73,12 @@
    "style": "OTK jako drugi",
    "ydk": "cyber-dragon.ydk",
    "lines": "presets/cyber-dragon.lines.json",
+   "pairs": [
+    {"opening":[23893227,23171610]},
+    {"opening":[23893227,33041277]},
+    {"opening":[23893227,3659803]},
+    {"opening":[23893227,37630732]}
+   ],
    "method": "battle",
    "battle": "one",
    "source": "Talia: Dragonmaster (https://cardcluster.com/deck/5Mq49L)"
@@ -60,6 +90,12 @@
    "style": "OTK jako drugi",
    "ydk": "skull-servant.ydk",
    "lines": "presets/skull-servant.lines.json",
+   "pairs": [
+    {"opening":[19093698,6128460]},
+    {"opening":[6128460,22970795]},
+    {"opening":[19093698,81439173]},
+    {"opening":[81439173,36021814]}
+   ],
    "method": "battle",
    "battle": "one"
   },
@@ -70,6 +106,12 @@
    "style": "combo / kontrola",
    "ydk": "toon.ydk",
    "lines": "presets/toon.lines.json",
+   "pairs": [
+    {"opening":[87209160,14816857]},
+    {"opening":[87209160,45536531]},
+    {"opening":[45536531,91500017]},
+    {"opening":[19304410,7293697]}
+   ],
    "method": "deep",
    "source": "Talia: Nathan Oh, RDYCS 2026 Advanced 10"
   },
@@ -80,6 +122,12 @@
    "style": "combo",
    "ydk": "ars-magna.ydk",
    "lines": "presets/ars-magna.lines.json",
+   "pairs": [
+    {"opening":[97556336,36270527]},
+    {"opening":[70488851,17473466]},
+    {"opening":[97556336,25661743]},
+    {"opening":[97556336,70488851]}
+   ],
    "method": "deep"
   }
  ]

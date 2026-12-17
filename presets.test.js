@@ -51,6 +51,21 @@ test('Talie wbudowane: pakiety combo przechodzą kontrolę TCG i import, każda 
   const r=manualImportList(deck,bad).results
   assert.equal(r[0].ok,false);assert.equal(r[0].code,'tcg')
 })
+test('Wszystkie wybrane pary odtwarzają się od pierwszego ruchu do zapisanego pola',()=>{
+ for(const p of all){
+  const {deck,lines}=loaded.get(p.id)
+  const pairs=lines.lines.filter(l=>l.opening.length===2).map(unpackLine)
+  assert.ok(pairs.length>=4,p.id)
+  assert.deepEqual(pairs.map(l=>l.opening),p.pairs.map(o=>o.opening))
+  for(const [i,l] of pairs.entries()){
+   assert.doesNotThrow(()=>annotate(deck,l),p.id+' '+l.key)
+   const target=p.pairs[i].target,last=l.frames.at(-1)
+   if(target)assert.ok([...last.monsters,...last.spells].includes(target),p.id)
+   if(p.method==='battle')assert.equal(l.battle,p.battle)
+   if(p.method==='rival')assert.equal(l.rival,p.rival)
+  }
+ }
+})
 test('Talie wbudowane: próbka linii solvera każdej talii odtwarza się w silniku z zapisanych decyzji',()=>{
   for(const p of all){
     const {deck,lines}=loaded.get(p.id)

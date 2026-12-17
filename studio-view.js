@@ -134,7 +134,7 @@ function tileFace(node,id,full){
 }
 // loc: strefa karty (4 potwory, 8 S/T); bez niej kafelek jest zawsze pionowy (ręka, listy).
 function tile(parent,id,pos=0,loc=0){
- const [t,color]=tileKind(deck.cards[id]),pose=boardPose(pos,loc)
+ const [t,color]=tileKind(cardOf(id)),pose=boardPose(pos,loc)
  const b=button(parent,'',()=>cardInfo(id),'tile'+pose.cls+(id===picked?' sel':''))
  b.style.setProperty('--tile',color)
  b.dataset.id=id
@@ -183,7 +183,7 @@ function statStrip(node,st,pos){
 // Miniatura bez interakcji, do list i przycisków.
 function thumb(parent,id,down,cls){
  const s=el(parent,'span',null,'thumb'+(down?' hiddenCard':'')+(cls?' '+cls:''))
- s.style.setProperty('--tile',tileKind(deck.cards[id])[1])
+ s.style.setProperty('--tile',tileKind(cardOf(id))[1])
  s.title=nm(id)+(down?' · zakryta':'')
  tileFace(s,id)
  return s
@@ -327,7 +327,7 @@ function typeLine(x){
 }
 function cardPanel(parent,id,roomy,used){
  parent.replaceChildren()
- const x=deck.cards[id]||base.cards[id]
+ const x=cardOf(id)
  el(parent,'span','KARTA · ID '+id,'tag')
  el(parent,'h2',nm(id))
  if(x)el(parent,'p',typeLine(x),'muted')
@@ -375,7 +375,9 @@ function cardInfo(id,block,actionable=false){
 // ───── Opis decyzji (step-notes.js) ─────
 const noteJobs=new WeakMap()
 let noteBusy=false
-const cardOf=id=>deck.cards[id]||base.cards[id]
+function cardOf(id){
+ return deck.cards[id]||(tab==='Trening z AI'&&library.get(trainSetup.rival)?.cards?.[id])||base.cards[id]
+}
 const hasNotes=l=>l.frames.some(f=>f.notes)
 // full: notatki z silnika; wait: da się je uzupełnić odtworzeniem zapisanych decyzji; limited: zostaje sama etykieta.
 function noteState(l){return hasNotes(l)?'full':l.picks&&noteJobs.get(l)!=='fail'&&typeof Worker==='function'?'wait':'limited'}

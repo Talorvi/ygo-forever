@@ -512,3 +512,15 @@ button.on,nav button.on,#list button.on,button:not(.tile,.slot,.thumb):hover:not
 .attack-arrow.locked .sight{stroke:var(--light);stroke-width:2.5;stroke-dasharray:20.7 6}
 @media(prefers-reduced-motion:no-preference){.attack-arrow .flow{animation:attack-flow .5s linear infinite}}
 @keyframes attack-flow{to{stroke-dashoffset:-46}}
+.training .traincombo{display:block;color:var(--hi);border-color:#95764b;margin:10px 0 4px}
+.traincombos{display:grid;gap:9px;min-width:0}
+.traincombos>*{min-width:0;overflow-wrap:anywhere}
+.traincombos select{width:100%;text-overflow:ellipsis}
+.traincombos .flex{justify-content:space-between}
+.traincombos .combostep{padding:10px 14px;background:#151b18;border-left:2px solid var(--hi);max-height:clamp(170px,calc(85dvh - 414px),42dvh);overflow:auto}
+.combostep ol{margin:0;padding-left:22px}
+.combostep li{margin-bottom:5px}
+.combostep .minirow{flex-wrap:wrap}
+.traincombos h3{margin:0 0 6px;font:normal 19px/1.2 Georgia,serif;color:var(--hi)}
+.traincombos p{margin:5px 0}
+.playing .manualask .traincombo{width:100%;margin:4px 0 10px;text-align:left;background:#293b30;color:#ffdd9b;border-color:#637559}
