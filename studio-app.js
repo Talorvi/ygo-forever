@@ -661,6 +661,7 @@ function ydk(d){return ['#main',...d.main,'#extra',...d.extra,'!side',...d.side]
 function manage(){
  modal('Biblioteka talii')
  el(c,'p',deck.title+' · '+deck.lines.length+' linii z '+deck.coverage.length+' otwarć')
+ if(deck.staleLines?.length)el(c,'p','Linie nieaktualne po zmianie talii • '+deck.staleLines.length+'. Używają kart, których w talii już nie ma; nie biorą udziału w szukaniu, rankingu ani w bibliotece AI i wrócą, gdy karty wrócą (Edytor talii).','muted')
  const actions=el(c,'div',null,'flex')
  button(actions,'Eksport YDK',()=>download(deck.title+'.ydk',ydk(deck.deck)))
  button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title))
@@ -855,6 +856,7 @@ function begin(text,title){
    el(c,'p',result.lines.length+' linii · '+result.coverage.length+' otwarć · '+batch.filter(x=>x.coverage.issues.length).length+' otwarć z ostrzeżeniami.')
    el(c,'p','Pary z możliwą synergią • '+pairCount(result)+' · wątki '+result.threads+' · czas '+result.seconds+' s')
    if(result.simulate)el(c,'p','Potwierdzone symulacje tury 3 • '+result.lines.filter(l=>l.next&&!l.next.issue).length+' / '+result.lines.length)
+   result=editorAdopt(result)
    saveDeck(result)
    button(c,'Otwórz wyniki',()=>{close();chooseDeck(result)},'primary')
  })

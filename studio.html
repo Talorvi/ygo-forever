@@ -10200,10 +10200,23 @@ function edSave(entry,state,pool,{id,title}={}){
  out.format=pool.format
  out.cards={...(out.cards||{}),...edCards([...deck.main,...deck.extra,...deck.side],pool)}
  if(state.header)out.header=state.header;else delete out.header
+ // Talia z edytora nie staje się pozycją talii wbudowanej, nawet gdy ma identyczną listę (studio-presets.js: presetHome).
+ out.edited=true
  const refit=edRefit(out)
  // Bez linii talia zachowuje się jak świeżo zaimportowana (test 5 kart, analiza z listy „Zarządzaj”).
  if(!out.lines.length&&!out.scope)out.scope='hands'
  return {entry:out,refit}
+}
+const ED_RUN=['budget','scope','target','threads','dual','deep','end','burn','battle','rival','simulate','references','seconds']
+// Wynik nowej analizy tej samej listy kart dołącza do zapisanej talii zamiast tworzyć drugą pozycję: własne combo oraz linie
+// zachowane i nieaktualne zostają, nowe linie i otwarcia dochodzą (merge: presetMerge z preset-data.js), a ustawienia
+// analizy są z nowego wyniku. Inna lista kart albo talia wbudowana: wynik zostaje osobną pozycją.
+function edAdopt(target,result,merge){
+ const same=(a,b)=>ED_SECTIONS.every(k=>(a[k]||[]).length===(b[k]||[]).length&&(a[k]||[]).every((x,i)=>x===b[k][i]))
+ if(!target||target===result||target.preset||!same(target.deck,result.deck))return {entry:result,adopted:null}
+ const adopted=merge(target,{lines:result.lines,coverage:result.coverage,cards:result.cards})
+ for(const k of ED_RUN)if(k in result)target[k]=result[k];else delete target[k]
+ return {entry:target,adopted}
 }
 
 // Edytor talii: zakładka „Edytor talii”. Logika, kontrola TCG i wyszukiwarka są w deck-editor.js (bez DOM); tu jest widok:
@@ -10609,6 +10622,7 @@ function editorDeckPanel(focus){
   if(!s.title.trim()||s.title==='Nowa talia')s.title=file.slice(0,80)
   editorChanged('Wczytano YDK „'+file+'”: '+ED_SECTIONS.map(k=>r.deck[k].length).join(' / ')+' kart'+(r.errors.length?' · pominięto wiersze: '+r.errors.length:'')+'. Cofnij przywraca poprzednią talię.')
  }))
+ ui.run=button(save,'Analizuj talię',()=>editorAnalyse(w.target))
  ui.dirty=el(box,'p','','muted eddirty')
  if(w.notice)editorNotice(box,w.notice)
  const check=el(box,'div',null,'edcheck'+(problems.length?' bad':''))
@@ -10676,6 +10690,8 @@ function editorButtons(){
  ui.copy.disabled=!!problems
  ui.copy.title=problems?ui.save.title:'Zapisuje talię jako nową pozycję biblioteki; poprzednia zostaje bez zmian'
  ui.draft.hidden=!problems
+ ui.run.disabled=!!problems||dirty||!w.target||w.fresh||!!w.drafted
+ ui.run.title=ui.run.disabled?'Najpierw zapisz talię bez problemów w bibliotece':'Otwiera okno analizy dla zapisanej listy kart; nowe linie dołączą do tej talii'
  ui.dirty.textContent=dirty?'● Niezapisane zmiany':w.drafted?'Szkic zapisany w edytorze'+(w.target&&!w.fresh?' · w bibliotece jest poprzednia wersja talii':' · talii nie ma jeszcze w bibliotece'):w.target&&!w.fresh?'Zapisana w bibliotece':w.fresh?'Kopia jeszcze niezapisana w bibliotece':''
 }
 // Podsumowanie po zapisie: linie zachowane i nieaktualne, przejście do analizy.
@@ -10692,7 +10708,7 @@ function editorNotice(box,n){
   if(n.entry.staleLines.length>40)el(d,'p','… i jeszcze '+(n.entry.staleLines.length-40),'muted')
  }
  const bar=el(note,'div',null,'flex')
- button(bar,'Analizuj tę talię',()=>begin(edYdkText(n.entry.deck),n.entry.title),'primary').title='Otwiera okno analizy dla zapisanej listy kart'
+ button(bar,'Analizuj tę talię',()=>editorAnalyse(n.entry),'primary').title='Otwiera okno analizy dla zapisanej listy kart; nowe linie dołączą do tej talii'
  button(bar,'Otwórz talię',()=>chooseDeck(n.entry))
  button(bar,'Zamknij edytor',()=>{if(editorDiscard()){editor.work=null;content()}},'plain')
 }
@@ -10756,6 +10772,16 @@ function editorSave(copy){
   editor.note={text:'Zapisano „'+r.entry.title+'”. '+edRefitText(r.refit)+'.',bad:false}
   editorActivate(r.entry)
  }catch(e){editorRefuse(e.message)}
+}
+function editorAnalyse(entry){editor.analyse=entry.id;begin(edYdkText(entry.deck),entry.title)}
+// Analiza talii zapisanej w edytorze (przycisk w edytorze albo „Analizuj ponownie” przy tej talii): wynik dołącza do niej,
+// jeśli lista kart jest ta sama. Inne talie dostają osobną pozycję biblioteki, jak dotąd.
+function editorAdopt(result){
+ const target=editor.analyse?library.get(editor.analyse):deck?.edited?deck:null
+ editor.analyse=null
+ const r=edAdopt(target,result,presetMerge)
+ if(r.adopted)el(c,'p','Wynik dołączono do talii „'+r.entry.title+'”: nowych linii '+r.adopted.added+(r.adopted.skipped?', pominięto '+r.adopted.skipped+' już znanych':'')+'. Własne combo i wcześniejsze linie zostały.','ok')
+ return r.entry
 }
 // Zapisana talia staje się bieżącą talią aplikacji (jak po imporcie), a użytkownik zostaje w edytorze.
 function editorActivate(entry){
@@ -10957,9 +10983,10 @@ async function presetData(){
  }
  return presetCache
 }
-// Pozycja biblioteki z tą talią: wcześniej wczytana talia wbudowana albo talia użytkownika z identyczną listą (bez Toon tylko do odczytu).
+// Pozycja biblioteki z tą talią: wcześniej wczytana talia wbudowana albo talia użytkownika z identyczną listą (bez Toon tylko do odczytu
+// i bez talii zapisanych w edytorze: kopia talii wbudowanej zostaje osobną talią użytkownika).
 function presetHome(id,list){
- const all=[...library.values()].filter(d=>d!==base)
+ const all=[...library.values()].filter(d=>d!==base&&!d.edited)
  return all.find(d=>d.preset===id)||(list?all.find(d=>sameDeck(d.deck,list)):null)||null
 }
 function presetTiles(parent,heading=true){
@@ -11708,6 +11735,7 @@ function ydk(d){return ['#main',...d.main,'#extra',...d.extra,'!side',...d.side]
 function manage(){
  modal('Biblioteka talii')
  el(c,'p',deck.title+' · '+deck.lines.length+' linii z '+deck.coverage.length+' otwarć')
+ if(deck.staleLines?.length)el(c,'p','Linie nieaktualne po zmianie talii • '+deck.staleLines.length+'. Używają kart, których w talii już nie ma; nie biorą udziału w szukaniu, rankingu ani w bibliotece AI i wrócą, gdy karty wrócą (Edytor talii).','muted')
  const actions=el(c,'div',null,'flex')
  button(actions,'Eksport YDK',()=>download(deck.title+'.ydk',ydk(deck.deck)))
  button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title))
@@ -11902,6 +11930,7 @@ function begin(text,title){
    el(c,'p',result.lines.length+' linii · '+result.coverage.length+' otwarć · '+batch.filter(x=>x.coverage.issues.length).length+' otwarć z ostrzeżeniami.')
    el(c,'p','Pary z możliwą synergią • '+pairCount(result)+' · wątki '+result.threads+' · czas '+result.seconds+' s')
    if(result.simulate)el(c,'p','Potwierdzone symulacje tury 3 • '+result.lines.filter(l=>l.next&&!l.next.issue).length+' / '+result.lines.length)
+   result=editorAdopt(result)
    saveDeck(result)
    button(c,'Otwórz wyniki',()=>{close();chooseDeck(result)},'primary')
  })

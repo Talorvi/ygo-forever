@@ -9,9 +9,10 @@ async function presetData(){
  }
  return presetCache
 }
-// Pozycja biblioteki z tą talią: wcześniej wczytana talia wbudowana albo talia użytkownika z identyczną listą (bez Toon tylko do odczytu).
+// Pozycja biblioteki z tą talią: wcześniej wczytana talia wbudowana albo talia użytkownika z identyczną listą (bez Toon tylko do odczytu
+// i bez talii zapisanych w edytorze: kopia talii wbudowanej zostaje osobną talią użytkownika).
 function presetHome(id,list){
- const all=[...library.values()].filter(d=>d!==base)
+ const all=[...library.values()].filter(d=>d!==base&&!d.edited)
  return all.find(d=>d.preset===id)||(list?all.find(d=>sameDeck(d.deck,list)):null)||null
 }
 function presetTiles(parent,heading=true){

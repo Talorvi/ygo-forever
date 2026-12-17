@@ -428,8 +428,21 @@ export function edSave(entry,state,pool,{id,title}={}){
  out.format=pool.format
  out.cards={...(out.cards||{}),...edCards([...deck.main,...deck.extra,...deck.side],pool)}
  if(state.header)out.header=state.header;else delete out.header
+ // Talia z edytora nie staje się pozycją talii wbudowanej, nawet gdy ma identyczną listę (studio-presets.js: presetHome).
+ out.edited=true
  const refit=edRefit(out)
  // Bez linii talia zachowuje się jak świeżo zaimportowana (test 5 kart, analiza z listy „Zarządzaj”).
  if(!out.lines.length&&!out.scope)out.scope='hands'
  return {entry:out,refit}
+}
+const ED_RUN=['budget','scope','target','threads','dual','deep','end','burn','battle','rival','simulate','references','seconds']
+// Wynik nowej analizy tej samej listy kart dołącza do zapisanej talii zamiast tworzyć drugą pozycję: własne combo oraz linie
+// zachowane i nieaktualne zostają, nowe linie i otwarcia dochodzą (merge: presetMerge z preset-data.js), a ustawienia
+// analizy są z nowego wyniku. Inna lista kart albo talia wbudowana: wynik zostaje osobną pozycją.
+export function edAdopt(target,result,merge){
+ const same=(a,b)=>ED_SECTIONS.every(k=>(a[k]||[]).length===(b[k]||[]).length&&(a[k]||[]).every((x,i)=>x===b[k][i]))
+ if(!target||target===result||target.preset||!same(target.deck,result.deck))return {entry:result,adopted:null}
+ const adopted=merge(target,{lines:result.lines,coverage:result.coverage,cards:result.cards})
+ for(const k of ED_RUN)if(k in result)target[k]=result[k];else delete target[k]
+ return {entry:target,adopted}
 }

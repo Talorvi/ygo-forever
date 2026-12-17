@@ -401,6 +401,7 @@ function editorDeckPanel(focus){
   if(!s.title.trim()||s.title==='Nowa talia')s.title=file.slice(0,80)
   editorChanged('Wczytano YDK „'+file+'”: '+ED_SECTIONS.map(k=>r.deck[k].length).join(' / ')+' kart'+(r.errors.length?' · pominięto wiersze: '+r.errors.length:'')+'. Cofnij przywraca poprzednią talię.')
  }))
+ ui.run=button(save,'Analizuj talię',()=>editorAnalyse(w.target))
  ui.dirty=el(box,'p','','muted eddirty')
  if(w.notice)editorNotice(box,w.notice)
  const check=el(box,'div',null,'edcheck'+(problems.length?' bad':''))
@@ -468,6 +469,8 @@ function editorButtons(){
  ui.copy.disabled=!!problems
  ui.copy.title=problems?ui.save.title:'Zapisuje talię jako nową pozycję biblioteki; poprzednia zostaje bez zmian'
  ui.draft.hidden=!problems
+ ui.run.disabled=!!problems||dirty||!w.target||w.fresh||!!w.drafted
+ ui.run.title=ui.run.disabled?'Najpierw zapisz talię bez problemów w bibliotece':'Otwiera okno analizy dla zapisanej listy kart; nowe linie dołączą do tej talii'
  ui.dirty.textContent=dirty?'● Niezapisane zmiany':w.drafted?'Szkic zapisany w edytorze'+(w.target&&!w.fresh?' · w bibliotece jest poprzednia wersja talii':' · talii nie ma jeszcze w bibliotece'):w.target&&!w.fresh?'Zapisana w bibliotece':w.fresh?'Kopia jeszcze niezapisana w bibliotece':''
 }
 // Podsumowanie po zapisie: linie zachowane i nieaktualne, przejście do analizy.
@@ -484,7 +487,7 @@ function editorNotice(box,n){
   if(n.entry.staleLines.length>40)el(d,'p','… i jeszcze '+(n.entry.staleLines.length-40),'muted')
  }
  const bar=el(note,'div',null,'flex')
- button(bar,'Analizuj tę talię',()=>begin(edYdkText(n.entry.deck),n.entry.title),'primary').title='Otwiera okno analizy dla zapisanej listy kart'
+ button(bar,'Analizuj tę talię',()=>editorAnalyse(n.entry),'primary').title='Otwiera okno analizy dla zapisanej listy kart; nowe linie dołączą do tej talii'
  button(bar,'Otwórz talię',()=>chooseDeck(n.entry))
  button(bar,'Zamknij edytor',()=>{if(editorDiscard()){editor.work=null;content()}},'plain')
 }
@@ -548,6 +551,16 @@ function editorSave(copy){
   editor.note={text:'Zapisano „'+r.entry.title+'”. '+edRefitText(r.refit)+'.',bad:false}
   editorActivate(r.entry)
  }catch(e){editorRefuse(e.message)}
+}
+function editorAnalyse(entry){editor.analyse=entry.id;begin(edYdkText(entry.deck),entry.title)}
+// Analiza talii zapisanej w edytorze (przycisk w edytorze albo „Analizuj ponownie” przy tej talii): wynik dołącza do niej,
+// jeśli lista kart jest ta sama. Inne talie dostają osobną pozycję biblioteki, jak dotąd.
+function editorAdopt(result){
+ const target=editor.analyse?library.get(editor.analyse):deck?.edited?deck:null
+ editor.analyse=null
+ const r=edAdopt(target,result,presetMerge)
+ if(r.adopted)el(c,'p','Wynik dołączono do talii „'+r.entry.title+'”: nowych linii '+r.adopted.added+(r.adopted.skipped?', pominięto '+r.adopted.skipped+' już znanych':'')+'. Własne combo i wcześniejsze linie zostały.','ok')
+ return r.entry
 }
 // Zapisana talia staje się bieżącą talią aplikacji (jak po imporcie), a użytkownik zostaje w edytorze.
 function editorActivate(entry){
