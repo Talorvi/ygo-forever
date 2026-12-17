@@ -46,7 +46,8 @@ function saveDeck(d){
 }
 function decks(){
  $('decks').replaceChildren()
- for(const d of library.values())el($('decks'),'option',d.title).value=d.id
+ const labels=deckLabels([...library.values()])
+ for(const d of library.values())el($('decks'),'option',labels.get(d.id)).value=d.id
  $('decks').value=deck.id
 }
 try{

@@ -41,3 +41,14 @@ export function hints(c){
   if(/\(Quick Effect\)|during (?:either player's|your opponent's) turn/i.test(s))out.push('efekt szybki')
   return out
 }
+// Etykiety talii w wyborze biblioteki: wpisy o tej samej nazwie (np. talia z importu i wynik zadania z kolejki „Otwórz linie”)
+// dostają dopisek, po którym da się je odróżnić. Zwraca Map id → etykieta.
+export function deckLabels(list){
+ const count=new Map()
+ for(const d of list)count.set(d.title,(count.get(d.title)||0)+1)
+ const kind=d=>d.rival?'przez turę rywala':d.battle?'OTK jako drugi':d.burn?'FTK':d.end?'do końca tury':d.deep?'1.3':d.dual?'0.8 + 0.7':'0.8'
+ const scope={all:'solo i pary',solo:'solo',pairs:'pary',triples:'trójki'}
+ const tail=d=>d.id.startsWith('desktop-')?['kolejka',scope[d.scope]||d.scope,kind(d),d.budget&&'budżet '+d.budget].filter(Boolean).join(' · ')
+  :d.lines?.length?'linie '+d.lines.length:'bez linii'
+ return new Map(list.map(d=>[d.id,count.get(d.title)>1?d.title+' · '+tail(d):d.title]))
+}

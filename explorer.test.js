@@ -153,7 +153,13 @@ test('Fuwalos liczy dobrania w badanym odcinku',()=>{
   assert.equal(testWindow(ctx,42141493,path,spots.at(-1),1)[0].draws,0)
 })
 
-import {fieldKeys,covers,comparePair,hints} from './studio-analysis.js'
+import {fieldKeys,covers,comparePair,hints,deckLabels} from './studio-analysis.js'
+test('Biblioteka talii: ta sama nazwa z importu i z wyniku kolejki nie dubluje się w wyborze talii',()=>{
+ const labels=deckLabels([{id:'toon',title:'Toon',lines:[1]},{id:'mx1',title:'ars-magna',lines:[]},
+  {id:'desktop-a',title:'ars-magna',lines:[1,2],scope:'solo',deep:true,budget:2},{id:'desktop-b',title:'ars-magna',lines:[1],scope:'all',end:true,deep:true,budget:6}])
+ assert.deepEqual([...labels.values()],['Toon','ars-magna · bez linii','ars-magna · kolejka · solo · 1.3 · budżet 2','ars-magna · kolejka · solo i pary · do końca tury · budżet 6'])
+ assert.equal(new Set(labels.values()).size,4)
+})
 import {lesson} from './studio-engine.js'
 import {probe as probeLine} from './studio-probe.js'
 test('Porównanie uwzględnia kopie, strefy i zakrycie',()=>{
