@@ -698,7 +698,7 @@ test('Deklaracja nazwy: filtr opcode, wyszukiwarka po całej bazie i odpowiedź 
   // Karta spoza talii (dodatek BETB, kod z zapowiedzi) też jest w wyszukiwarce, raz i pod oficjalnym kodem.
   assert.deepEqual(declareNames(NOT_NORMAL,'skyborne blue cularsaw'),[{id:51307986,name:'Skyborne Blue Cularsaw'}])
   // Zapis w linii: indeks opcji albo minus kod karty.
-  assert.ok([0,255,-ash].every(pickOk)&&![256,1.5,-1e12,'1'].some(pickOk))
+  assert.ok([0,255,-ash].every(pickOk)&&![256,1.5,-(2**48),'1'].some(pickOk)&&pickOk(-(2**48-1)))
   // Solver i stare linie: jedna opcja domyślna pod indeksem 0; nazwa z zapisu dołącza jako druga i wraca przez optionAt.
   const legacy=choices(m,player)
   assert.equal(legacy.length,1)

@@ -59,7 +59,7 @@ export function declareStep(m,id){
 // W zapisie linii (picks) zadeklarowana nazwa to liczba ujemna: minus kod karty. Indeksy opcji zostają nieujemne,
 // więc stare linie znaczą to samo, a nazwa nie zależy od kolejności kart w bazie.
 export const declarePick=id=>-id
-export const pickOk=p=>Number.isInteger(p)&&(p>=0&&p<=255||p<0&&p>=-999999999)
+export const pickOk=p=>Number.isInteger(p)&&(p>=0&&p<=255||p<0&&p>=-(2**48-1))
 
 const fold=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim()
 let index=null

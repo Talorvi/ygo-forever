@@ -55,7 +55,7 @@ function sumChoices(m,make){
 }
 // Wybór kart (SELECT_CARD) spoza pierwszych SUM_OPTIONS zestawów: tylko w liniach ręcznych. Solver widzi dalej tę samą listę.
 // W zapisie linii (picks) to minus maska bitowa indeksów kart, więc mieści się w zakresie pickOk przy najwyżej CARD_SET_MAX kartach.
-export const CARD_SET_MAX=29
+export const CARD_SET_MAX=48
 const groupCount=(n,lo,hi)=>{let all=0;for(let k=lo;k<=Math.min(hi,n);k++){let c=1;for(let i=0;i<k;i++)c=c*(n-i)/(i+1);all+=Math.round(c)}return all}
 // Czy lista choices() dla SELECT_CARD gracza pomija część zestawów (wtedy „Własne combo” pozwala wybrać karty po kolei).
 export const cardSetCut=m=>m.type===M.SELECT_CARD&&!m.player&&m.selects.length<=CARD_SET_MAX&&groupCount(m.selects.length,m.min,m.max)>SUM_OPTIONS
