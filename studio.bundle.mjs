@@ -9597,7 +9597,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   const starter = firstTurn(first, seed), swap = starter === "player";
   const chain = [], track = stepTracker(), mine = stepTracker(), motion = motionRecorder(z), log = [], stops = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], history = [];
   let ended = false, waiting = null, asked = null, serial = 0, phase = null, started = false, resume = null, issue = null, last = null, final = null;
-  let fault = null, turn = 0, active = null, winner = null, built = null, gave = false, played = false, recap = 0;
+  let fault = null, turn = 0, active = null, winner = null, built = null, gave = false, played = false, recap = 0, solving = 0;
   const aiShown = /* @__PURE__ */ new Map();
   const aiPublic = /* @__PURE__ */ new Set();
   const aiExtra = /* @__PURE__ */ new Set();
@@ -9694,7 +9694,21 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         const cards = shown4.filter((c) => !aiFresh.has(c.code));
         if (cards.length) log.push({ label: "AI pokazuje " + (cards.length > 1 ? "karty" : "kart\u0119") + " z r\u0119ki \xB7 " + cards.map((c) => name(c.code)).join(" + "), note: null, cards: [], meta: { line: null, phase, turn, open: true, reveal: true, codes: cards.map((c) => c.code) } });
       }
-      if (m2.type === z.CHAIN_END) chain.length = 0;
+      if (m2.type === z.CHAIN_SOLVING) solving = m2.chain_size;
+      if (m2.type === z.CHAIN_SOLVED) solving = 0;
+      if ((m2.type === z.CHAIN_NEGATED || m2.type === z.CHAIN_DISABLED) && chain[m2.chain_size - 1]) {
+        const hit = chain[m2.chain_size - 1], by = solving && solving !== m2.chain_size ? chain[solving - 1] : null;
+        log.push({
+          label: (m2.type === z.CHAIN_NEGATED ? "Aktywacja zanegowana" : "Efekt zanegowany") + " \xB7 " + name(hit.code) + (by ? " \xB7 przez " + name(by.code) : ""),
+          note: null,
+          cards: [],
+          meta: { line: null, phase, turn, open: true, negate: true, codes: by ? [hit.code, by.code] : [hit.code], sides: by ? [hit.player, by.player] : [hit.player] }
+        });
+      }
+      if (m2.type === z.CHAIN_END) {
+        chain.length = 0;
+        solving = 0;
+      }
       if (m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) lp[m2.player] = Math.max(0, lp[m2.player] - m2.amount);
       if (m2.type === z.RECOVER) lp[m2.player] += m2.amount;
       if (m2.type === z.LPUPDATE && Number.isFinite(m2.lp)) lp[m2.player] = m2.lp;

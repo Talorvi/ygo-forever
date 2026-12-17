@@ -1658,7 +1658,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   const starter=firstTurn(first,seed),swap=starter==='player'
   const chain=[],track=stepTracker(),mine=stepTracker(),motion=motionRecorder(M),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
   let ended=false,waiting=null,asked=null,serial=0,phase=null,started=false,resume=null,issue=null,last=null,final=null
-  let fault=null,turn=0,active=null,winner=null,built=null,gave=false,played=false,recap=0
+  let fault=null,turn=0,active=null,winner=null,built=null,gave=false,played=false,recap=0,solving=0
   // Karty AI, które gracz widział w tej grze przy aktywacji (kod → ile razy): skróty przy deklaracji nazwy.
   const aiShown=new Map()
   // Kody kart AI, które były w tej grze jawne dla gracza: od nich zależy, czy widok gracza może nazwać linię po kartach otwarcia.
@@ -1758,7 +1758,16 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
         const cards=shown.filter(c=>!aiFresh.has(c.code))
         if(cards.length)log.push({label:'AI pokazuje '+(cards.length>1?'karty':'kartę')+' z ręki · '+cards.map(c=>name(c.code)).join(' + '),note:null,cards:[],meta:{line:null,phase,turn,open:true,reveal:true,codes:cards.map(c=>c.code)}})
       }
-      if(m.type===M.CHAIN_END)chain.length=0
+      if(m.type===M.CHAIN_SOLVING)solving=m.chain_size
+      if(m.type===M.CHAIN_SOLVED)solving=0
+      // Negacja ogniwa: silnik zgłasza ją w trakcie rozpatrywania ogniwa, które neguje (np. Ash Blossom); efekt ciągły
+      // (np. Mind Scan) nie ma takiego ogniwa, wtedy wpis mówi tylko, co zostało zanegowane. Obie karty są jawne (aktywowane).
+      if((m.type===M.CHAIN_NEGATED||m.type===M.CHAIN_DISABLED)&&chain[m.chain_size-1]){
+        const hit=chain[m.chain_size-1],by=solving&&solving!==m.chain_size?chain[solving-1]:null
+        log.push({label:(m.type===M.CHAIN_NEGATED?'Aktywacja zanegowana':'Efekt zanegowany')+' · '+name(hit.code)+(by?' · przez '+name(by.code):''),note:null,cards:[],
+          meta:{line:null,phase,turn,open:true,negate:true,codes:by?[hit.code,by.code]:[hit.code],sides:by?[hit.player,by.player]:[hit.player]}})
+      }
+      if(m.type===M.CHAIN_END){chain.length=0;solving=0}
       if(m.type===M.DAMAGE||m.type===M.PAY_LPCOST)lp[m.player]=Math.max(0,lp[m.player]-m.amount)
       if(m.type===M.RECOVER)lp[m.player]+=m.amount
       if(m.type===M.LPUPDATE&&Number.isFinite(m.lp))lp[m.player]=m.lp

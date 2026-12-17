@@ -349,6 +349,16 @@ function trainBar(parent,g){
 function trainRow(parent,e,i){
  const row=el(parent,'div',null,'manualstep'+(e.rival?' trainrival':''))
  el(row,'small',String(i+1))
+ // Negacja: co zanegowano i (gdy silnik to wskazał) czyje ogniwo zanegowało.
+ if(e.negate){
+   const text=el(el(row,'div',null,'action step'),'span'),who=p=>p===1?' (Ty)':' (AI)'
+   text.append(e.label.split(' · ')[0]+' · ')
+   button(text,nm(e.codes[0]),()=>cardInfo(e.codes[0]),'plain stepcard')
+   text.append(who(e.sides[0]))
+   if(e.codes[1]){text.append(' • zanegował'+(e.sides[1]===1?'eś':'o AI')+' ');button(text,nm(e.codes[1]),()=>cardInfo(e.codes[1]),'plain stepcard')}
+   el(row,'span','negacja','chip').title=e.codes[1]?'Silnik zanegował to ogniwo w trakcie rozpatrywania wskazanej karty':'Silnik zanegował to ogniwo bez osobnego ogniwa negującego (np. efekt ciągły karty na polu)'
+   return row
+ }
  const x=explainStep(e.label,e.note,trainCard),line=el(row,'div',null,'action step'),text=el(line,'span')
  const noted=e.note&&e.note.k!=='x'
  if(e.rival)text.append('Ty • ')
@@ -482,9 +492,9 @@ function trainTable(){
  g.log.forEach((e,i)=>{
    if(e.turn>stage0){stage0=e.turn;shown=-1;mode='';el(trail,'small','TURA '+e.turn+'  ·  '+(trainMine(e.turn)?'TWOJA':'AI'),'manualstage')}
    // W turze AI osobny nagłówek dla linii z biblioteki, sekwencji z przeszukiwania i decyzji polityki.
-   if(!e.rival&&!e.thought&&!e.recap&&!e.drafted&&!trainMine(e.turn)){
+   if(!e.rival&&!e.thought&&!e.recap&&!e.drafted&&!e.negate&&!trainMine(e.turn)){
      // Pojedyncza odpowiedź polityki w środku linii albo sekwencji (inny cel, odmowa efektu) nie dostaje własnego nagłówka.
-     const next=g.log.slice(i+1).find(x=>!x.rival&&!x.thought&&!x.recap&&!x.drafted&&x.turn===e.turn)
+     const next=g.log.slice(i+1).find(x=>!x.rival&&!x.thought&&!x.recap&&!x.drafted&&!x.negate&&x.turn===e.turn)
      const kind=x=>x.line!=null?'line'+x.line:x.search?'search':'policy'
      const now=kind(e)==='policy'&&next&&kind(next)===mode?mode:kind(e)
      if(now!==mode&&(mode||now!=='policy')){

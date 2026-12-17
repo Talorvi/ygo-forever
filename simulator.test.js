@@ -113,9 +113,10 @@ test('AI: po przerwaniu gra inną linię z ręki, a log i widok nie pokazują je
     let state=game.step(true)
     for(let n=0;n<400&&(state.status==='step'||state.status==='reaction');n++){
       seen.push(JSON.stringify([state,game.view(),game.log()]))
-      // Jeden krok to dokładnie jedna pokazana decyzja AI.
-      if(state.status==='step')assert.equal(game.log().length,shown+1)
-      shown=game.log().length
+      // Jeden krok to dokładnie jedna pokazana decyzja AI (wpis o negacji ogniwa jest osobnym zdarzeniem, nie decyzją).
+      const made=game.log().filter(e=>!e.negate).length
+      if(state.status==='step')assert.equal(made,shown+1)
+      shown=made
       if(state.status==='step'){state=game.step(true);continue}
       const stop=!used&&state.chain.at(-1)?.code===opening[0]
       const option=state.options.find(o=>stop?o.code===ash:o.pass)
@@ -130,6 +131,8 @@ test('AI: po przerwaniu gra inną linię z ręki, a log i widok nie pokazują je
     assert.ok(lines.length>1&&lines[1].executed>0&&lines[1].line!==library[0])
     assert.deepEqual(game.stops().map(s=>[s.code,s.against,s.line,s.executed]),[[ash,opening[0],0,1]])
     assert.ok(game.log().some(e=>e.rival&&e.codes[0]===ash))
+    // Ash Blossom zanegował efekt karty otwierającej AI: wpis mówi co, czym i czyje.
+    assert.ok(game.log().some(e=>e.negate&&e.codes[0]===opening[0]&&e.codes[1]===ash&&e.sides.join()==='0,1'),JSON.stringify(game.log().filter(e=>e.negate)))
     assert.equal(game.log().at(-1).label,'Koniec tury')
     // Karty, które do końca tury zostały w ręce AI, nie pojawiają się w niczym, co dostaje gracz.
     // Jawne są też karty dodane z talii do ręki (rywal ma prawo je sprawdzić), np. gdy AI dogrywa kolejną linię.
