@@ -258,7 +258,8 @@ export function formatReport(r){
     out.push('','== Wybór linii w pierwszej własnej turze (tylko wybory losowe z --explore) ==')
     out.push('Obserwacji z zapisem wyboru '+c.games+', z co najmniej dwoma kandydatami '+c.withChoice+' (zagrany = wybór AI w '+c.agree+'), wyborów losowych '+c.explored+' • komórek '+c.cells.length+', porównanych (próba ≥ '+MIN_SAMPLE+') '+c.compared.length)
     if(!c.explored)out.push('  brak gier z eksploracją: tabela pusta (npm run selfplay -- --explore 1)')
-    const shown=c.cells.filter(x=>x.with.n>=10).sort((x,y)=>Math.abs(y.estimate-0.5)-Math.abs(x.estimate-0.5)).slice(0,12)
+    // Najpierw porównane komórki od najmniejszego q, potem reszta z próbą ≥ 10 od największej różnicy.
+    const shown=[...c.compared.slice().sort((x,y)=>x.q-y.q),...c.cells.filter(x=>x.with.n>=10&&!c.compared.includes(x)&&x.diff!=null).sort((x,y)=>Math.abs(y.diff)-Math.abs(x.diff))].slice(0,12)
     for(const x of shown)out.push('  '+(x.role==='first'?'pierwszy':'drugi')+' • '+x.features+' • linia '+x.line+': '+ci(x.with)+' / inne wybory '+ci(x.without)+' • estymata '+pct(x.estimate)+mark(x.verdict)+sig(x))
   }
   return out.join('\n')
