@@ -150,3 +150,25 @@ test('Wybór strefy: wzajemny link liczy się tylko u karty z efektem „co-link
  assert.deepEqual(seqs(place([0,1,2,3,4],PURI,[0,0,0,0,0,MEDI,0])),[0,3])
  assert.equal(placeAbout(place([0,1,2,3,4],PURI,[0,0,0,0,0,MEDI,0]),{response:{places:[{player:0,location:4,sequence:0}]}})[0],'Strefa potworów 1')
 })
+
+test('Cranium Burst: negacja efektów potworów tylko przy odkrytej Combined Creation, do ⌊5000 ATK / 1000⌋ = 5 aktywacji',()=>{
+ const memento=load('memento.ydk')
+ const CB=byName(memento,'Mementotlan Cranium Burst'),CC1=byName(memento,'Mementoal Tecuhtlica - Combined Creation'),CC2=byName(memento,'Mementomictlan Tecuhtlica - Creation King')
+ assert.ok(CB&&CC1&&CC2&&card(CC1).attack===5000)
+ const negs=r=>r.interactions.filter(x=>x.id===CB&&x.kind==='negacja')
+ // bez Combined Creation (inny potwór Memento na polu): 0 negacji, warunek niespełniony
+ const without=boardEffects({...empty,monsters:[CC2],spells:[CB],facedown:[CB]},card)
+ assert.equal(negs(without).length,0)
+ assert.ok(without.conditions.some(c=>c.id===CB&&!c.ok&&c.uses===0))
+ // Combined Creation zakryta też nie spełnia warunku (cel musi być odkryty)
+ assert.equal(negs(boardEffects({...empty,monsters:[CC1],spells:[CB],facedown:[CC1,CB]},card)).length,0)
+ // z Combined Creation: 5 negacji (zestawiony i odkryty Cranium Burst), pierwsza pełna waga, kolejne połowa
+ for(const down of [[CB],[]]){
+  const r=boardEffects({...empty,monsters:[CC1],spells:[CB],facedown:down},card)
+  assert.equal(negs(r).length,5)
+  assert.deepEqual(negs(r).map(x=>x.worth),[3,1.5,1.5,1.5,1.5])
+  const c=r.conditions.find(c=>c.id===CB)
+  assert.ok(c.ok&&c.uses===5&&/Combined Creation na polu · do 5 negacji/.test(c.label))
+ }
+ assert.ok(value({...empty,monsters:[CC1],spells:[CB],facedown:[CB]})>value({...empty,monsters:[CC2],spells:[CB],facedown:[CB]}))
+})

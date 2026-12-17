@@ -119,6 +119,33 @@ export function effectControl(s,mine,self){
  return {kind:'kontrola',ok:have>=need,have,need,label:'kontrolujesz '+(m[1]==='another'?'innego ':'')+(m[2]+m[3]+m[4]).trim()+' '+Math.min(have,need)+'/'+need}
 }
 
+// Efekt z celem „target 1 "<nazwa>" you control”: działa tylko, gdy kontrolujesz odkrytą kartę o tej nazwie (cytat z „monster(s)”
+// to archetyp: nazwa zawiera cytat). Liczba aktywacji: „up to twice / N times per turn” = N; „once per Chain” z kosztem
+// „<cel> loses exactly X ATK” = suma ⌊ATK celu / X⌋ po kontrolowanych celach (ATK z bazy: zapis pola nie ma bieżącego ATK).
+// null: zdanie bez takiego celu (efekty innych kart liczone jak dotąd).
+const EFFECT_TARGET=/\btarget (\d+|an?) "([^"]+)"( monsters?)?(?: you control| on your field)/i
+export function effectTarget(s,mine){
+ const m=s.match(EFFECT_TARGET)
+ if(!m)return null
+ const q=m[2],kin=!!m[3],need=/^\d+$/.test(m[1])?Number(m[1]):1
+ const hits=mine.filter(x=>kin?(x.c.name||'').includes(q):x.c.name===q)
+ const per=s.match(/up to (twice|three times|(\d+) times) per turn/i)
+ const cost=s.match(/loses exactly (\d+) ATK/i)
+ let uses=1,why='raz'
+ if(per){uses=per[2]?Number(per[2]):per[1].toLowerCase()==='twice'?2:3;why='do '+uses+' razy na turę'}
+ else if(cost&&/once per Chain/i.test(s)&&!/once per turn/i.test(s)){
+  const step=Number(cost[1])
+  uses=step>0?hits.reduce((n,x)=>n+Math.floor(Math.max(0,x.c.attack||0)/step),0):1
+  why='raz na łańcuch, cel traci po '+step+' ATK'
+ }
+ const ok=hits.length>=need&&uses>0
+ return {kind:'kontrola celu',ok,have:hits.length,need,uses:ok?uses:0,why,name:q}
+}
+export function effectTimes(n,kind){
+ const nouns={negacja:['negacja','negacje','negacji'],usuwanie:['usunięcie','usunięcia','usunięć']}[kind]||['aktywacja','aktywacje','aktywacji']
+ return n+' '+(n===1?nouns[0]:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?nouns[1]:nouns[2])
+}
+
 // Snapshot confirms zones, not legality, costs or the opponent's next action.
 export function boardEffects(frame,lookup){
  const interactions=[],towers=[],protection=[],notes=[],conditions=[],used=new Set()
@@ -163,6 +190,10 @@ export function boardEffects(frame,lookup){
    if(limit&&used.has(token))return
    if(limit)used.add(token)
    interactions.push({...row(kind,condition),worth:kind==='negacja'?3:kind==='lock'?2:2.5})
+  }
+  // Kolejne aktywacje tego samego efektu (licznik z effectTarget): osobne interakcje za połowę wagi pierwszej.
+  function again(kind,condition,n){
+   for(let i=1;i<n;i++)interactions.push({...row(kind,condition),worth:(kind==='negacja'?3:kind==='lock'?2:2.5)/2,repeat:i+1})
   }
   if(zone==='pole'&&key==='monsters'){
    const full=/(?:^|[.\n]\s*)(?:This card is )?unaffected by (?:all |any )?(?:other )?cards?'? effects?\.(?:\s|$)/i
@@ -232,7 +263,17 @@ export function boardEffects(frame,lookup){
      cond({...need,exact:true})
      if(!need.ok){note('Warunek niespełniony: '+need.label+'.');continue}
     }
-    add(kind,handTrap||/any of these effects/i.test(s)?text:s,hard||kind==='lock');break
+    // „target 1 "X" you control”: bez odkrytej X efekt nic nie zrobi; z nią tyle aktywacji, ile pozwala tekst i pole.
+    const aim=zone==='pole'||zone==='set'?effectTarget(s,mine):null
+    if(aim){
+     cond({kind:aim.kind,ok:aim.ok,have:aim.have,need:aim.need,uses:aim.uses,exact:true,
+      label:aim.name+(aim.have?' na polu':' — brak na polu')+' · '+(aim.ok?'do ':'')+effectTimes(aim.uses,kind)+(aim.ok?' ('+aim.why+')':'')})
+     if(!aim.ok){note('Warunek niespełniony: efekt wymaga odkrytej karty „'+aim.name+'” na Twoim polu; teraz 0 aktywacji.');continue}
+    }
+    const said=handTrap||/any of these effects/i.test(s)?text:s,before=interactions.length
+    add(kind,said,hard||kind==='lock')
+    if(aim&&aim.uses>1&&interactions.length>before)again(kind,said,aim.uses)
+    break
    }
   }
  }
