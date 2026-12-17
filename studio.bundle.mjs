@@ -10292,6 +10292,46 @@ function handGain(found, base) {
   return { interactions: found.interactions - base.interactions, value: Math.round((found.value - base.value) * 100) / 100 };
 }
 
+// opening-analysis.js
+function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false, burn = false, battle2 = null, rival = null, seeds = null) {
+  if (battle2 != null && !battleScenario(battle2)) throw Error("Nieznany scenariusz pola rywala");
+  if (rival != null && !rivalScenario(rival)) throw Error("Nieznany scenariusz tury rywala");
+  const otk = deep && battle2 ? battle2 : null, through = deep && rival && !otk ? rival : null;
+  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0, endTurn: deep && endTurn && !burn && !otk && !through, ...deep && burn && !otk && !through ? { burn: true } : {}, ...otk ? { battle: otk } : {}, ...through ? { rival: through } : {}, ...deep && seeds?.length ? { seeds } : {} });
+  if (dual && !deep) {
+    const old = discover(deck, opening, { budget, width: 4, optimize: false });
+    r.runs += old.runs;
+    r.issues = [.../* @__PURE__ */ new Set([...r.issues, ...old.issues])];
+    r.lines.push(...old.lines);
+    r.lines.sort((a, b2) => b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
+  }
+  const lines = [], ids2 = /* @__PURE__ */ new Set(), routes = /* @__PURE__ */ new Map(), all2 = /* @__PURE__ */ new Map();
+  for (const l3 of r.lines) {
+    const keys = fieldKeys(l3.board), k = keys.join();
+    if (!all2.has(k)) all2.set(k, keys);
+  }
+  const usable = ({ best: l3 }) => {
+    if (target && ![...l3.board.monsters, ...l3.board.spells].includes(target)) return false;
+    if (routes.has(l3)) return !!routes.get(l3);
+    try {
+      routes.set(l3, lesson(deck, opening, l3));
+    } catch (e2) {
+      routes.set(l3, null);
+      r.issues.push(e2.message);
+    }
+    return !!routes.get(l3);
+  };
+  if (!reference) for (const { best: l3, boss } of pickFields(r.lines, card, { usable })) {
+    const route = routes.get(l3);
+    if (simulate3 && !route.win && !route.battle && !route.rival) route.next = followup(deck, route);
+    for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished, ...(f.rival || []).filter(Boolean).map((x2) => x2[0])]) ids2.add(id);
+    lines.push({ ...route, key: opening.join("-") + "_" + lines.length, tags: [], ...boss ? { boss } : {} });
+  }
+  const coverage = { opening, runs: r.runs, issues: r.issues, stats: r.stats };
+  if (opening.length === 1) coverage.fields = [...all2.values()];
+  return { coverage, lines, cards: lookup([...ids2].filter((id) => !deck.main.includes(id) && !deck.extra.includes(id))) };
+}
+
 // studio-worker.js
 var send = (message) => self.postMessage(message);
 var progress = (m2) => send({ type: "progress", ...m2 });
@@ -10333,44 +10373,6 @@ async function init(data) {
   globalThis.database = db;
   globalThis.scripts = scripts;
   send({ type: "ready" });
-}
-function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false, burn = false, battle2 = null, rival = null, seeds = null) {
-  if (battle2 != null && !battleScenario(battle2)) throw Error("Nieznany scenariusz pola rywala");
-  if (rival != null && !rivalScenario(rival)) throw Error("Nieznany scenariusz tury rywala");
-  const otk = deep && battle2 ? battle2 : null, through = deep && rival && !otk ? rival : null;
-  const r = discover(deck, opening, { budget, width: 4, method: deep ? "deep" : void 0, endTurn: deep && endTurn && !burn && !otk && !through, ...deep && burn && !otk && !through ? { burn: true } : {}, ...otk ? { battle: otk } : {}, ...through ? { rival: through } : {}, ...deep && seeds?.length ? { seeds } : {} });
-  if (dual && !deep) {
-    const old = discover(deck, opening, { budget, width: 4, optimize: false });
-    r.runs += old.runs;
-    r.issues = [.../* @__PURE__ */ new Set([...r.issues, ...old.issues])];
-    r.lines.push(...old.lines);
-    r.lines.sort((a, b2) => b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
-  }
-  const lines = [], ids2 = /* @__PURE__ */ new Set(), routes = /* @__PURE__ */ new Map(), all2 = /* @__PURE__ */ new Map();
-  for (const l3 of r.lines) {
-    const keys = fieldKeys(l3.board), k = keys.join();
-    if (!all2.has(k)) all2.set(k, keys);
-  }
-  const usable = ({ best: l3 }) => {
-    if (target && ![...l3.board.monsters, ...l3.board.spells].includes(target)) return false;
-    if (routes.has(l3)) return !!routes.get(l3);
-    try {
-      routes.set(l3, lesson(deck, opening, l3));
-    } catch (e2) {
-      routes.set(l3, null);
-      r.issues.push(e2.message);
-    }
-    return !!routes.get(l3);
-  };
-  if (!reference) for (const { best: l3, boss } of pickFields(r.lines, card, { usable })) {
-    const route = routes.get(l3);
-    if (simulate3 && !route.win && !route.battle && !route.rival) route.next = followup(deck, route);
-    for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished, ...(f.rival || []).filter(Boolean).map((x2) => x2[0])]) ids2.add(id);
-    lines.push({ ...route, key: opening.join("-") + "_" + lines.length, tags: [], ...boss ? { boss } : {} });
-  }
-  const coverage = { opening, runs: r.runs, issues: r.issues, stats: r.stats };
-  if (opening.length === 1) coverage.fields = [...all2.values()];
-  return { coverage, lines, cards: lookup([...ids2].filter((id) => !deck.main.includes(id) && !deck.extra.includes(id))) };
 }
 self.onmessage = async ({ data }) => {
   try {

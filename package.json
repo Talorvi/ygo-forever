@@ -12,7 +12,8 @@
     "desktop": "node desktop.js",
     "update:cards": "node update-cards.js",
     "test:desktop": "node --test --test-isolation=none desktop.test.js desktop-recovery.test.js desktop-insight.test.js desktop-images.test.js desktop-progress.test.js",
-    "build:desktop": "node build05.js && node studio-build.js"
+    "build:desktop": "node build05.js && node studio-build.js",
+    "build:presets": "node build-presets.js"
   },
   "dependencies": {
     "ocgcore-wasm": "^0.1.7"
