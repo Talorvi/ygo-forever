@@ -4803,7 +4803,8 @@ function motionPlan(before,after,options={}){
 }
 // Czas taktów w ms przy danym mnożniku prędkości i limicie łącznego czasu: najpierw skraca takty, potem łączy sąsiednie.
 function motionTiming(beats,factor=1,cap=7000){
- const base=b=>b.steps.some(s=>s.k==='summon'&&['link','synchro','xyz','fusion','ritual'].includes(s.how))?1050:b.steps.some(s=>s.k==='attack')?800
+ // Przywołanie z materiałami: materiały zbiegają się, potwór wchodzi z rozbłyskiem, materiały trafiają na stos; razem 700 ms przy prędkości normalnej.
+ const base=b=>b.steps.some(s=>s.k==='summon'&&['link','synchro','xyz','fusion','ritual'].includes(s.how))?700:b.steps.some(s=>s.k==='attack')?800
   :b.steps.every(s=>s.k==='turn'||s.k==='phase'||s.k==='banner')?700:b.steps.every(s=>s.k==='lp')?650:b.steps.every(s=>s.k==='solve'||s.k==='pulse')?380:b.steps.some(s=>s.k==='move'||s.k==='summon')?640:520
  let groups=beats.map(b=>[b])
  const floor=170,limit=cap*factor
@@ -5485,6 +5486,20 @@ function motionStage(box,plan,before,old,hooks,carry){
      }else land(g,s,ms)
    })
  }
+ // Materiał przywołania: przelot do strefy nowego potwora i zniknięcie w niej; na cmentarz / do wygnanych trafia dopiero potem
+ // (licznik stosu i pierścień w chwili settle), już bez przelotu. Do ręki albo na pole karta leci dalej zwykłą drogą.
+ function gather(s,hop,settle){
+   const a=s.to,zone=a.p+':'+a.loc,pile=!(a.loc&12)&&a.loc!==2
+   const g=source(s),r=spot(s.via)
+   if(!g||!r){if(g)land(g,s,settle);return}
+   if(s.tint!=='go'&&s.tint!=='summon')g.classList.add('t-'+s.tint)
+   const into={x:r.x+r.w*.2,y:r.y+r.h*.2,w:r.w*.6,h:r.h*.6},o={deg:g._deg,...(g._fresh?{from:0}:{})}
+   g._fresh=false
+   if(!pile){fly(g,into,hop,o);after(hop,()=>land(g,s,settle-hop));return}
+   fly(g,into,hop,{...o,to:0,shrink:.9})
+   after(hop,()=>g.remove())
+   if(now.has(zone))after(settle,()=>{bump(zone,1);pulse(zone,s.tint==='summon'?'go':s.tint,320*factor)})
+ }
  function burst(s,ms){
    const r=spot(s.at)
    if(!r)return
@@ -5569,7 +5584,7 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(b.label){const r=spot(b.at);if(r)say(b.label,r,ms,tint)}
    let landed=lead+(ms-lead)*.62
    for(const s of moves){
-     if(mats.includes(s))s.to.loc===128?move(s,0,ms*.42):move(s,0,ms*.8,ms*.36)
+     if(mats.includes(s))s.to.loc===128?move(s,0,ms*.42):s.via?after(0,()=>gather(s,ms*.4,ms*.78)):move(s,0,ms*.8)
      else if(mats.length){move(s,ms*.3,ms*.4);landed=ms*.7}
      else move(s,lead,(ms-lead)*.62)
    }

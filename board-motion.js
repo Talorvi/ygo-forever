@@ -749,7 +749,8 @@ export function motionPlan(before,after,options={}){
 }
 // Czas taktów w ms przy danym mnożniku prędkości i limicie łącznego czasu: najpierw skraca takty, potem łączy sąsiednie.
 export function motionTiming(beats,factor=1,cap=7000){
- const base=b=>b.steps.some(s=>s.k==='summon'&&['link','synchro','xyz','fusion','ritual'].includes(s.how))?1050:b.steps.some(s=>s.k==='attack')?800
+ // Przywołanie z materiałami: materiały zbiegają się, potwór wchodzi z rozbłyskiem, materiały trafiają na stos; razem 700 ms przy prędkości normalnej.
+ const base=b=>b.steps.some(s=>s.k==='summon'&&['link','synchro','xyz','fusion','ritual'].includes(s.how))?700:b.steps.some(s=>s.k==='attack')?800
   :b.steps.every(s=>s.k==='turn'||s.k==='phase'||s.k==='banner')?700:b.steps.every(s=>s.k==='lp')?650:b.steps.every(s=>s.k==='solve'||s.k==='pulse')?380:b.steps.some(s=>s.k==='move'||s.k==='summon')?640:520
  let groups=beats.map(b=>[b])
  const floor=170,limit=cap*factor

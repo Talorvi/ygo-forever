@@ -163,3 +163,28 @@ test('Odtwarzacz linii: etap z potworami rywala i LP daje atak z zapisu Battle P
  assert.deepEqual(motionAttacks(before,[{a:KITT,t:null}]).map(b=>[b.label,b.steps[0].to]),[['Atak bezpośredni',null]])
  assert.deepEqual(motionAttacks(before,[{a:12345,t:null}]),[])
 })
+test('Animacje: materiały Link i Xyz zbiegają się w strefę przywołania w jednym takcie, który trwa najwyżej 700 ms',()=>{
+ const LINK=901,XYZ=902,A=911,B=912,lookup=id=>({[LINK]:{type:0x4000021,link_marker:0x5},[XYZ]:{type:0x800021}})[id]||{type:0x21}
+ const side=(m,extra,grave=[])=>({m,s:Array(6).fill(null),hand:[],grave,banished:[],extra,deck:30})
+ const field=(...xs)=>{const m=Array(7).fill(null);for(const [i,c] of xs)m[i]=[c,1];return m}
+ // Link: materiały na cmentarz, potem osobna decyzja wyboru strefy (znacznik), potem przywołanie.
+ const before={sides:[side(field([0,A],[1,B]),[LINK])]},after={sides:[side(field([5,LINK]),[],[A,B])]}
+ const plan=motionPlan(before,after,{lookup,events:[
+  {t:'mark',row:0},{t:'move',c:A,f:[0,4,0,1],to:[0,16,0,5],r:8|0x10000000},{t:'move',c:B,f:[0,4,1,1],to:[0,16,1,5],r:8|0x10000000},
+  {t:'mark',row:1},{t:'move',c:LINK,f:[0,64,0,10],to:[0,4,5,1],r:0},{t:'summon',k:'p',c:LINK,at:[0,4,5,1]}]})
+ assert.equal(plan.source,'events')
+ assert.equal(plan.beats.length,1)
+ const [beat]=plan.beats
+ assert.equal(beat.label,'Link Summon')
+ assert.deepEqual(beat.steps.filter(s=>s.k==='move'&&s.c!==LINK).map(s=>[s.c,s.how,s.via,s.to.loc]),[[A,'material',{p:0,loc:4,seq:5},16],[B,'material',{p:0,loc:4,seq:5},16]])
+ assert.deepEqual(beat.steps.find(s=>s.k==='summon').links,[{d:'BL',to:{p:0,loc:4,seq:0}},{d:'BR',to:{p:0,loc:4,seq:2}}])
+ assert.ok(motionTiming(plan.beats,1)[0].ms<=700)
+ // Xyz: materiały idą pod potwora (strefa 128 z gospodarzem), bez przelotu na cmentarz.
+ const xb={sides:[side(field([0,A],[1,B]),[XYZ])]},xa={sides:[side(field([2,XYZ]),[])]}
+ const xyz=motionPlan(xb,xa,{lookup,events:[
+  {t:'move',c:A,f:[0,4,0,1],to:[0,132,2,1],r:8|0x200000},{t:'move',c:B,f:[0,4,1,1],to:[0,132,2,1],r:8|0x200000},
+  {t:'move',c:XYZ,f:[0,64,0,10],to:[0,4,2,1],r:0},{t:'summon',k:'p',c:XYZ,at:[0,4,2,1]}]})
+ assert.equal(xyz.beats.length,1)
+ assert.equal(xyz.beats[0].label,'Xyz Summon')
+ assert.deepEqual(xyz.beats[0].steps.filter(s=>s.to?.loc===128).map(s=>s.to.host),[{p:0,loc:4,seq:2},{p:0,loc:4,seq:2}])
+})
