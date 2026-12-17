@@ -2,17 +2,17 @@
 // Bez zegara ściennego: gry w trybie untimed, porównywane są same wiersze. Krótkie gry (limit 4 tur, poziom selfplay).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,appendFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,appendFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {readDeck,deckHash,runGames,prepare,readGames,playSelfGame,firstOf,dataDir,runName,learnedOf} from './selfplay.js'
+import {readDeck,deckHash,runGames,prepare,readGames,playSelfGame,firstOf,dataDir,runName,learnedOf,FORMAT} from './selfplay.js'
 import {buildReport} from './report.js'
 import {knowledge,fieldBonus,PRIOR,LEARN_W} from './learn.js'
 import {createTraining} from './simulator.js'
 import {LEVELS} from './sim-ai.js'
 import {spareCores,twinStats} from './engine.js'
 
-const deck=readDeck(new URL('branded.ydk',import.meta.url).pathname),TURNS=4,LEVEL='selfplay'
+const deck=readDeck(new URL('branded.ydk',import.meta.url).pathname),TURNS=4,LEVEL='selfplay',SEED=1
 
 test('Self-play: te same ziarna przy 1 i 2 wątkach dają identyczny plik, przerwany przebieg wznawia się od brakujących ziaren',async()=>{
   const root=mkdtempSync(join(tmpdir(),'selfplay-test-'))
@@ -45,8 +45,10 @@ test('Self-play: te same ziarna przy 1 i 2 wątkach dają identyczny plik, przer
 test('Self-play: format wiersza gry, a obserwator zapisu nie zmienia decyzji AI',()=>{
   const lib=JSON.parse(JSON.stringify(prepare({a:deck,b:deck,level:LEVEL,turns:TURNS,dir:mkdtempSync(join(tmpdir(),'selfplay-row-'))}).libA))
   const g=playSelfGame({a:deck,b:deck,libA:lib,libB:lib,level:LEVEL,seed:6,turns:TURNS})
-  assert.deepEqual(Object.keys(g),['v','seed','first','hands','winner','end','issue','turns','lp','log'])
-  assert.equal(g.v,1);assert.equal(g.seed,6);assert.equal(g.first,firstOf(6));assert.equal(firstOf(6),'a');assert.equal(firstOf(7),'b')
+  assert.deepEqual(Object.keys(g),['v','seed','first','hands','winner','end','issue','turns','lp','log','pick'])
+  assert.equal(g.v,2);assert.equal(FORMAT,2)
+  // Wybór linii w pierwszej własnej turze: ręka, kandydaci z oceną AI, wybór AI i zagrany (bez eksploracji ten sam).
+  for(const s of ['a','b']){const p=g.pick[s];if(!p)continue;assert.equal(p.k,p.a);assert.equal(p.x,0);assert.ok(p.n<=3&&p.n<=p.c.length&&Array.isArray(p.h))}assert.equal(g.seed,6);assert.equal(g.first,firstOf(6));assert.equal(firstOf(6),'a');assert.equal(firstOf(7),'b')
   for(const s of ['a','b']){assert.equal(g.hands[s].length,5);assert.ok(g.hands[s].every(id=>deck.main.includes(id)))}
   assert.ok([null,'a','b','draw'].includes(g.winner))
   assert.ok(['win','turn-limit'].includes(g.end),g.end)
@@ -128,4 +130,33 @@ test('Self-play z raportem (learned): bez raportu tej talii gra jak dotąd, z ra
   assert.ok(Math.abs(fieldBonus(k,'first',{fk:['m68468459+'],ix:2,tw:0,ic:[],h:0})-(LEARN_W.field*f.win-LEARN_W.next*f.next))<1e-9)
   assert.equal(knowledge(report,'000000000000'),null)
   assert.equal(knowledge({...report,version:1},null),null)
+})
+
+test('Self-play z eksploracją (--explore): wybór losowy spośród najlepszych linii z ziarna gry, bez eksploracji te same wiersze',async()=>{
+  await spareCores(2)
+  const root=mkdtempSync(join(tmpdir(),'selfplay-explore-'))
+  try{
+    const lib=JSON.parse(JSON.stringify(prepare({a:deck,b:deck,level:LEVEL,turns:2,dir:join(root,'x')}).libA))
+    const game=(seed,explore=null)=>playSelfGame({a:deck,b:deck,libA:lib,libB:lib,level:LEVEL,seed,turns:2,explore})
+    // p = 0: ta sama gra (poza polem explore), los nie zmienia niczego.
+    const plain=game(SEED),zero=game(SEED,{p:0,n:3})
+    assert.equal(zero.explore,0);delete zero.explore
+    assert.deepEqual(zero,plain)
+    // p = 1: strona z co najmniej dwoma kandydatami gra losowego z puli; ten sam wynik przy powtórzeniu.
+    const one=game(SEED,{p:1,n:3}),again=game(SEED,{p:1,n:3})
+    assert.deepEqual(one,again)
+    const s=['a','b'].find(x=>one.pick[x]?.n>1)
+    assert.ok(s,JSON.stringify(one.pick))
+    assert.equal(one.pick[s].x,1)
+    assert.ok(one.pick[s].c.slice(0,one.pick[s].n).some(c=>c[0]===one.pick[s].k))
+    assert.equal(one.pick[s].a,plain.pick[s].a)
+    // Katalog z wierszami starego formatu jest odrzucany z komunikatem; inny explore w tym samym katalogu też.
+    const dir=join(root,'old')
+    prepare({a:deck,b:deck,level:LEVEL,turns:2,dir})
+    const meta=JSON.parse(readFileSync(join(dir,'meta.json'),'utf8'));meta.version=1
+    writeFileSync(join(dir,'meta.json'),JSON.stringify(meta))
+    assert.throws(()=>prepare({a:deck,b:deck,level:LEVEL,turns:2,dir}),/starym formacie \(wersja 1, obecna 2\)/)
+    assert.throws(()=>prepare({a:deck,b:deck,level:LEVEL,turns:2,dir:join(root,'x'),explore:{p:1,n:3}}),/innym ustawieniem explore/)
+    assert.throws(()=>createTraining({ai:deck,player:deck,seed:1,library:lib,explore:{p:2}}),/invalid-settings/)
+  }finally{rmSync(root,{recursive:true,force:true})}
 })

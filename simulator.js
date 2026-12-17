@@ -4,7 +4,7 @@ import {choices,equal,optionAtEnd,placeAbout} from './decisions.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
 import {key as matchKey} from './match.js'
 import {isOwn,isEndLine} from './manual-data.js'
-import {shuffle,SHUFFLES} from './trials.js'
+import {shuffle,SHUFFLES,generator} from './trials.js'
 import {stepTracker,stepEffect,stepDesc} from './step-notes.js'
 import {motionRecorder,motionPublic,boardStats,boardFlags} from './board-motion.js'
 import {parsePsct} from './psct.js'
@@ -386,6 +386,8 @@ const PLAN_SHARE=0.7,PLAN_LINES=0.45,PLAN_CHAIN=1,PLAN_RUNS=2,PLAN_DEPTH=240,PLA
 const END_PHASE=0x200,END_MS=400,END_WIDTH=8,END_DECISIONS=96,END_TAILS=3,END_QUEUE=512
 // Plan tury bez linii wiodącej (samo przeszukiwanie) w spisie linii.
 const NO_LINE={key:null,opening:[],picks:[]}
+// Eksploracja w self-play: z ilu najlepszych kandydatów losowany jest wybór linii.
+const EXPLORE_N=3
 
 // Decyzje jednej strony. Mózg widzi siebie zawsze jako stronę 0 i zna tylko to, co ta strona widzi przy stole.
 // baseline: polityka z wersji 3edfd53 (linie od pierwszego kroku, zachłanna polityka zapasowa, reakcje z samego tekstu), do porównań.
@@ -400,11 +402,14 @@ const NO_LINE={key:null,opening:[],picks:[]}
 // reuse: skompilowane linie biblioteki wspólne dla kolejnych gier z tą samą talią (kompilacja zależy tylko od talii i linii).
 const compiledLines=new WeakMap()
 const compiledFor=deck=>compiledLines.get(deck)??compiledLines.set(deck,new WeakMap()).get(deck)
-function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null}){
+function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null,explore=null}){
   if(untimed&&now===Date.now)now=()=>0
   // learned: wiedza z raportu talii (learn.js knowledge), tylko gdy raport dotyczy tej talii; role: rola AI w tej grze (pierwszy / drugi).
   const know=learned?knowledge(learned):null
-  let role=null
+  // explore ({p, n, seed, stream}, tylko self-play): z prawdopodobieństwem p wybór linii w pierwszej własnej turze losowo spośród n najlepszych
+  // kandydatów; los z ziarna gry, więc ta sama gra daje ten sam wybór.
+  const rng=explore?.p>0?generator(explore.seed,explore.stream??0):null
+  let role=null,chosen=null
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
   let drafted=false,replan=false
@@ -780,6 +785,16 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Potem przeszukiwanie metodą 1.3 od bieżącego stanu z najlepszym ziarnem jako pierwszą rozgrywką, więc wynik nie jest gorszy od ziarna.
   // Ziarno z linii gracza ma pierwszeństwo przy porównywalnej ocenie, także przy wyborze wyniku. rest: zapis przerwanego planu (przeliczenie
   // po odpowiedzi rywala); jego pozostałe kroki są jednym z ziaren. Zwraca zapis planu albo null, gdy nic nie przebija bieżącego stanu.
+  // Pierwsza runda linii pierwszego planu pierwszej własnej tury: zapis kandydatów (dane self-play)
+  // i eksploracja. pool: n najlepszych kandydatów w kolejności AI, pierwszy to wybór AI. Zwraca wybranego kandydata (albo top).
+  function choose(hits,top,hand){
+    const keyOf=h=>h.lead?.key==null?null:String(h.lead.key)
+    const pool=top?[top,...hits.filter(h=>h!==top)].slice(0,Math.max(1,explore?.n??EXPLORE_N)):[]
+    let pick=top,x=0
+    if(rng&&pool.length>1&&rng.next()/4294967296<explore.p){x=1;pick=pool[rng.below(pool.length)]}
+    chosen={t:turn,h:hand.slice(),c:hits.map(h=>[keyOf(h),Math.round(h.peak*100)/100]),a:top?keyOf(top):null,k:pick?keyOf(pick):null,n:pool.length,x}
+    return pick
+  }
   function draft(m,value,legal,rest=null){
     const start=now(),budget=Math.min(buildMs-elapsed()-500,Math.round(turnMs*PLAN_SHARE))
     if(budget<500)return null
@@ -820,12 +835,15 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
           const r=rehearse([...cur.keys,...p.slice(hit.at)])
           if(r&&r.keys.length>cur.keys.length&&r.peak>=cur.peak+GAIN)hits.push({...r,lead:cur.lead??l,parts:[...cur.parts,l],own})
         }
+        const opening=rounds===1&&!rest&&!chosen&&stats.turns===1
         if(hits.length){
           learnedOrder(hits,h=>h.peak+lineWorth(h.parts.at(-1)),h=>h.peak)
           cur=hits.find(h=>h.own&&h.peak>=hits[0].peak-OWN_EDGE)??hits[0]
+          if(opening)cur=choose(hits,cur,hand)
           seeds.push(cur)
           continue
         }
+        if(opening)choose([],null,hand)
         open=false
       }
       const left=budget*PLAN_CHAIN-spentMs()
@@ -1625,6 +1643,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     thoughts:()=>thoughts.splice(0),
     trace:()=>trace.slice(),
     potential:t=>potential.get(t)??null,
+    // Zapis wyboru linii w pierwszej własnej turze (self-play): ręka, kandydaci z oceną AI, wybór AI i wybór zagrany. Tylko pomiary.
+    choice:()=>chosen&&{...chosen,h:chosen.h.slice(),c:chosen.c.map(x=>x.slice())},
     stats:()=>({...stats})
   }
 }
@@ -1646,10 +1666,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // engine.js spareCores) i skompilowane linie wspólne dla gier w tym samym wątku. Wynik gry ten sam, tylko szybciej.
 // learned (domyślnie wyłączone): raport talii w wersji 2 (report.js) talii AI (zgodność talii sprawdza wywołujący, selfplay.js); AI dolicza nauczoną wartość linii przy wyborze
 // linii z biblioteki i nauczoną wartość zgrubnego pola końca pierwszej własnej tury (learn.js). rival.learned: to samo dla drugiego AI.
+// explore ({p, n}, tylko self-play): z prawdopodobieństwem p wybór linii losowy spośród n (domyślnie EXPLORE_N) najlepszych kandydatów
+// w pierwszej własnej turze, los z ziarna gry. rival.explore: to samo dla drugiego AI.
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,explore=null}){
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
     ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level]||!SHUFFLES.includes(version))throw Error('invalid-settings')
+  for(const x of [explore,rival?.explore])if(x&&!(x.p>=0&&x.p<=1&&Number.isInteger(x.n??EXPLORE_N)&&(x.n??EXPLORE_N)>=1&&(x.n??EXPLORE_N)<=10))throw Error('invalid-settings')
   for(const deck of [ai,player])if(!Array.isArray(deck?.main)||deck.main.length<5||!Array.isArray(deck.extra))throw Error('invalid-deck')
   const main=ai.main.slice(),opponentDeck=player.main.slice()
   // Talia gracza: w wersji 1 ziarno seed^0x12345678, w wersji 2 osobny strumień tego samego ziarna.
@@ -1706,8 +1729,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
   }
   const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse,learned})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse,learned:rival.learned??null})
+  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse,learned,explore:explore&&{...explore,seed,stream:0}})
+  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse,learned:rival.learned??null,explore:rival.explore&&{...rival.explore,seed,stream:1}})
   // Wpisy AI o decyzji zmienionej przez jawne interakcje gracza: wymieniają tylko jawne karty.
   // Wpis o planie tury (plan:true) podaje tylko liczbę decyzji i liczbę sprawdzonych rozgrywek (bez czasu: przebieg jest powtarzalny).
   const drain=()=>{
@@ -1984,6 +2007,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     // Liczniki AI do pomiarów: tury, czas, przeszukiwania, sprawdzenia reakcji. rival: to samo dla drugiego AI.
     stats:()=>({ai:brain.stats(),rival:other?.stats()??null}),
     rivalLines:()=>other?.lines()??[],
+    // Wybór linii w pierwszej własnej turze obu stron (self-play): {ai, rival}, null, gdy strona nie planowała tury z biblioteki.
+    picks:()=>({ai:brain.choice(),rival:other?.choice()??null}),
     // Reakcje AI w turze gracza: karta, rodzaj (negacja/usuwanie), na co i dlaczego. Wszystko to jawne aktywacje.
     replies:()=>brain.replies(),
     unhandled:()=>Object.fromEntries(unhandled),

@@ -18,7 +18,8 @@ import {TURN_LIMIT,libraryFor} from './sim-duel.js'
 import {boardRecord} from './learn.js'
 import {readReport} from './report.js'
 
-export const FORMAT=1,SHUFFLE_VERSION=2
+// Wersja 2 wiersza: pole pick (wybór linii w pierwszej własnej turze każdej strony). Wiersze wersji 1 raport czyta dalej (bez tabeli wyborów).
+export const FORMAT=2,FORMATS=[1,2],SHUFFLE_VERSION=2
 const SIDES=['a','b']
 // Katalog danych aplikacji jak w desktop.js (TCG_HOME albo katalog danych użytkownika), podkatalog selfplay.
 export function dataDir(env=process.env){
@@ -48,8 +49,9 @@ function effectOf(code,description){
 }
 const sideBoard=snap=>boardRecord(snap)
 // Jedna gra: strona a = talia A (w treningu „AI”, strona 0), strona b = talia B (drugie AI). Zaczyna a przy parzystym ziarnie.
-// learned: raport talii w wersji 2 dla AI (createTraining learned), learnedSide: LEARNED_SIDES; wiersz dostaje wtedy pole learned.
-export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,reuse=true,learned=null,learnedSide='both'}){
+// learned: raport talii w wersji 2 dla AI (createTraining learned),
+// learnedSide: LEARNED_SIDES; wiersz dostaje wtedy pole learned. explore: {p, n} dla obu stron (dane do tabeli wyboru linii).
+export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,reuse=true,learned=null,learnedSide='both',explore=null}){
   const first=firstOf(seed),lp=[8000,8000],log=[],taught=learned?learnedOf(learnedSide,seed):''
   // Raport działa tylko dla strony grającej talią, której dotyczy.
   const fits=deck=>learned&&learned.deck?.hash===deckHash(deck)?learned:null
@@ -81,7 +83,8 @@ export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,r
     }
     if(messages.some(m=>m.type===M.WIN))close(snap)
   }
-  const game=createTraining({ai:a,player:b,seed,library:libA,turns,first:first==='a'?'ai':'player',shuffle:SHUFFLE_VERSION,untimed:true,level,rival:{library:libB,learned:taught.includes('b')?fits(b):null},watch,reuse,learned:taught.includes('a')?fits(a):null})
+  const game=createTraining({ai:a,player:b,seed,library:libA,turns,first:first==='a'?'ai':'player',shuffle:SHUFFLE_VERSION,untimed:true,level,
+    rival:{library:libB,learned:taught.includes('b')?fits(b):null,explore},watch,reuse,learned:taught.includes('a')?fits(a):null,explore})
   try{
     let state=game.begin()
     if(state.status==='ready')state=game.step()
@@ -92,8 +95,11 @@ export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,r
       const t=log.find(x=>x.t===l.turn)
       if(t&&l.executed>0)t.lines.push(lineOf(s,l))
     }
+    // pick: ręka w chwili wyboru (h), kandydaci [klucz linii, ocena AI] (c), wybór AI (a), zagrany (k), wielkość puli (n), wybór losowy (x).
+    const {ai,rival}=game.picks()
     return {v:FORMAT,seed,first,hands,winner:stopped?null:info.winner===0?'a':info.winner===1?'b':info.winner===2?'draw':null,
-      end:stopped?'stopped':info.end,issue:stopped?state.issue??state.status:null,turns:Math.min(info.turn,turns),lp:{a:info.lp[0],b:info.lp[1]},log,...(learned?{learned:taught}:{})}
+      end:stopped?'stopped':info.end,issue:stopped?state.issue??state.status:null,turns:Math.min(info.turn,turns),lp:{a:info.lp[0],b:info.lp[1]},log,
+      pick:{a:ai,b:rival},...(learned?{learned:taught}:{}),...(explore?{explore:explore.p}:{})}
   }finally{game.close()}
 }
 
@@ -114,18 +120,21 @@ function rewrite(file,games){
 }
 // Katalog przebiegu: meta.json (talie, poziom, biblioteki), library-a.json / library-b.json, games.jsonl, runs.jsonl (czasy).
 // learned: {hash, side} raportu użytego przez AI (osobny katalog przebiegu).
-export function runName(a,b,level,learned=null){
+export function runName(a,b,level,learned=null,explore=null){
   const ha=deckHash(a),hb=deckHash(b)
   return (ha===hb&&a.name===b.name?a.name+'.'+ha+'-mirror-'+level:a.name+'.'+ha+'-vs-'+b.name+'.'+hb+'-'+level)+(learned?'-learned-'+learned.hash+'-'+learned.side:'')
+    +(explore?'-explore-'+explore.p+'-'+explore.n:'')
 }
 export const reportHash=report=>createHash('sha256').update(JSON.stringify(report)).digest('hex').slice(0,12)
-export function prepare({a,b,level,turns=TURN_LIMIT,dir,learned=null}){
+export function prepare({a,b,level,turns=TURN_LIMIT,dir,learned=null,explore=null}){
   mkdirSync(dir,{recursive:true})
   const metaFile=join(dir,'meta.json')
-  const meta={format:'tcg-selfplay',version:FORMAT,deck:{name:a.name,hash:deckHash(a)},rival:{name:b.name,hash:deckHash(b)},level,turns,shuffle:SHUFFLE_VERSION,...(learned?{learned}:{})}
+  const meta={format:'tcg-selfplay',version:FORMAT,deck:{name:a.name,hash:deckHash(a)},rival:{name:b.name,hash:deckHash(b)},level,turns,shuffle:SHUFFLE_VERSION,...(learned?{learned}:{}),...(explore?{explore}:{})}
   if(existsSync(metaFile)){
     const old=JSON.parse(readFileSync(metaFile,'utf8'))
     if(JSON.stringify(old.learned??null)!==JSON.stringify(meta.learned??null))throw Error('Katalog '+dir+' zawiera przebieg z innym raportem learned. Podaj inny --out.')
+    if(JSON.stringify(old.explore??null)!==JSON.stringify(meta.explore??null))throw Error('Katalog '+dir+' zawiera przebieg z innym ustawieniem explore. Podaj inny --out.')
+    if(old.version!==meta.version&&FORMATS.includes(old.version))throw Error('Katalog '+dir+' zawiera wiersze w starym formacie (wersja '+old.version+', obecna '+FORMAT+'): raport je czyta, ale nowe gry trzeba zapisać w innym katalogu. Podaj inny --out.')
     for(const k of ['format','version','level','turns','shuffle'])if(old[k]!==meta[k])throw Error('Katalog '+dir+' zawiera przebieg z innym ustawieniem '+k+' ('+old[k]+' zamiast '+meta[k]+'). Podaj inny --out.')
     if(old.deck.hash!==meta.deck.hash||old.rival.hash!==meta.rival.hash)throw Error('Katalog '+dir+' zawiera przebieg innych talii. Podaj inny --out.')
   }
@@ -143,7 +152,7 @@ export function prepare({a,b,level,turns=TURN_LIMIT,dir,learned=null}){
 }
 // Gry równolegle. seeds: lista ziaren; gry z ziarnami już zapisanymi w pliku są pomijane (wznawianie).
 // Po zagraniu wszystkich ziaren plik jest sortowany po ziarnie, więc to samo polecenie daje ten sam plik bajt w bajt.
-export function runGames({a,b,libA,libB,level,turns=TURN_LIMIT,seeds,threads,file,onResult,learned=null,learnedSide='both'}){
+export function runGames({a,b,libA,libB,level,turns=TURN_LIMIT,seeds,threads,file,onResult,learned=null,learnedSide='both',explore=null}){
   const all=readGames(file),have=new Set(all.map(g=>g.seed))
   if(all.length&&existsSync(file)&&readFileSync(file,'utf8').split('\n').filter(l=>l.trim()).length!==all.length)rewrite(file,all)
   const queue=seeds.filter(s=>!have.has(s)),total=queue.length
@@ -163,7 +172,7 @@ export function runGames({a,b,libA,libB,level,turns=TURN_LIMIT,seeds,threads,fil
       resolve({played:done,skipped:seeds.length-total,interrupted})
     }
     for(let i=0;i<n;i++){
-      const w=new Worker(new URL('./selfplay-worker.js',import.meta.url),{workerData:{a,b,libA,libB,level,turns,learned,learnedSide}})
+      const w=new Worker(new URL('./selfplay-worker.js',import.meta.url),{workerData:{a,b,libA,libB,level,turns,learned,learnedSide,explore}})
       workers.push(w)
       let ended=false
       const end=()=>{if(!ended){ended=true;finish()}}
@@ -207,7 +216,7 @@ const clock=s=>{s=Math.max(0,Math.round(s));return s>=3600?Math.floor(s/3600)+' 
 async function main(){
   const o=args(process.argv.slice(2))
   if(o.help||!o.deck){
-    console.log('Użycie: npm run selfplay -- --deck A.ydk [--rival B.ydk] [--games 100] [--threads '+Math.max(1,availableParallelism()-2)+'] [--seed 1] [--level fast|normal|deep'+(LEVELS.selfplay?'|selfplay':'')+'] [--out katalog] [--learned raport.json [--learned-side '+LEARNED_SIDES.join('|')+']]')
+    console.log('Użycie: npm run selfplay -- --deck A.ydk [--rival B.ydk] [--games 100] [--threads '+Math.max(1,availableParallelism()-2)+'] [--seed 1] [--level fast|normal|deep'+(LEVELS.selfplay?'|selfplay':'')+'] [--out katalog] [--learned raport.json [--learned-side '+LEARNED_SIDES.join('|')+']] [--explore p [--explore-n 3]]')
     process.exit(o.help?0:1)
   }
   const a=readDeck(o.deck),b=o.rival?readDeck(o.rival):a
@@ -221,16 +230,22 @@ async function main(){
   if(!LEARNED_SIDES.includes(learnedSide))throw Error('Nieznana strona --learned-side: '+learnedSide+' (dostępne: '+LEARNED_SIDES.join(', ')+')')
   if(o['learned-side']&&!learned)throw Error('--learned-side bez --learned')
   if(learned&&learned.deck?.hash!==deckHash(a)&&learned.deck?.hash!==deckHash(b))throw Error('Raport '+o.learned+' dotyczy innej talii ('+learned.deck?.name+', '+learned.deck?.hash+').')
+  // --explore p: w pierwszej własnej turze obu stron z prawdopodobieństwem p wybór losowy spośród --explore-n najlepszych linii (tylko self-play).
+  const p=o.explore==null?null:Number(o.explore)
+  if(p!=null&&!(p>=0&&p<=1))throw Error('Nieprawidłowa wartość --explore: '+o.explore+' (od 0 do 1)')
+  if(o['explore-n']&&p==null)throw Error('--explore-n bez --explore')
+  const explore=p==null?null:{p,n:int(o['explore-n']??3,'--explore-n',1,10)}
   const tag=learned?{hash:reportHash(learned),side:learnedSide}:null
-  const dir=resolve(o.out??join(dataDir(),runName(a,b,level,tag)))
-  const {libA,libB,file}=prepare({a,b,level,dir,learned:tag})
+  const dir=resolve(o.out??join(dataDir(),runName(a,b,level,tag,explore)))
+  const {libA,libB,file}=prepare({a,b,level,dir,learned:tag,explore})
   const seeds=Array.from({length:games},(_,i)=>seed+i)
   console.log('Self-play:',a.name,'kontra',b.name,'• poziom',LEVELS[level].name,'• ziarna',seed+'…'+(seed+games-1),'• wątki',threads,'• linie w bibliotece',libA.length+(b===a?'':' / '+libB.length))
   console.log('Plik:',file)
   const start=Date.now(),tty=process.stderr.isTTY
   let shown=0,lastLine=0
   if(learned)console.log('Raport learned:',o.learned,'• strona',learnedSide,'•',tag.hash)
-  const run=runGames({a,b,libA,libB,level,seeds,threads,file,learned,learnedSide,onResult({done,total}){
+  if(explore)console.log('Eksploracja: p',explore.p,'• spośród',explore.n,'najlepszych linii w pierwszej własnej turze')
+  const run=runGames({a,b,libA,libB,level,seeds,threads,file,learned,learnedSide,explore,onResult({done,total}){
     const s=(Date.now()-start)/1000,rate=done/s*60,eta=(total-done)/(done/s)
     const bar='#'.repeat(Math.round(done/total*30)).padEnd(30,'.')
     const text='['+bar+'] '+done+'/'+total+' ('+(100*done/total).toFixed(1)+'%) • '+rate.toFixed(1)+' gier/min • ETA '+clock(eta)
