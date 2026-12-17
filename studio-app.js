@@ -705,6 +705,10 @@ async function readFile(file){
 $('import').onclick=importBox
 window.addEventListener('dragover',e=>e.preventDefault())
 window.addEventListener('drop',e=>{e.preventDefault();if(!worker)readFile(e.dataTransfer.files[0])})
+// Silnik startuje jako zwykły (klasyczny) worker: Chromium nie uruchamia workera-modułu z adresu blob: na stronie otwartej z pliku (file://).
+// Pakiet ma await na najwyższym poziomie (start WASM), więc owijamy go w funkcję async; błąd startu wraca jako zdarzenie error workera.
+const ENGINE_WRAP=['(async function(){"use strict";\n','\n}).call(undefined).catch(e=>setTimeout(()=>{throw e}))']
+const engineUrl=()=>URL.createObjectURL(new Blob([ENGINE_WRAP[0],Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0)),ENGINE_WRAP[1]],{type:'text/javascript'}))
 function session(text,onparsed,ondata){
   worker?.terminate()
   const pool=new Set()
@@ -723,8 +727,8 @@ function session(text,onparsed,ondata){
   }
   function spawn(){
     try{
-      if(!url)url=URL.createObjectURL(new Blob([Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0))],{type:'text/javascript'}))
-      const w=new Worker(url,{type:'module'})
+      if(!url)url=engineUrl()
+      const w=new Worker(url)
       pool.add(w)
       w.onerror=e=>{if(worker===group)fail('Błąd silnika. Spróbuj zmniejszyć liczbę wątków. '+(e.message||''))}
       w.onmessage=({data:m})=>{

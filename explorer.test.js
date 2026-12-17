@@ -747,3 +747,48 @@ test('Strona studio: skrypt aplikacji w studio.html kompiluje się jako zwykły 
   assert.match(js,/function fieldKeys\(/)
   assert.doesNotThrow(()=>new PageScript(js))
 })
+// Strona otwarta z pliku (file://): Chromium nie uruchamia workera-modułu z adresu blob:, więc strona startuje silnik jako zwykły worker
+// (pakiet owinięty przez ENGINE_WRAP). Test bierze pakiet i dane ze zbudowanego studio.html i uruchamia go w wątku jako skrypt, nie moduł.
+import {Worker as Thread} from 'node:worker_threads'
+test('Strona studio z pliku: silnik startuje jako zwykły worker i Trening z AI dochodzi do drugiej tury obu stron',async()=>{
+  const html=readFileSync('studio.html','utf8'),at=html.lastIndexOf('<script>')
+  const js=html.slice(at+8,html.indexOf('</script>',at))
+  assert.doesNotMatch(js,/type:\s*'module'/)
+  const wrap=new Function('return '+js.match(/const ENGINE_WRAP=(\[.*\])\n/)[1])()
+  const data=id=>html.match(new RegExp('<script id="'+id+'" type="application/octet-stream">([^<]*)</script>'))[1]
+  const source=wrap[0]+Buffer.from(data('bundle'),'base64').toString('utf8')+wrap[1]
+  assert.doesNotThrow(()=>new PageScript(source))
+  const thread=new Thread(`const {parentPort,workerData}=require('node:worker_threads'),vm=require('node:vm')
+globalThis.self=globalThis
+globalThis.postMessage=m=>parentPort.postMessage(m)
+parentPort.on('message',data=>self.onmessage({data}))
+vm.runInThisContext(workerData)`,{eval:true,workerData:source})
+  const queue=[]
+  let failure=null,wake=null
+  thread.on('message',m=>{if(m.type!=='progress'&&m.type!=='trainPlan'){queue.push(m);wake?.()}})
+  thread.on('error',e=>{failure=e;wake?.()})
+  const ask=async message=>{
+    if(message)thread.postMessage(message)
+    while(!queue.length&&!failure)await new Promise(r=>{wake=r})
+    if(failure)throw failure
+    const m=queue.shift()
+    if(m.type==='error')throw Error(m.message)
+    return m
+  }
+  try{
+    assert.equal((await ask()).type,'loaded')
+    assert.equal((await ask({type:'init',payload:data('payload')})).type,'ready')
+    assert.equal((await ask({type:'parse',ydk:raw})).type,'parsed')
+    let m=await ask({type:'train',op:'start',seed:3,player:readFileSync('toon.ydk','utf8'),library:[],first:'ai',level:'fast'})
+    assert.equal(m.type,'train')
+    assert.equal(m.info.first,'ai')
+    for(let n=0;n<600&&m.info.turn<5&&!['handed','unsupported'].includes(m.state.status);n++){
+      const s=m.state,pick=s.status==='reaction'&&(s.options.find(o=>o.pass)??s.options.find(o=>/Zakończ/.test(o.label))??s.options[0])
+      m=await ask(pick?{type:'train',op:'answer',id:pick.id}:{type:'train',op:'step'})
+      assert.equal(m.state.issue??null,null)
+    }
+    // Tury 1 i 3 gra AI, 2 i 4 gracz; gra nie skończyła się błędem silnika.
+    assert.ok(m.info.turn>=5||m.info.end==='win',JSON.stringify(m.info))
+    assert.ok(m.log.some(e=>!e.rival&&e.turn===3),'tura 3 AI w przebiegu')
+  }finally{await thread.terminate()}
+})

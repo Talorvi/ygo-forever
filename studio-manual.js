@@ -23,8 +23,8 @@ function ownCall(message){
      return ownEngine.w.postMessage(message)
    }
    try{
-     const url=URL.createObjectURL(new Blob([Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0))],{type:'text/javascript'}))
-     const e=ownEngine={deck:owner,url,w:new Worker(url,{type:'module'}),ready:false,pending:{resolve,reject}}
+     const url=engineUrl()
+     const e=ownEngine={deck:owner,url,w:new Worker(url),ready:false,pending:{resolve,reject}}
      const settle=(fn,value)=>{
        const p=e.pending
        e.pending=null

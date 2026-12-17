@@ -405,8 +405,8 @@ function fillNotes(lines,done){
    else if(deck===owner&&!$('modal').open&&['Odtwarzacz','Drzewo','Trening'].includes(tab))content()
  }
  try{
-   url=URL.createObjectURL(new Blob([Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0))],{type:'text/javascript'}))
-   w=new Worker(url,{type:'module'})
+   url=engineUrl()
+   w=new Worker(url)
    w.onerror=()=>finish(false)
    w.onmessage=({data:m})=>{
      if(m.type==='error')return finish(false)
