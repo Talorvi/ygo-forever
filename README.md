@@ -103,10 +103,16 @@ Solver nie zawsze sam znajdzie długie combo, które znasz, bo kilka wczesnych w
 Ograniczenia:
 
 - Opisów combo zwykłym tekstem aplikacja nie czyta. Import przyjmuje tylko plik JSON z eksportu.
-- Dostępne są te same decyzje co w liniach solvera: Main Phase 1 pierwszej tury i jej End Phase (bez Battle Phase i bez tury rywala), bez zakrywania potworów, z uproszczonym wyborem strefy i pozycji, do 48 kombinacji przy wyborze kilku kart, do 512 decyzji w linii.
+- Dostępne są te same decyzje co w liniach solvera: Main Phase 1 pierwszej tury i jej End Phase (bez Battle Phase i bez tury rywala), bez zakrywania potworów, z uproszczonym wyborem strefy i pozycji, do 512 decyzji w linii. Przy wyborze kilku kart lista opcji ma najwyżej 48 zestawów; gdy jest ich więcej (np. „wyślij 3 karty z 24”), pod listą jest pole „Inny zestaw zaznacz tutaj karta po karcie” gdy kandydatów jest najwyżej 29. Taki zestaw zapisuje się w picks jako liczba ujemna (minus maska bitowa indeksów kart), jak deklaracja nazwy; solver widzi nadal pierwsze 48 zestawów.
 - Przykładowa talia Toon Tri-Brigade jest tylko do odczytu, więc linie ręczne trafiają do jej kopii „… • własne combo” razem z liniami solvera z tego samego otwarcia.
 - Ranking w zakładce „Nauka” powstaje w kolejce. Zadanie „Ranking linii” dołącza automatycznie do 12 linii ręcznych wybranej talii; do istniejącego rankingu linia nie jest dopisywana. Dla rąk 3–5 kart ranking liczy szansę na całą rękę, a filtry „Solo” i „Pary” ich nie obejmują. Porównanie z polami solo dotyczy tylko par.
 - „Szukaj wariantów” działa w przeglądarce (także w aplikacji z kolejką), nie jako zadanie kolejki. Ocena pola to szacunek z tekstu kart, a mały budżet sprawdza tylko decyzje najbliżej końca linii.
+
+### Przykład: talia Memento i comba z poradnika
+
+`memento.ydk` to Sample Decklist z poradnika „Introduction to Mementotlan” (Biggstarr, https://www.masterduelmeta.com/articles/guides/memento-biggstarr, Master Duel, aktualizacja 13.04.2025) dostosowana do listy TCG: bez kart zakazanych w TCG (Maxx "C", Called by the Grave, Crossout Designator, Cross-Sheep, Apollousa, Predaplant Verte Anaconda), z 1 Droll & Lock Bird zamiast 3; w ich miejsce karty wymienione w poradniku (trzecie Mulcharmy Fuwalos i Goblin Biker Grand Breakout, One for One, Effect Veiler, Mementotlan Fracture Dance, Linkuriboh). 40 Main, 13 Extra.
+
+`memento-combos.json` to lista do importu we „Własnym combo” (wybierz talię Memento, „Wczytaj listę combo lub jedną linię”). Ma 10 linii z zakładek „Combos” poradnika, poprowadzonych w silniku krok po kroku na tej talii: Angwitch, Tatsunoo, Goblin, Anti-Bystials (Dark Blade), Mulcharmy Purulia ×2, Mulcharmy Fuwalos, Mulcharmy Meowls ×2 i Droll. Źródło jest w pierwszej notatce każdej linii. Handtrapy rywala z nazw zakładek nie są grane (linie solo). Tatsunoo pomija Cross-Sheep i Apollousę, Angwitch kończy na Linkuriboh + S:P zamiast Apollousy. Brak linii, w których Cross-Sheep jest w środku combo (Angwitch „Extending”, Mace+Name, Sheep+Name, Droll z Bone Party), linii wymagającej Bystiala rywala i zakładki Engraver (odsyła do zewnętrznego arkusza). Pola linii mają 1–3 interakcje; solver 1.3 z budżetem 12 na otwarciach solo tej talii dochodzi najwyżej do 2.
 
 ### Animacje ruchu kart
 
