@@ -9,7 +9,7 @@
 </header>
 <div id="layout">
 <aside>
-<div class="row"><label for="decks">TALIA</label><button id="manage" class="plain">Zarządzaj</button></div>
+<div class="row"><label for="decks">TALIA</label><span class="flex"><button id="editDeck" class="plain" title="Otwiera wybraną talię w edytorze talii">Edytuj</button><button id="manage" class="plain">Zarządzaj</button></span></div>
 <select id="decks"></select><div class="row"><div id="deckinfo" class="muted"></div><button id="art" class="plain">Obrazki kart</button></div>
 <input type="search" id="query" placeholder="Szukaj karty lub celu…" aria-label="Szukaj w liniach">
 <div id="filters" class="flex"></div>
@@ -29,6 +29,7 @@
 <script id="links" type="application/json">/*LINKS*/</script>
 <script id="bundle" type="application/octet-stream">/*WORKER*/</script>
 <script id="payload" type="application/octet-stream">/*PAYLOAD*/</script>
+<script id="lflist" type="text/plain">/*LFLIST*/</script>
 <script id="sample" type="text/plain">/*SAMPLE*/</script>
 <script id="presetIndex" type="application/json">/*PRESETINDEX*/</script>
 <script id="presets" type="application/octet-stream">/*PRESETS*/</script>

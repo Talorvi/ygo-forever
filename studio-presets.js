@@ -22,7 +22,8 @@ function presetTiles(parent,heading=true){
  const grid=el(parent,'div',null,'presets')
  for(const p of items){
   const have=presetHome(p.id)
-  const b=button(grid,'',()=>presetOpen(p.id),'preset')
+  const cell=el(grid,'div',null,'presetcell')
+  const b=button(cell,'',()=>presetOpen(p.id),'preset')
   el(b,'b',p.name)
   el(b,'small',[p.style,'zalecana metoda: '+presetMethod(p)].filter(Boolean).join(' · '),'muted')
   el(b,'span',p.description)
@@ -32,6 +33,7 @@ function presetTiles(parent,heading=true){
   else el(facts,'small','Linie solvera • '+p.lines,'chip')
   if(have)el(facts,'small','W bibliotece','chip')
   b.title=(p.source?p.source+'\n':'')+'Plik '+p.file
+  button(cell,'Edytuj kopię',()=>editorPreset(p.id),'plain').title='Otwiera kopię talii „'+p.name+'” w edytorze talii; talia wbudowana się nie zmienia'
  }
 }
 function presetBox(){modal('Talie wbudowane');presetTiles(c,false)}

@@ -60,9 +60,10 @@ export function edState(deck,{header=null,title=''}={}){
 export function edDirty(s){return edSnap(s.deck)!==s.saved||s.title!==s.savedTitle}
 export function edMarkSaved(s){s.saved=edSnap(s.deck);s.savedTitle=s.title}
 const ED_HISTORY=200
+// Krok historii to para [talia, nagłówek YDK]: cofnięcie importu przywraca też poprzedni nagłówek.
 function edCommit(s,next){
  if(edSnap(next)===edSnap(s.deck))return false
- s.past.push(s.deck)
+ s.past.push([s.deck,s.header])
  if(s.past.length>ED_HISTORY)s.past.shift()
  s.future=[]
  s.deck=next
@@ -70,12 +71,12 @@ function edCommit(s,next){
 }
 export function edUndo(s){
  if(!s.past.length)return false
- s.future.push(s.deck);s.deck=s.past.pop()
+ s.future.push([s.deck,s.header]);[s.deck,s.header]=s.past.pop()
  return true
 }
 export function edRedo(s){
  if(!s.future.length)return false
- s.past.push(s.deck);s.deck=s.future.pop()
+ s.past.push([s.deck,s.header]);[s.deck,s.header]=s.future.pop()
  return true
 }
 // Liczba kopii karty (wszystkie grafiki tej samej karty razem) w Main + Extra + Side.

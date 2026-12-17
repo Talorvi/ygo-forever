@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {Script as PageScript} from 'node:vm'
 import {ids,card,tcgIssue,tcgProblems,format,parse} from './cards.js'
 import {presetManifest,presetLoad} from './presets.js'
 import {unpackLine} from './preset-data.js'
@@ -220,7 +222,8 @@ test('Edytor: import i eksport YDK w obie strony, nagłówek „#created by” z
  // import do edytora: stara talia zostaje w historii cofania
  const e=forty(),before=JSON.stringify(e.deck)
  assert.equal(edReplace(e,odd.deck,odd.header),true);assert.deepEqual(e.deck,odd.deck);assert.equal(e.header,'#Created by  Ktoś')
- assert.equal(edUndo(e),true);assert.equal(JSON.stringify(e.deck),before)
+ assert.equal(edUndo(e),true);assert.equal(JSON.stringify(e.deck),before);assert.equal(e.header,null)
+ assert.equal(edRedo(e),true);assert.deepEqual(e.deck,odd.deck);assert.equal(e.header,'#Created by  Ktoś')
  assert.equal(edFileName(' Memento: test / 1 '),'Memento test 1.ydk');assert.equal(edFileName(''),'talia.ydk')
 })
 test('Wyszukiwarka: cała baza w indeksie, wyniki stronicowane, bez żetonów i powtórzeń',()=>{
@@ -396,4 +399,25 @@ test('Moduł edytora wchodzi do strony: bez importów, bez DOM i bez zegara',()=
  assert.equal(/\b(document|window|localStorage|Date\.now|performance\.now|Math\.random|require)\b/.test(src),false)
  // studio-build.js zamienia tylko „export function” i „export const”
  assert.deepEqual(src.match(/^export (?!function |const )/gm),null)
+})
+test('Strona zawiera edytor talii: skrypt kompiluje się, lista TCG i baza kart w stronie dają te same limity i tę samą pulę',()=>{
+ const html=readFileSync('studio.html','utf8')
+ const at=html.lastIndexOf('<script>'),js=html.slice(at+8,html.indexOf('</script>',at))
+ for(const name of ['editorView','editorOpen','editorPreset','editorSave','editorDrag','edSearch','edProblems','edRefit','edYdkText'])assert.match(js,new RegExp('function '+name+'\\('),name)
+ assert.equal(/^\s*(import|export)\b/m.test(js),false)
+ assert.doesNotThrow(()=>new PageScript(js))
+ assert.match(js,/'Test talii',ED_TAB/);assert.match(html,/<button id="editDeck"/)
+ // lista TCG ze strony
+ const embedded=html.match(/<script id="lflist" type="text\/plain">([^<]*)<\/script>/)[1]
+ const payload=JSON.parse(gunzipSync(Buffer.from(html.match(/<script id="payload" type="application\/octet-stream">([^<]*)<\/script>/)[1],'base64')))
+ const page=edPool(payload.db,embedded)
+ assert.equal(page.format,format)
+ assert.equal(Object.keys(payload.db).length,Object.keys(db).length)
+ for(const id of Object.keys(db)){
+  assert.equal(page.limit(id),pool.limit(id),id)
+  assert.equal(page.issue(id),tcgIssue(Number(id)),id)
+ }
+ // archetypy do filtra są w pakiecie strony
+ assert.ok(edSetNames(payload.scripts['archetype_setcode_constants.lua']).some(s=>s.name==='Memento'))
+ assert.equal(edIndex(page,edSetNames(payload.scripts['archetype_setcode_constants.lua'])).size,index.size)
 })
