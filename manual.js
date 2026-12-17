@@ -1,6 +1,6 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout,burnTracker} from './decisions.js'
+import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout,burnTracker,cardSetCut} from './decisions.js'
 import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
@@ -89,7 +89,7 @@ export function manualState(deck,hand,picks=[],end=null){
    if(index===undefined&&!idle&&!declare&&options.length===1&&n<MANUAL_STEPS)index=0
    if(index!==undefined){
      const turn=end===n,step=optionAtEnd(m,options,index,turn)
-     if(!step)throw Error(turn?'Decyzja '+(n+1)+': w tym miejscu nie można zakończyć tury.':index<0?'Decyzja '+(n+1)+': tej nazwy karty nie można tu zadeklarować.':'Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
+     if(!step)throw Error(turn?'Decyzja '+(n+1)+': w tym miejscu nie można zakończyć tury.':index<0?'Decyzja '+(n+1)+(m.type===M.SELECT_CARD?': tego zestawu kart nie można tu wybrać.':': tej nazwy karty nie można tu zadeklarować.'):'Decyzja '+(n+1)+' nie ma opcji nr '+(index+1)+'.')
      // forced: jedyna możliwość; stage: numer swobodnej decyzji, od której liczy się etap linii.
      // end: krok przejścia do End Phase; late: decyzja w End Phase.
      trail.push({label:step.label,note:turn?null:track.decide(m,step),forced:!idle&&!declare&&options.length===1,idle,stage:stages,...(m.player?{rival:true}:{}),...(turn?{end:true}:{}),...(late?{late:true}:{})})
@@ -111,6 +111,8 @@ export function manualState(deck,hand,picks=[],end=null){
      toEnd:end==null&&!issue&&stages>0&&canTurn(m)?options.length:null,
      // Deklaracja nazwy: filtr silnika dla wyszukiwarki i jawne karty drugiej strony jako skróty.
      ...(declare&&!issue?{declare:{opcodes:m.opcodes.map(String),seen:declareSeen(m,seenCounts(snapshot(1)))}}:{}),
+     // Lista zestawów kart obcięta do SUM_OPTIONS: karty do wyboru po kolei (zapis: cardSetPick z decisions.js).
+     ...(!issue&&cardSetCut(m)?{cardSet:{min:m.min,max:m.max,cards:m.selects.map(c=>[c.code,c.location,c.sequence,c.controller])}}:{}),
      options:issue?[]:options.map((c,index)=>({index,label:placeAbout(m,c)?.join(' · ')??c.label,note:track.preview(m,c),cards:optionCards(m,c.response)}))}
  },{onMessages:(ms,snapshot)=>{track.feed(ms);motion.feed(ms);burn.feed(ms,snapshot)},...(end!=null?{stopOnTurn:1}:{})})
  if(!frame&&burn.won)frame={...burn.won,m:[],s:[],x:[],d:0},prompt={type:null,idle:false,over:true,win:true,title:'Zwycięstwo w turze 1 • LP rywala 0',min:null,max:null,toEnd:null,options:[]}

@@ -53,8 +53,22 @@ function sumChoices(m,make){
   }
   return out
 }
-// Opcja z zapisu linii: indeks z choices() albo, przy deklaracji nazwy, minus kod karty (declare.js).
-export const optionAt=(m,options,pick)=>pick<0?(m.player?undefined:declareStep(m,-pick)??undefined):options[pick]
+// Wybór kart (SELECT_CARD) spoza pierwszych SUM_OPTIONS zestawów: tylko w liniach ręcznych. Solver widzi dalej tę samą listę.
+// W zapisie linii (picks) to minus maska bitowa indeksów kart, więc mieści się w zakresie pickOk przy najwyżej CARD_SET_MAX kartach.
+export const CARD_SET_MAX=29
+const groupCount=(n,lo,hi)=>{let all=0;for(let k=lo;k<=Math.min(hi,n);k++){let c=1;for(let i=0;i<k;i++)c=c*(n-i)/(i+1);all+=Math.round(c)}return all}
+// Czy lista choices() dla SELECT_CARD gracza pomija część zestawów (wtedy „Własne combo” pozwala wybrać karty po kolei).
+export const cardSetCut=m=>m.type===M.SELECT_CARD&&!m.player&&m.selects.length<=CARD_SET_MAX&&groupCount(m.selects.length,m.min,m.max)>SUM_OPTIONS
+export function cardSetStep(m,indicies){
+  if(m.type!==M.SELECT_CARD||m.player||!Array.isArray(indicies))return null
+  const list=[...new Set(indicies)].sort((a,b)=>a-b)
+  if(list.length!==indicies.length||list.length<m.min||list.length>m.max||list.some(i=>!Number.isInteger(i)||i<0||i>=Math.min(m.selects.length,CARD_SET_MAX)))return null
+  return {label:'Wybierz · '+(list.map(i=>name(m.selects[i].code)).join(' + ')||'pomiń'),response:{type:R.SELECT_CARD,indicies:list}}
+}
+export const cardSetPick=indicies=>-indicies.reduce((mask,i)=>mask+2**i,0)
+const maskIndices=mask=>{const out=[];for(let i=0;i<CARD_SET_MAX;i++)if(Math.floor(mask/2**i)%2)out.push(i);return mask<2**CARD_SET_MAX?out:null}
+// Opcja z zapisu linii: indeks z choices() albo minus: przy deklaracji nazwy kod karty (declare.js), przy wyborze kart maska.
+export const optionAt=(m,options,pick)=>pick<0?(m.player?undefined:(m.type===M.SELECT_CARD?cardSetStep(m,maskIndices(-pick)):declareStep(m,-pick))??undefined):options[pick]
 // Linie „do końca tury”: przejście z Main Phase do End Phase jako krok linii. Nie ma go na liście choices(),
 // więc zwykłe linie i ich zapisy się nie zmieniają; w zapisie (picks) to indeks o jeden większy niż ostatnia opcja.
 // Linia z polem `end` (indeks tego kroku) kończy się wraz z turą, a jej pole to stan po End Phase.
@@ -158,10 +172,12 @@ export function choices(m,deck,want){
       return [...(m.can_finish?[make('Zatwierdź',{index:null})]:[]),...pick(m.select_cards,'Wybierz')]
     case M.SELECT_CARD:{
       const out=[]
+      // Zestaw z zapisu linii ręcznej spoza listy dołącza na końcu (jak zadeklarowana nazwa).
+      const withSet=list=>{const extra=want?.response?.indicies&&cardSetStep(m,want.response.indicies);if(extra&&!list.some(c=>equal(c,extra)))list.push(extra);return list}
       for(let k=m.min;k<=Math.min(m.max,m.selects.length);k++){
         for(const indicies of groups(m.selects.length,k)){
           out.push(make('Wybierz · '+(indicies.map(i=>name(m.selects[i].code)).join(' + ')||'pomiń'),{indicies}))
-          if(out.length>=48) return out
+          if(out.length>=48) return withSet(out)
         }
       }
       return out

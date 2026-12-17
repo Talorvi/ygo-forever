@@ -4118,7 +4118,30 @@ function sumChoices(m2, make) {
   }
   return out;
 }
-var optionAt = (m2, options, pick) => pick < 0 ? m2.player ? void 0 : declareStep(m2, -pick) ?? void 0 : options[pick];
+var CARD_SET_MAX = 29;
+var groupCount = (n2, lo, hi) => {
+  let all2 = 0;
+  for (let k = lo; k <= Math.min(hi, n2); k++) {
+    let c = 1;
+    for (let i = 0; i < k; i++) c = c * (n2 - i) / (i + 1);
+    all2 += Math.round(c);
+  }
+  return all2;
+};
+var cardSetCut = (m2) => m2.type === z.SELECT_CARD && !m2.player && m2.selects.length <= CARD_SET_MAX && groupCount(m2.selects.length, m2.min, m2.max) > SUM_OPTIONS;
+function cardSetStep(m2, indicies) {
+  if (m2.type !== z.SELECT_CARD || m2.player || !Array.isArray(indicies)) return null;
+  const list2 = [...new Set(indicies)].sort((a, b2) => a - b2);
+  if (list2.length !== indicies.length || list2.length < m2.min || list2.length > m2.max || list2.some((i) => !Number.isInteger(i) || i < 0 || i >= Math.min(m2.selects.length, CARD_SET_MAX))) return null;
+  return { label: "Wybierz \xB7 " + (list2.map((i) => name(m2.selects[i].code)).join(" + ") || "pomi\u0144"), response: { type: Z.SELECT_CARD, indicies: list2 } };
+}
+var cardSetPick = (indicies) => -indicies.reduce((mask, i) => mask + 2 ** i, 0);
+var maskIndices = (mask) => {
+  const out = [];
+  for (let i = 0; i < CARD_SET_MAX; i++) if (Math.floor(mask / 2 ** i) % 2) out.push(i);
+  return mask < 2 ** CARD_SET_MAX ? out : null;
+};
+var optionAt = (m2, options, pick) => pick < 0 ? m2.player ? void 0 : (m2.type === z.SELECT_CARD ? cardSetStep(m2, maskIndices(-pick)) : declareStep(m2, -pick)) ?? void 0 : options[pick];
 var END_STEP = { label: "Zako\u0144cz tur\u0119 (End Phase)", response: { type: Z.SELECT_IDLECMD, action: 7, index: null } };
 var canEnd = (m2) => m2.type === z.SELECT_IDLECMD && m2.player === 0 && !!m2.to_ep;
 var optionAtEnd = (m2, options, pick, isEnd) => isEnd ? canEnd(m2) && pick === options.length ? END_STEP : void 0 : optionAt(m2, options, pick);
@@ -4209,10 +4232,15 @@ function choices(m2, deck, want) {
       return [...m2.can_finish ? [make("Zatwierd\u017A", { index: null })] : [], ...pick(m2.select_cards, "Wybierz")];
     case z.SELECT_CARD: {
       const out = [];
+      const withSet = (list2) => {
+        const extra = want?.response?.indicies && cardSetStep(m2, want.response.indicies);
+        if (extra && !list2.some((c) => equal(c, extra))) list2.push(extra);
+        return list2;
+      };
       for (let k = m2.min; k <= Math.min(m2.max, m2.selects.length); k++) {
         for (const indicies of groups(m2.selects.length, k)) {
           out.push(make("Wybierz \xB7 " + (indicies.map((i) => name(m2.selects[i].code)).join(" + ") || "pomi\u0144"), { indicies }));
-          if (out.length >= 48) return out;
+          if (out.length >= 48) return withSet(out);
         }
       }
       return out;
@@ -4515,7 +4543,7 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
             cut++;
             return;
           }
-          const available = choices(m2, deck);
+          const available = choices(m2, deck, m2.type === z.SELECT_CARD ? prefix[steps.length] : void 0);
           if (available.cut) issues.add(cutIssue(m2));
           if (!available.length) {
             if (m2.type !== z.SELECT_IDLECMD) issues.add("Brak obs\u0142ugi: " + (z[m2.type] ?? m2.type));
@@ -4786,7 +4814,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         }
         const later = rival && tracker2.turn >= 2;
         const room = endAt < 0 ? depth : depth + END_DEPTH * (later ? 2 : 1);
-        const listed = steps.length < room ? battle2 ? lineChoices(m2, deck) : choices(m2, deck) : [];
+        const listed = steps.length < room ? battle2 ? lineChoices(m2, deck) : choices(m2, deck, m2.type === z.SELECT_CARD ? prefix2[steps.length] : void 0) : [];
         if (listed.cut) issues.add(cutIssue(m2));
         const available = rival && idle2 && endAt < 0 && listed.length && canExit(m2) ? [...listed, exit] : listed;
         if (idle2 && active) {
@@ -5812,7 +5840,7 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
     }
     const pick = opts.findIndex((c) => equal(c, step));
     if (pick < 0) throw Error("Rozbie\u017Cno\u015B\u0107 decyzji " + pos);
-    picks.push(m2.type === z.ANNOUNCE_CARD && pick > 0 ? -step.response.card : pick);
+    picks.push(m2.type === z.ANNOUNCE_CARD && pick > 0 ? -step.response.card : m2.type === z.SELECT_CARD && pick >= SUM_OPTIONS ? cardSetPick(step.response.indicies) : pick);
     onChoice?.(m2, step);
     const note = track.decide(m2, step);
     const f = frames.at(-1);
@@ -7021,7 +7049,7 @@ function manualState(deck, hand, picks = [], end = null) {
     if (index2 === void 0 && !idle2 && !declare && options.length === 1 && n2 < MANUAL_STEPS) index2 = 0;
     if (index2 !== void 0) {
       const turn = end === n2, step = optionAtEnd(m2, options, index2, turn);
-      if (!step) throw Error(turn ? "Decyzja " + (n2 + 1) + ": w tym miejscu nie mo\u017Cna zako\u0144czy\u0107 tury." : index2 < 0 ? "Decyzja " + (n2 + 1) + ": tej nazwy karty nie mo\u017Cna tu zadeklarowa\u0107." : "Decyzja " + (n2 + 1) + " nie ma opcji nr " + (index2 + 1) + ".");
+      if (!step) throw Error(turn ? "Decyzja " + (n2 + 1) + ": w tym miejscu nie mo\u017Cna zako\u0144czy\u0107 tury." : index2 < 0 ? "Decyzja " + (n2 + 1) + (m2.type === z.SELECT_CARD ? ": tego zestawu kart nie mo\u017Cna tu wybra\u0107." : ": tej nazwy karty nie mo\u017Cna tu zadeklarowa\u0107.") : "Decyzja " + (n2 + 1) + " nie ma opcji nr " + (index2 + 1) + ".");
       trail.push({ label: step.label, note: turn ? null : track.decide(m2, step), forced: !idle2 && !declare && options.length === 1, idle: idle2, stage: stages, ...m2.player ? { rival: true } : {}, ...turn ? { end: true } : {}, ...late ? { late: true } : {} });
       if (idle2) stages++;
       if (idle2 || declare || options.length !== 1) motion.reset();
@@ -7042,6 +7070,8 @@ function manualState(deck, hand, picks = [], end = null) {
       toEnd: end == null && !issue && stages > 0 && canEnd(m2) ? options.length : null,
       // Deklaracja nazwy: filtr silnika dla wyszukiwarki i jawne karty drugiej strony jako skróty.
       ...declare && !issue ? { declare: { opcodes: m2.opcodes.map(String), seen: declareSeen(m2, seenCounts(snapshot(1))) } } : {},
+      // Lista zestawów kart obcięta do SUM_OPTIONS: karty do wyboru po kolei (zapis: cardSetPick z decisions.js).
+      ...!issue && cardSetCut(m2) ? { cardSet: { min: m2.min, max: m2.max, cards: m2.selects.map((c) => [c.code, c.location, c.sequence, c.controller]) } } : {},
       options: issue ? [] : options.map((c, index3) => ({ index: index3, label: placeAbout(m2, c)?.join(" \xB7 ") ?? c.label, note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
     };
   }, { onMessages: (ms, snapshot) => {

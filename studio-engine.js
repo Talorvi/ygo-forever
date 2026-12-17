@@ -1,5 +1,5 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
-import {lineChoices,equal,optionAtLine,END_STEP,canEnd,BP_STEP,canBattle,burnTracker} from './decisions.js'
+import {lineChoices,equal,optionAtLine,END_STEP,canEnd,BP_STEP,canBattle,burnTracker,SUM_OPTIONS,cardSetPick} from './decisions.js'
 import {runnerFor} from './battle.js'
 import {rivalTracker,rivalField,rivalSummary} from './rival.js'
 import {card} from './cards.js'
@@ -81,7 +81,8 @@ export function lesson(deck,opening,line,settings={},onChoice){
     const pick=opts.findIndex(c=>equal(c,step))
     if(pick<0)throw Error('Rozbieżność decyzji '+pos)
     // Nazwa zadeklarowana spoza opcji domyślnej zapisuje się kodem karty (minus kod), nie indeksem.
-    picks.push(m.type===M.ANNOUNCE_CARD&&pick>0?-step.response.card:pick)
+    // Zestaw kart spoza listy (dołączony po SUM_OPTIONS opcjach) zapisuje się maską (cardSetPick).
+    picks.push(m.type===M.ANNOUNCE_CARD&&pick>0?-step.response.card:m.type===M.SELECT_CARD&&pick>=SUM_OPTIONS?cardSetPick(step.response.indicies):pick)
     onChoice?.(m,step)
     const note=track.decide(m,step)
     const f=frames.at(-1)

@@ -110,7 +110,7 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
             seen.add(fingerprint(line))
           }
           if(steps.length>=depth){cut++;return}
-          const available=choices(m,deck)
+          const available=choices(m,deck,m.type===M.SELECT_CARD?prefix[steps.length]:undefined)
           if(available.cut)issues.add(cutIssue(m))
           if(!available.length){
             if(m.type!==M.SELECT_IDLECMD)issues.add('Brak obsługi: '+(M[m.type]??m.type))
@@ -423,7 +423,8 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         // rival: tura rywala ma własny zapas END_DEPTH decyzji.
         const later=rival&&tracker.turn>=2
         const room=endAt<0?depth:depth+END_DEPTH*(later?2:1)
-        const listed=steps.length<room?(battle?lineChoices(m,deck):choices(m,deck)):[]
+        // Linia-ziarno z wyborem kart spoza listy (zapis ręczny): ten zestaw dołącza do opcji, reszta listy bez zmian.
+        const listed=steps.length<room?(battle?lineChoices(m,deck):choices(m,deck,m.type===M.SELECT_CARD?prefix[steps.length]:undefined)):[]
         if(listed.cut)issues.add(cutIssue(m))
         // rival: koniec tury jako jedna z opcji Main Phase 1 (gałąź), póki są inne zagrania.
         const available=rival&&idle&&endAt<0&&listed.length&&canExit(m)?[...listed,exit]:listed

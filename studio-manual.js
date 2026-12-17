@@ -374,6 +374,7 @@ function ownEditor(){
    }
    declareBox(ask,d.opcodes,pick)
  }
+ if(s.prompt.cardSet)cardSetBox(ask,s.prompt.cardSet,list=>go([...s.picks,-list.reduce((mask,i)=>mask+2**i,0)]))
  if(s.issue)el(ask,'p',s.issue,'err')
  else if(s.win)el(ask,'p','LP rywala spadły do 0 (obrażenia '+s.damage+'): pojedynek jest wygrany. Zakończ linię, aby zapisać ją jako linię FTK, albo cofnij decyzję.')
  else if(s.over)el(ask,'p','End Phase jest rozegrana, zaczyna się tura rywala. Zakończ linię, aby zapisać ją z etapem End Phase, albo cofnij decyzję.')
@@ -470,6 +471,23 @@ function showVariants(source,r){
 // Deklaracja nazwy karty (Własne combo i Trening z AI): pole wyszukiwania po całej bazie. Worker zwraca tylko nazwy
 // dopuszczone przez filtr silnika (opcodes), więc każda podpowiedź jest legalną odpowiedzią. Fokus zostaje w polu,
 // strzałki chodzą po liście, Enter deklaruje, Escape czyści listę.
+// Lista zestawów kart obcięta (pierwsze 48): karty zaznaczane po kolei, zapis jako jeden zestaw.
+function cardSetBox(parent,set,onPick){
+ const box=el(parent,'div',null,'declare')
+ const need=set.min===set.max?String(set.min):set.min+'–'+set.max
+ el(box,'p','Lista powyżej pokazuje tylko pierwsze 48 zestawów. Inny zestaw zaznacz tutaj karta po karcie ('+need+').','muted')
+ const list=el(box,'div',null,'declarelist'),picked=new Set()
+ const ok=button(box,'',()=>onPick([...picked].sort((x,y)=>x-y)))
+ const sync=()=>{ok.textContent='Wybierz zaznaczone ('+picked.size+')';ok.disabled=picked.size<set.min||picked.size>set.max}
+ set.cards.forEach(([id,loc,seq,who],i)=>{
+   const row=el(list,'label',null,'declareopt'),tick=el(row,'input')
+   tick.type='checkbox'
+   tick.onchange=()=>{if(tick.checked)picked.add(i);else picked.delete(i);sync()}
+   thumbs(row,[id])
+   el(row,'span',nm(id)+' · '+(who?'rywal · ':'')+(OWN_ZONE[loc]||'strefa')+(loc&(4|8)?' nr '+(seq+1):''))
+ })
+ sync()
+}
 let declareSerial=0
 function declareBox(parent,opcodes,onPick){
  const box=el(parent,'div',null,'declare'),id='declare'+(++declareSerial)
