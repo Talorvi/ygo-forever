@@ -221,3 +221,16 @@ test('Animacje z notatek: oba materiały Link zbiegają się, także wybrany wcz
  assert.deepEqual(plan.beats.map(b=>b.label),['Link Summon'])
  assert.deepEqual(plan.beats[0].steps.filter(s=>s.k==='move'&&s.c!==LINK).map(s=>[s.c,s.how,s.via]).sort(),[[A,'material',{p:0,loc:4,seq:5}],[B,'material',{p:0,loc:4,seq:5}]])
 })
+test('Animacje z notatek: Fusion Summon efektem karty zbiera materiały z ręki i talii w strefie potwora',()=>{
+ const FUS=903,SPELL=921,A=911,B=912,lookup=id=>id===FUS?{type:0x41}:id===SPELL?{type:2}:{type:0x21}
+ const side=(m,hand,grave,extra,deck)=>({m,s:Array(6).fill(null),hand,grave,banished:[],extra,deck})
+ const m0=Array(7).fill(null),m1=m0.slice();m1[2]=[FUS,1]
+ const e=[SPELL,2,-1,1,1]
+ const notes=[{k:'a',c:SPELL,l:2},{k:'s',e,ids:[FUS],h:509},{k:'s',e,ids:[A],h:511},{k:'s',e,mv:[[B,1,16,2]],ids:[B],h:511}]
+ const plan=motionPlan({sides:[side(m0,[SPELL,A],[],[FUS],30)]},{sides:[side(m1,[],[SPELL,A,B],[],29)]},{notes,lookup})
+ assert.equal(plan.source,'notes')
+ const beat=plan.beats.find(b=>b.label==='Fusion Summon')
+ assert.ok(beat,JSON.stringify(plan.beats.map(b=>b.label)))
+ assert.deepEqual(beat.steps.filter(s=>s.k==='move'&&s.c!==FUS).map(s=>[s.c,s.from.loc,s.how,s.via]).sort(),[[A,2,'material',{p:0,loc:4,seq:2}],[B,1,'material',{p:0,loc:4,seq:2}]])
+ assert.ok(!plan.beats.some(b=>b.steps.some(s=>s.k==='target')))
+})

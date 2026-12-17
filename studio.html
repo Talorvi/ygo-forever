@@ -4738,6 +4738,31 @@ function motionFromDiff(before,after,{notes,lookup,bottom=0}){
    if(s&&motionField(s.to.loc)&&!(s.pos&10)){s.tint='summon';beat.steps.push({k:'summon',c:s.c,at:{p:s.to.p,loc:s.to.loc,seq:s.to.seq},how:'special'})}
    return
   }
+  // Przywołanie efektem karty (np. Fusion ze spella): wybór potwora z Extra Decku (509), potem wybory materiałów tego samego efektu
+  // (511 Fusion, 512 Synchro, 513 Xyz). Ruch materiałów silnik zgłasza po ostatnim wyborze, więc wcześniejsze mają tylko ids.
+  if(n.k==='s'&&n.h===509&&n.ids?.length===1&&n.e){
+   const kind=motionExtraKind(lookup?.(n.ids[0])?.type),same=JSON.stringify(n.e)
+   const s=kind&&free(x=>x.c===n.ids[0]&&x.from.loc===64&&motionField(x.to.loc))
+   const picks=[]
+   for(let i=j+1;i<list.length&&list[i]?.k==='s'&&JSON.stringify(list[i].e)===same&&[511,512,513].includes(list[i].h);i++)picks.push(i)
+   if(s&&picks.length){
+    const group=[],at={p:s.to.p,loc:s.to.loc,seq:s.to.seq}
+    for(const i of picks){
+     const m=list[i],ids=m.mv?.length?m.mv.map(mv=>mv[0]):m.ids||[]
+     for(const id of ids){
+      const mat=free(x=>!group.includes(x)&&x.c===id&&x.from.loc!==64&&!motionField(x.to.loc))
+      if(!mat)continue
+      if(mat.to.loc===128)mat.to.host=at
+      else{mat.via=at;if(mat.to.loc===16){mat.how='material';mat.tint='go'}}
+      group.push(mat)
+     }
+     taken.add(i)
+    }
+    s.how=kind;s.tint='summon'
+    push(j,[...group,s,{k:'summon',c:s.c,at,how:kind}],{label:motionLabel(kind,64,s.to.loc),at:s.to})
+    return
+   }
+  }
   if('sr'.includes(n.k)&&n.ids?.length){
    const group=[]
    for(const mv of n.mv||[]){
