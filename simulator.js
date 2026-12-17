@@ -31,10 +31,10 @@ function fits(hand,opening){
   }
   return true
 }
-// Własne i importowane linie gracza przed liniami solvera, potem ocena, potem linia używająca większej części ręki.
+// Ocena linii (własne combo i linie solvera na równi), potem linia używająca większej części ręki; pochodzenie rozstrzyga tylko pełny remis.
 function ranked(hand,library){
   return library.filter(l=>l?.picks?.length&&fits(hand,l.opening))
-    .sort((a,b)=>Number(isOwn(b))-Number(isOwn(a))||(b.score??0)-(a.score??0)||b.opening.length-a.opening.length)
+    .sort((a,b)=>(b.score??0)-(a.score??0)||b.opening.length-a.opening.length||Number(isOwn(b))-Number(isOwn(a)))
 }
 export function selectLine(hand,library){return ranked(hand,library)[0]}
 
@@ -376,7 +376,8 @@ const IDLE_TYPE=String(M.SELECT_IDLECMD),SIM_CHECKS=4,SEARCH_DEPTH=40,SEARCHES=2
 const WARY_WINDOWS=3,WARY_OFFERS=2,WARY_BAITS=2,WARY_LINES=2,WARY_EDGE=0.1
 // Budowanie pola: limit decyzji na turę, ile linii biblioteki AI porównuje w kopiach pojedynku na rundę, ile rund linii i przeszukiwań na turę,
 // głębokość rozgrywki przeszukiwania i różnica oceny, przy której linia gracza ma pierwszeństwo przed lepiej ocenioną linią solvera.
-const BUILD_DECISIONS=400,LINE_SIMS=6,LINE_ROUNDS=8,LINE_COMPILES=16,BUILD_SEARCHES=6,BUILD_DEPTH=160,OWN_EDGE=0.5,GAIN=0.1
+// OWN_EDGE: przewaga oceny, przy której linia gracza (własne combo) wygrywa z lepszą linią solvera; 0 = na równi, własne wygrywa tylko remis.
+const BUILD_DECISIONS=400,LINE_SIMS=6,LINE_ROUNDS=8,LINE_COMPILES=16,BUILD_SEARCHES=6,BUILD_DEPTH=160,OWN_EDGE=0,GAIN=0.1
 // Plan tury na całej ręce: jaka część limitu myślenia tury idzie na plan, jaka część tego czasu najwyżej na linie biblioteki i na cały łańcuch linii i przeszukiwań (ziarno),
 // ile rozgrywek ma przeszukiwanie (krotność budżetu poziomu), jego głębokość,
 // przy ilu własnych kartach na polu tura po pierwszej też zaczyna się od planu i ile kosztuje w ocenie jedna decyzja planu.
@@ -552,7 +553,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     const pool=library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&!tried.has(l))
       .map(l=>({l,fit:fits(hand,l.opening),share:l.opening.filter(id=>near.has(id)).length/Math.max(1,l.opening.length)}))
       .filter(x=>x.fit||x.share>0)
-      .sort((a,b)=>Number(isOwn(b.l))-Number(isOwn(a.l))||Number(b.fit)-Number(a.fit)||(b.l.score??0)-(a.l.score??0)||b.share-a.share).slice(0,12)
+      .sort((a,b)=>Number(b.fit)-Number(a.fit)||(b.l.score??0)-(a.l.score??0)||b.share-a.share||Number(isOwn(b.l))-Number(isOwn(a.l))).slice(0,12)
     // Przy jawnych interakcjach rywala kilka pasujących linii idzie do porównania najgorszego przypadku; inaczej pierwsza pasująca, jak dotąd.
     const watch=careful&&exposed(value),hits=[]
     for(const {l} of pool){
@@ -575,13 +576,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     return true
   }
   // Wybór linii po wartości pola. Kandydaci: linie biblioteki, których któraś czynność jest teraz legalna (pasujące do ręki najpierw, po ocenie
-  // z biblioteki, najwyżej dwie na to samo otwarcie i trzy własne). Każdą AI rozgrywa w kopii pojedynku i bierze tę, po której ocena pojedynku jest
-  // najwyższa; linia gracza wygrywa przy porównywalnej ocenie. Linia jest grana do miejsca, w którym ocena była najwyższa, a linia, która
+  // z biblioteki, najwyżej dwie na to samo otwarcie, osobno dla własnych combo i linii solvera). Każdą AI rozgrywa w kopii pojedynku i bierze tę,
+  // po której ocena pojedynku jest najwyższa, niezależnie od pochodzenia (własne combo wygrywa tylko pełny remis). Linia jest grana do miejsca, w którym ocena była najwyższa, a linia, która
   // nie poprawia bieżącego stanu, odpada na tę turę. Tak samo dobierane są kolejne linie dla pozostałych kart.
   const candidates=(hand,near)=>library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&!tried.has(l))
     .map(l=>({l,fit:fits(hand,l.opening),share:l.opening.filter(id=>near.has(id)).length/Math.max(1,l.opening.length)}))
     .filter(x=>x.fit||x.share>0)
-    .sort((a,b)=>Number(isOwn(b.l))-Number(isOwn(a.l))||Number(b.fit)-Number(a.fit)||(b.l.score??0)-(a.l.score??0)||b.share-a.share)
+    .sort((a,b)=>Number(b.fit)-Number(a.fit)||(b.l.score??0)-(a.l.score??0)||b.share-a.share||Number(isOwn(b.l))-Number(isOwn(a.l)))
   function bestLine(m,value,legal){
     const start=now(),hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
     const keys=legal.map(c=>key(m,c)),base=rate(stateOf(value))
@@ -591,7 +592,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     for(const {l,fit} of pool){
       if(hits.length>=LINE_SIMS||elapsed()>buildMs-600)break
       const mine=isOwn(l),sig=l.opening.slice().sort((x,y)=>x-y).join(',')+(mine?'o':'')
-      if((per.get(sig)||0)>=2||mine&&owned>=3)continue
+      if((per.get(sig)||0)>=2)continue
       if(!plans.has(l)&&++compiled>LINE_COMPILES)break
       const p=plan(l)
       if(!p)continue
@@ -833,7 +834,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     }
     if(rest)add(rehearse(rest.plan.slice(rest.offset)),rest.line===NO_LINE?null:rest.line,rest.parts??[])
     // Łańcuch jak przy stole, tylko w kopiach pojedynku. Runda linii: kandydaci dobierani do stanu po dotychczasowym łańcuchu, każdy zagrany
-    // za nim w kopii; zostaje ten o najwyższej ocenie (linia gracza przy porównywalnej), dopóki ocena rośnie. Gdy żadna linia nie pomaga,
+    // za nim w kopii; zostaje ten o najwyższej ocenie (własne combo i linie solvera na równi), dopóki ocena rośnie. Gdy żadna linia nie pomaga,
     // przeszukiwanie od końca łańcucha; jego wynik przedłuża łańcuch i wraca kolej na linie.
     let cur={keys:[],choices:[],peak:base,at:{keys,hand,near},lead:null,parts:[]},compiled=0,rounds=0,probes=0,runs=0,spare=false
     const spentMs=()=>now()-start
@@ -846,7 +847,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
           if(hits.length>=LINE_SIMS||spentMs()>budget*PLAN_LINES)break
           if(cur.parts.includes(l))continue
           const own=isOwn(l),sig=l.opening.slice().sort((x,y)=>x-y).join(',')+(own?'o':'')
-          if((per.get(sig)||0)>=2||own&&owned>=3)continue
+          if((per.get(sig)||0)>=2)continue
           if(!plans.has(l)&&++compiled>LINE_COMPILES*2)break
           const p=plan(l)
           if(!p)continue
@@ -1332,7 +1333,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(r.value>best.value)best=r
       grow(prefix,r)
     }
-    const pick=best.value>(lead?lead.value+(isOwn(lead.l)?OWN_EDGE:GAIN):base.value)?best:lead??base
+    const pick=best.value>(lead?lead.value+GAIN:base.value)?best:lead??base
     stats.endRuns+=runs
     stats.endMs+=now()-start
     if(pick!==base&&pick.value>base.value)stats.endGains++
@@ -1698,7 +1699,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // spośród n najlepszych kandydatów w pierwszej własnej turze, los z ziarna gry. guard (domyślnie wyłączone): model ryzyka OTK z informacji
 // jawnych w ocenie własnego pola i obrona potworami przywoływanymi w turze bez własnej Battle Phase. rival.learn / explore / guard: to samo dla drugiego AI.
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false,own=true}){
+  // own:false = „AI używa własnych combo” wyłączone: biblioteka bez własnych combo (tylko linie solvera).
+  if(Array.isArray(library)&&own===false)library=library.filter(l=>!isOwn(l))
+  if(Array.isArray(rival?.library)&&rival.own===false)rival={...rival,library:rival.library.filter(l=>!isOwn(l))}
   if(!Number.isSafeInteger(seed)||seed<0||seed>0xffffffff||!Array.isArray(library)||!Number.isInteger(turns)||turns<1||turns>200||!['ai','player','random'].includes(first)
     ||strategy!=='auto'&&!STRATEGIES[strategy]||!LEVELS[level]||!SHUFFLES.includes(version)||![1,2].includes(learn)||![1,2].includes(rival?.learn??1))throw Error('invalid-settings')
   for(const x of [explore,rival?.explore])if(x&&!(x.p>=0&&x.p<=1&&Number.isInteger(x.n??CHOICE_N)&&(x.n??CHOICE_N)>=1&&(x.n??CHOICE_N)<=10))throw Error('invalid-settings')

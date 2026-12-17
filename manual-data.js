@@ -106,7 +106,7 @@ export function lineFile(deck,l){
 // Własne combo talii (ręczne, import, warianty, drogi do celu) w zwartej postaci dla zadania „Ranking linii” w kolejce.
 export function manualBrief(lines,limit=12){
  // Linia do końca tury idzie w całości (z `end`): ranking ocenia pole po End Phase.
- return lines.filter(isOwn).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:l.picks,source:l.source,...(isEndLine(l)?{end:l.end}:{})}))
+ return lines.filter(l=>isOwn(l)&&(isManual(l)||l.tags?.includes('variant'))).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:l.picks,source:l.source,...(isEndLine(l)?{end:l.end}:{})}))
 }
 // Liczba kopii każdej karty Main Decku wolnych po odjęciu wybranej ręki.
 export function handLeft(main,hand){

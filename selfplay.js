@@ -14,7 +14,7 @@ import {OcgMessageType as M} from 'ocgcore-wasm'
 import {parse} from './cards.js'
 import {createTraining} from './simulator.js'
 import {LEVELS} from './sim-ai.js'
-import {TURN_LIMIT,libraryFor} from './sim-duel.js'
+import {TURN_LIMIT,libraryFor,ownLibrary} from './sim-duel.js'
 import {boardRecord} from './learn.js'
 import {readReport} from './report.js'
 
@@ -29,6 +29,14 @@ export function readDeck(file){
   const deck=parse(readFileSync(file,'utf8'))
   if(deck.main.length<40)throw Error('Talia '+file+' ma '+deck.main.length+' kart w Main Decku (potrzeba co najmniej 40).')
   return {name:basename(file).replace(/\.ydk$/i,''),main:deck.main,extra:deck.extra,problems:deck.problems??[]}
+}
+// Lista własnych combo talii (plik listy combo JSON z aplikacji): podana jawnie albo <talia>-combos.json obok pliku YDK.
+// null: brak pliku. Odcisk listy idzie do meta.json, żeby wznowienie grało na tej samej bibliotece.
+export function readCombos(deckFile,file=null){
+  const f=file??deckFile.replace(/\.ydk$/i,'')+'-combos.json'
+  if(!existsSync(f)){if(file)throw Error('Brak pliku listy combo: '+file);return null}
+  const text=readFileSync(f,'utf8')
+  return {file:f,list:JSON.parse(text),hash:createHash('sha256').update(text).digest('hex').slice(0,12)}
 }
 // Odcisk talii: kolejność kart w pliku nie ma znaczenia (talia i tak jest tasowana).
 export function deckHash(deck){
@@ -121,17 +129,19 @@ function rewrite(file,games){
 }
 // Katalog przebiegu: meta.json (talie, poziom, biblioteki), library-a.json / library-b.json, games.jsonl, runs.jsonl (czasy).
 // learned: {hash, side} raportu użytego przez AI (osobny katalog przebiegu).
-export function runName(a,b,level,learned=null,explore=null,guard=null){
+export function runName(a,b,level,learned=null,explore=null,guard=null,combos=null){
   const ha=deckHash(a),hb=deckHash(b)
   return (ha===hb&&a.name===b.name?a.name+'.'+ha+'-mirror-'+level:a.name+'.'+ha+'-vs-'+b.name+'.'+hb+'-'+level)+(learned?'-learned-'+learned.hash+'-'+learned.side+(learned.learn?'-v'+learned.learn:''):'')
-    +(explore?'-explore-'+explore.p+'-'+explore.n:'')+(guard?'-guard-'+guard:'')
+    +(explore?'-explore-'+explore.p+'-'+explore.n:'')+(guard?'-guard-'+guard:'')+(combos?'-own-'+[combos.a,combos.b].map(x=>x||'0').join('-'):'')
 }
 export const reportHash=report=>createHash('sha256').update(JSON.stringify(report)).digest('hex').slice(0,12)
-export function prepare({a,b,level,turns=TURN_LIMIT,dir,learned=null,explore=null,guard=null}){
+export function prepare({a,b,level,turns=TURN_LIMIT,dir,learned=null,explore=null,guard=null,combos=null}){
   mkdirSync(dir,{recursive:true})
   const metaFile=join(dir,'meta.json')
-  const meta={format:'tcg-selfplay',version:FORMAT,deck:{name:a.name,hash:deckHash(a)},rival:{name:b.name,hash:deckHash(b)},level,turns,shuffle:SHUFFLE_VERSION,...(learned?{learned}:{}),...(explore?{explore}:{}),...(guard?{guard}:{})}
+  const meta={format:'tcg-selfplay',version:FORMAT,deck:{name:a.name,hash:deckHash(a)},rival:{name:b.name,hash:deckHash(b)},level,turns,shuffle:SHUFFLE_VERSION,...(learned?{learned}:{}),...(explore?{explore}:{}),...(guard?{guard}:{}),
+    ...(combos?{combos:{a:combos.a?.hash??null,b:combos.b?.hash??null}}:{})}
   if(existsSync(metaFile)){
+    if(JSON.stringify(JSON.parse(readFileSync(metaFile,'utf8')).combos??null)!==JSON.stringify(meta.combos??null))throw Error('Katalog '+dir+' zawiera przebieg z inną listą własnych combo. Podaj inny --out.')
     const old=JSON.parse(readFileSync(metaFile,'utf8'))
     if(JSON.stringify(old.learned??null)!==JSON.stringify(meta.learned??null))throw Error('Katalog '+dir+' zawiera przebieg z innym raportem learned. Podaj inny --out.')
     if((old.guard??null)!==(meta.guard??null))throw Error('Katalog '+dir+' zawiera przebieg z innym ustawieniem guard. Podaj inny --out.')
@@ -142,14 +152,17 @@ export function prepare({a,b,level,turns=TURN_LIMIT,dir,learned=null,explore=nul
   }
   else writeFileSync(metaFile,JSON.stringify(meta,null,1)+'\n')
   // Biblioteka linii liczona raz i zapisana: wznowienie gra na tych samych liniach, nawet gdy solver się zmieni.
+  // Własne combo talii (combos.a / combos.b z readCombos) dołączone na równi z liniami solvera; odrzucone wpisy listy wypisane raz.
   const lib=(side,deck)=>{
     const f=join(dir,'library-'+side+'.json')
     if(existsSync(f))return JSON.parse(readFileSync(f,'utf8'))
-    const l=libraryFor(deck)
+    const own=combos?.[side]?ownLibrary(deck,combos[side].list):null
+    for(const s of own?.skipped??[])console.log('Lista combo ('+deck.name+'): pominięto „'+s.label+'” • '+s.reason)
+    const l=libraryFor(deck,own?.lines)
     writeFileSync(f,JSON.stringify(l)+'\n')
     return l
   }
-  const libA=lib('a',a),libB=deckHash(a)===deckHash(b)?libA:lib('b',b)
+  const libA=lib('a',a),libB=deckHash(a)===deckHash(b)&&(combos?.a?.hash??null)===(combos?.b?.hash??null)?libA:lib('b',b)
   return {meta,libA,libB,file:join(dir,'games.jsonl')}
 }
 // Gry równolegle. seeds: lista ziaren; gry z ziarnami już zapisanymi w pliku są pomijane (wznawianie).
@@ -198,7 +211,7 @@ export function runGames({a,b,libA,libB,level,turns=TURN_LIMIT,seeds,threads,fil
 }
 
 function args(argv){
-  const out={},flags=new Set(['help','guard'])
+  const out={},flags=new Set(['help','guard','no-combos'])
   for(let i=0;i<argv.length;i++){
     const k=argv[i]
     if(!k.startsWith('--'))throw Error('Nieznany argument: '+k)
@@ -217,8 +230,9 @@ const int=(v,name,min,max)=>{
 const clock=s=>{s=Math.max(0,Math.round(s));return s>=3600?Math.floor(s/3600)+' h '+String(Math.floor(s%3600/60)).padStart(2,'0')+' min':s>=60?Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s':s+' s'}
 async function main(){
   const o=args(process.argv.slice(2))
+  if(o['no-combos']&&(o.combos||o['rival-combos']))throw Error('Podaj --no-combos albo --combos / --rival-combos, nie oba.')
   if(o.help||!o.deck){
-    console.log('Użycie: npm run selfplay -- --deck A.ydk [--rival B.ydk] [--games 100] [--threads '+Math.max(1,availableParallelism()-2)+'] [--seed 1] [--level fast|normal|deep'+(LEVELS.selfplay?'|selfplay':'')+'] [--out katalog] [--learned raport.json [--learned-mode 1|2] [--learned-side '+LEARNED_SIDES.join('|')+']] [--guard] [--side '+LEARNED_SIDES.join('|')+'] [--explore p [--explore-n 3]]')
+    console.log('Użycie: npm run selfplay -- --deck A.ydk [--rival B.ydk] [--games 100] [--threads '+Math.max(1,availableParallelism()-2)+'] [--seed 1] [--level fast|normal|deep'+(LEVELS.selfplay?'|selfplay':'')+'] [--out katalog] [--learned raport.json [--learned-mode 1|2] [--learned-side '+LEARNED_SIDES.join('|')+']] [--guard] [--side '+LEARNED_SIDES.join('|')+'] [--explore p [--explore-n 3]] [--combos A-combos.json] [--rival-combos B-combos.json] [--no-combos]')
     process.exit(o.help?0:1)
   }
   const a=readDeck(o.deck),b=o.rival?readDeck(o.rival):a
@@ -244,8 +258,12 @@ async function main(){
   if(o['explore-n']&&p==null)throw Error('--explore-n bez --explore')
   const explore=p==null?null:{p,n:int(o['explore-n']??3,'--explore-n',1,10)}
   const tag=learned?{hash:reportHash(learned),side:learnedSide,...(learn===1?{}:{learn})}:null
-  const dir=resolve(o.out??join(dataDir(),runName(a,b,level,tag,explore,guard?learnedSide:null)))
-  const {libA,libB,file}=prepare({a,b,level,dir,learned:tag,explore,guard:guard?learnedSide:null})
+  // Własne combo (domyślnie <talia>-combos.json obok YDK, jak przełącznik „AI używa własnych combo” w treningu); --no-combos wyłącza.
+  const ca=o['no-combos']?null:readCombos(o.deck,o.combos??null),cb=o['no-combos']?null:readCombos(o.rival??o.deck,o['rival-combos']??(o.rival?null:o.combos??null))
+  const combos=ca||cb?{a:ca,b:cb}:null
+  const dir=resolve(o.out??join(dataDir(),runName(a,b,level,tag,explore,guard?learnedSide:null,combos&&{a:ca?.hash,b:cb?.hash})))
+  const {libA,libB,file}=prepare({a,b,level,dir,learned:tag,explore,guard:guard?learnedSide:null,combos})
+  for(const [d,c] of [[a,ca],[b,cb]])if(c&&(d===a||b!==a))console.log('Własne combo ('+d.name+'):',c.file)
   const seeds=Array.from({length:games},(_,i)=>seed+i)
   console.log('Self-play:',a.name,'kontra',b.name,'• poziom',LEVELS[level].name,'• ziarna',seed+'…'+(seed+games-1),'• wątki',threads,'• linie w bibliotece',libA.length+(b===a?'':' / '+libB.length))
   console.log('Plik:',file)

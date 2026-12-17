@@ -11,7 +11,7 @@ const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle P
 const TRAIN_ASK={SELECT_IDLECMD:'Co zagrywasz?',SELECT_BATTLECMD:'Atakuj albo przejdź dalej',SELECT_CHAIN:'Możesz aktywować efekt albo spasować',SELECT_POSITION:'Wybierz pozycję karty',SELECT_PLACE:'Wybierz strefę na polu',SELECT_YESNO:'Odpowiedz na pytanie silnika',SELECT_SUM:'Wybierz karty o wymaganej sumie',SELECT_EFFECTYN:'Czy użyć efektu?',ANNOUNCE_CARD:'Zadeklaruj nazwę karty',ANNOUNCE_RACE:'Zadeklaruj typ potwora',ANNOUNCE_ATTRIB:'Zadeklaruj atrybut',ANNOUNCE_NUMBER:'Zadeklaruj liczbę'}
 const TRAIN_ZONE={1:'talia',2:'ręka',4:'strefa potworów',8:'strefa S/T',16:'cmentarz',32:'wygnane',64:'Extra Deck'}
 const trainScores=new WeakMap()
-let trainSetup={rival:'',text:'',file:'',seed:'',first:'random',strategy:'auto',level:'normal'},trainProfile=null,trainGame=null,trainBusy=false,trainAuto=false,trainIssue='',trainTimer=null,trainFocus=null,trainYield=false,trainMoves=0
+let trainSetup={rival:'',text:'',file:'',seed:'',first:'random',strategy:'auto',level:'normal',own:true},trainProfile=null,trainGame=null,trainBusy=false,trainAuto=false,trainIssue='',trainTimer=null,trainFocus=null,trainYield=false,trainMoves=0
 function trainReset(){clearTimeout(trainTimer);trainGame=null;trainFocus=null;trainBusy=trainAuto=trainYield=false;trainIssue=''}
 // Kto gra turę 1, mówi silnik (info.first): wybór gracza albo losowanie z ziarna. Tury idą potem na zmianę.
 const trainFirst=()=>trainGame?.info?.first==='player'
@@ -35,13 +35,11 @@ async function trainRecognise(){
  if(deck===owner&&tab===TRAIN_TAB&&!trainGame?.state&&!trainBusy)content()
 }
 function trainLeave(){clearTimeout(trainTimer);trainAuto=false}
-// Linie z zapisem decyzji; ocena pola końcowego szereguje linie solvera, własne idą przed nimi w silniku.
+// Linie z zapisem decyzji: ocena pola końcowego (line-facts.js lineRate, z warunkami i licznikiem aktywacji) szereguje własne combo
+// i linie solvera na równi. Przełącznik „AI używa własnych combo” wyłączony: same linie solvera.
 function trainLibrary(){
- return deck.lines.filter(l=>l.picks?.length&&l.opening?.length).map(l=>{
-   if(!trainScores.has(l)){
-     const fx=boardEffects(end(l),id=>deck.cards[id])
-     trainScores.set(l,fx.interactions.length*10+fx.towers.length)
-   }
+ return deck.lines.filter(l=>l.picks?.length&&l.opening?.length&&(trainSetup.own!==false||!isOwn(l))).map(l=>{
+   if(!trainScores.has(l))trainScores.set(l,lineRate(l,id=>deck.cards[id]))
    return {key:l.key,opening:l.opening,picks:l.picks,score:trainScores.get(l),...(l.source?{source:l.source}:{}),...(isEndLine(l)?{end:l.end}:{})}
  })
 }
@@ -132,13 +130,18 @@ function trainHome(){
  const s=trainSetup,box=el(v,'section',null,'box inspect trainlock trainform')
  el(box,'span','TRENING Z AI  /  WERSJA WSTĘPNA','tag')
  el(box,'h2','Zagraj swoją talią przeciw AI')
- el(box,'p','Narzędzie treningowe: pełny pojedynek tura po turze, do LP 0, braku kart w talii, poddania albo limitu 40 tur. Obie strony dobierają po 5 kart. Zaczynającego wybierasz albo losujesz z ziarna. AI zaczyna turę budowania pola od planu na całej ręce: składa go z linii z biblioteki talii (najpierw Twoje własne i zaimportowane combo, potem linie solvera) i z przeszukiwania zagrań od bieżącego stanu gry, a potem gra jako jedną sekwencję. Gdy odpowiesz w jego turze, przelicza plan. Ty odpowiadasz w oknach reakcji i grasz własne tury przeciw polu AI.')
+ el(box,'p','Narzędzie treningowe: pełny pojedynek tura po turze, do LP 0, braku kart w talii, poddania albo limitu 40 tur. Obie strony dobierają po 5 kart. Zaczynającego wybierasz albo losujesz z ziarna. AI zaczyna turę budowania pola od planu na całej ręce: składa go z linii z biblioteki talii (Twoje własne i zaimportowane combo na równi z liniami solvera: wygrywa linia z najlepszą oceną pola, przełącznik niżej) i z przeszukiwania zagrań od bieżącego stanu gry, a potem gra jako jedną sekwencję. Gdy odpowiesz w jego turze, przelicza plan. Ty odpowiadasz w oknach reakcji i grasz własne tury przeciw polu AI.')
  const lines=deck.lines.filter(l=>l.picks?.length),mine=lines.filter(isOwn).length
  el(box,'label','TALIA AI')
  const ai=select(box,[...library.values()].map(d=>[d.id,d.title]),'Talia AI')
  ai.value=deck.id
  ai.onchange=()=>{const d=library.get(ai.value);if(d){chooseDeck(d);tab=TRAIN_TAB;draw()}}
  el(box,'p','Linie z zapisem decyzji • '+lines.length+' · własne i importowane '+mine+' · solvera '+(lines.length-mine)+(lines.length?'':'. Bez linii AI od razu odda turę. Dodaj combo w zakładce „Własne combo” albo policz talię w kolejce.'),lines.length?'muted':'err')
+ el(box,'label','WŁASNE COMBO')
+ const useOwn=el(el(box,'label',null,'flex trainown'),'input');useOwn.type='checkbox';useOwn.checked=s.own!==false
+ useOwn.parentNode.append(' AI używa własnych combo talii'+(mine?' ('+mine+')':''))
+ useOwn.setAttribute('aria-label','AI używa własnych combo talii')
+ useOwn.onchange=()=>{s.own=useOwn.checked;trainProfile=null;content()}
  el(box,'label','TWOJA TALIA')
  const rival=select(box,[...[...library.values()].map(d=>[d.id,d.title]),[TRAIN_FILE,'Plik YDK z dysku…']],'Twoja talia')
  if(!s.rival||s.rival!==TRAIN_FILE&&!library.has(s.rival))s.rival=deck.id

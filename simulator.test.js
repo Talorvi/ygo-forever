@@ -56,12 +56,18 @@ function verify(library,total,more,cut='diverged:SELECT_IDLECMD'){
       reason:stop?cut:'complete'})
   }
 }
-test('AI: liczy kopie, preferuje własne/importowane, potem wynik solvera',()=>{
+test('AI: liczy kopie, wybiera najlepszą ocenę niezależnie od pochodzenia (własne combo wygrywa tylko remis)',()=>{
   const line={opening:[1],score:2,picks:[0]},better={...line,score:10}
   const own={...line,opening:[1,1,2,3,4],source:{kind:'import'}}
   const library=[line,better,own]
   assert.equal(selectLine([1,2,3,4,5],library),better)
-  assert.equal(selectLine([4,3,1,2,1],library),own)
+  // własne combo z niższą oceną nie wyprzedza lepszej linii solvera; z wyższą wygrywa
+  assert.equal(selectLine([4,3,1,2,1],library),better)
+  const strong={...own,score:12}
+  assert.equal(selectLine([4,3,1,2,1],[...library,strong]),strong)
+  // ta sama ocena i ta sama ręka: remis rozstrzyga pochodzenie (własne combo)
+  const twin={...better,source:{kind:'manual'}}
+  assert.equal(selectLine([1],[better,twin]),twin)
   assert.equal(selectLine([2,3,4,5,6],library),undefined)
 })
 test('AI: solver na pięciu kartach, pas 7/7 vs Ash 2/7',()=>{
@@ -1084,4 +1090,18 @@ test('Spis linii w widoku gracza: linia z kartą otwarcia, która została w rę
     game.surrender()
     assert.deepEqual(game.shown().map(x=>[x.key,x.own]),[[line.key,false]])
   }finally{game.close()}
+})
+test('Własne combo w AI: na równi z liniami solvera; przełącznik own:false daje przebieg identyczny jak biblioteka bez własnych combo',()=>{
+  const {manual,solver}=fraktallLines()
+  // Ta sama linia jako własne combo z niższą oceną niż linia solvera: wybór po ocenie, nie po pochodzeniu.
+  const weak={...manual,key:'weak',score:0}
+  assert.equal(selectLine(opening,[...solver,weak]).key,solver.slice().sort((a,b)=>b.score-a.score)[0].key)
+  const off=planTurn({own:false}),none=planTurn({library:solver})
+  assert.deepEqual(off.log.map(e=>e.label),none.log.map(e=>e.label))
+  assert.equal(off.field,none.field)
+  assert.ok(!off.lines.some(l=>l.line?.key==='manual'))
+  // Z włączonym przełącznikiem własne combo (najlepsze pole tej ręki) prowadzi plan tury i zostaje zagrane do końca.
+  const on=planTurn()
+  assert.deepEqual([on.lines[0].line.key,on.lines[0].end],['manual','complete'])
+  assert.ok(on.field>=manual.field)
 })

@@ -11,6 +11,7 @@ import {createTraining} from './simulator.js'
 import {SHUFFLE} from './trials.js'
 import {announceMatch} from './declare.js'
 import {boardEffects} from './board-effects.js'
+import {manualImportList} from './manual.js'
 
 export const TURN_LIMIT=40
 const read=file=>parse(readFileSync(new URL(file,import.meta.url),'utf8'))
@@ -36,8 +37,22 @@ function solverLines(deck,rate){
   }
   return out
 }
+// Własne combo talii z listy combo (manual-data.js listFile, wersja 2): każda linia sprawdzona importem w silniku na tej talii,
+// ocena jak w aplikacji (10 × interakcje + wieże pola końcowego), na równi z liniami solvera. Zwraca linie i odrzucone wpisy.
+export function ownLibrary(deck,list){
+  const rate=l=>{const end=l.frames?.at(-1),fx=end&&boardEffects(end,card);return fx?fx.interactions.length*10+fx.towers.length:0}
+  const out=[],skipped=[]
+  for(const r of manualImportList(deck,list).results){
+    if(!r.ok){skipped.push({label:r.label,reason:r.reason});continue}
+    const l=r.line
+    out.push({key:l.key,opening:l.opening,picks:l.picks,score:rate(l),source:l.source,...(l.title?{title:l.title}:{}),...(Number.isInteger(l.end)?{end:l.end}:{})})
+  }
+  return {lines:out,skipped}
+}
 // Biblioteka dla dowolnej talii (self-play): talia Toon z przykładu dostaje jego linie, inne krótkie linie solvera jak wyżej.
-export function libraryFor(deck){
+// own: linie z ownLibrary (własne combo talii) dołączone na równi z liniami solvera.
+export function libraryFor(deck,own=null){
+  if(own?.length)return [...libraryFor(deck),...own]
   const same=(a,b)=>a.length===b.length&&a.slice().sort().join()===b.slice().sort().join()
   if(same(deck.main,decks.toon.main)&&same(deck.extra,decks.toon.extra))return library('toon')
   const rate=l=>{const end=l.frames?.at(-1),fx=end&&boardEffects(end,card);return fx?fx.interactions.length*10+fx.towers.length:0}
