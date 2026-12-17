@@ -233,6 +233,7 @@ aside .row #deckinfo{flex:1;min-width:0}
 .mo-card{position:absolute;left:0;top:0;margin:0;transform-origin:0 0;will-change:transform,opacity;box-shadow:0 6px 16px var(--ink)}
 .mo-card[class*=" t-"]{box-shadow:0 0 0 2px var(--mo),0 6px 16px var(--ink)}.mo-card strong{font-size:clamp(8px,calc(var(--mo-w,60px)*.125),12px)}.mo-card em{font-size:clamp(10px,calc(var(--mo-w,60px)*.21),22px)}.mo-card i,.mo-back{font-size:clamp(7px,calc(var(--mo-w,60px)*.11),10px)}
 .mo-slot{position:absolute;border:1px dashed var(--line);border-radius:6px}
+.mo-card.mo-wait{opacity:.55;outline:2px dashed var(--c-hopt);outline-offset:-3px}
 .mo-ring,.mo-burst,.mo-zone,.mo-negate,.mo-arrow{position:absolute;border-radius:8px;animation:mo-fade var(--mo-ms,500ms) linear both}
 .mo-ring{border:2px solid var(--mo);box-shadow:0 0 14px var(--mo),inset 0 0 10px var(--mo);animation-name:mo-ring;animation-timing-function:ease-out}
 .mo-burst{border:2px solid var(--c-hopt);box-shadow:0 0 16px var(--c-hopt),inset 0 0 12px var(--tile);animation-name:mo-burst;animation-timing-function:ease-out}
@@ -4384,8 +4385,19 @@ function motionSettle(hands,sim,after){
 const motionAt=a=>({p:a[0],loc:a[1],seq:a[2]})
 const motionSame=(a,b)=>a&&b&&a.p===b.p&&a.loc===b.loc&&a.seq===b.seq
 // Plan ze zdarzeń silnika. Zwraca null, gdy zdarzenia nie prowadzą od stanu przed do stanu po (wtedy liczy się różnica stanów).
-function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHASES,bottom=0}){
+// held: materiały odłożone z poprzedniego planu (patrz hold niżej); dołączają do pierwszego przywołania z Extra Decku albo z ręki.
+// hold: materiały na końcu planu bez przywołania (wybór strefy to następna decyzja gracza) nie są animowane tutaj, tylko oddane jako held.
+function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHASES,bottom=0,held=[],hold=false}){
  const start=motionStart(before),sim=start.hands.map(h=>h.slice()),all=start.hands.map(h=>h.slice())
+ const pile=loc=>loc===1||loc===16||loc===32||loc===64
+ // Odłożone materiały: stos celu ma je już w stanie przed (licznik cofnięty o nie, animacja doda je z powrotem), ręka nie ma już ich kart.
+ let pending=held.map(s=>{
+  const from={...s.from};delete from.e
+  if(pile(from.loc))start.counts[from.p+':'+from.loc]=(start.counts[from.p+':'+from.loc]??0)+1
+  if(pile(s.to.loc))start.counts[s.to.p+':'+s.to.loc]=(start.counts[s.to.p+':'+s.to.loc]??0)-1
+  const to={...s.to};delete to.e
+  return {...s,from,to,r:8}
+ })
  const field=before.sides.map(s=>({4:s.m.map(x=>x?x[0]:null),8:s.s.map(x=>x?x[0]:null)}))
  const beats=[],chain=new Map(open.map(x=>[x.cl,{...x}])),lp=before.lp?before.lp.slice():null
  let row=null,beat=null,numbered=open.length>0,segment=[]
@@ -4424,7 +4436,7 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
     zone[e.f[2]]=null
    }
    if(motionField(e.to[1])&&field[e.to[0]])field[e.to[0]][e.to[1]&12][e.to[2]]=e.c
-   const step={k:'move',c:e.c,from,to,how,pos:e.to[3],tint:MOTION_TINT[how]||'go',...(cost?{cost:true}:{}),r:e.r}
+   const step={k:'move',c:e.c,from,to,how,pos:e.to[3],...(motionField(e.f[1])?{was:e.f[3]}:{}),tint:MOTION_TINT[how]||'go',...(cost?{cost:true}:{}),r:e.r}
    const arrival=motionField(e.to[1])&&!motionField(e.f[1])
    if(arrival){
     // Materiały tuż przed przywołaniem z Extra Decku (albo rytuałem, fuzją z efektu) zbiegają się w jego miejsce.
@@ -4434,6 +4446,10 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
      for(const s of prev.steps){if(s.to.loc===128){if(!s.to.host)s.to.host=motionAt(e.to)}else s.via=motionAt(e.to)}
      prev.key='summon';beat=prev
     }else fresh('summon')
+    if(pending.length&&(e.f[1]===64||e.f[1]===2)){
+     for(const s of pending){if(s.to.loc===128)s.to.host=motionAt(e.to);else s.via=motionAt(e.to);beat.steps.push(s)}
+     pending=[]
+    }
     beat.steps.push(step);beat.main=step
     beat.label=motionLabel(how,e.f[1],e.to[1]);beat.at=step.to
     continue
@@ -4541,6 +4557,11 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
   if(e.t==='shuffle'){const b=beat||beats.at(-1);if(b)b.shuffle=true}
  }
  for(const s of segment)if(numbered)s.num=true
+ // Odłożone materiały bez przywołania w tym planie: zwykły takt wysłania na początku.
+ if(pending.length)beats.unshift({row:null,key:'held',label:motionLabel('material',pending[0].from.loc,pending[0].to.loc),at:pending[0].to.loc===128?pending[0].to.host:pending[0].to,steps:pending})
+ // Materiały na końcu planu bez przywołania (gracz wybiera jeszcze strefę): czekają na następny plan.
+ const out=[]
+ while(hold&&beats.length&&!beats.at(-1).main&&beats.at(-1).steps.length&&beats.at(-1).steps.every(s=>s.k==='move'&&s.r&8&&!motionField(s.to.loc)&&s.from.loc!==64))out.unshift(...beats.pop().steps)
  if(!motionSettle(all,sim,after))return null
  // Pole po zdarzeniach musi być polem ze stanu po: ta sama zajętość stref i te same znane karty.
  for(const [p,s] of after.sides.entries())for(const [loc,slots] of [[4,s.m],[8,s.s]])for(let i=0;i<Math.max(slots.length,field[p][loc].length);i++){
@@ -4551,7 +4572,8 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
  // Rozpatrzenie pojedynczego ogniwa nie potrzebuje osobnego taktu.
  const kept=beats.filter(b=>b.steps.length&&!(b.key==='solve'&&!b.steps[0].num))
  for(const b of kept){for(const s of b.steps)delete s.r;delete b.key;delete b.main;delete b.chain}
- return {source:'events',beats:kept,counts:start.counts,hands:all,open:[...chain.values()].filter(x=>!x.off).map(({c,at,cl,p})=>({c,at,cl,p})),...(before.lp?{lp:before.lp.slice()}:{})}
+ for(const s of out)delete s.r
+ return {source:'events',beats:kept,counts:start.counts,hands:all,open:[...chain.values()].filter(x=>!x.off).map(({c,at,cl,p})=>({c,at,cl,p})),...(out.length?{held:out}:{}),...(before.lp?{lp:before.lp.slice()}:{})}
 }
 
 // Różnica dwóch stanów: karty, które zniknęły (out) i pojawiły się (in), pary tej samej karty w innej strefie
@@ -5149,7 +5171,7 @@ const MOTION_FACTOR={calm:.6,fast:.5,normal:1,slow:1.9}
 const MOTION_TURN={T:0,TR:45,R:90,BR:135,B:180,BL:225,L:270,TL:315}
 // Karta w obronie: obrót o 90° i pomniejszenie do szerokości strefy (to samo w studio.css: .def).
 const MOTION_FLAT=.686
-let motionPick=null,motionAsk=null,motionOld=null,motionRun=null,motionOpen=null,motionMarkers=null
+let motionPick=null,motionAsk=null,motionOld=null,motionRun=null,motionOpen=null,motionMarkers=null,motionKeep=null
 // Ustawienie z localStorage; bez zapisu „normalnie”, a przy prefers-reduced-motion „wyłączone”.
 function motionSetting(){
  const ok=x=>MOTION_SPEEDS.some(s=>s[0]===x)
@@ -5202,12 +5224,15 @@ function motionRequest(ask){
  if(motionSetting()==='off'){motionAsk=soundActive()?{...ask,quiet:true}:null;motionOpen=null;return}
  motionAsk=ask
 }
-function motionForget(){motionAsk=null;motionOpen=null}
+function motionForget(){motionAsk=null;motionOpen=null;motionDrop()}
+// Materiały czekające na wybór strefy przywołania (warstwa zostawiona po animacji) znikają przy następnym rysowaniu albo przerwaniu.
+function motionDrop(){motionKeep?.remove();motionKeep=null}
 // Zgłoszone, jeszcze nienarysowane przejście (widok bierze z niego kształt stanu po).
 function motionPending(){return motionAsk}
 // Początek content(): kończy trwającą animację i zapamiętuje położenia stref starej planszy.
 function motionBegin(){
  motionStop()
+ motionDrop()
  motionOld=null
  if(!motionAsk||motionAsk.quiet)return
  const box=document.querySelector('#view .boardcol')
@@ -5238,11 +5263,12 @@ function motionPlay(box,after,hooks={}){
    return false
  }
  if(!ask||!old||!box)return false
- const carry=ask.prev&&motionOpen?.key===ask.prev?motionOpen.links:[]
+ const last=ask.prev&&motionOpen?.key===ask.prev?motionOpen:null,carry=last?.links||[]
  let plan=null
- try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,bottom:ask.bottom,lookup:motionCard,open:carry})}catch{plan=null}
- motionOpen=ask.key&&plan?{key:ask.key,links:plan.open}:null
- if(!plan||!plan.beats.length&&!carry.length)return false
+ // Łańcuch przejść (key/prev): materiały bez przywołania czekają na plan po wyborze strefy (hold/held).
+ try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,bottom:ask.bottom,lookup:motionCard,open:carry,held:last?.held||[],hold:!!ask.key})}catch{plan=null}
+ motionOpen=ask.key&&plan?{key:ask.key,links:plan.open,held:plan.held||[]}:null
+ if(!plan||!plan.beats.length&&!carry.length&&!plan.held)return false
  motionRun=motionStage(box,plan,ask.before,old,hooks,carry)
  return true
 }
@@ -5385,6 +5411,8 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(a.loc===2){
      const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
      if(item?.at)return item.at
+     // Karta ręki bez miejsca w tym planie (materiał odłożony z poprzedniego): następne wolne miejsce w ręce.
+     if(H&&a.e==null)return slotOf(H,H.order.length)
    }
    return now.get(a.p+':'+a.loc)||null
  }
@@ -5428,6 +5456,12 @@ function motionStage(box,plan,before,old,hooks,carry){
    badges.set(link.cl,n)
  }
  for(const link of carry)badge(link)
+ // Materiały odłożone do następnego planu: przygaszone na swoich strefach pola, aż gracz wybierze strefę przywołania.
+ const waiting=(plan.held||[]).filter(s=>s.from.loc&12&&s.from.loc!==128&&now.has(key(s.from))).map(s=>{
+   const g=ghost(s.c,s.was??s.pos,now.get(key(s.from)),s.from.loc,s.from.p)
+   g.classList.add('mo-wait')
+   return g
+ })
  function say(text,r,ms,tint){
    caption?.remove()
    const n=document.createElement('div')
@@ -5457,7 +5491,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      let g=occ.get(k)
      occ.delete(k)
      if(g&&s.c&&g._c!==s.c){g.remove();g=null}
-     return g||(r?ghost(s.c,s.pos,r,a.loc,a.p):null)
+     return g||(r?ghost(s.c,s.was??s.pos,r,a.loc,a.p):null)
    }
    if(a.loc===2){
      const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
@@ -5696,17 +5730,27 @@ function motionStage(box,plan,before,old,hooks,carry){
      }else if(s.k==='pulse')pulse(s.at.p+':'+s.at.loc,'go',ms*.8)
    }
  }
- function finish(){
+ // Przerwanie z zewnątrz (stop) nie zostawia czekających materiałów; tylko naturalny koniec animacji.
+ const stop=()=>finish()
+ function finish(natural){
    if(dead)return
    dead=true
    for(const [t,r] of waits){clearTimeout(t);r()}
    waits.clear()
    for(const a of anims)try{a.cancel()}catch{}
+   if(natural===true&&waiting.length){
+     motionDrop()
+     motionKeep=document.createElement('div')
+     motionKeep.className='motion';motionKeep.setAttribute('aria-hidden','true')
+     motionKeep.style.setProperty('--mo-w',unit.w.toFixed(1)+'px')
+     motionKeep.append(...waiting)
+     box.append(motionKeep)
+   }
    layer.remove()
    for(const n of held)n.classList.remove('mo-hold')
    for(const [n,text] of restore){n.textContent=text;n.classList.remove('mo-gain','mo-loss')}
    hooks.row?.(null)
-   if(motionRun?.finish===finish)motionRun=null
+   if(motionRun?.finish===stop)motionRun=null
    try{hooks.end?.()}catch{}
    release()
  }
@@ -5732,11 +5776,11 @@ function motionStage(box,plan,before,old,hooks,carry){
      })
    }
    if(moved)await sleep(180*factor)
-   finish()
+   finish(true)
  })()
- return {finish,done}
+ return {finish:stop,done}
 }
-window.addEventListener('resize',()=>motionStop())
+window.addEventListener('resize',()=>{motionStop();motionDrop()})
 
 // Widok: obrazki kart, panel karty z PSCT, endboardy. Korzysta z el/button/select ze studio-app.js.
 // ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.

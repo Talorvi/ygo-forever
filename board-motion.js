@@ -310,8 +310,19 @@ function motionSettle(hands,sim,after){
 const motionAt=a=>({p:a[0],loc:a[1],seq:a[2]})
 const motionSame=(a,b)=>a&&b&&a.p===b.p&&a.loc===b.loc&&a.seq===b.seq
 // Plan ze zdarzeń silnika. Zwraca null, gdy zdarzenia nie prowadzą od stanu przed do stanu po (wtedy liczy się różnica stanów).
-function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHASES,bottom=0}){
+// held: materiały odłożone z poprzedniego planu (patrz hold niżej); dołączają do pierwszego przywołania z Extra Decku albo z ręki.
+// hold: materiały na końcu planu bez przywołania (wybór strefy to następna decyzja gracza) nie są animowane tutaj, tylko oddane jako held.
+function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHASES,bottom=0,held=[],hold=false}){
  const start=motionStart(before),sim=start.hands.map(h=>h.slice()),all=start.hands.map(h=>h.slice())
+ const pile=loc=>loc===1||loc===16||loc===32||loc===64
+ // Odłożone materiały: stos celu ma je już w stanie przed (licznik cofnięty o nie, animacja doda je z powrotem), ręka nie ma już ich kart.
+ let pending=held.map(s=>{
+  const from={...s.from};delete from.e
+  if(pile(from.loc))start.counts[from.p+':'+from.loc]=(start.counts[from.p+':'+from.loc]??0)+1
+  if(pile(s.to.loc))start.counts[s.to.p+':'+s.to.loc]=(start.counts[s.to.p+':'+s.to.loc]??0)-1
+  const to={...s.to};delete to.e
+  return {...s,from,to,r:8}
+ })
  const field=before.sides.map(s=>({4:s.m.map(x=>x?x[0]:null),8:s.s.map(x=>x?x[0]:null)}))
  const beats=[],chain=new Map(open.map(x=>[x.cl,{...x}])),lp=before.lp?before.lp.slice():null
  let row=null,beat=null,numbered=open.length>0,segment=[]
@@ -350,7 +361,7 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
     zone[e.f[2]]=null
    }
    if(motionField(e.to[1])&&field[e.to[0]])field[e.to[0]][e.to[1]&12][e.to[2]]=e.c
-   const step={k:'move',c:e.c,from,to,how,pos:e.to[3],tint:MOTION_TINT[how]||'go',...(cost?{cost:true}:{}),r:e.r}
+   const step={k:'move',c:e.c,from,to,how,pos:e.to[3],...(motionField(e.f[1])?{was:e.f[3]}:{}),tint:MOTION_TINT[how]||'go',...(cost?{cost:true}:{}),r:e.r}
    const arrival=motionField(e.to[1])&&!motionField(e.f[1])
    if(arrival){
     // Materiały tuż przed przywołaniem z Extra Decku (albo rytuałem, fuzją z efektu) zbiegają się w jego miejsce.
@@ -360,6 +371,10 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
      for(const s of prev.steps){if(s.to.loc===128){if(!s.to.host)s.to.host=motionAt(e.to)}else s.via=motionAt(e.to)}
      prev.key='summon';beat=prev
     }else fresh('summon')
+    if(pending.length&&(e.f[1]===64||e.f[1]===2)){
+     for(const s of pending){if(s.to.loc===128)s.to.host=motionAt(e.to);else s.via=motionAt(e.to);beat.steps.push(s)}
+     pending=[]
+    }
     beat.steps.push(step);beat.main=step
     beat.label=motionLabel(how,e.f[1],e.to[1]);beat.at=step.to
     continue
@@ -467,6 +482,11 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
   if(e.t==='shuffle'){const b=beat||beats.at(-1);if(b)b.shuffle=true}
  }
  for(const s of segment)if(numbered)s.num=true
+ // Odłożone materiały bez przywołania w tym planie: zwykły takt wysłania na początku.
+ if(pending.length)beats.unshift({row:null,key:'held',label:motionLabel('material',pending[0].from.loc,pending[0].to.loc),at:pending[0].to.loc===128?pending[0].to.host:pending[0].to,steps:pending})
+ // Materiały na końcu planu bez przywołania (gracz wybiera jeszcze strefę): czekają na następny plan.
+ const out=[]
+ while(hold&&beats.length&&!beats.at(-1).main&&beats.at(-1).steps.length&&beats.at(-1).steps.every(s=>s.k==='move'&&s.r&8&&!motionField(s.to.loc)&&s.from.loc!==64))out.unshift(...beats.pop().steps)
  if(!motionSettle(all,sim,after))return null
  // Pole po zdarzeniach musi być polem ze stanu po: ta sama zajętość stref i te same znane karty.
  for(const [p,s] of after.sides.entries())for(const [loc,slots] of [[4,s.m],[8,s.s]])for(let i=0;i<Math.max(slots.length,field[p][loc].length);i++){
@@ -477,7 +497,8 @@ function motionFromEvents(before,after,events,{lookup,open=[],phases=MOTION_PHAS
  // Rozpatrzenie pojedynczego ogniwa nie potrzebuje osobnego taktu.
  const kept=beats.filter(b=>b.steps.length&&!(b.key==='solve'&&!b.steps[0].num))
  for(const b of kept){for(const s of b.steps)delete s.r;delete b.key;delete b.main;delete b.chain}
- return {source:'events',beats:kept,counts:start.counts,hands:all,open:[...chain.values()].filter(x=>!x.off).map(({c,at,cl,p})=>({c,at,cl,p})),...(before.lp?{lp:before.lp.slice()}:{})}
+ for(const s of out)delete s.r
+ return {source:'events',beats:kept,counts:start.counts,hands:all,open:[...chain.values()].filter(x=>!x.off).map(({c,at,cl,p})=>({c,at,cl,p})),...(out.length?{held:out}:{}),...(before.lp?{lp:before.lp.slice()}:{})}
 }
 
 // Różnica dwóch stanów: karty, które zniknęły (out) i pojawiły się (in), pary tej samej karty w innej strefie

@@ -9,7 +9,7 @@ const MOTION_FACTOR={calm:.6,fast:.5,normal:1,slow:1.9}
 const MOTION_TURN={T:0,TR:45,R:90,BR:135,B:180,BL:225,L:270,TL:315}
 // Karta w obronie: obrót o 90° i pomniejszenie do szerokości strefy (to samo w studio.css: .def).
 const MOTION_FLAT=.686
-let motionPick=null,motionAsk=null,motionOld=null,motionRun=null,motionOpen=null,motionMarkers=null
+let motionPick=null,motionAsk=null,motionOld=null,motionRun=null,motionOpen=null,motionMarkers=null,motionKeep=null
 // Ustawienie z localStorage; bez zapisu „normalnie”, a przy prefers-reduced-motion „wyłączone”.
 function motionSetting(){
  const ok=x=>MOTION_SPEEDS.some(s=>s[0]===x)
@@ -62,12 +62,15 @@ function motionRequest(ask){
  if(motionSetting()==='off'){motionAsk=soundActive()?{...ask,quiet:true}:null;motionOpen=null;return}
  motionAsk=ask
 }
-function motionForget(){motionAsk=null;motionOpen=null}
+function motionForget(){motionAsk=null;motionOpen=null;motionDrop()}
+// Materiały czekające na wybór strefy przywołania (warstwa zostawiona po animacji) znikają przy następnym rysowaniu albo przerwaniu.
+function motionDrop(){motionKeep?.remove();motionKeep=null}
 // Zgłoszone, jeszcze nienarysowane przejście (widok bierze z niego kształt stanu po).
 function motionPending(){return motionAsk}
 // Początek content(): kończy trwającą animację i zapamiętuje położenia stref starej planszy.
 function motionBegin(){
  motionStop()
+ motionDrop()
  motionOld=null
  if(!motionAsk||motionAsk.quiet)return
  const box=document.querySelector('#view .boardcol')
@@ -98,11 +101,12 @@ function motionPlay(box,after,hooks={}){
    return false
  }
  if(!ask||!old||!box)return false
- const carry=ask.prev&&motionOpen?.key===ask.prev?motionOpen.links:[]
+ const last=ask.prev&&motionOpen?.key===ask.prev?motionOpen:null,carry=last?.links||[]
  let plan=null
- try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,bottom:ask.bottom,lookup:motionCard,open:carry})}catch{plan=null}
- motionOpen=ask.key&&plan?{key:ask.key,links:plan.open}:null
- if(!plan||!plan.beats.length&&!carry.length)return false
+ // Łańcuch przejść (key/prev): materiały bez przywołania czekają na plan po wyborze strefy (hold/held).
+ try{plan=motionPlan(ask.before,after,{events:ask.events,notes:ask.notes,attacks:ask.attacks,bottom:ask.bottom,lookup:motionCard,open:carry,held:last?.held||[],hold:!!ask.key})}catch{plan=null}
+ motionOpen=ask.key&&plan?{key:ask.key,links:plan.open,held:plan.held||[]}:null
+ if(!plan||!plan.beats.length&&!carry.length&&!plan.held)return false
  motionRun=motionStage(box,plan,ask.before,old,hooks,carry)
  return true
 }
@@ -245,6 +249,8 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(a.loc===2){
      const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
      if(item?.at)return item.at
+     // Karta ręki bez miejsca w tym planie (materiał odłożony z poprzedniego): następne wolne miejsce w ręce.
+     if(H&&a.e==null)return slotOf(H,H.order.length)
    }
    return now.get(a.p+':'+a.loc)||null
  }
@@ -288,6 +294,12 @@ function motionStage(box,plan,before,old,hooks,carry){
    badges.set(link.cl,n)
  }
  for(const link of carry)badge(link)
+ // Materiały odłożone do następnego planu: przygaszone na swoich strefach pola, aż gracz wybierze strefę przywołania.
+ const waiting=(plan.held||[]).filter(s=>s.from.loc&12&&s.from.loc!==128&&now.has(key(s.from))).map(s=>{
+   const g=ghost(s.c,s.was??s.pos,now.get(key(s.from)),s.from.loc,s.from.p)
+   g.classList.add('mo-wait')
+   return g
+ })
  function say(text,r,ms,tint){
    caption?.remove()
    const n=document.createElement('div')
@@ -317,7 +329,7 @@ function motionStage(box,plan,before,old,hooks,carry){
      let g=occ.get(k)
      occ.delete(k)
      if(g&&s.c&&g._c!==s.c){g.remove();g=null}
-     return g||(r?ghost(s.c,s.pos,r,a.loc,a.p):null)
+     return g||(r?ghost(s.c,s.was??s.pos,r,a.loc,a.p):null)
    }
    if(a.loc===2){
      const H=hands.get(a.p),item=H&&a.e!=null?H.ent.get(a.e):null
@@ -556,17 +568,27 @@ function motionStage(box,plan,before,old,hooks,carry){
      }else if(s.k==='pulse')pulse(s.at.p+':'+s.at.loc,'go',ms*.8)
    }
  }
- function finish(){
+ // Przerwanie z zewnątrz (stop) nie zostawia czekających materiałów; tylko naturalny koniec animacji.
+ const stop=()=>finish()
+ function finish(natural){
    if(dead)return
    dead=true
    for(const [t,r] of waits){clearTimeout(t);r()}
    waits.clear()
    for(const a of anims)try{a.cancel()}catch{}
+   if(natural===true&&waiting.length){
+     motionDrop()
+     motionKeep=document.createElement('div')
+     motionKeep.className='motion';motionKeep.setAttribute('aria-hidden','true')
+     motionKeep.style.setProperty('--mo-w',unit.w.toFixed(1)+'px')
+     motionKeep.append(...waiting)
+     box.append(motionKeep)
+   }
    layer.remove()
    for(const n of held)n.classList.remove('mo-hold')
    for(const [n,text] of restore){n.textContent=text;n.classList.remove('mo-gain','mo-loss')}
    hooks.row?.(null)
-   if(motionRun?.finish===finish)motionRun=null
+   if(motionRun?.finish===stop)motionRun=null
    try{hooks.end?.()}catch{}
    release()
  }
@@ -592,8 +614,8 @@ function motionStage(box,plan,before,old,hooks,carry){
      })
    }
    if(moved)await sleep(180*factor)
-   finish()
+   finish(true)
  })()
- return {finish,done}
+ return {finish:stop,done}
 }
-window.addEventListener('resize',()=>motionStop())
+window.addEventListener('resize',()=>{motionStop();motionDrop()})

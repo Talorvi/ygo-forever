@@ -234,3 +234,22 @@ test('Animacje z notatek: Fusion Summon efektem karty zbiera materiały z ręki 
  assert.deepEqual(beat.steps.filter(s=>s.k==='move'&&s.c!==FUS).map(s=>[s.c,s.from.loc,s.how,s.via]).sort(),[[A,2,'material',{p:0,loc:4,seq:2}],[B,1,'material',{p:0,loc:4,seq:2}]])
  assert.ok(!plan.beats.some(b=>b.steps.some(s=>s.k==='target')))
 })
+test('Animacje: materiały przed osobnym wyborem strefy czekają na następny plan i zbiegają się w nim do przywołania Link',()=>{
+ const LINK=901,A=911,lookup=id=>id===LINK?{type:0x4000021,link_marker:2}:{type:0x21}
+ const side=(m,grave,extra)=>({m,s:Array(6).fill(null),hand:[],grave,banished:[],extra,deck:30})
+ const m0=Array(7).fill(null),m1=m0.slice(),m2=m0.slice();m0[0]=[A,1];m2[5]=[LINK,1]
+ const s0={sides:[side(m0,[],[LINK])]},s1={sides:[side(m1,[A],[LINK])]},s2={sides:[side(m2,[A],[])]}
+ // Plan 1: materiał na cmentarz, przywołania jeszcze nie ma (gracz wybiera strefę). Z hold materiał nie jest animowany.
+ const first=motionPlan(s0,s1,{lookup,hold:true,events:[{t:'move',c:A,f:[0,4,0,1],to:[0,16,0,5],r:8|0x10000000}]})
+ assert.deepEqual([first.source,first.beats.length,first.held.map(s=>[s.c,s.from.loc,s.to.loc])],['events',0,[[A,4,16]]])
+ // Bez hold (np. „Własne combo” bez łańcucha przejść) materiał leci od razu.
+ assert.equal(motionPlan(s0,s1,{lookup,events:[{t:'move',c:A,f:[0,4,0,1],to:[0,16,0,5],r:8|0x10000000}]}).beats.length,1)
+ // Plan 2: po wyborze strefy materiał z poprzedniego planu zbiega się do Link Summon; licznik cmentarza startuje bez niego.
+ const second=motionPlan(s1,s2,{lookup,held:first.held,events:[{t:'move',c:LINK,f:[0,64,0,10],to:[0,4,5,1],r:0},{t:'summon',k:'p',c:LINK,at:[0,4,5,1]}]})
+ assert.deepEqual(second.beats.map(b=>b.label),['Link Summon'])
+ assert.deepEqual(second.beats[0].steps.filter(s=>s.c===A).map(s=>[s.from,s.via]),[[{p:0,loc:4,seq:0},{p:0,loc:4,seq:5}]])
+ assert.equal(second.counts['0:16'],0)
+ // Następny plan bez przywołania: odłożony materiał dostaje zwykły takt na początku.
+ const other=motionPlan(s1,s1,{lookup,held:first.held,events:[{t:'phase',ph:8}]})
+ assert.equal(other.beats[0].steps[0].c,A)
+})
