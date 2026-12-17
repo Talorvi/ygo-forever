@@ -7,13 +7,20 @@ import {replay,SUM_OPTIONS,cardSetPick} from './decisions.js'
 import {manualState,manualSteps,manualImportList,manualLine,variantsAround} from './manual.js'
 
 const load=file=>parse(readFileSync(file,'utf8'))
-test('Talia Memento (memento.ydk) importuje się i silnik wczytuje jej skrypty',()=>{
-  assert.match(readFileSync('memento.ydk','utf8'),/^#created by Biggstarr - https:\/\/www\.masterduelmeta\.com\/articles\/guides\/memento-biggstarr/)
+test('Talia Memento użytkownika (memento.ydk) przechodzi kontrolę TCG i silnik wczytuje jej skrypty',()=>{
+  const text=readFileSync('memento.ydk','utf8')
+  assert.match(text,/^#created by Lucky - https:\/\/cardcluster\.com\/deck\/5N1yLj\r?\n/)
+  // parse(): baza kart, pula TCG, limity i lista zakazanych (bez wyjątków pod Master Duel)
   const deck=load('memento.ydk')
-  assert.deepEqual([deck.main.length,deck.extra.length,deck.side.length],[40,13,0])
-  const names=new Set([...deck.main,...deck.extra].map(name))
-  for(const n of ['Mementotlan Angwitch','Mementotlan Dark Blade','Mementotlan Fusion','Mementomictlan','Mementotlan Bone Party',
-    'Mementoal Tecuhtlica - Combined Creation','Mementomictlan Tecuhtlica - Creation King','Mementotlan Twin Dragon','S:P Little Knight'])assert.ok(names.has(n),n)
+  assert.deepEqual([deck.main.length,deck.extra.length,deck.side.length],[40,15,0])
+  const count=ids=>ids.reduce((m,id)=>m.set(name(id),(m.get(name(id))||0)+1),new Map())
+  assert.deepEqual(Object.fromEntries(count(deck.main)),{'Mementotlan Dark Blade':3,'Mementotlan Angwitch':3,'Mementotlan Tatsunootoshigo':3,
+    'Mementoal Tecuhtlica - Combined Creation':2,'Mementotlan Ghattic':2,'Mementotlan Goblin':2,'Mementotlan Mace':2,'Mementotlan Shleepy':2,
+    'Mementotlan-Horned Dragon':1,'Mementotlan Akihiron':1,'Ash Blossom & Joyous Spring':3,'Mementomictlan':3,'Mementotlan Fusion':3,
+    'Mementotlan Bone Party':3,'Mementotlan Bone Back':1,'Mementotlan Fracture Dance':2,'Mementotlan Cranium Burst':1,'Infinite Impermanence':3})
+  assert.deepEqual(Object.fromEntries(count(deck.extra)),{'Mementomictlan Tecuhtlica - Creation King':3,'Mementotlan Twin Dragon':3,
+    'Accesscode Talker':1,'Dharc the Dark Charmer, Gloomy':1,'S:P Little Knight':2,'I:P Masquerena':1,'Herald of Mirage Lights':1,
+    'Linkuriboh':1,'Relinquished Anima':2})
   const r=search(deck,openings(deck.main)[0],{budget:1})
   assert.deepEqual(r.issues,[])
 })
@@ -25,8 +32,8 @@ test('Lista z poradnika (Master Duel) nie przechodzi kontroli TCG: karty zakazan
     assert.ok(problems.includes(n),n)
 })
 
-const memento=load('memento.ydk')
 const combos=JSON.parse(readFileSync('memento-combos.json','utf8'))
+const memento={main:combos.deck.main,extra:combos.deck.extra,side:[]}
 test('Wybór kart spoza pierwszych 48 zestawów: „Własne combo” pokazuje karty, zapis maską odtwarza się; solver widzi tę samą listę',()=>{
   const e=combos.lines[0],at=e.picks.findIndex(p=>p<0)
   assert.ok(at>0)
@@ -47,7 +54,6 @@ test('Wybór kart spoza pierwszych 48 zestawów: „Własne combo” pokazuje ka
 })
 test('Pakiet combo Memento (memento-combos.json): każda linia z poradnika odtwarza się w silniku i kończy zapisanym polem',()=>{
   assert.equal(combos.lines.length,10)
-  assert.deepEqual([combos.deck.main,combos.deck.extra],[memento.main,memento.extra])
   for(const e of combos.lines){
     assert.match(e.remarks?.[0]?.[1]??'',/Biggstarr.*memento-biggstarr/,e.name)
     const raw=manualSteps(memento,e.opening,e.picks)
