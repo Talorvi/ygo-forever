@@ -1,0 +1,765 @@
+{
+ "version": 1,
+ "sources": {
+  "tcg": "https://www.db.yugioh-card.com/yugiohdb/forbidden_limited.action?request_locale=en&forbiddenLimitedDate=RRRR-MM-DD",
+  "genesys": "https://www.yugioh-card.com/en/genesys/",
+  "blog": "https://yugiohblog.konami.com/category/genesys/",
+  "codes": "https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes"
+ },
+ "default": {
+  "tcg": "2026-10-19",
+  "genesys": "2026-12-21"
+ },
+ "tcg": [
+  {
+   "date": "2012-03-01",
+   "until": "2012-09-01",
+   "name": "2012.03.01 TCG",
+   "file": "tcg/2012-03-01.lflist.conf",
+   "counts": [
+    56,
+    59,
+    25
+   ]
+  },
+  {
+   "date": "2012-09-01",
+   "until": "2013-03-01",
+   "name": "2012.09.01 TCG",
+   "file": "tcg/2012-09-01.lflist.conf",
+   "counts": [
+    56,
+    61,
+    28
+   ]
+  },
+  {
+   "date": "2013-03-01",
+   "until": "2013-09-01",
+   "name": "2013.03.01 TCG",
+   "file": "tcg/2013-03-01.lflist.conf",
+   "counts": [
+    58,
+    59,
+    26
+   ]
+  },
+  {
+   "date": "2013-09-01",
+   "until": "2014-01-01",
+   "name": "2013.09.01 TCG",
+   "file": "tcg/2013-09-01.lflist.conf",
+   "counts": [
+    72,
+    65,
+    18
+   ]
+  },
+  {
+   "date": "2014-01-01",
+   "until": "2014-04-01",
+   "name": "2014.01.01 TCG",
+   "file": "tcg/2014-01-01.lflist.conf",
+   "counts": [
+    75,
+    70,
+    13
+   ]
+  },
+  {
+   "date": "2014-04-01",
+   "until": "2014-07-14",
+   "name": "2014.04.01 TCG",
+   "file": "tcg/2014-04-01.lflist.conf",
+   "counts": [
+    77,
+    71,
+    14
+   ]
+  },
+  {
+   "date": "2014-07-14",
+   "until": "2014-10-01",
+   "name": "2014.07.14 TCG",
+   "file": "tcg/2014-07-14.lflist.conf",
+   "counts": [
+    76,
+    70,
+    15
+   ]
+  },
+  {
+   "date": "2014-10-01",
+   "until": "2015-01-01",
+   "name": "2014.10.01 TCG",
+   "file": "tcg/2014-10-01.lflist.conf",
+   "counts": [
+    74,
+    70,
+    16
+   ]
+  },
+  {
+   "date": "2015-01-01",
+   "until": "2015-04-01",
+   "name": "2015.01.01 TCG",
+   "file": "tcg/2015-01-01.lflist.conf",
+   "counts": [
+    73,
+    68,
+    15
+   ]
+  },
+  {
+   "date": "2015-04-01",
+   "until": "2015-07-16",
+   "name": "2015.04.01 TCG",
+   "file": "tcg/2015-04-01.lflist.conf",
+   "counts": [
+    68,
+    70,
+    16
+   ]
+  },
+  {
+   "date": "2015-07-16",
+   "until": "2015-11-09",
+   "name": "2015.07.16 TCG",
+   "file": "tcg/2015-07-16.lflist.conf",
+   "counts": [
+    69,
+    65,
+    17
+   ]
+  },
+  {
+   "date": "2015-11-09",
+   "until": "2016-04-11",
+   "name": "2015.11.09 TCG",
+   "file": "tcg/2015-11-09.lflist.conf",
+   "counts": [
+    73,
+    70,
+    14
+   ]
+  },
+  {
+   "date": "2016-04-11",
+   "until": "2016-08-29",
+   "name": "2016.04.11 TCG",
+   "file": "tcg/2016-04-11.lflist.conf",
+   "counts": [
+    76,
+    77,
+    15
+   ]
+  },
+  {
+   "date": "2016-08-29",
+   "until": "2017-03-31",
+   "name": "2016.08.29 TCG",
+   "file": "tcg/2016-08-29.lflist.conf",
+   "counts": [
+    78,
+    81,
+    15
+   ]
+  },
+  {
+   "date": "2017-03-31",
+   "until": "2017-06-12",
+   "name": "2017.03.31 TCG",
+   "file": "tcg/2017-03-31.lflist.conf",
+   "counts": [
+    75,
+    84,
+    17
+   ]
+  },
+  {
+   "date": "2017-06-12",
+   "until": "2017-09-18",
+   "name": "2017.06.12 TCG",
+   "file": "tcg/2017-06-12.lflist.conf",
+   "counts": [
+    76,
+    83,
+    16
+   ]
+  },
+  {
+   "date": "2017-09-18",
+   "until": "2017-11-06",
+   "name": "2017.09.18 TCG",
+   "file": "tcg/2017-09-18.lflist.conf",
+   "counts": [
+    80,
+    79,
+    17
+   ]
+  },
+  {
+   "date": "2017-11-06",
+   "until": "2018-02-05",
+   "name": "2017.11.06 TCG",
+   "file": "tcg/2017-11-06.lflist.conf",
+   "counts": [
+    80,
+    83,
+    17
+   ]
+  },
+  {
+   "date": "2018-02-05",
+   "until": "2018-05-21",
+   "name": "2018.02.05 TCG",
+   "file": "tcg/2018-02-05.lflist.conf",
+   "counts": [
+    82,
+    81,
+    8
+   ]
+  },
+  {
+   "date": "2018-05-21",
+   "until": "2018-09-17",
+   "name": "2018.05.21 TCG",
+   "file": "tcg/2018-05-21.lflist.conf",
+   "counts": [
+    87,
+    78,
+    7
+   ]
+  },
+  {
+   "date": "2018-09-17",
+   "until": "2018-12-03",
+   "name": "2018.09.17 TCG",
+   "file": "tcg/2018-09-17.lflist.conf",
+   "counts": [
+    84,
+    86,
+    9
+   ]
+  },
+  {
+   "date": "2018-12-03",
+   "until": "2019-01-28",
+   "name": "2018.12.03 TCG",
+   "file": "tcg/2018-12-03.lflist.conf",
+   "counts": [
+    85,
+    85,
+    8
+   ]
+  },
+  {
+   "date": "2019-01-28",
+   "until": "2019-04-29",
+   "name": "2019.01.28 TCG",
+   "file": "tcg/2019-01-28.lflist.conf",
+   "counts": [
+    87,
+    86,
+    4
+   ]
+  },
+  {
+   "date": "2019-04-29",
+   "until": "2019-07-15",
+   "name": "2019.04.29 TCG",
+   "file": "tcg/2019-04-29.lflist.conf",
+   "counts": [
+    90,
+    87,
+    5
+   ]
+  },
+  {
+   "date": "2019-07-15",
+   "until": "2019-10-14",
+   "name": "2019.07.15 TCG",
+   "file": "tcg/2019-07-15.lflist.conf",
+   "counts": [
+    90,
+    85,
+    12
+   ]
+  },
+  {
+   "date": "2019-10-14",
+   "until": "2020-01-20",
+   "name": "2019.10.14 TCG",
+   "file": "tcg/2019-10-14.lflist.conf",
+   "counts": [
+    91,
+    84,
+    6
+   ]
+  },
+  {
+   "date": "2020-01-20",
+   "until": "2020-04-01",
+   "name": "2020.01.20 TCG",
+   "file": "tcg/2020-01-20.lflist.conf",
+   "counts": [
+    95,
+    85,
+    6
+   ]
+  },
+  {
+   "date": "2020-04-01",
+   "until": "2020-06-15",
+   "name": "2020.04.01 TCG",
+   "file": "tcg/2020-04-01.lflist.conf",
+   "counts": [
+    99,
+    92,
+    3
+   ]
+  },
+  {
+   "date": "2020-06-15",
+   "until": "2020-09-14",
+   "name": "2020.06.15 TCG",
+   "file": "tcg/2020-06-15.lflist.conf",
+   "counts": [
+    99,
+    89,
+    3
+   ]
+  },
+  {
+   "date": "2020-09-14",
+   "until": "2020-12-15",
+   "name": "2020.09.14 TCG",
+   "file": "tcg/2020-09-14.lflist.conf",
+   "counts": [
+    98,
+    87,
+    5
+   ]
+  },
+  {
+   "date": "2020-12-15",
+   "until": "2021-03-15",
+   "name": "2020.12.15 TCG",
+   "file": "tcg/2020-12-15.lflist.conf",
+   "counts": [
+    101,
+    85,
+    2
+   ]
+  },
+  {
+   "date": "2021-03-15",
+   "until": "2021-04-14",
+   "name": "2021.03.15 TCG",
+   "file": "tcg/2021-03-15.lflist.conf",
+   "counts": [
+    102,
+    83,
+    1
+   ]
+  },
+  {
+   "date": "2021-04-14",
+   "until": "2021-07-01",
+   "name": "2021.04.14 TCG",
+   "file": "tcg/2021-04-14.lflist.conf",
+   "counts": [
+    101,
+    83,
+    1
+   ]
+  },
+  {
+   "date": "2021-07-01",
+   "until": "2021-10-01",
+   "name": "2021.07.01 TCG",
+   "file": "tcg/2021-07-01.lflist.conf",
+   "counts": [
+    100,
+    85,
+    2
+   ]
+  },
+  {
+   "date": "2021-10-01",
+   "until": "2022-02-07",
+   "name": "2021.10.01 TCG",
+   "file": "tcg/2021-10-01.lflist.conf",
+   "counts": [
+    101,
+    84,
+    4
+   ]
+  },
+  {
+   "date": "2022-02-07",
+   "until": "2022-05-17",
+   "name": "2022.02.07 TCG",
+   "file": "tcg/2022-02-07.lflist.conf",
+   "counts": [
+    101,
+    83,
+    6
+   ]
+  },
+  {
+   "date": "2022-05-17",
+   "until": "2022-10-03",
+   "name": "2022.05.17 TCG",
+   "file": "tcg/2022-05-17.lflist.conf",
+   "counts": [
+    99,
+    81,
+    9
+   ]
+  },
+  {
+   "date": "2022-10-03",
+   "until": "2022-12-01",
+   "name": "2022.10.03 TCG",
+   "file": "tcg/2022-10-03.lflist.conf",
+   "counts": [
+    99,
+    83,
+    3
+   ]
+  },
+  {
+   "date": "2022-12-01",
+   "until": "2023-02-13",
+   "name": "2022.12.01 TCG",
+   "file": "tcg/2022-12-01.lflist.conf",
+   "counts": [
+    100,
+    80,
+    3
+   ]
+  },
+  {
+   "date": "2023-02-13",
+   "until": "2023-03-10",
+   "name": "2023.02.13 TCG",
+   "file": "tcg/2023-02-13.lflist.conf",
+   "counts": [
+    104,
+    80,
+    3
+   ]
+  },
+  {
+   "date": "2023-03-10",
+   "until": "2023-06-05",
+   "name": "2023.03.10 TCG",
+   "file": "tcg/2023-03-10.lflist.conf",
+   "counts": [
+    103,
+    81,
+    3
+   ]
+  },
+  {
+   "date": "2023-06-05",
+   "until": "2023-09-25",
+   "name": "2023.06.05 TCG",
+   "file": "tcg/2023-06-05.lflist.conf",
+   "counts": [
+    105,
+    79,
+    8
+   ]
+  },
+  {
+   "date": "2023-09-25",
+   "until": "2024-01-01",
+   "name": "2023.09.25 TCG",
+   "file": "tcg/2023-09-25.lflist.conf",
+   "counts": [
+    106,
+    79,
+    7
+   ]
+  },
+  {
+   "date": "2024-01-01",
+   "until": "2024-04-15",
+   "name": "2024.01.01 TCG",
+   "file": "tcg/2024-01-01.lflist.conf",
+   "counts": [
+    106,
+    81,
+    7
+   ]
+  },
+  {
+   "date": "2024-04-15",
+   "until": "2024-09-02",
+   "name": "2024.04.15 TCG",
+   "file": "tcg/2024-04-15.lflist.conf",
+   "counts": [
+    105,
+    84,
+    6
+   ]
+  },
+  {
+   "date": "2024-09-02",
+   "until": "2024-12-09",
+   "name": "2024.09.02 TCG",
+   "file": "tcg/2024-09-02.lflist.conf",
+   "counts": [
+    106,
+    82,
+    12
+   ]
+  },
+  {
+   "date": "2024-12-09",
+   "until": "2025-04-07",
+   "name": "2024.12.09 TCG",
+   "file": "tcg/2024-12-09.lflist.conf",
+   "counts": [
+    108,
+    79,
+    9
+   ]
+  },
+  {
+   "date": "2025-04-07",
+   "until": "2025-09-15",
+   "name": "2025.04.07 TCG",
+   "file": "tcg/2025-04-07.lflist.conf",
+   "counts": [
+    109,
+    82,
+    16
+   ]
+  },
+  {
+   "date": "2025-09-15",
+   "until": "2025-10-27",
+   "name": "2025.09.15 TCG",
+   "file": "tcg/2025-09-15.lflist.conf",
+   "counts": [
+    108,
+    89,
+    11
+   ]
+  },
+  {
+   "date": "2025-10-27",
+   "until": "2026-02-02",
+   "name": "2025.10.27 TCG",
+   "file": "tcg/2025-10-27.lflist.conf",
+   "counts": [
+    115,
+    88,
+    11
+   ]
+  },
+  {
+   "date": "2026-02-02",
+   "until": "2026-05-18",
+   "name": "2026.02.02 TCG",
+   "file": "tcg/2026-02-02.lflist.conf",
+   "counts": [
+    119,
+    87,
+    10
+   ]
+  },
+  {
+   "date": "2026-05-18",
+   "until": "2026-09-21",
+   "name": "2026.05.18 TCG",
+   "file": "tcg/2026-05-18.lflist.conf",
+   "counts": [
+    119,
+    97,
+    10
+   ]
+  },
+  {
+   "date": "2026-09-21",
+   "until": "2026-10-19",
+   "name": "2026.09.21 TCG",
+   "file": "tcg/2026-09-21.lflist.conf",
+   "counts": [
+    122,
+    95,
+    8
+   ]
+  },
+  {
+   "date": "2026-10-19",
+   "until": null,
+   "name": "2026.10.19 TCG",
+   "file": "tcg/2026-10-19.lflist.conf",
+   "counts": [
+    156,
+    93,
+    7
+   ]
+  }
+ ],
+ "genesys": [
+  {
+   "date": "2025-09-22",
+   "until": "2025-09-24",
+   "name": "2025.09.22 Genesys",
+   "file": "genesys/2025-09-22.json",
+   "announced": null,
+   "basis": "snapshot",
+   "cards": 505
+  },
+  {
+   "date": "2025-09-24",
+   "until": "2025-10-01",
+   "name": "2025.09.24 Genesys",
+   "file": "genesys/2025-09-24.json",
+   "announced": null,
+   "basis": "snapshot",
+   "cards": 536
+  },
+  {
+   "date": "2025-10-01",
+   "until": "2025-10-27",
+   "name": "2025.10.01 Genesys",
+   "file": "genesys/2025-10-01.json",
+   "announced": null,
+   "basis": "snapshot",
+   "cards": 536
+  },
+  {
+   "date": "2025-10-27",
+   "until": "2025-12-15",
+   "name": "2025.10.27 Genesys",
+   "file": "genesys/2025-10-27.json",
+   "announced": "2025-10-27",
+   "basis": "blog",
+   "cards": 595
+  },
+  {
+   "date": "2025-12-15",
+   "until": "2026-01-29",
+   "name": "2025.12.15 Genesys",
+   "file": "genesys/2025-12-15.json",
+   "announced": "2025-12-15",
+   "basis": "blog",
+   "cards": 596
+  },
+  {
+   "date": "2026-01-29",
+   "until": "2026-03-05",
+   "name": "2026.01.29 Genesys",
+   "file": "genesys/2026-01-29.json",
+   "announced": "2026-01-29",
+   "basis": "blog",
+   "cards": 606
+  },
+  {
+   "date": "2026-03-05",
+   "until": "2026-04-30",
+   "name": "2026.03.05 Genesys",
+   "file": "genesys/2026-03-05.json",
+   "announced": "2026-03-05",
+   "basis": "blog",
+   "cards": 641
+  },
+  {
+   "date": "2026-04-30",
+   "until": "2026-06-08",
+   "name": "2026.04.30 Genesys",
+   "file": "genesys/2026-04-30.json",
+   "announced": "2026-04-30",
+   "basis": "blog",
+   "cards": 657
+  },
+  {
+   "date": "2026-06-08",
+   "until": "2026-06-22",
+   "name": "2026.06.08 Genesys",
+   "file": "genesys/2026-06-08.json",
+   "announced": "2026-06-08",
+   "basis": "blog",
+   "cards": 682
+  },
+  {
+   "date": "2026-06-22",
+   "until": "2026-08-03",
+   "name": "2026.06.22 Genesys",
+   "file": "genesys/2026-06-22.json",
+   "announced": "2026-06-22",
+   "basis": "blog",
+   "cards": 722
+  },
+  {
+   "date": "2026-08-03",
+   "until": "2026-08-24",
+   "name": "2026.08.03 Genesys",
+   "file": "genesys/2026-08-03.json",
+   "announced": "2026-07-30",
+   "basis": "blog",
+   "cards": 751
+  },
+  {
+   "date": "2026-08-24",
+   "until": "2026-09-22",
+   "name": "2026.08.24 Genesys",
+   "file": "genesys/2026-08-24.json",
+   "announced": "2026-08-24",
+   "basis": "blog",
+   "cards": 761
+  },
+  {
+   "date": "2026-09-22",
+   "until": "2026-10-05",
+   "name": "2026.09.22 Genesys",
+   "file": "genesys/2026-09-22.json",
+   "announced": "2026-09-22",
+   "basis": "blog",
+   "cards": 792
+  },
+  {
+   "date": "2026-10-05",
+   "until": "2026-11-13",
+   "name": "2026.10.05 Genesys",
+   "file": "genesys/2026-10-05.json",
+   "announced": "2026-10-05",
+   "basis": "blog",
+   "cards": 750
+  },
+  {
+   "date": "2026-11-13",
+   "until": "2026-12-04",
+   "name": "2026.11.13 Genesys",
+   "file": "genesys/2026-11-13.json",
+   "announced": "2026-11-10",
+   "basis": "blog",
+   "cards": 773
+  },
+  {
+   "date": "2026-12-04",
+   "until": "2026-12-21",
+   "name": "2026.12.04 Genesys",
+   "file": "genesys/2026-12-04.json",
+   "announced": "2026-11-22",
+   "basis": "page",
+   "cards": 785
+  },
+  {
+   "date": "2026-12-21",
+   "until": null,
+   "name": "2026.12.21 Genesys",
+   "file": "genesys/2026-12-21.json",
+   "announced": "2026-12-17",
+   "basis": "blog",
+   "cards": 803
+  }
+ ],
+ "released": "released-tcg.json"
+}
