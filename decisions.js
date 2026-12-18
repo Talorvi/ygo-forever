@@ -122,11 +122,13 @@ export function choices(m,deck,want){
       if(!effectPlaceMatters(zones,code,card)){
         // Nawet bez efektu zależnego od strzałek można zablokować kolejny Link Summon.
         // Pozwól np. przywołać Fraktalla poza ostatnią strefą wskazywaną przez Ferrijit.
+        // Opcja zapasowa (spare, zawsze ostatnia): legalna przy imporcie, odtwarzaniu i dla gracza, ale przeszukiwanie i AI jej nie rozgałęziają (searchChoices).
         if(first.sequence<5){
           const linked=new Set(zones.flatMap((id,i)=>id?effectLinkTargets(i,card(id)?.link_marker||0):[]))
           if(linked.has(first.sequence))for(let seq=first.sequence+1;seq<5;seq++){
             if((m.field_mask&(1<<seq))||linked.has(seq))continue
             out.push(make('Strefa '+(seq+1),{places:[{player:0,location:4,sequence:seq}]}))
+            out.spare=1
             break
           }
         }
@@ -207,6 +209,15 @@ export function placeAbout(m,c,who=0){
 // Pole zapisane przed zapisem stref (board.zones) porównujemy bez nich.
 const unzoned=x=>{const {zones,...rest}=x;return rest}
 export const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b)||!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&('zones' in a)!==('zones' in b)&&JSON.stringify(unzoned(a))===JSON.stringify(unzoned(b))
+// Opcje przeszukiwania (solver, AI): lista choices() bez opcji zapasowych z jej końca (spare), więc indeksy reszty się nie zmieniają.
+// Opcja zapasowa zostaje, gdy to krok zapisu `want` (krok linii-ziarna albo funkcja, np. krok planu AI).
+export function searchChoices(options,want){
+  if(!options?.spare)return options
+  const n=options.length-options.spare,wanted=typeof want==='function'?want:c=>!!want&&equal(c,want)
+  const out=options.filter((c,i)=>i<n||wanted(c))
+  if(options.cut)out.cut=options.cut
+  return out
+}
 // Test tury rywala dla linii do końca tury: pole po End Phase odczytane w paczce z pierwszym NEW_TURN rywala,
 // tam gdzie `stopOnTurn: 1` robi ostatni odczyt w replay() i lesson().
 export function turnBoard(){

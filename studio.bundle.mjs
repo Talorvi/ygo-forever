@@ -4249,6 +4249,7 @@ function choices(m2, deck, want) {
           if (linked.has(first.sequence)) for (let seq = first.sequence + 1; seq < 5; seq++) {
             if (m2.field_mask & 1 << seq || linked.has(seq)) continue;
             out.push(make("Strefa " + (seq + 1), { places: [{ player: 0, location: 4, sequence: seq }] }));
+            out.spare = 1;
             break;
           }
         }
@@ -4331,6 +4332,13 @@ var unzoned = (x2) => {
   return rest;
 };
 var equal = (a, b2) => JSON.stringify(a) === JSON.stringify(b2) || !!a && !!b2 && typeof a === "object" && typeof b2 === "object" && "zones" in a !== "zones" in b2 && JSON.stringify(unzoned(a)) === JSON.stringify(unzoned(b2));
+function searchChoices(options, want) {
+  if (!options?.spare) return options;
+  const n2 = options.length - options.spare, wanted = typeof want === "function" ? want : (c) => !!want && equal(c, want);
+  const out = options.filter((c, i) => i < n2 || wanted(c));
+  if (options.cut) out.cut = options.cut;
+  return out;
+}
 function turnBoard() {
   const w2 = { board: null, feed(messages, snapshot) {
     if (!w2.board && messages.some((m2) => m2.type === z.NEW_TURN && m2.player === 1)) w2.board = snapshot();
@@ -4615,7 +4623,7 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
             cut++;
             return;
           }
-          const available = choices(m2, deck, m2.type === z.SELECT_CARD ? prefix[steps.length] : void 0);
+          const available = searchChoices(choices(m2, deck, m2.type === z.SELECT_CARD ? prefix[steps.length] : void 0), prefix[steps.length]);
           if (available.cut) issues.add(cutIssue(m2));
           if (!available.length) {
             if (m2.type !== z.SELECT_IDLECMD) issues.add("Brak obs\u0142ugi: " + (z[m2.type] ?? m2.type));
@@ -4886,7 +4894,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         }
         const later = rival && tracker2.turn >= 2;
         const room = endAt < 0 ? depth : depth + END_DEPTH * (later ? 2 : 1);
-        const listed = steps.length < room ? battle2 ? lineChoices(m2, deck) : choices(m2, deck, m2.type === z.SELECT_CARD ? prefix2[steps.length] : void 0) : [];
+        const listed = steps.length < room ? searchChoices(battle2 ? lineChoices(m2, deck) : choices(m2, deck, m2.type === z.SELECT_CARD ? prefix2[steps.length] : void 0), prefix2[steps.length]) : [];
         if (listed.cut) issues.add(cutIssue(m2));
         const available = rival && idle2 && endAt < 0 && listed.length && canExit(m2) ? [...listed, exit] : listed;
         if (idle2 && active) {
@@ -5608,7 +5616,7 @@ function simulate(context, trap, path, spot, targetIndex, forced, branches, chec
     }
     const expected = !dev && opts.find((c) => matches(m2, c, route[pos]));
     const neutral = m2.type === z.SELECT_CHAIN && !m2.forced && opts.find(skip);
-    const ranked2 = prioritize(profile, m2, opts.slice(), snapshot);
+    const ranked2 = prioritize(profile, m2, searchChoices(opts).slice(), snapshot);
     let pick = expected || neutral || ranked2[0];
     if (!pick) return;
     if (i < forced.length) {
@@ -6330,7 +6338,7 @@ function execute(ctx, order2, spot, path, policy, prefix, queue, limit = 220) {
     }
     const expected = !changed && opts.find((c) => matches(m2, c, route[pos]));
     const neutral = m2.type === z.SELECT_CHAIN && !m2.forced && opts.find(ignored);
-    const ranked2 = prioritize(profile, m2, opts.slice(), snapshot);
+    const ranked2 = prioritize(profile, m2, searchChoices(opts).slice(), snapshot);
     let pick = expected || neutral || ranked2[0];
     if (i < prefix.length) {
       pick = opts.find((c) => equal(c.response, prefix[i]));
@@ -8732,8 +8740,12 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     if (!hand.length && !field.length) return blindPick(scout2, ok2, mainName);
     return blockPick(scout2, hand, ok2, mainName, { field, grave, spent: actedNow }) ?? starterPick(hand, ok2, card, mainName);
   }
+  const planStep = (m2) => {
+    const s = current?.plan?.slice(current.offset).find((s2) => !s2.pass);
+    return s ? (c) => key2(m2, c) === s.id : void 0;
+  };
   function options(m2, value2) {
-    if (m2.type !== z.ANNOUNCE_CARD) return choices(m2, deck);
+    if (m2.type !== z.ANNOUNCE_CARD) return searchChoices(choices(m2, deck), planStep(m2));
     if (insight) {
       const pick = nameChoice(value2, (id) => !!declareStep(m2, id)), step2 = pick && declareStep(m2, pick.code);
       if (step2) return [step2];
@@ -9087,18 +9099,18 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         if (q2.player === 1) r = simRival(q2, st);
         else {
           if (q2.type === z.SELECT_BATTLECMD) break;
-          const legal = choices(q2, deck), idle2 = q2.type === z.SELECT_IDLECMD;
+          const all2 = choices(q2, deck), idle2 = q2.type === z.SELECT_IDLECMD;
           if (idle2) {
             const total2 = rate({ ...v2.snapshot(), duel: features2(v2, points) });
             if (peak == null || total2 >= peak) {
               const b2 = v2.snapshot(), hand = v2.hand(0);
               peak = total2;
               peakAt = done.length;
-              at2 = { keys: legal.map((x2) => key2(q2, x2)), hand, near: /* @__PURE__ */ new Set([...hand, ...b2.monsters, ...b2.spells, ...b2.grave]) };
+              at2 = { keys: all2.map((x2) => key2(q2, x2)), hand, near: /* @__PURE__ */ new Set([...hand, ...b2.monsters, ...b2.spells, ...b2.grave]) };
             }
           }
           while (steps[offset]?.pass && q2.type !== z.SELECT_CHAIN) offset++;
-          const goal = steps[offset];
+          const goal = steps[offset], legal = searchChoices(all2, (x2) => !!goal && key2(q2, x2) === goal.id);
           let c = goal && legal.find((x2) => key2(q2, x2) === goal.id);
           if (c) {
             offset++;
@@ -9376,7 +9388,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         if (q2.player === 1) r = openRival(q2, st, plan2, rivalAim);
         else {
           if (q2.type === z.SELECT_BATTLECMD) break;
-          const legal = choices(q2, deck), idle2 = q2.type === z.SELECT_IDLECMD;
+          const all2 = choices(q2, deck), idle2 = q2.type === z.SELECT_IDLECMD;
           if (idle2) {
             total2 = rate({ ...v2.snapshot(), duel: features2(v2, points) });
             if (peak == null || total2 >= peak) {
@@ -9385,7 +9397,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
             }
           }
           while (steps[offset]?.pass && q2.type !== z.SELECT_CHAIN) offset++;
-          const goal = steps[offset], exact = goal && legal.find((c) => key2(q2, c) === goal.id);
+          const goal = steps[offset], legal = searchChoices(all2, (x2) => !!goal && key2(q2, x2) === goal.id), exact = goal && legal.find((c) => key2(q2, c) === goal.id);
           if (exact) {
             offset++;
             drift = 0;
@@ -9711,7 +9723,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         if (q2.player === 1) r = simRival(q2, st);
         else {
           if (q2.type === z.SELECT_IDLECMD || q2.type === z.SELECT_BATTLECMD || done.length >= END_DECISIONS) return null;
-          const legal = choices(q2, deck), c = choose2(q2, legal, done.length, v2);
+          const legal = searchChoices(choices(q2, deck)), c = choose2(q2, legal, done.length, v2);
           if (!c) return null;
           const pick = legal.indexOf(c);
           let alts = [];
@@ -9972,7 +9984,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       let v2 = f.value && f.next(response);
       for (let n2 = 0; n2 < 80 && v2 && !v2.over && !seen.done; n2++) {
         const q2 = v2.msg;
-        const r = q2.player === 1 ? autoRival(q2) : reflex(q2, choices(q2, deck), true)?.response;
+        const r = q2.player === 1 ? autoRival(q2) : reflex(q2, searchChoices(choices(q2, deck)), true)?.response;
         if (!r) break;
         v2 = f.next(r);
       }
@@ -10057,7 +10069,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       let v2 = f.value && f.next(response);
       for (let n2 = 0; n2 < 40 && v2 && !v2.over && !done; n2++) {
         const q2 = v2.msg;
-        const r = q2.player === 1 ? autoRival(q2) : reflex(q2, choices(q2, deck), false)?.response;
+        const r = q2.player === 1 ? autoRival(q2) : reflex(q2, searchChoices(choices(q2, deck)), false)?.response;
         if (!r) break;
         v2 = f.next(r);
       }

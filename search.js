@@ -1,7 +1,7 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
 import {prioritize,meets} from './profiles.js'
-import {choices,equal,replay,cutIssue} from './decisions.js'
+import {choices,searchChoices,equal,replay,cutIssue} from './decisions.js'
 export {replay}
 export function search(deck,opening,{budget=12,depth=36,target=0,profile=''}={}){
   const queue=[[]],found=new Map(),issues=new Set()
@@ -21,7 +21,7 @@ export function search(deck,opening,{budget=12,depth=36,target=0,profile=''}={})
           }
         }
         if(steps.length>=depth){cut++;return}
-        let options=choices(m,deck)
+        let options=searchChoices(choices(m,deck),path[steps.length])
         if(options.cut) issues.add(cutIssue(m))
         if(profile) options=prioritize(profile,m,options,snapshot)
         else if(m.type===M.SELECT_IDLECMD) options=options.filter(c=>c.response.action!==4)

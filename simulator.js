@@ -1,6 +1,6 @@
 import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} from 'ocgcore-wasm'
 import {duelSteps,run,twin} from './engine.js'
-import {choices,equal,optionAtEnd,placeAbout} from './decisions.js'
+import {choices,searchChoices,equal,optionAtEnd,placeAbout} from './decisions.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
 import {scoutModel,blockPick,blindPick,starterPick,replyPick,handPeek,revealsHand,declaresName} from './scout.js'
 import {key as matchKey} from './match.js'
@@ -498,8 +498,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   }
   // Opcje strony; przy deklaracji nazwy jedna: wybór według jawnej ręki i wiedzy o archetypie (nameChoice), a gdy nic z niego nie wynika,
   // karta najczęściej widziana u rywala (pole odkryte, cmentarz, wygnane odkryte, historia aktywacji).
+  // Krok bieżącej linii planu: tylko on dopuszcza opcję zapasową strefy (searchChoices), AI sama na nią nie przechodzi.
+  const planStep=m=>{const s=current?.plan?.slice(current.offset).find(s=>!s.pass);return s?c=>key(m,c)===s.id:undefined}
   function options(m,value){
-    if(m.type!==M.ANNOUNCE_CARD)return choices(m,deck)
+    if(m.type!==M.ANNOUNCE_CARD)return searchChoices(choices(m,deck),planStep(m))
     if(insight){
       const pick=nameChoice(value,id=>!!declareStep(m,id)),step=pick&&declareStep(m,pick.code)
       if(step)return [step]
@@ -844,17 +846,17 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(q.player===1)r=simRival(q,st)
         else{
           if(q.type===M.SELECT_BATTLECMD)break
-          const legal=choices(q,deck),idle=q.type===M.SELECT_IDLECMD
+          const all=choices(q,deck),idle=q.type===M.SELECT_IDLECMD
           if(idle){
             const total=rate({...v.snapshot(),duel:features(v,points)})
             if(peak==null||total>=peak){
               const b=v.snapshot(),hand=v.hand(0)
               peak=total;peakAt=done.length
-              at={keys:legal.map(x=>key(q,x)),hand,near:new Set([...hand,...b.monsters,...b.spells,...b.grave])}
+              at={keys:all.map(x=>key(q,x)),hand,near:new Set([...hand,...b.monsters,...b.spells,...b.grave])}
             }
           }
           while(steps[offset]?.pass&&q.type!==M.SELECT_CHAIN)offset++
-          const goal=steps[offset]
+          const goal=steps[offset],legal=searchChoices(all,x=>!!goal&&key(q,x)===goal.id)
           let c=goal&&legal.find(x=>key(q,x)===goal.id)
           if(c){offset++;drift=0}
           else if(!idle&&pass(q))c=legal.find(x=>x.response.index===null)
@@ -1127,14 +1129,14 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(q.player===1)r=openRival(q,st,plan,rivalAim)
         else{
           if(q.type===M.SELECT_BATTLECMD)break
-          const legal=choices(q,deck),idle=q.type===M.SELECT_IDLECMD
+          const all=choices(q,deck),idle=q.type===M.SELECT_IDLECMD
           if(idle){
             total=rate({...v.snapshot(),duel:features(v,points)})
             // peak: najwyższa ocena w swobodnej decyzji po drodze i liczba kroków sekwencji wykonanych do tego miejsca.
             if(peak==null||total>=peak){peak=total;peakAt=offset}
           }
           while(steps[offset]?.pass&&q.type!==M.SELECT_CHAIN)offset++
-          const goal=steps[offset],exact=goal&&legal.find(c=>key(q,c)===goal.id)
+          const goal=steps[offset],legal=searchChoices(all,x=>!!goal&&key(q,x)===goal.id),exact=goal&&legal.find(c=>key(q,c)===goal.id)
           if(exact){offset++;drift=0;r=exact.response}
           else if(!idle&&pass(q))r=pass(q)
           else{
@@ -1433,7 +1435,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(q.player===1)r=simRival(q,st)
         else{
           if(q.type===M.SELECT_IDLECMD||q.type===M.SELECT_BATTLECMD||done.length>=END_DECISIONS)return null
-          const legal=choices(q,deck),c=choose(q,legal,done.length,v)
+          const legal=searchChoices(choices(q,deck)),c=choose(q,legal,done.length,v)
           if(!c)return null
           const pick=legal.indexOf(c)
           let alts=[]
@@ -1681,7 +1683,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       let v=f.value&&f.next(response)
       for(let n=0;n<80&&v&&!v.over&&!seen.done;n++){
         const q=v.msg
-        const r=q.player===1?autoRival(q):reflex(q,choices(q,deck),true)?.response
+        const r=q.player===1?autoRival(q):reflex(q,searchChoices(choices(q,deck)),true)?.response
         if(!r)break
         v=f.next(r)
       }
@@ -1758,7 +1760,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       let v=f.value&&f.next(response)
       for(let n=0;n<40&&v&&!v.over&&!done;n++){
         const q=v.msg
-        const r=q.player===1?autoRival(q):reflex(q,choices(q,deck),false)?.response
+        const r=q.player===1?autoRival(q):reflex(q,searchChoices(choices(q,deck)),false)?.response
         if(!r)break
         v=f.next(r)
       }

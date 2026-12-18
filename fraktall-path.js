@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal} from './decisions.js'
+import {choices,searchChoices,equal} from './decisions.js'
 import {name} from './cards.js'
 import {distinct,repeatsOrder} from './deep-options.js'
 
@@ -42,7 +42,7 @@ export function drive(deck,opening,tail=pattern,watch){
  const steps=[],chain=[]
  let next
  run(deck,opening,(m,snapshot)=>{
-  const options=choices(m,deck),n=steps.length+1
+  const options=searchChoices(choices(m,deck)),n=steps.length+1
   watch?.(n,m,options,snapshot)
   if(n>GUIDED+tail.length){next={type:m.type,code:m.code,labels:options.map(x=>x.label),board:snapshot()};return}
   const step=pick(n,m,options,tail)

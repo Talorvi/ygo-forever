@@ -1,6 +1,6 @@
 import {OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal} from './decisions.js'
+import {choices,searchChoices,equal} from './decisions.js'
 import {identify,matches} from './match.js'
 import {meets,prioritize} from './profiles.js'
 import {name} from './cards.js'
@@ -140,7 +140,7 @@ function simulate(context,trap,path,spot,targetIndex,forced,branches,check){
    }
    const expected=!dev&&opts.find(c=>matches(m,c,route[pos]))
    const neutral=m.type===M.SELECT_CHAIN&&!m.forced&&opts.find(skip)
-   const ranked=prioritize(profile,m,opts.slice(),snapshot)
+   const ranked=prioritize(profile,m,searchChoices(opts).slice(),snapshot)
    let pick=expected||neutral||ranked[0]
    if(!pick)return
    if(i<forced.length){

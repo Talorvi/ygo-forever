@@ -8,7 +8,9 @@ import {presetAddGuides} from './preset-data.js'
 import {presetStatus,presetStale,presetMerge,presetSpot,packFrames,unpackFrames,unpackLine,sameDeck,PRESET_VERSION} from './preset-data.js'
 import {tcgProblems,card} from './cards.js'
 import {manualSteps,manualImportList} from './manual.js'
-import {replay} from './decisions.js'
+import {replay,choices,searchChoices,optionAtEnd,equal} from './decisions.js'
+import {run} from './engine.js'
+import {deepen} from './discovery.js'
 import {annotate} from './studio-engine.js'
 import {isOwn} from './manual-data.js'
 
@@ -62,6 +64,37 @@ test('Poradniki mają źródła, a dziewięć wariantów FTK kończy się zwyci�
  const toon=loaded.get('toon-ftk').lines.own.slice(-10)
  assert.equal(toon.filter(l=>l.win&&l.damage===8000).length,9)
  assert.equal(toon.filter(l=>!l.win&&l.damage===5000).length,1)
+})
+test('Poradnik Toon z drugą strefą potworów importuje się i odtwarza, a przeszukiwanie nie rozgałęzia się na tę strefę',()=>{
+ const {deck,combos}=loaded.get('toon'),pack=JSON.parse(combos)
+ const e=pack.lines.find(e=>e.name==='Rabbit → Shuraig, Double Dragon Lords i Terror')
+ const r=manualImportList(deck,JSON.stringify({...pack,lines:[e]})).results
+ assert.ok(r[0].ok,r[0].reason)
+ const raw=manualSteps(deck,e.opening,e.picks,e.end)
+ assert.ok(replay(deck,e.opening,raw))
+ // Decyzja 154: strefa poza strzałką Linka to opcja zapasowa (ostatnia) z choices().
+ const at=153,zone=raw.steps[at]
+ let options,i=0
+ run(deck,e.opening,m=>{
+  if(!m||options)return
+  const list=choices(m,deck)
+  if(i===at){options=list;return}
+  return optionAtEnd(m,list,e.picks[i],i++===e.end).response
+ })
+ assert.equal(options.length,2);assert.equal(options.spare,1);assert.equal(e.picks[at],1)
+ assert.ok(equal(options[1],zone))
+ assert.deepEqual(searchChoices(options),[options[0]])
+ assert.deepEqual([...searchChoices(options,zone)],[...options])
+ // Ziarno do tej decyzji: dalej solver gra pierwszą wolną strefę, bez gałęzi na zapasową.
+ const prefix=raw.steps.slice(0,at),before=deepen(deck,e.opening,{budget:1,seed:prefix})
+ assert.deepEqual(before.issues,[])
+ const through=before.lines.filter(l=>l.steps.length>at&&prefix.every((s,k)=>equal(s,l.steps[k])))
+ assert.ok(through.length)
+ assert.ok(through.every(l=>equal(l.steps[at],options[0])))
+ // Cały poradnik jako ziarno odtwarza się w przeszukiwaniu razem z wyborem strefy zapasowej.
+ const seeded=deepen(deck,e.opening,{budget:1,seed:raw.steps,endTurn:true})
+ assert.deepEqual(seeded.issues,[])
+ assert.ok(seeded.lines.some(l=>l.steps.length===raw.steps.length&&l.steps.every((s,k)=>equal(s,raw.steps[k]))))
 })
 test('Zapisana talia dostaje tylko nowe poradniki, raz, z zachowaniem własnych zmian',()=>{
  const pkg=loaded.get('memento'),{lines:file}=pkg
