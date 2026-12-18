@@ -7364,14 +7364,17 @@ function tcgDeck(deck) {
   const problems = tcgProblems(deck);
   if (problems.length) throw Object.assign(Error("Talia nie przechodzi kontroli TCG (lista " + format + "), wi\u0119c w\u0142asnego combo nie mo\u017Cna zapisa\u0107 ani zaimportowa\u0107: " + problems.slice(0, 3).join("; ") + (problems.length > 3 ? " i " + (problems.length - 3) + " innych" : "") + "."), { code: "tcg" });
 }
-function manualLine(deck, hand, picks, source = { kind: "manual" }, extra, end = null) {
-  tcgDeck(deck);
+function ownDeck(deck, mode) {
+  if (!mode?.lenient) tcgDeck(deck);
+}
+function manualLine(deck, hand, picks, source = { kind: "manual" }, extra, end = null, mode) {
+  ownDeck(deck, mode);
   const opening = manualHand(deck, hand);
   if (!picks.length) throw Error("Linia nie ma \u017Cadnej decyzji.");
   return record(deck, opening, manualSteps(deck, opening, picks, end, true), "m", source, extra);
 }
-function manualImport(deck, text) {
-  tcgDeck(deck);
+function manualImport(deck, text, mode) {
+  ownDeck(deck, mode);
   let data;
   try {
     data = typeof text === "string" ? JSON.parse(text) : text;
@@ -7577,16 +7580,16 @@ function followMoves(deck, opening, moves, hint, endMove = null) {
   if (!board) throw refuse("illegal", "decyzja nielegalna w kroku " + (fail ?? steps.length + 1) + (moves[k] ? " \u2022 plik oczekuje \u201E" + moves[k] + "\u201D" : endMove != null ? " \u2022 linia nie ko\u0144czy si\u0119 z tur\u0105" : " \u2022 linia nie ko\u0144czy si\u0119 w swobodnej decyzji"));
   return { steps, board, ...end != null ? { end } : {} };
 }
-function importEntry(deck, e2, fileDeck) {
+function importEntry(deck, e2, fileDeck, mode) {
   if (!e2 || !Array.isArray(e2.opening) || !Array.isArray(e2.picks) || !e2.opening.every(Number.isInteger)) throw refuse("format", "brak r\u0119ki startowej (opening) lub decyzji (picks)");
   if (!e2.picks.length) throw refuse("format", "linia nie ma \u017Cadnej decyzji");
   checkPicks(e2.picks);
   if (e2.end != null && !(Number.isInteger(e2.end) && e2.end >= 0 && e2.end < e2.picks.length)) throw refuse("format", "nieprawid\u0142owy zapis kroku End Phase (end)");
   const have = /* @__PURE__ */ new Set([...deck.main, ...deck.extra]);
   const used = [.../* @__PURE__ */ new Set([...e2.opening, ...Array.isArray(e2.cards) ? e2.cards.filter(Number.isInteger) : []])];
-  const banned = used.map((id) => [id, tcgIssue(id)]).filter((x2) => x2[1]);
+  const banned = mode?.lenient ? [] : used.map((id) => [id, tcgIssue(id)]).filter((x2) => x2[1]);
   if (banned.length) throw refuse("tcg", "karta niezgodna z TCG \u2022 " + banned.slice(0, 4).map(([id, why]) => (card(id)?.name ?? "#" + id) + " (" + why + ")").join(", ") + (banned.length > 4 ? " i " + (banned.length - 4) + " innych" : ""));
-  if (e2.labels || !e2.moves && e2.frames) return { ...manualImport(deck, e2), how: "exact" };
+  if (e2.labels || !e2.moves && e2.frames) return { ...manualImport(deck, e2, mode), how: "exact" };
   const missing = used.filter((id) => !have.has(id));
   if (missing.length) {
     const other = e2.opening.every((id) => !have.has(id)) || missing.length * 2 >= used.length;
@@ -7630,8 +7633,8 @@ function importEntry(deck, e2, fileDeck) {
   const was = ["manual", "import", "text", "variant"].includes(e2.origin) ? e2.origin : void 0;
   return { ...record(deck, opening, raw, "m", { kind: "import", ...typeof e2.key === "string" ? { from: e2.key.slice(0, 120) } : {}, ...was ? { was } : {} }, { title: e2.name ?? e2.title, remarks: e2.remarks }), how };
 }
-function manualImportList(deck, text) {
-  tcgDeck(deck);
+function manualImportList(deck, text, mode) {
+  ownDeck(deck, mode);
   let data;
   try {
     data = typeof text === "string" ? JSON.parse(text) : text;
@@ -7648,7 +7651,7 @@ function manualImportList(deck, text) {
     const name2 = typeof (e2?.name ?? e2?.title) === "string" ? String(e2.name ?? e2.title).slice(0, 120) : "";
     const label2 = name2 || (Array.isArray(e2?.opening) && e2.opening.length <= 5 && e2.opening.every(Number.isInteger) ? e2.opening.map((id) => card(id)?.name ?? "#" + id).join(" + ") : "linia " + (i + 1));
     try {
-      return { ok: true, label: label2, ...importEntry(deck, e2, data.deck ?? e2?.deck) };
+      return { ok: true, label: label2, ...importEntry(deck, e2, data.deck ?? e2?.deck, mode) };
     } catch (err) {
       return { ok: false, label: label2, code: err.code || "illegal", reason: err.message };
     }
@@ -10941,7 +10944,7 @@ self.onmessage = async ({ data }) => {
     if (data.type === "parse") {
       const deck2 = parse(data.ydk, { lenient: data.lenient === true });
       const all3 = openings(deck2.main);
-      session = { deck: deck2, all: all3, ruleset: rulesetOf(data.ruleset) };
+      session = { deck: deck2, all: all3, ruleset: rulesetOf(data.ruleset), lenient: data.lenient === true };
       training?.close();
       training = null;
       return send({
@@ -10996,9 +10999,10 @@ self.onmessage = async ({ data }) => {
       return send({ type: "described", rows, strings });
     }
     if (data.type === "manual") return send({ type: "manual", state: manualState(deck, data.hand, data.picks, data.end ?? null) });
-    if (data.type === "manualList") return send({ type: "manualList", ...manualImportList(deck, data.text) });
+    const mode = { lenient: session.lenient };
+    if (data.type === "manualList") return send({ type: "manualList", ...manualImportList(deck, data.text, mode) });
     if (data.type === "manualText") return send({ type: "manualText", ...assistedCombo(deck, data.hand, data.text, data.progress) });
-    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text) : manualLine(deck, data.hand, data.picks, data.extra ? { kind: "text" } : void 0, data.extra, data.end ?? null) });
+    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text, mode) : manualLine(deck, data.hand, data.picks, data.extra ? { kind: "text" } : void 0, data.extra, data.end ?? null, mode) });
     if (data.type === "names") {
       if (!Array.isArray(data.opcodes) || data.opcodes.length > 400 || !data.opcodes.every((x2) => /^\d{1,20}$/.test(x2))) throw Error("Nieprawid\u0142owy filtr deklaracji.");
       const list2 = declareNames(data.opcodes.map(BigInt), String(data.query ?? "").slice(0, 80), 20);

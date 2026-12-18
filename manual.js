@@ -238,16 +238,22 @@ export function tcgDeck(deck){
  const problems=tcgProblems(deck)
  if(problems.length)throw Object.assign(Error('Talia nie przechodzi kontroli TCG (lista '+format+'), więc własnego combo nie można zapisać ani zaimportować: '+problems.slice(0,3).join('; ')+(problems.length>3?' i '+(problems.length-3)+' innych':'')+'.'),{code:'tcg'})
 }
+// mode.lenient: talia z edytora z formatem albo oznaczona jako nielegalna (deck-editor.js: edEngine). Edytor sprawdził ją według
+// jej formatu (deck-format.js: dfCheck), a problemy zostały oznaczeniem talii, więc własne combo gra ją jak solver i trening.
+// Pozostałe talie (plik YDK, talie wbudowane) przechodzą kontrolę TCG.
+export function ownDeck(deck,mode){
+ if(!mode?.lenient)tcgDeck(deck)
+}
 // end: indeks kroku „Zakończ turę” w picks; linia przerwana w trakcie End Phase jest dogrywana odmową do końca tury.
-export function manualLine(deck,hand,picks,source={kind:'manual'},extra,end=null){
- tcgDeck(deck)
+export function manualLine(deck,hand,picks,source={kind:'manual'},extra,end=null,mode){
+ ownDeck(deck,mode)
  const opening=manualHand(deck,hand)
  if(!picks.length)throw Error('Linia nie ma żadnej decyzji.')
  return record(deck,opening,manualSteps(deck,opening,picks,end,true),'m',source,extra)
 }
 // Import pliku linii (lineFile z manual-data.js albo pełny zapis linii): wszystko sprawdza silnik na bieżącej talii.
-export function manualImport(deck,text){
- tcgDeck(deck)
+export function manualImport(deck,text,mode){
+ ownDeck(deck,mode)
  let data
  try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON linii z TCG Explorera.')}
  if(Array.isArray(data?.lines))data=data.lines[0]
@@ -434,7 +440,7 @@ function followMoves(deck,opening,moves,hint,endMove=null){
  if(!board)throw refuse('illegal','decyzja nielegalna w kroku '+(fail??steps.length+1)+(moves[k]?' • plik oczekuje „'+moves[k]+'”':endMove!=null?' • linia nie kończy się z turą':' • linia nie kończy się w swobodnej decyzji'))
  return {steps,board,...(end!=null?{end}:{})}
 }
-function importEntry(deck,e,fileDeck){
+function importEntry(deck,e,fileDeck,mode){
  if(!e||!Array.isArray(e.opening)||!Array.isArray(e.picks)||!e.opening.every(Number.isInteger))throw refuse('format','brak ręki startowej (opening) lub decyzji (picks)')
  if(!e.picks.length)throw refuse('format','linia nie ma żadnej decyzji')
  checkPicks(e.picks)
@@ -442,9 +448,10 @@ function importEntry(deck,e,fileDeck){
  const have=new Set([...deck.main,...deck.extra])
  const used=[...new Set([...e.opening,...(Array.isArray(e.cards)?e.cards.filter(Number.isInteger):[])])]
  // Karta niezgodna z TCG (zakazana, spoza puli, zapowiedź) odrzuca linię z nazwą karty i powodem, zanim cokolwiek gra silnik.
- const banned=used.map(id=>[id,tcgIssue(id)]).filter(x=>x[1])
+ // Talia z edytora (mode.lenient) gra według swojego formatu: linia może użyć tylko kart tej talii (niżej: brak karty w talii).
+ const banned=mode?.lenient?[]:used.map(id=>[id,tcgIssue(id)]).filter(x=>x[1])
  if(banned.length)throw refuse('tcg','karta niezgodna z TCG • '+banned.slice(0,4).map(([id,why])=>(card(id)?.name??'#'+id)+' ('+why+')').join(', ')+(banned.length>4?' i '+(banned.length-4)+' innych':''))
- if(e.labels||(!e.moves&&e.frames))return {...manualImport(deck,e),how:'exact'}
+ if(e.labels||(!e.moves&&e.frames))return {...manualImport(deck,e,mode),how:'exact'}
  const missing=used.filter(id=>!have.has(id))
  if(missing.length){
    const other=e.opening.every(id=>!have.has(id))||missing.length*2>=used.length
@@ -478,8 +485,8 @@ function importEntry(deck,e,fileDeck){
  const was=['manual','import','text','variant'].includes(e.origin)?e.origin:undefined
  return {...record(deck,opening,raw,'m',{kind:'import',...(typeof e.key==='string'?{from:e.key.slice(0,120)}:{}),...(was?{was}:{})},{title:e.name??e.title,remarks:e.remarks}),how}
 }
-export function manualImportList(deck,text){
- tcgDeck(deck)
+export function manualImportList(deck,text,mode){
+ ownDeck(deck,mode)
  let data
  try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON z TCG Explorera. Listę spisaną tekstem wklej w polu „Lista tekstowa od gracza”.')}
  if(!data||typeof data!=='object')throw Error('Plik nie zawiera linii.')
@@ -491,7 +498,7 @@ export function manualImportList(deck,text){
  const results=entries.map((e,i)=>{
    const name=typeof (e?.name??e?.title)==='string'?String(e.name??e.title).slice(0,120):''
    const label=name||(Array.isArray(e?.opening)&&e.opening.length<=5&&e.opening.every(Number.isInteger)?e.opening.map(id=>card(id)?.name??'#'+id).join(' + '):'linia '+(i+1))
-   try{return {ok:true,label,...importEntry(deck,e,data.deck??e?.deck)}}
+   try{return {ok:true,label,...importEntry(deck,e,data.deck??e?.deck,mode)}}
    catch(err){return {ok:false,label,code:err.code||'illegal',reason:err.message}}
  })
  return {version:Number(data.version)||1,title:typeof data.deck?.title==='string'?data.deck.title.slice(0,120):'',results}

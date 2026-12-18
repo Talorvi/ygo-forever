@@ -153,6 +153,7 @@ function ownHome(){
  el(box,'span','WŁASNE COMBO  /  LINIA PROWADZONA RĘCZNIE','tag')
  el(box,'h2','Wprowadź combo, które znasz')
  el(box,'p','Wybierz rękę startową i zagraj turę krok po kroku. Silnik pokazuje tylko legalne opcje, a zakończoną linię odtwarza kontrolnie od początku i zapisuje w bibliotece tej talii obok linii solvera.')
+ if(edMarkText(deck))el(box,'p',edMarkText(deck)+' · problemy: '+deck.illegal.count+'. Własne combo działa mimo to; linie zapisują się w tej talii z jej oznaczeniem.','err')
  const left=handLeft(deck.deck.main,ownHand)
  el(box,'label','RĘKA STARTOWA  ·  '+ownHand.length+' / 5')
  const hand=el(box,'div',null,'rowcards')
@@ -266,7 +267,9 @@ function ownImportBox(){
  const box=el(v,'section',null,'box inspect manualimport ownlock')
  el(box,'span','IMPORT','tag')
  el(box,'h2','Wczytaj listę combo lub jedną linię')
- el(box,'p','Wybierz plik JSON lub wklej jego treść. Silnik sprawdzi każdą linię na tej talii. Duplikaty, błędne linie oraz linie z kartami spoza talii albo niezgodnymi z TCG (pula, limity, lista zakazanych) zostaną pominięte z powodem; reszta pliku się importuje. Talia musi przechodzić kontrolę TCG.')
+ // Talia z edytora (edLax) gra według swojego formatu, także z oznaczeniem nielegalnej; inne talie przechodzą kontrolę TCG (manual.js: ownDeck).
+ const lax=edLax(deck)
+ el(box,'p','Wybierz plik JSON lub wklej jego treść. Silnik sprawdzi każdą linię na tej talii'+(edRuleset(deck)==='genesys'?' na zasadach Genesys':'')+'. Duplikaty, błędne linie oraz linie z kartami spoza talii'+(lax?'':' albo niezgodnymi z TCG (pula, limity, lista zakazanych)')+' zostaną pominięte z powodem; reszta pliku się importuje. '+(lax?'Talia gra według formatu zapisanego w edytorze.':'Talia musi przechodzić kontrolę TCG.'))
  const text=el(box,'textarea')
  text.setAttribute('aria-label','Zawartość pliku linii JSON');text.placeholder='{"app":"TCG Explorer","kind":"line", …}';text.spellcheck=false
  text.value=ownJson;text.oninput=()=>{ownJson=text.value}

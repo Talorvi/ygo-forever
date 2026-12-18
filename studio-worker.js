@@ -67,7 +67,7 @@ self.onmessage=async({data})=>{
   if(data.type==='parse'){
    const deck=parse(data.ydk,{lenient:data.lenient===true})
    const all=openings(deck.main)
-   session={deck,all,ruleset:rulesetOf(data.ruleset)}
+   session={deck,all,ruleset:rulesetOf(data.ruleset),lenient:data.lenient===true}
    training?.close();training=null
    return send({type:'parsed',deck,cards:lookup([...Object.values(deck).flat(),...traps]),format,
     solo:all.filter(h=>h.length===1).length,total:all.length})
@@ -118,9 +118,11 @@ self.onmessage=async({data})=>{
   }
   // Tryb „Własne combo”: stan po wyborach, zapis po kontrolnym odtworzeniu, import pliku, warianty wokół linii.
   if(data.type==='manual')return send({type:'manual',state:manualState(deck,data.hand,data.picks,data.end??null)})
-  if(data.type==='manualList')return send({type:'manualList',...manualImportList(deck,data.text)})
+  // Kontrola talii jak przy wczytaniu: talia z edytora (lenient) według swojego formatu, inne według TCG (manual.js: ownDeck).
+  const mode={lenient:session.lenient}
+  if(data.type==='manualList')return send({type:'manualList',...manualImportList(deck,data.text,mode)})
   if(data.type==='manualText')return send({type:'manualText',...assistedCombo(deck,data.hand,data.text,data.progress)})
-  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra,data.end??null))})
+  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text,mode):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra,data.end??null,mode))})
   // Wyszukiwarka nazw przy deklaracji: nazwy z całej bazy dopuszczone przez filtr silnika (opcode jako tekst).
   if(data.type==='names'){
     if(!Array.isArray(data.opcodes)||data.opcodes.length>400||!data.opcodes.every(x=>/^\d{1,20}$/.test(x)))throw Error('Nieprawidłowy filtr deklaracji.')

@@ -466,7 +466,10 @@ console.log('Ręka 3 kart OK',{reka:handGot.coverage.opening.length,linie:handGo
 {
  const POLY=24094653,CYBER=70095154,TWIN=74157028,DOUBLE=43422537,WOLF=69247929,PEARL=71594310,own=[POLY,CYBER,CYBER,CYBER,DOUBLE,WOLF,WOLF,WOLF]
  const demoMain=read('demo.ydk').split('#extra')[0].split('\n').map(x=>x.trim()).filter(x=>/^\d+$/.test(x)).map(Number)
- const text=['#main',...own,...demoMain.filter(id=>!own.includes(id)).slice(0,32),'#extra',TWIN,PEARL,'!side',''].join('\n')
+ // Called by the Grave: zakazana w TCG, więc talia przechodzi tylko jako talia z edytora (lenient); zapis combo działa mimo to.
+ const CALLED=24224830
+ const text=['#main',...own,...demoMain.filter(id=>!own.includes(id)&&id!==CALLED).slice(0,32),CALLED,'#extra',TWIN,PEARL,'!side',''].join('\n')
+ await assert.rejects(async()=>send({type:'parse',ydk:text}),/Called by the Grave/)
  const fusion=async ruleset=>{
   results.length=0
   await send({type:'parse',ydk:text,lenient:true,...(ruleset?{ruleset}:{})})

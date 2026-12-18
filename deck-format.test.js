@@ -287,3 +287,59 @@ test('Solver: linia z zapowiedzią Winter Raven, bez błędów skryptów; błąd
   'Błąd skryptu karty „Aitvaras, Knight of the Winter Raven” (101403038), zapowiedź: skrypt Project Ignis może być jeszcze niedokończony: [string "c101403038.lua"]:12: attempt to call a nil value')
  assert.equal(scriptError('inny błąd'),'inny błąd')
 })
+
+// ───── Własne combo w talii Genesys (manual.js: ownDeck) ─────
+import {manualState as ownState,manualLine as ownLine,manualImport as ownImport,manualImportList as ownList} from './manual.js'
+import {listFile as ownFile} from './manual-data.js'
+import {tcgProblems} from './cards.js'
+test('Własne combo: talia Genesys z kartą zakazaną w TCG zapisuje i odtwarza combo na polu bez EMZ; TCG bez zmian',()=>{
+ const tcgNow=tcg(NEWEST),genNow=gen(GNEWEST)
+ // Karta zakazana w TCG, w Genesys bez punktów (nie Link, nie Pendulum, nie do Extra Decku).
+ const BANNED=Object.values(db).find(c=>inPool(c)&&!c.alias&&!(c.type&0x5802040)&&tcgNow.list.limits.get(c.code)===0&&!genNow.list.points.has(c.code)).code
+ const gban=deckOf([...gdeck.main.slice(0,39),BANNED],gdeck.extra)
+ assert.equal(dfCheck(gban,db,genNow).ok,true)
+ assert.ok(tcgProblems(gban).some(p=>p.includes(String(BANNED))))
+ assert.deepEqual(tcgProblems(gdeck),[])
+ const hand=[POLY,CYBER,CYBER]
+ const drive=deck=>{
+  let st,picks=[]
+  for(let i=0;i<40;i++){
+   st=ownState(deck,hand,picks)
+   if(st.prompt.idle&&st.frame.monsters.includes(TWIN))return st
+   const o=st.prompt.idle?st.prompt.options.find(x=>/Aktywuj · Polymerization/.test(x.label)):st.prompt.options[0]
+   picks=[...st.picks,o.index]
+  }
+  assert.fail('linia nie doszła do Cyber Twin Dragon')
+ }
+ const lenient={lenient:true}
+ let g
+ setRuleset('genesys')
+ try{
+  const st=drive(gban)
+  assert.deepEqual(st.frame.m.map(x=>x?.[0]??null),[TWIN,null,null,null,null])
+  // Talia spoza edytora: kontrola TCG jak dotąd; talia z edytora (lenient, edEngine) zapisuje combo mimo karty zakazanej w TCG.
+  assert.throws(()=>ownLine(gban,hand,st.picks),e=>e.code==='tcg'&&/kontroli TCG/.test(e.message))
+  g=ownLine(gban,hand,st.picks,{kind:'manual'},null,null,lenient).line
+  assert.equal(g.frames.at(-1).m.length,5)
+  assert.ok(g.frames.at(-1).monsters.includes(TWIN))
+  // Odtworzenie zapisu (import pliku linii i listy combo) w trybie Genesys daje te same etapy.
+  const one=ownImport(gban,{opening:g.opening,picks:g.picks,frames:g.frames.map(f=>({moves:f.moves}))},lenient).line
+  assert.deepEqual(one.frames,g.frames)
+  const list=ownList(gban,ownFile(gban,'Genesys',[g]),lenient).results
+  assert.deepEqual(list.map(x=>x.ok),[true])
+  assert.deepEqual(list[0].line.frames,g.frames)
+  assert.throws(()=>ownList(gban,ownFile(gban,'Genesys',[g])),/kontroli TCG/)
+ }finally{setRuleset('tcg')}
+ // TCG: ta sama ścieżka na talii legalnej w TCG, pole z 7 strefami; lenient nie zmienia zapisu TCG.
+ const st=drive(gdeck)
+ assert.deepEqual(st.frame.m.map(x=>x?.[0]??null),[TWIN,null,null,null,null,null,null])
+ const t=ownLine(gdeck,hand,st.picks).line
+ assert.equal(t.frames.at(-1).m.length,7)
+ assert.deepEqual(ownLine(gdeck,hand,st.picks,{kind:'manual'},null,null,lenient).line,t)
+ assert.deepEqual(t.picks,g.picks)
+ const back=ownList(gdeck,ownFile(gdeck,'TCG',[t])).results
+ assert.deepEqual(back.map(x=>x.ok),[true])
+ assert.deepEqual(back[0].line.frames,t.frames)
+ // Talia z kartą zakazaną bez trybu lenient: linia z tą kartą odrzucona jak dotąd.
+ assert.throws(()=>ownLine(gban,hand,st.picks),/kontroli TCG/)
+})
