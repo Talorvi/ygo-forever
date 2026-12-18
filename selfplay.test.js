@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,appendFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {readDeck,deckHash,runGames,prepare,readGames,playSelfGame,firstOf,dataDir,runName,learnedOf,FORMAT} from './selfplay.js'
+import {readDeck,deckHash,runGames,prepare,readGames,playSelfGame,scanOffOf,firstOf,dataDir,runName,learnedOf,FORMAT} from './selfplay.js'
 import {buildReport} from './report.js'
 import {knowledge,fieldBonus,PRIOR,LEARN_W} from './learn.js'
 import {createTraining} from './simulator.js'
@@ -45,7 +45,17 @@ test('Self-play: te same ziarna przy 1 i 2 wątkach dają identyczny plik, przer
 test('Self-play: format wiersza gry, a obserwator zapisu nie zmienia decyzji AI',()=>{
   const lib=JSON.parse(JSON.stringify(prepare({a:deck,b:deck,level:LEVEL,turns:TURNS,dir:mkdtempSync(join(tmpdir(),'selfplay-row-'))}).libA))
   const g=playSelfGame({a:deck,b:deck,libA:lib,libB:lib,level:LEVEL,seed:6,turns:TURNS})
-  assert.deepEqual(Object.keys(g),['v','seed','first','hands','winner','end','issue','turns','lp','log','pick'])
+  // Pole scan pojawia się tylko w grze, w której któreś AI widziało jawną rękę rywala albo deklarowało nazwę (Mind Scan w talii Toon).
+  assert.deepEqual(Object.keys(g),['v','seed','first','hands','winner','end','issue','turns','lp','log','pick',...(g.scan?['scan']:[])])
+  for(const s of g.scan?['a','b']:[]){
+    assert.deepEqual(Object.keys(g.scan[s]),['flips','acts','declares','sights','turns','said'])
+    for(const x of g.scan[s].said)assert.ok(x.length===4&&x.every(Number.isInteger))
+  }
+  // Przełącznik scanOff: strona bez korzystania z jawnej ręki nie aktywuje Mind Scan i nie deklaruje; wiersz to odnotowuje.
+  const off=playSelfGame({a:deck,b:deck,libA:lib,libB:lib,level:LEVEL,seed:6,turns:TURNS,scanOff:'both'})
+  assert.equal(off.scanOff,'ab')
+  assert.ok(!off.scan)
+  assert.deepEqual([scanOffOf('alt',4),scanOffOf('alt',5),scanOffOf('alt',6),scanOffOf('alt',7),scanOffOf('a',1),scanOffOf('both',1)],['b','b','a','a','a','ab'])
   assert.equal(g.v,2);assert.equal(FORMAT,2)
   // Wybór linii w pierwszej własnej turze: ręka, kandydaci z oceną AI, wybór AI i zagrany (bez eksploracji ten sam).
   for(const s of ['a','b']){const p=g.pick[s];if(!p)continue;assert.equal(p.k,p.a);assert.equal(p.x,0);assert.ok(p.n<=3&&p.n<=p.c.length&&Array.isArray(p.h))}assert.equal(g.seed,6);assert.equal(g.first,firstOf(6));assert.equal(firstOf(6),'a');assert.equal(firstOf(7),'b')
