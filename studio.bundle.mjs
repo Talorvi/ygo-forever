@@ -8036,8 +8036,9 @@ function key2(m2, step) {
 function compile(deck, line) {
   if (!Array.isArray(line.picks) || line.picks.length > 512 || !line.picks.every(Number.isInteger)) throw Error("invalid-line");
   const plan = [], tail = [], end = isEndLine(line) ? line.end : -1;
-  let i = 0, complete = false;
+  let i = 0, complete = false, won = false;
   run(deck, line.opening, (m2) => {
+    if (won) return;
     if (!m2) {
       complete = end >= 0 && i === line.picks.length;
       return;
@@ -8050,8 +8051,12 @@ function compile(deck, line) {
     if (!step) return;
     if (!m2.player && at2 !== end) (at2 > end && end >= 0 ? tail : plan).push({ id: key2(m2, step), pass: m2.type === z.SELECT_CHAIN && step.response.index === null });
     return step.response;
-  }, end >= 0 ? { stopOnTurn: 1 } : void 0);
+  }, { ...end >= 0 ? { stopOnTurn: 1 } : {}, onMessages: (ms) => {
+    if (ms.some((x2) => x2.type === z.WIN && x2.player === 0)) won = true;
+  } });
+  if (won) complete = i === line.picks.length;
   if (!complete || !plan.length) throw Error("invalid-line");
+  if (won) plan.win = true;
   if (end >= 0) plan.tail = tail;
   return plan;
 }
@@ -8297,7 +8302,7 @@ function flipView(v2) {
   };
 }
 function openTable({ sides, seed, turns, swap, placed }, onMessages) {
-  const [first, second] = swap ? [sides[1], sides[0]] : sides, expose = {}, until = turns > 1 || swap ? { turns } : { stopOnTurn: 1 };
+  const [first, second] = swap ? [sides[1], sides[0]] : sides, expose = {}, until = { turns };
   const relay = (listen) => (messages, snapshot) => listen?.(swap ? mirror(messages) : messages, (p2) => snapshot(swap ? 1 - p2 : p2));
   const wrap = (duel2) => ({
     next(response) {
@@ -8422,6 +8427,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   const w2 = STRATEGIES[strategy] ?? STRATEGIES.midrange, think = LEVELS[level] ?? LEVELS.normal, turnMs = baseline ? AI_MS : AI_MS + think.ms;
   const old = baseline || previous || !fork, cap = old ? AI_DECISIONS : BUILD_DECISIONS;
   const personal = old ? [] : library.filter((l3) => playerLine(l3) && l3.picks?.length && Array.isArray(l3.opening));
+  const finishes = old ? [] : library.filter((l3) => l3?.win === true && l3.picks?.length);
   const reserve = personal.length ? Math.min(1400, Math.round(think.ms * 0.4) + 300) : 0;
   const limit = old ? turnMs : turnMs - END_MS;
   let buildMs = limit - reserve;
@@ -8605,7 +8611,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     reason = null;
     return true;
   }
-  const candidates = (hand, near) => library.filter((l3) => l3?.picks?.length && Array.isArray(l3.opening) && !tried.has(l3)).map((l3) => ({ l: l3, fit: fits(hand, l3.opening), share: l3.opening.filter((id) => near.has(id)).length / Math.max(1, l3.opening.length) })).filter((x2) => x2.fit || x2.share > 0).sort((a, b2) => Number(b2.fit) - Number(a.fit) || Number(playerLine(b2.l)) - Number(playerLine(a.l)) || (b2.l.score ?? 0) - (a.l.score ?? 0) || b2.share - a.share || Number(isOwn(b2.l)) - Number(isOwn(a.l)));
+  const candidates = (hand, near) => library.filter((l3) => l3?.picks?.length && Array.isArray(l3.opening) && !tried.has(l3)).map((l3) => ({ l: l3, fit: fits(hand, l3.opening), share: l3.opening.filter((id) => near.has(id)).length / Math.max(1, l3.opening.length) })).filter((x2) => x2.fit || x2.share > 0).sort((a, b2) => Number(!!b2.l.win) - Number(!!a.l.win) || Number(b2.fit) - Number(a.fit) || Number(playerLine(b2.l)) - Number(playerLine(a.l)) || (b2.l.score ?? 0) - (a.l.score ?? 0) || b2.share - a.share || Number(isOwn(b2.l)) - Number(isOwn(a.l)));
   function bestLine(m2, value2, legal) {
     const start = now(), hand = value2.hand(0), b2 = value2.snapshot(), near = /* @__PURE__ */ new Set([...hand, ...b2.monsters, ...b2.spells, ...b2.grave]);
     const keys = legal.map((c) => key2(m2, c)), base = rate(stateOf(value2));
@@ -8625,6 +8631,12 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       if (playerLine(l3)) owned++;
       stats.lineSims++;
       const sim = foresee(p3, hit.at, null);
+      if (sim?.won) {
+        current = winningPlan(sim.won, l3, [l3]);
+        lines.push(current);
+        reason = null;
+        return true;
+      }
       if (!sim || sim.peak < base + GAIN || sim.peakAt <= hit.at) {
         tried.add(l3);
         continue;
@@ -8707,15 +8719,17 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats.searches++;
     const start = now(), deadline = untimed ? Infinity : Date.now() + Math.max(0, wide ? wide.ms : Math.min(buildMs - 200 - elapsed(), think.ms));
     const keysOf = /* @__PURE__ */ new WeakMap(), base = rate(stateOf(value2)), quiet2 = { k: 0, mine: false, used: false, busy: false, offers: /* @__PURE__ */ new Map() };
-    let runs = 0, greedy = null;
+    let runs = 0, greedy = null, winning = null;
     const runner = (d, o3, visit, settings) => {
       runs++;
       const points = lp.slice();
       let alive = true, last = null;
+      const path = [];
       const f = fork((ms) => {
         settings?.onMessages?.(ms);
         for (const x2 of ms) {
           lpFeed(points, x2);
+          if (alive && x2.type === z.WIN && x2.player === 0 && path.length) winning = path;
           if (x2.type === z.NEW_TURN || x2.type === z.WIN) alive = false;
         }
       });
@@ -8724,6 +8738,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         for (let i = 0; i < (wide?.from?.length ?? 0) && v2 && !v2.over && alive; ) {
           const q2 = v2.msg, r = q2.player === 1 ? simRival(q2, quiet2) : wide.from[i++].response;
           if (!r) break;
+          if (q2.player === 0) path.push({ id: key2(q2, wide.from[i - 1]), pass: q2.type === z.SELECT_CHAIN && r.index === null });
           v2 = f.next(r);
         }
         for (let n2 = 0; n2 < (old ? 400 : 1600) && v2 && !v2.over && alive; n2++) {
@@ -8736,7 +8751,11 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
             r = visit(q2, () => last = { ...now2.snapshot(), duel: features2(now2, points) }, now2.extra, now2.layout);
             if (r) {
               const c = choices(q2, deck).find((c2) => equal(c2.response, r));
-              if (c) keysOf.set(r, { id: key2(q2, c), pass: q2.type === z.SELECT_CHAIN && r.index === null });
+              if (c) {
+                const step = { id: key2(q2, c), pass: q2.type === z.SELECT_CHAIN && r.index === null };
+                keysOf.set(r, step);
+                path.push(step);
+              }
             }
           }
           if (!r) break;
@@ -8749,12 +8768,14 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     };
     let found;
     try {
-      found = wide ? deepen(deck, [], { runs: wide.runs, depth: wide.depth, run: runner, outcome: rate, deadline, ...wide.seed?.length ? { seed: wide.seed } : {} }) : deepen(deck, [], { runs: old ? think.runs : searches > 1 ? Math.ceil(think.build / 2) : think.build, depth: old ? SEARCH_DEPTH : BUILD_DEPTH, run: runner, outcome: rate, deadline });
+      const until = () => !!winning;
+      found = wide ? deepen(deck, [], { runs: wide.runs, depth: wide.depth, run: runner, outcome: rate, deadline, until, ...wide.seed?.length ? { seed: wide.seed } : {} }) : deepen(deck, [], { runs: old ? think.runs : searches > 1 ? Math.ceil(think.build / 2) : think.build, depth: old ? SEARCH_DEPTH : BUILD_DEPTH, run: runner, outcome: rate, deadline, until });
     } catch {
       found = { lines: [] };
     }
     stats.runs += runs;
     stats.searchMs += now() - start;
+    if (winning) return wide ? { winning, runs } : winning;
     if (wide) {
       const stepsOf2 = (l3) => {
         const steps2 = l3.steps.map((s) => keysOf.get(s.response));
@@ -8783,10 +8804,11 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   const simRival = (q2, st) => careful ? openRival(q2, st, null) : autoRival(q2);
   function rehearse(steps) {
     const st = { k: 0, mine: false, used: false, busy: false, offers: /* @__PURE__ */ new Map() }, points = lp.slice(), done = [];
-    let alive = true, offset = 0, drift = 0, peak = null, peakAt = 0, at2 = null;
+    let alive = true, won = false, offset = 0, drift = 0, peak = null, peakAt = 0, at2 = null;
     const f = fork((ms) => {
       for (const x2 of ms) {
         lpFeed(points, x2);
+        if (x2.type === z.WIN && alive && x2.player === 0) won = true;
         if (x2.type === z.NEW_TURN || x2.type === z.WIN) alive = false;
       }
     });
@@ -8834,6 +8856,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         if (!r) break;
         v2 = f.next(r);
       }
+      if (won) return { won: true, keys: done.map(({ id, pass: pass3 }) => ({ id, pass: pass3 })) };
       if (peak == null) return null;
       const kept = done.slice(0, peakAt);
       return { peak, at: at2, choices: kept.map((x2) => x2.c), keys: kept.map(({ id, pass: pass3 }) => ({ id, pass: pass3 })) };
@@ -8863,6 +8886,25 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     chosen = { t: turn, h: hand.slice(), c: hits.map((h) => [keyOf(h), Math.round(h.peak * 100) / 100]), a: top ? keyOf(top) : null, k: pick ? keyOf(pick) : null, n: pool.length, x: x2, ...table ? { l: l3 } : {} };
     return pick;
   }
+  function winningPlan(steps, line = null, parts = []) {
+    for (const l3 of parts) tried.add(l3);
+    mark("win-plan", { steps: steps.length, key: line?.key });
+    thoughts.push({ label: "AI planuje tur\u0119 na ca\u0142ej r\u0119ce \u2022 plan: " + steps.length + " decyzji", plan: true, runs: 1 });
+    return { line: line ?? NO_LINE, plan: steps, offset: 0, executed: 0, skipped: 0, drift: 0, end: null, turn, whole: true, parts };
+  }
+  function tryFinish(value2) {
+    const hand = value2.hand(0);
+    for (const l3 of finishes) {
+      if (elapsed() >= buildMs - 600) break;
+      if (!fits(hand, l3.opening)) continue;
+      const p2 = plan(l3);
+      if (!p2?.win) continue;
+      stats.lineSims++;
+      const r = rehearse(p2);
+      if (r?.won) return winningPlan(r.keys, l3, [l3]);
+    }
+    return null;
+  }
   function recover(keys, base, rest, deadline) {
     const hits = [], later = [];
     let runs = 0;
@@ -8870,7 +8912,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       runs++;
       stats.lineSims++;
       const r = rehearse(p2.slice(at2));
-      if (r?.keys.length && r.peak >= base + GAIN) hits.push({ ...r, lead: l3, parts: [l3], own: true, entry: at2 });
+      if (r?.won || r?.keys.length && r.peak >= base + GAIN) hits.push({ ...r, lead: l3, parts: [l3], own: true, entry: at2 });
     }
     const pool = personal.slice().sort((a, b2) => Number(a === rest?.line) - Number(b2 === rest?.line) || Number(tried.has(a)) - Number(tried.has(b2)) || (b2.score ?? 0) - (a.score ?? 0));
     for (const l3 of pool.slice(0, LINE_COMPILES * 2)) {
@@ -8905,7 +8947,13 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       return s;
     };
     const retries = again && personal.length ? recover(keys, base, rest, start + budget * 0.35) : [];
-    if (rest) add(rehearse(rest.plan.slice(rest.offset)), rest.line === NO_LINE || rest.search ? null : rest.line, rest.parts ?? []);
+    const win = retries.find((r) => r.won);
+    if (win) return winningPlan(win.keys, win.lead, win.parts);
+    if (rest) {
+      const r = rehearse(rest.plan.slice(rest.offset)), lead2 = rest.line === NO_LINE || rest.search ? null : rest.line;
+      if (r?.won) return winningPlan(r.keys, lead2, rest.parts);
+      add(r, lead2, rest.parts ?? []);
+    }
     let cur = { keys: [], choices: [], peak: base, at: { keys, hand, near }, lead: null, parts: [] }, compiled = 0, rounds = 0, probes = 0, runs = 0, spare = false;
     const spentMs = () => now() - start;
     for (let open = true; ; ) {
@@ -8927,6 +8975,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
           if (playerLine(l3)) owned++;
           stats.lineSims++;
           const r2 = rehearse([...cur.keys, ...p2.slice(hit.at)]);
+          if (r2?.won) return winningPlan(r2.keys, cur.lead ?? l3, [...cur.parts, l3]);
           if (r2 && r2.keys.length > cur.keys.length && r2.peak >= cur.peak + GAIN) hits.push({ ...r2, lead: cur.lead ?? l3, parts: [...cur.parts, l3], own: playerLine(l3), entry: cur.entry });
         }
         const opening2 = rounds === 1 && !again && !chosen && stats.turns === 1;
@@ -8943,6 +8992,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       const left2 = budget * PLAN_CHAIN - spentMs();
       if (probes >= BUILD_SEARCHES || left2 < 300) break;
       const found2 = search(value2, { from: cur.choices, runs: probes ? Math.ceil(think.build / 2) : think.build, depth: BUILD_DEPTH, ms: Math.min(left2, think.ms) });
+      if (found2.winning) return winningPlan(found2.winning, cur.lead, cur.parts);
       probes++;
       runs += found2.runs;
       let best = null;
@@ -8955,6 +9005,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         break;
       }
       const r = rehearse([...cur.keys, ...best.l.steps]);
+      if (r?.won) return winningPlan(r.keys, cur.lead, cur.parts);
       if (!r || r.keys.length <= cur.keys.length || r.peak < cur.peak + GAIN) break;
       cur = { ...r, lead: cur.lead, parts: cur.parts, entry: cur.entry };
       seeds.push(cur);
@@ -8965,6 +9016,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     const seed = mine && worth2(mine) >= worth2(lead) - OWN_EDGE ? mine : lead;
     const left = budget - spentMs();
     const wide = left > 300 ? search(value2, { seed: seed?.choices, runs: think.build * PLAN_RUNS, depth: Math.max(PLAN_DEPTH, (seed?.keys.length ?? 0) + 80), ms: left }) : null;
+    if (wide?.winning) return winningPlan(wide.winning);
     const found = wide && { ...wide, runs: runs + wide.runs, lines: wide.lines.map((l3) => ({ steps: l3.steps, total: l3.value - PLAN_STEP * l3.steps.length })) };
     const same = (l3) => seed.keys.every((k, i) => l3.steps[i]?.id === k.id);
     let pick = null;
@@ -9029,10 +9081,12 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   }
   function foresee(steps, from, plan2) {
     const st = { k: 0, mine: false, used: false, busy: false, offers: /* @__PURE__ */ new Map() }, acts2 = [], points = lp.slice();
-    let alive = true, offset = from, drift = 0, total2 = null, peak = null, peakAt = from;
+    let alive = true, won = false, offset = from, drift = 0, total2 = null, peak = null, peakAt = from;
+    const path = [];
     const f = fork((ms) => {
       for (const x2 of ms) {
         lpFeed(points, x2);
+        if (x2.type === z.WIN && alive && x2.player === 0) won = true;
         if (x2.type === z.NEW_TURN || x2.type === z.WIN) alive = false;
         if (x2.type === z.CHAINING) {
           st.mine = x2.triggering_controller === 0;
@@ -9073,11 +9127,15 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
             } else if (idle2 || ++drift > 12) break;
             else r = offPlan(q2, legal, v2);
           }
+          if (r) {
+            const c = legal.find((c2) => equal(c2.response, r));
+            if (c) path.push({ id: key2(q2, c), pass: q2.type === z.SELECT_CHAIN && r.index === null });
+          }
         }
         if (!r) break;
         v2 = f.next(r);
       }
-      return total2 == null ? null : { value: total2, peak, peakAt, acts: acts2, offers: st.offers, used: st.used };
+      return total2 == null ? null : { value: won ? Number.MAX_SAFE_INTEGER : total2, peak, peakAt, acts: acts2, offers: st.offers, used: st.used, won: won ? path : null };
     } catch {
       return null;
     } finally {
@@ -9476,6 +9534,17 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     if (phase === END_PHASE && !previous && links.at(-1)?.player !== 1) {
       const hit = endMove(m2, value2, legal);
       if (hit) return hit;
+    }
+    if (finishes.length && idle2 && phase === 4 && !tired && (!current || replan) && !planned2) {
+      const next = tryFinish(value2);
+      if (next) {
+        if (current) leave("interrupted");
+        replan = false;
+        drafted = true;
+        current = next;
+        lines.push(current);
+        reason = null;
+      }
     }
     if (personal.length && current && idle2 && phase === 4 && !replan && !tired) {
       const goal = current.plan.slice(current.offset).find((g) => !g.pass);
@@ -9998,8 +10067,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     }
     close();
     issue = problem;
-    brain.stop(problem ? "stopped" : "turn-end");
-    other?.stop(problem ? "stopped" : "turn-end");
+    brain.stop(problem ? "stopped" : winner === 0 && !gave ? "complete" : "turn-end");
+    other?.stop(problem ? "stopped" : winner === 1 ? "complete" : "turn-end");
     return { status: problem ? "unsupported" : "handed", issue: problem };
   }
   function note(m2, step, move) {

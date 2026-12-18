@@ -39,7 +39,7 @@ function trainLeave(){clearTimeout(trainTimer);trainAuto=false}
 function trainLibrary(){
  return deck.lines.filter(l=>l.picks?.length&&l.opening?.length&&(trainSetup.own!==false||!isOwn(l))).map(l=>{
    if(!trainScores.has(l))trainScores.set(l,lineRate(l,id=>deck.cards[id]))
-   return {key:l.key,opening:l.opening,picks:l.picks,score:trainScores.get(l),...(l.source?{source:l.source}:{}),...(isEndLine(l)?{end:l.end}:{})}
+   return {key:l.key,opening:l.opening,picks:l.picks,score:trainScores.get(l),...(l.source?{source:l.source}:{}),...(isEndLine(l)?{end:l.end}:{}),...(isWinLine(l)&&!isBattleLine(l)?{win:true}:{})}
  })
 }
 const trainLine=key=>deck.lines.find(l=>l.key===key)
@@ -783,6 +783,7 @@ function trainSummary(ask){
  else if(i.end==='turn-limit')el(ask,'p','Wynik • brak. Gra doszła do limitu '+i.turns+' tur. To limit treningu, nie zasada gry.')
  const box=el(ask,'article',null,'rankcard')
  el(box,'span','PODSUMOWANIE','tag')
+ if(i.end==='win'&&i.turn===1&&i.first==='ai'&&win===0)el(box,'h3','FTK • AI wygrało w pierwszej turze')
  el(box,'p','Tury • '+last+' · LP • Ty '+i.lp[1]+' · AI '+i.lp[0]+' · zaczynał'+(trainFirst()?'eś Ty':'o AI')+(i.drawn?' (losowanie)':' (wybór)'))
  // Linie z biblioteki według tur AI: ile decyzji z ilu wykonało i jak się skończyły.
  el(box,'p','Strategia AI • '+i.strategy.name+(i.strategy.auto?' (rozpoznana automatycznie) • ':' (wybrana ręcznie) • ')+i.strategy.reason)

@@ -99,7 +99,8 @@ test('AI: linia ręczna, pas 129/129 vs Ash 2/129',()=>{
   const {line}=manualLine(ai,opening,picks)
   // Plan tury zaczyna się linią ręczną i ma jej 129 decyzji; po Ash Blossom AI przelicza plan (zapis kończy się 'interrupted').
   verify([line],129,{},'interrupted')
-  verify([line],129,{whole:false})
+  // Także bez planu całej tury przerwanie własnej linii uruchamia szukanie alternatywy.
+  verify([line],129,{whole:false},'interrupted')
 })
 test('AI: bez linii powód to no-line, uszkodzony zapis jawnie zatrzymuje sesję',()=>{
   assert.equal(play([],false,{whole:false}).reason,'no-line')
@@ -1162,4 +1163,58 @@ test('Po Ash AI wchodzi w inną ręczną linię bez jej startera i odrzuca niedo
   }
   duel(true)
   duel(false)
+})
+
+test('Toon FTK ma pierwszeństwo przed oceną pola, ale Ash może przerwać sekwencję',()=>{
+  const deck=parse(readFileSync('toon-ftk.ydk','utf8'))
+  const {lines,own}=JSON.parse(readFileSync('presets/toon-ftk.lines.json','utf8'))
+  const combo=own.find(l=>l.win)
+  const routes=[...lines.map(l=>({...l,score:100})),{...combo,score:0}]
+  for(const [seed,interrupt] of [[22,false],[72,false],[22,true],[92,false]]){
+    // 72 ma już Warlocka w ręce. W 92 brakuje ważnych celów w talii, choć są oba startery.
+    const game=createTraining({ai:deck,player,library:routes,seed,shuffle:2,turns:1,level:'fast'})
+    try{
+      let state=game.step(),used=false
+      while(state.status==='reaction'){
+        const counter=interrupt&&!used&&state.options.find(o=>o.code===ash)
+        if(counter)used=true
+        state=game.answer((counter||state.options.find(o=>o.pass)).id)
+      }
+      assert.equal(used,interrupt)
+      assert.deepEqual(state,{status:'handed',issue:null})
+      const {winner,turn,lp}=game.info(),first=game.lines()[0]
+      if(seed===92){
+        assert.ok(!game.trace().some(e=>e.ev==='win-plan'))
+        assert.ok(game.trace().some(e=>e.ev==='plan'))
+        continue
+      }
+      assert.equal(first.line.key,combo.key)
+      if(interrupt){
+        assert.equal(first.end,'interrupted')
+        assert.ok(game.trace().some(e=>e.ev==='recover'))
+        assert.ok(lp[1]>0)
+      }else{
+        assert.deepEqual([winner,turn,lp[1],first.end],[0,1,0,'complete'])
+        assert.equal(first.executed,first.total)
+        assert.ok(!game.log().some(e=>e.label==='Koniec tury'))
+      }
+    }finally{game.close()}
+  }
+})
+
+test('AI rozpoznaje zwycięstwo w wyszukiwaniu bez zapisu FTK i bez obniżenia LP',()=>{
+  // Upstart Goblin i cztery części Exodii. Piąta leży na wierzchu talii.
+  const cards=[70368879,33396948,44519536,8124921,7902349,70903634,...recoveryDeck().main.slice(6)]
+  const order=cards.map((_,i)=>i),main=[]
+  shuffle(order,22,2)
+  order.forEach((v,i)=>main[v]=cards[cards.length-1-i])
+  const deck=parse('#main\n'+main.join('\n')+'\n#extra\n!side')
+  const game=createTraining({ai:deck,player,library:[],seed:22,shuffle:2,level:'fast'})
+  try{
+    let state=game.step()
+    while(state.status==='reaction')state=game.answer(state.options.find(o=>o.pass).id)
+    assert.deepEqual(state,{status:'handed',issue:null})
+    assert.ok(game.trace().some(e=>e.ev==='win-plan'))
+    assert.deepEqual([game.info().winner,game.info().turn,game.info().lp[1]],[0,1,9000])
+  }finally{game.close()}
 })

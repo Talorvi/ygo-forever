@@ -45,7 +45,7 @@ export function ownLibrary(deck,list){
   for(const r of manualImportList(deck,list).results){
     if(!r.ok){skipped.push({label:r.label,reason:r.reason});continue}
     const l=r.line
-    out.push({key:l.key,opening:l.opening,picks:l.picks,score:rate(l),source:l.source,...(l.title?{title:l.title}:{}),...(Number.isInteger(l.end)?{end:l.end}:{})})
+    out.push({key:l.key,opening:l.opening,picks:l.picks,score:rate(l),source:l.source,...(l.win&&!l.battle?{win:true}:{}),...(l.title?{title:l.title}:{}),...(Number.isInteger(l.end)?{end:l.end}:{})})
   }
   return {lines:out,skipped}
 }

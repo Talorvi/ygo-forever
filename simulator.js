@@ -54,16 +54,22 @@ function compile(deck,line){
   // Linia do końca tury (pole end): plan to jej część Main Phase, a decyzje End Phase idą osobno (plan.tail);
   // sam krok przejścia do End Phase nie jest częścią planu, bo o końcu tury decyduje AI.
   const plan=[],tail=[],end=isEndLine(line)?line.end:-1
-  let i=0,complete=false
+  let i=0,complete=false,won=false
   run(deck,line.opening,m=>{
+    if(won)return
     if(!m){complete=end>=0&&i===line.picks.length;return}
     if(i===line.picks.length){complete=end<0&&m.type===M.SELECT_IDLECMD;return}
     const at=i++,step=optionAtEnd(m,choices(m,deck),line.picks[at],at===end)
     if(!step)return
     if(!m.player&&at!==end)(at>end&&end>=0?tail:plan).push({id:key(m,step),pass:m.type===M.SELECT_CHAIN&&step.response.index===null})
     return step.response
-  },end>=0?{stopOnTurn:1}:undefined)
+  },{...(end>=0?{stopOnTurn:1}:{}),onMessages:ms=>{
+    if(ms.some(x=>x.type===M.WIN&&x.player===0))won=true
+  }})
+  // Po zwycięstwie nie ma już SELECT_IDLECMD. Nadal wymagamy zużycia całego zapisu.
+  if(won)complete=i===line.picks.length
   if(!complete||!plan.length)throw Error('invalid-line')
+  if(won)plan.win=true
   if(end>=0)plan.tail=tail
   return plan
 }
@@ -311,7 +317,7 @@ function flipView(v){
 // Stół: pojedynek widziany od strony 0. swap: strona 0 siedzi w silniku na drugim miejscu, więc turę 1 gra strona 1.
 // twin(onMessages): kopia stołu w miejscu bieżącej decyzji (engine.js twin) albo null.
 function openTable({sides,seed,turns,swap,placed},onMessages){
-  const [first,second]=swap?[sides[1],sides[0]]:sides,expose={},until=turns>1||swap?{turns}:{stopOnTurn:1}
+  const [first,second]=swap?[sides[1],sides[0]]:sides,expose={},until={turns}
   const relay=listen=>(messages,snapshot)=>listen?.(swap?mirror(messages):messages,p=>snapshot(swap?1-p:p))
   const wrap=duel=>({
     next(response){
@@ -433,6 +439,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   const old=baseline||previous||!fork,cap=old?AI_DECISIONS:BUILD_DECISIONS
   // Budowanie pola zostawia część limitu myślenia tury na End Phase.
   const personal=old?[]:library.filter(l=>playerLine(l)&&l.picks?.length&&Array.isArray(l.opening))
+  const finishes=old?[]:library.filter(l=>l?.win===true&&l.picks?.length)
   // Zostaw czas na szukanie innego wejścia po kontrze, także przy długiej pierwszej symulacji.
   const reserve=personal.length?Math.min(1400,Math.round(think.ms*0.4)+300):0
   const limit=old?turnMs:turnMs-END_MS
@@ -588,7 +595,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   const candidates=(hand,near)=>library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&!tried.has(l))
     .map(l=>({l,fit:fits(hand,l.opening),share:l.opening.filter(id=>near.has(id)).length/Math.max(1,l.opening.length)}))
     .filter(x=>x.fit||x.share>0)
-    .sort((a,b)=>Number(b.fit)-Number(a.fit)||Number(playerLine(b.l))-Number(playerLine(a.l))||(b.l.score??0)-(a.l.score??0)||b.share-a.share||Number(isOwn(b.l))-Number(isOwn(a.l)))
+    .sort((a,b)=>Number(!!b.l.win)-Number(!!a.l.win)||Number(b.fit)-Number(a.fit)||Number(playerLine(b.l))-Number(playerLine(a.l))||(b.l.score??0)-(a.l.score??0)||b.share-a.share||Number(isOwn(b.l))-Number(isOwn(a.l)))
   function bestLine(m,value,legal){
     const start=now(),hand=value.hand(0),b=value.snapshot(),near=new Set([...hand,...b.monsters,...b.spells,...b.grave])
     const keys=legal.map(c=>key(m,c)),base=rate(stateOf(value))
@@ -608,6 +615,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(playerLine(l))owned++
       stats.lineSims++
       const sim=foresee(p,hit.at,null)
+      if(sim?.won){
+        current=winningPlan(sim.won,l,[l])
+        lines.push(current)
+        reason=null
+        return true
+      }
       if(!sim||sim.peak<base+GAIN||sim.peakAt<=hit.at){tried.add(l);continue}
       hits.push({l,p:p.slice(0,sim.peakAt),at:hit.at,value:sim.peak,fit,whole:p.length})
     }
@@ -692,20 +705,26 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     // deepen porównuje termin z zegarem systemowym, więc termin liczony jest od niego, a nie od wstrzykniętego zegara.
     const start=now(),deadline=untimed?Infinity:Date.now()+Math.max(0,wide?wide.ms:Math.min(buildMs-200-elapsed(),think.ms))
     const keysOf=new WeakMap(),base=rate(stateOf(value)),quiet={k:0,mine:false,used:false,busy:false,offers:new Map()}
-    let runs=0,greedy=null
+    let runs=0,greedy=null,winning=null
     const runner=(d,o,visit,settings)=>{
       runs++
       const points=lp.slice()
       let alive=true,last=null
+      const path=[]
       const f=fork(ms=>{
         settings?.onMessages?.(ms)
-        for(const x of ms){lpFeed(points,x);if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false}
+        for(const x of ms){
+          lpFeed(points,x)
+          if(alive&&x.type===M.WIN&&x.player===0&&path.length)winning=path
+          if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false
+        }
       })
       try{
         let v=f.value
         for(let i=0;i<(wide?.from?.length??0)&&v&&!v.over&&alive;){
           const q=v.msg,r=q.player===1?simRival(q,quiet):wide.from[i++].response
           if(!r)break
+          if(q.player===0)path.push({id:key(q,wide.from[i-1]),pass:q.type===M.SELECT_CHAIN&&r.index===null})
           v=f.next(r)
         }
         for(let n=0;n<(old?400:1600)&&v&&!v.over&&alive;n++){
@@ -718,7 +737,11 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
             r=visit(q,()=>last={...now.snapshot(),duel:features(now,points)},now.extra,now.layout)
             if(r){
               const c=choices(q,deck).find(c=>equal(c.response,r))
-              if(c)keysOf.set(r,{id:key(q,c),pass:q.type===M.SELECT_CHAIN&&r.index===null})
+              if(c){
+                const step={id:key(q,c),pass:q.type===M.SELECT_CHAIN&&r.index===null}
+                keysOf.set(r,step)
+                path.push(step)
+              }
             }
           }
           if(!r)break
@@ -730,11 +753,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     }
     let found
     try{
-      found=wide?deepen(deck,[],{runs:wide.runs,depth:wide.depth,run:runner,outcome:rate,deadline,...(wide.seed?.length?{seed:wide.seed}:{})})
-        :deepen(deck,[],{runs:old?think.runs:searches>1?Math.ceil(think.build/2):think.build,depth:old?SEARCH_DEPTH:BUILD_DEPTH,run:runner,outcome:rate,deadline})
+      const until=()=>!!winning
+      found=wide?deepen(deck,[],{runs:wide.runs,depth:wide.depth,run:runner,outcome:rate,deadline,until,...(wide.seed?.length?{seed:wide.seed}:{})})
+        :deepen(deck,[],{runs:old?think.runs:searches>1?Math.ceil(think.build/2):think.build,depth:old?SEARCH_DEPTH:BUILD_DEPTH,run:runner,outcome:rate,deadline,until})
     }catch{found={lines:[]}}
     stats.runs+=runs
     stats.searchMs+=now()-start
+    if(winning)return wide?{winning,runs}:winning
     if(wide){
       const stepsOf=l=>{const steps=l.steps.map(s=>keysOf.get(s.response));return steps.some(s=>!s)?null:steps}
       return {base,runs,deepest:found.stats?.deepest??0,issues:found.issues??[],lines:found.lines.map(l=>({steps:stepsOf(l),value:rate(l.board)})).filter(l=>l.steps)}
@@ -763,8 +788,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // choices (ziarno przeszukiwania) i keys (plan). null, gdy sekwencja nie dochodzi do swobodnej decyzji.
   function rehearse(steps){
     const st={k:0,mine:false,used:false,busy:false,offers:new Map()},points=lp.slice(),done=[]
-    let alive=true,offset=0,drift=0,peak=null,peakAt=0,at=null
-    const f=fork(ms=>{for(const x of ms){lpFeed(points,x);if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false}})
+    let alive=true,won=false,offset=0,drift=0,peak=null,peakAt=0,at=null
+    const f=fork(ms=>{for(const x of ms){
+      lpFeed(points,x)
+      if(x.type===M.WIN&&alive&&x.player===0)won=true
+      if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false
+    }})
     try{
       let v=f.value
       for(let n=0;n<1600&&v&&!v.over&&alive;n++){
@@ -800,6 +829,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(!r)break
         v=f.next(r)
       }
+      // Nie skracaj wygrywającej sekwencji do lepiej ocenionego pola sprzed zadania obrażeń.
+      if(won)return {won:true,keys:done.map(({id,pass})=>({id,pass}))}
       if(peak==null)return null
       const kept=done.slice(0,peakAt)
       return {peak,at,choices:kept.map(x=>x.c),keys:kept.map(({id,pass})=>({id,pass}))}
@@ -825,6 +856,28 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     chosen={t:turn,h:hand.slice(),c:hits.map(h=>[keyOf(h),Math.round(h.peak*100)/100]),a:top?keyOf(top):null,k:pick?keyOf(pick):null,n:pool.length,x,...(table?{l}:{})}
     return pick
   }
+  function winningPlan(steps,line=null,parts=[]){
+    for(const l of parts)tried.add(l)
+    mark('win-plan',{steps:steps.length,key:line?.key})
+    // Gracz wciąż może odpowiedzieć. Nie zdradzaj warunku zwycięstwa ani kart w ręce.
+    thoughts.push({label:'AI planuje turę na całej ręce • plan: '+steps.length+' decyzji',plan:true,runs:1})
+    return {line:line??NO_LINE,plan:steps,offset:0,executed:0,skipped:0,drift:0,end:null,turn,whole:true,parts}
+  }
+  // Zapis zwycięstwa jest tylko wskazówką. Trzeba jeszcze wygrać w kopii faktycznego
+  // rozdania (dodatkowe karty w ręce mogły np. zabrać cel wyszukiwania z talii).
+  function tryFinish(value){
+    const hand=value.hand(0)
+    for(const l of finishes){
+      if(elapsed()>=buildMs-600)break
+      if(!fits(hand,l.opening))continue
+      const p=plan(l)
+      if(!p?.win)continue
+      stats.lineSims++
+      const r=rehearse(p)
+      if(r?.won)return winningPlan(r.keys,l,[l])
+    }
+    return null
+  }
   // Po kontrze starter może już nie występować w żadnej strefie AI. Szukamy więc po legalnych
   // akcjach Main Phase, także w zapisach uwzględnionych w poprzednim planie. Najpierw inna
   // linia, później kolejne wejścia do tych samych linii. Każde wejście wymaga symulacji.
@@ -834,7 +887,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     function probe(l,p,at){
       runs++;stats.lineSims++
       const r=rehearse(p.slice(at))
-      if(r?.keys.length&&r.peak>=base+GAIN)hits.push({...r,lead:l,parts:[l],own:true,entry:at})
+      if(r?.won||r?.keys.length&&r.peak>=base+GAIN)hits.push({...r,lead:l,parts:[l],own:true,entry:at})
     }
     const pool=personal.slice().sort((a,b)=>Number(a===rest?.line)-Number(b===rest?.line)||Number(tried.has(a))-Number(tried.has(b))||(b.score??0)-(a.score??0))
     for(const l of pool.slice(0,LINE_COMPILES*2)){
@@ -869,7 +922,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       return s
     }
     const retries=again&&personal.length?recover(keys,base,rest,start+budget*0.35):[]
-    if(rest)add(rehearse(rest.plan.slice(rest.offset)),rest.line===NO_LINE||rest.search?null:rest.line,rest.parts??[])
+    const win=retries.find(r=>r.won)
+    if(win)return winningPlan(win.keys,win.lead,win.parts)
+    if(rest){
+      const r=rehearse(rest.plan.slice(rest.offset)),lead=rest.line===NO_LINE||rest.search?null:rest.line
+      if(r?.won)return winningPlan(r.keys,lead,rest.parts)
+      add(r,lead,rest.parts??[])
+    }
     // Łańcuch jak przy stole, tylko w kopiach pojedynku. Runda linii: kandydaci dobierani do stanu po dotychczasowym łańcuchu, każdy zagrany
     // za nim w kopii. Preferencja dla linii gracza działa tylko przy wzroście oceny. Gdy żadna linia nie pomaga,
     // przeszukiwanie od końca łańcucha; jego wynik przedłuża łańcuch i wraca kolej na linie.
@@ -894,6 +953,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
           if(playerLine(l))owned++
           stats.lineSims++
           const r=rehearse([...cur.keys,...p.slice(hit.at)])
+          if(r?.won)return winningPlan(r.keys,cur.lead??l,[...cur.parts,l])
           if(r&&r.keys.length>cur.keys.length&&r.peak>=cur.peak+GAIN)hits.push({...r,lead:cur.lead??l,parts:[...cur.parts,l],own:playerLine(l),entry:cur.entry})
         }
         const opening=rounds===1&&!again&&!chosen&&stats.turns===1
@@ -910,6 +970,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const left=budget*PLAN_CHAIN-spentMs()
       if(probes>=BUILD_SEARCHES||left<300)break
       const found=search(value,{from:cur.choices,runs:probes?Math.ceil(think.build/2):think.build,depth:BUILD_DEPTH,ms:Math.min(left,think.ms)})
+      if(found.winning)return winningPlan(found.winning,cur.lead,cur.parts)
       probes++
       runs+=found.runs
       let best=null
@@ -921,6 +982,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(!best||best.total<cur.peak+GAIN){spare=found.runs>1||!found.lines.length;break}
       // Dokładne decyzje i stan po przedłużeniu: ta sama sekwencja zagrana jeszcze raz z zapisem.
       const r=rehearse([...cur.keys,...best.l.steps])
+      if(r?.won)return winningPlan(r.keys,cur.lead,cur.parts)
       if(!r||r.keys.length<=cur.keys.length||r.peak<cur.peak+GAIN)break
       cur={...r,lead:cur.lead,parts:cur.parts,entry:cur.entry}
       seeds.push(cur)
@@ -932,6 +994,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     // Reszta budżetu: przeszukiwanie całej tury od bieżącego stanu z łańcuchem jako pierwszą rozgrywką (rozwidlenia także w jego środku).
     const left=budget-spentMs()
     const wide=left>300?search(value,{seed:seed?.choices,runs:think.build*PLAN_RUNS,depth:Math.max(PLAN_DEPTH,(seed?.keys.length??0)+80),ms:left}):null
+    if(wide?.winning)return winningPlan(wide.winning)
     const found=wide&&{...wide,runs:runs+wide.runs,lines:wide.lines.map(l=>({steps:l.steps,total:l.value-PLAN_STEP*l.steps.length}))}
     const same=l=>seed.keys.every((k,i)=>l.steps[i]?.id===k.id)
     let pick=null
@@ -992,10 +1055,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Zwraca ocenę pojedynku w chwili, gdy sekwencja się kończy, aktywacje AI po kolei i jawne opcje rywala w ich oknach.
   function foresee(steps,from,plan){
     const st={k:0,mine:false,used:false,busy:false,offers:new Map()},acts=[],points=lp.slice()
-    let alive=true,offset=from,drift=0,total=null,peak=null,peakAt=from
+    let alive=true,won=false,offset=from,drift=0,total=null,peak=null,peakAt=from
+    const path=[]
     const f=fork(ms=>{
       for(const x of ms){
         lpFeed(points,x)
+        if(x.type===M.WIN&&alive&&x.player===0)won=true
         if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false
         if(x.type===M.CHAINING){
           st.mine=x.triggering_controller===0
@@ -1028,11 +1093,15 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
             else if(idle||++drift>12)break
             else r=offPlan(q,legal,v)
           }
+          if(r){
+            const c=legal.find(c=>equal(c.response,r))
+            if(c)path.push({id:key(q,c),pass:q.type===M.SELECT_CHAIN&&r.index===null})
+          }
         }
         if(!r)break
         v=f.next(r)
       }
-      return total==null?null:{value:total,peak,peakAt,acts,offers:st.offers,used:st.used}
+      return total==null?null:{value:won?Number.MAX_SAFE_INTEGER:total,peak,peakAt,acts,offers:st.offers,used:st.used,won:won?path:null}
     }catch{return null}finally{f.close()}
   }
   // Najgorszy przypadek jednej sekwencji: minimum z wariantu „rywal pasuje” i wariantów „rywal używa jawnej opcji w oknie k”
@@ -1407,6 +1476,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     if(phase===END_PHASE&&!previous&&links.at(-1)?.player!==1){
       const hit=endMove(m,value,legal)
       if(hit)return hit
+    }
+    if(finishes.length&&idle&&phase===4&&!tired&&(!current||replan)&&!planned){
+      const next=tryFinish(value)
+      if(next){
+        if(current)leave('interrupted')
+        replan=false;drafted=true;current=next;lines.push(current);reason=null
+      }
     }
     // Także bez nowego łańcucha (np. inny wynik doboru) kolejna akcja może być niedostępna.
     if(personal.length&&current&&idle&&phase===4&&!replan&&!tired){
@@ -1897,8 +1973,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     if(value&&!final)try{final={view:look(value),board:value.snapshot()}}catch{}
     close()
     issue=problem
-    brain.stop(problem?'stopped':'turn-end')
-    other?.stop(problem?'stopped':'turn-end')
+    brain.stop(problem?'stopped':winner===0&&!gave?'complete':'turn-end')
+    other?.stop(problem?'stopped':winner===1?'complete':'turn-end')
     return {status:problem?'unsupported':'handed',issue:problem}
   }
   function note(m,step,move){
