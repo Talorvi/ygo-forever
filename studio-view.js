@@ -118,6 +118,93 @@ async function artOne(id,note){
    if($('modal').open&&note.isConnected)cardInfo(id)
  }catch(e){toast(e.message)}
 }
+// Wszystkie obrazki (edytor talii): oszacowanie, start po potwierdzeniu, postęp. Pobiera proces Node w tle, więc zamknięcie okna niczego nie przerywa.
+const ART_ALL_OFFLINE='Pobieranie wszystkich obrazków działa tylko w aplikacji z kolejką: uruchom Start.cmd (Windows), Start.sh (Linux i macOS) albo node desktop.js. Ta kopia strony działa bez procesu Node, więc niczego nie pobiera z sieci.'
+const artSize=b=>b>=1073741824?(b/1073741824).toFixed(1).replace('.',',')+' GB':(b/1048576).toFixed(b<10485760?1:0).replace('.',',')+' MB'
+const artCount=n=>n.toLocaleString('pl-PL')
+const artFiles=n=>artCount(n)+(n===1?' plik':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?' pliki':' plików')
+function artAllSummary(s){
+ const head={done:'Gotowe',cancelled:'Anulowano',failed:'Zatrzymano',running:s.waiting?'Czekam '+Math.round(s.waiting/1000)+' s po odmowie źródła':'Pobieranie',interrupted:'Przerwane',idle:''}[s.state]
+ return head+' • pobrano '+artCount(s.saved)+' · zostało '+artCount(s.total-s.done)+' · błędy '+artCount(s.errors||0)+' · już na dysku '+artCount(s.cached)+' · brak w źródle '+artCount(s.missing)+(s.bytes?' · '+artSize(s.bytes):'')
+}
+async function artAll(){
+ modal('Wszystkie obrazki kart')
+ if(!window.tcgToken){
+  el(c,'p',ART_ALL_OFFLINE)
+  el(c,'p','Własne grafiki z dysku wczytasz w „Obrazki kart” pod wyborem talii.','muted')
+  return
+ }
+ const box=el(c,'div')
+ el(box,'p','Liczę karty i pliki na dysku…','muted').setAttribute('role','status')
+ let info
+ try{info=await desktopAPI('images-plan')}catch(e){if(box.isConnected){box.replaceChildren();el(box,'p','Nie można połączyć się z procesem aplikacji. '+e.message,'err')}return}
+ if(!box.isConnected)return
+ box.replaceChildren()
+ el(box,'p','Aplikacja pobierze z '+info.source.name+' ('+info.source.host+') obrazki wszystkich kart z bazy aplikacji i zapisze je na tym komputerze. Pliki już zapisane pomijamy, więc przerwane pobieranie można wznowić bez zaczynania od nowa.')
+ const pick=el(box,'div')
+ const opt=text=>{const row=el(pick,'label',null,'check'),i=el(row,'input');i.type='checkbox';row.append(' '+text);return i}
+ const cropped=opt('Także ilustracje bez ramek do prezentacji na arenie'),full=opt('Także pełne obrazki do podglądu karty'),again=opt('Sprawdź ponownie karty, których wcześniej nie było w źródle')
+ const facts=el(box,'ul',null,'learnwhy')
+ const bar=el(box,'progress');bar.hidden=true
+ const status=el(box,'p','','muted');status.setAttribute('role','status')
+ const actions=el(box,'div',null,'flex')
+ const go=button(actions,'Pobierz',()=>launch({full:full.checked,cropped:cropped.checked,retry:again.checked}),'primary')
+ const resume=button(actions,'Wznów pobieranie',()=>launch({full:info.bulk.sizes.includes('full'),cropped:info.bulk.sizes.includes('cropped'),retry:!!info.bulk.retry}))
+ const stopper=button(actions,'Anuluj',async()=>{stopper.disabled=true;try{await desktopAPI('images-cancel')}catch(e){status.textContent=e.message;status.className='err'}})
+ el(box,'p','Jedno zapytanie naraz, najwyżej '+Math.round(1000/info.plan.gap)+' na sekundę (źródło dopuszcza 20). Po odmowie (HTTP 429 lub 5xx) czekamy i ponawiamy, a po serii błędów z rzędu pobieranie się zatrzymuje. Zamknięcie tego okna ani edytora nie przerywa pobierania. Do źródła trafia tylko numer karty w adresie pliku. Pliki: '+info.dir+'. Zasady źródła: '+info.source.rules,'muted')
+ function show(){
+  const p=info.plan,parts=Object.entries(p.sizes),need=parts.reduce((a,[,x])=>a+x.need,0),cached=parts.reduce((a,[,x])=>a+x.cached,0)
+  const known=parts.reduce((a,[,x])=>a+x.missing,0),unknown=parts.some(([,x])=>x.need&&x.bytes==null),bytes=parts.reduce((a,[,x])=>a+(x.bytes||0),0)
+  const label={small:'małe',cropped:'bez ramek',full:'pełne'}
+  facts.replaceChildren()
+  for(const s of ['Karty w bazie • '+artCount(p.cards)+', w tym '+artCount(p.upcoming)+' zapowiedzi z kodami 9-cyfrowymi. Źródło ma obrazki także dla zapowiedzi; brakujące pomijamy bez błędu i liczymy jako „brak w źródle”.',
+   'Na dysku • '+artCount(cached)+' z '+artCount(parts.length*p.cards)+' plików'+(known?' · wcześniej brak w źródle '+artCount(known):'')+'.',
+   'Do pobrania • '+artFiles(need)+(need?', ok. '+(unknown?'? (brak próbek)':artSize(bytes)):'')+'. Średni plik: '+parts.filter(([,x])=>x.avg).map(([k,x])=>label[k]+' '+Math.round(x.avg/1024)+' KB ('+(x.from==='disk'?'z '+artFiles(x.n)+' na dysku':'z '+x.n+' próbek')+')').join(' · '),
+   'Czas • co najmniej ok. '+artCount(Math.ceil(need*p.gap/60000))+' min.'])el(facts,'li',s)
+  go.textContent=need?'Pobierz '+artFiles(need):'Wszystko już na dysku'
+  go.disabled=!need||info.status.state==='running'
+ }
+ function idle(){
+  const s=info.status,running=s.state==='running',b=info.bulk
+  pick.hidden=running;stopper.hidden=!running;stopper.disabled=false;bar.hidden=!running
+  resume.hidden=running||!b
+  if(b&&!running){resume.textContent='Wznów pobieranie ('+artCount(b.total-b.done)+' z '+artCount(b.total)+' do sprawdzenia)';status.textContent=artAllSummary(b)+(b.error?' · '+b.error:'');status.className=b.error?'err':'muted'}
+  show()
+ }
+ async function replan(){
+  go.disabled=true
+  try{info=await desktopAPI('images-plan',{full:full.checked,cropped:cropped.checked,retry:again.checked})}catch(e){status.textContent=e.message;status.className='err';return}
+  if(box.isConnected)idle()
+ }
+ for(const i of [cropped,full,again])i.onchange=replan
+ async function launch(options){
+  go.disabled=resume.disabled=true
+  try{info.status=(await desktopAPI('images-all',options)).status;follow()}
+  catch(e){status.textContent=e.message;status.className='err';go.disabled=resume.disabled=false}
+ }
+ async function follow(){
+  resume.disabled=stopper.disabled=false;status.className='muted'
+  for(;;){
+   const s=info.status
+   pick.hidden=true;stopper.hidden=false;bar.hidden=false;go.disabled=true;resume.hidden=true
+   bar.max=s.total||1;bar.value=s.done
+   status.textContent=s.kind==='all'?artAllSummary(s):'Trwa pobieranie obrazków talii • '+artSummary(s)
+   if(s.state!=='running')break
+   await new Promise(f=>setTimeout(f,700))
+   if(!box.isConnected)return
+   try{Object.assign(info,await desktopAPI('images-status'))}catch(e){status.textContent=e.message;status.className='err';return}
+  }
+  await artRefresh()
+  if(!box.isConnected)return
+  await replan()
+  if(!box.isConnected)return
+  const s=info.status
+  status.textContent=(s.kind==='all'?artAllSummary(s):artSummary(s))+(s.error?' · '+s.error:'')
+  status.className=s.error?'err':'muted'
+ }
+ if(info.status.state==='running')follow()
+ else idle()
+}
 
 // ───── Kafelki i miniatury ─────
 function tileKind(x){

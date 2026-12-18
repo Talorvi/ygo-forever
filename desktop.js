@@ -10,7 +10,7 @@ const {Queue}=await import('./desktop-queue.js')
 const {machine}=await import('./desktop-plan.js')
 const {ImageStore,imageSource}=await import('./desktop-images.js')
 const {reporter}=await import('./desktop-progress.js')
-const {card}=await import('./cards.js')
+const {card,ids}=await import('./cards.js')
 const token=randomBytes(32).toString('hex')
 const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')
 const port=Number(process.env.TCG_PORT||43651)
@@ -18,8 +18,13 @@ const host='127.0.0.1:'+port,origin='http://'+host
 const page=readFileSync('studio.html','utf8').replace('/*DESKTOP*/','window.tcgToken="'+token+'";')
 const noWindow=process.argv.includes('--no-window')
 let queue,report
-// Obrazki kart: tylko z dysku użytkownika. Pobieranie startuje wyłącznie z akcji images-start.
-const images=new ImageStore(join(data,'images'),{known:id=>!!card(id),alias:id=>card(id)?.alias||0})
+// Obrazki kart: tylko z dysku użytkownika. Pobieranie startuje wyłącznie z akcji images-start i images-all.
+// Zapowiedzi (kody 9-cyfrowe) też mają obrazki w źródle; gdy brak, próbujemy jeszcze oficjalnego kodu karty.
+// TCG_TEST_IMAGE_BASE (tylko adres 127.0.0.1) i TCG_TEST_IMAGE_LIMIT służą wyłącznie do prób z atrapą serwera obrazków.
+const testBase=/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.TCG_TEST_IMAGE_BASE||'')?process.env.TCG_TEST_IMAGE_BASE:null
+const testLimit=Number(process.env.TCG_TEST_IMAGE_LIMIT)||0
+const images=new ImageStore(join(data,'images'),{known:id=>!!card(id),alias:id=>card(id)?.alias||card(id)?.upcoming?.code||0,
+ all:()=>testLimit?ids().sort((a,b)=>a-b).slice(0,testLimit):ids(),...(testBase?{base:testBase}:{})})
 function openApp(){
  if(noWindow)return
  let cmd,args=['--app='+origin]
@@ -84,6 +89,9 @@ const server=http.createServer(async(req,res)=>{
      case 'images':return send(200,{status:images.status(),have:images.list(),dir:images.dir,source:imageSource})
      case 'images-start':return send(200,{status:images.start(input.ids,{full:input.full===true,cropped:input.cropped===true,retry:input.retry===true})})
      case 'images-cancel':images.cancel();return send(200,{status:images.status()})
+     case 'images-status':return send(200,{status:images.status(),bulk:images.bulk(),source:imageSource,dir:images.dir})
+     case 'images-plan':return send(200,{plan:await images.plan({full:input.full===true,cropped:input.cropped===true,retry:input.retry===true}),status:images.status(),bulk:images.bulk(),source:imageSource,dir:images.dir})
+     case 'images-all':return send(200,{status:images.startAll({full:input.full===true,cropped:input.cropped===true,retry:input.retry===true})})
      case 'quit':
        send(200,{ok:true});shutdown();return
      default:return send(400,{error:'Nieznana operacja'})

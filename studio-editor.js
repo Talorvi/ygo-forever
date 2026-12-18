@@ -201,6 +201,7 @@ function editorHome(root){
   editorOpen(null,{deck:r.deck,header:r.header,title:name})
   if(r.errors.length)toast('Pominięto wiersze: '+r.errors.length)
  }))
+ button(bar,'Pobierz wszystkie obrazki',artAll).title='Pobiera obrazki wszystkich kart z bazy aplikacji z YGOPRODeck i zapisuje je na tym komputerze (tylko w aplikacji z kolejką)'
  const row=(parent,title,info,label,fn,more)=>{
   const line=el(parent,'div',null,'row edrow')
   const text=el(line,'div')
@@ -704,6 +705,7 @@ function editorCardPanel(){
  if(!sel){
   el(box,'span','KARTA','tag')
   el(box,'p','Wskaż kartę w wynikach albo w talii, żeby zobaczyć jej tekst, status w formacie talii i liczbę kopii w talii.','muted')
+  button(box,'Pobierz wszystkie obrazki',artAll).title='Pobiera obrazki wszystkich kart z bazy aplikacji z YGOPRODeck i zapisuje je na tym komputerze (tylko w aplikacji z kolejką)'
   return
  }
  const id=sel.id,x=pool.card(id),home=edHome(pool,id)
