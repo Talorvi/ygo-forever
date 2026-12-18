@@ -729,9 +729,10 @@ function trainTable(){
        // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
        const twin=o.at&&!o.zone&&texts.filter(t=>t===texts[i]).length>1
        const short=s.prompt==='SELECT_CHAIN'&&o.codes.length===1&&s.options.filter(x=>x.label===o.label&&String(x.at)===String(o.at)).length===1
-       el(b,'span',(short?o.label:texts[i])+(twin?' · '+(TRAIN_ZONE[o.at[1]]||'strefa')+' nr '+(o.at[2]+1):''))
+       const body=el(b,'span',(short?o.label:texts[i])+(twin?' · '+(TRAIN_ZONE[o.at[1]]||'strefa')+' nr '+(o.at[2]+1):''))
        if(short)b.title=texts[i]
        const x=o.note?explainStep(o.label,o.note,trainCard,150):null
+       if(o.note?.k==='o'&&x.about)el(body,'span',x.about,'decisioneffect')
        if(x?.detail.length)b.title=x.detail.join('\n')
        return b
      })

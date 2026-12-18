@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {card} from './cards.js'
 import {annotate} from './studio-engine.js'
-import {explainStep,stepEffect,stepTexts,stepMarkdown} from './step-notes.js'
+import {explainStep,stepEffect,stepTexts,stepMarkdown,stepTracker,stepPublic} from './step-notes.js'
+import {OcgMessageType as M} from 'ocgcore-wasm'
 import {insightGuide} from './insight-data.js'
 import {guideText} from './studio-lab-data.js'
 import {prepare,windows,testWindow} from './interruptions.js'
@@ -168,4 +169,53 @@ test('Opis decyzji: ruch AI w Treningu czytany z perspektywy gracza nazywa karty
  assert.match(explainStep('x',{k:'s',ids:[kitt],z:16,e:[world,8,0,1,1,1]},look,130,true).why,/· Twoja karta$/)
  // Bez flagi (wpis gracza, „Własne combo”) tekst jak dotąd.
  assert.equal(explainStep('x',{k:'s',ids:[kitt],sd:[1],z:16,h:507},look).text,'Zwróć z cmentarza rywala do talii rywala · Tri-Brigade Kitt')
+})
+// Opis opcji efektu w oknie wyboru: notatka z preview() jak w Treningu i „Własnym combo”.
+const strN=(code,n)=>(BigInt(code)<<20n)|BigInt(n)
+const optionView=(code,options,lookup=card)=>{
+ const t=stepTracker()
+ t.feed([{type:M.CHAINING,code,triggering_location:8,triggering_controller:0,chain_size:1,description:0n}])
+ const m={type:M.SELECT_OPTION,player:0,options}
+ return options.map((_,index)=>explainStep('Opcja '+(index+1),t.preview(m,{label:'Opcja '+(index+1),response:{index}}),lookup,150))
+}
+test('Opis opcji: dwie opcje efektu z bazy kart dają dwa różne opisy i pasujące punkty tekstu karty',()=>{
+ const storm=14532163,[a,b]=optionView(storm,[strN(storm,0),strN(storm,1)])
+ assert.equal(a.short,"Opcja 1 · Destroy all your opponent's Attack Position monsters")
+ assert.equal(b.short,"Opcja 2 · Destroy all your opponent's Spells/Traps")
+ assert.equal(a.about,'Destroy all Attack Position monsters your opponent controls.')
+ assert.equal(b.about,'Destroy all Spells and Traps your opponent controls.')
+ assert.match(a.text,/^Lightning Storm • opcja 1: „Destroy all your opponent's Attack Position monsters”$/)
+ assert.equal(a.card,storm)
+ // Krótki opis bez punktu w tekście karty: bez dopisywania fragmentu PSCT, ale z tekstem systemowym (aux.ToHandOrElse: 573).
+ const medius=97556336,[hand,summon]=optionView(medius,[573n,strN(medius,3)])
+ assert.deepEqual([hand.short,hand.about,summon.short,summon.about],['Opcja 1 · Dodaj do ręki','','Opcja 2 · Special Summon it',''])
+ assert.equal(hand.text,'Medius the Pure • opcja 1: dodaj do ręki')
+ // Nieznany numer systemowy: bez zgadywania.
+ assert.deepEqual([optionView(medius,[9999n])[0].short,optionView(medius,[9999n])[0].detail.at(-1)],['Opcja 1','Silnik nie podał opisu tej opcji (tekst systemowy nr 9999).'])
+})
+test('Opis opcji: SELECT_EFFECTYN pokazuje, który efekt i co robi',()=>{
+ const t=stepTracker(),m={type:M.SELECT_EFFECTYN,player:0,code:kitt,location:16,controller:0,description:221n}
+ const [yes,no]=[true,false].map(v=>explainStep('Tri-Brigade Kitt · '+(v?'Tak':'Nie'),t.preview(m,{label:'Tri-Brigade Kitt · '+(v?'Tak':'Nie'),response:{yes:v}}),card,150))
+ assert.equal(yes.short,'Tri-Brigade Kitt: aktywować efekt z cmentarza?')
+ assert.match(yes.about,/^If this card is sent to the GY: You can send 1 "Tri-Brigade" card from your Deck to the GY/)
+ assert.equal(no.about,yes.about)
+ assert.match(yes.text,/· Tak$/)
+})
+test('Opis opcji: opcja i pytanie od zakrytej karty rywala nie zdradzają jej kodu, nazwy ani tekstu',()=>{
+ const storm=14532163,name=card(storm).name,hidden=id=>id!==storm
+ const t=stepTracker()
+ t.feed([{type:M.CHAINING,code:storm,triggering_location:8,triggering_controller:1,chain_size:1,description:0n}])
+ const m={type:M.SELECT_OPTION,player:0,options:[strN(storm,0),574n]}
+ const views=[0,1].map(index=>{
+  const note=stepPublic(t.preview(m,{label:'Opcja '+(index+1),response:{index}}),hidden)
+  return [note,explainStep('Opcja '+(index+1),note,card,150)]
+ })
+ assert.deepEqual(views.map(([n,x])=>[n,x.short,x.about]),[[{k:'o',i:0},'Opcja 1',''],[{k:'o',i:1,g:574},'Opcja 2 · Wyślij na cmentarz','']])
+ const yn=stepPublic(t.preview({type:M.SELECT_EFFECTYN,player:0,code:storm,location:8,controller:1,description:strN(storm,0)},{label:'x',response:{yes:true}}),hidden)
+ assert.deepEqual(yn,{k:'y',a:1})
+ const seen=JSON.stringify([views,yn,explainStep('Tak',yn,card)])
+ for(const leak of [String(storm),name,card(storm).strings[0],'Attack Position'])assert.ok(!seen.includes(leak),'wyciek: '+leak)
+ // Karta jawna (np. aktywowana w łańcuchu): notatka bez zmian.
+ const open=t.preview(m,{label:'Opcja 1',response:{index:0}})
+ assert.equal(stepPublic(open,()=>true),open)
 })

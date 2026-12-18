@@ -16,6 +16,11 @@ const STEP_HINT={500:['Poświęć'],501:['Odrzuć'],502:['Zniszcz'],503:['Wygnaj
  526:['Pokaż'],527:['Połóż na polu'],528:['Zmień pozycję'],561:['Zmień pozycję'],531:['Poświęć'],533:['Materiały Link'],549:['Cel ataku'],551:['Wskaż cel'],575:['Zaneguj'],578:['Podłącz jako materiał Xyz'],579:['Zwróć',16]}
 const STEP_COUNT={500:'Liczba kart do poświęcenia',501:'Liczba kart do odrzucenia',502:'Liczba kart do zniszczenia',503:'Liczba kart do wygnania',504:'Liczba kart do wysłania na cmentarz',505:'Liczba kart do zwrócenia do ręki',
  506:'Liczba kart do dodania do ręki',507:'Liczba kart do zwrócenia do talii',509:'Liczba przywoływanych potworów',519:'Liczba odłączanych materiałów',551:'Liczba celów'}
+// Teksty systemowe silnika w opcjach i pytaniach (repo nie ma strings.conf): tylko numery, których znaczenie wynika ze skryptów
+// w data/scripts (DECLTYPE_* w constant.lua, aux.ToHandOrElse w utility.lua, gałęzie SelectOption w skryptach kart).
+const STEP_SYS={70:'karta potwora',71:'karta zaklęcia',72:'karta pułapki',573:'dodaj do ręki',574:'wyślij na cmentarz',1152:'Special Summon',
+ 1056:'Fusion',1057:'Ritual',1063:'Synchro',1073:'Xyz',1074:'Pendulum'}
+const STEP_SYS_ASK={94:'użyć efektu'}
 const STEP_STOP=new Set(['the','and','from','your','this','card','that','with','for','you','can','its','their','then','also','all'])
 const STEP_PHASE=['aktywacja (koszt lub cel)','rozpatrzenie efektu','procedura przywołania']
 const stepCache=new Map()
@@ -241,11 +246,29 @@ export function stepEffect(card,note){
  else if(top.length>1&&top.includes(act[note.d])&&(ranked[0][0]>0||!want.length))out.block=act[note.d]
  return out
 }
+// Punkt („●”) tekstu karty pasujący do opisu opcji strN: tylko przy jednoznacznym dopasowaniu co najmniej połowy słów opisu.
+export function stepBullet(card,string){
+ if(!card||!string)return null
+ const pool=stepBlocks(card).filter(b=>b.kind==='bullet'),want=[...stepWords(string)]
+ if(!pool.length||!want.length)return null
+ const ranked=pool.map(b=>[want.filter(w=>b.words.has(w)).length/want.length,b]).sort((a,b)=>b[0]-a[0])
+ return ranked[0][0]>=.5&&(ranked.length===1||ranked[1][0]<ranked[0][0])?ranked[0][1]:null
+}
+// Notatka bez kart, których czytelnik nie widzi (shown(kod) fałszywe): zostaje rodzaj, opcja, odpowiedź i tekst systemowy.
+export function stepPublic(note,shown){
+ if(!note)return note
+ const ids=[note.c,note.q?.[0],note.e?.[0],Array.isArray(note.h)?note.h[0]:null,...(note.ids||[])].filter(Boolean)
+ if(ids.every(id=>shown(id)))return note
+ const out={k:note.k}
+ for(const key of ['i','a','g','p','n'])if(note[key]!=null)out[key]=note[key]
+ return out
+}
 function stepCut(s,max){return s.length>max?s.slice(0,max-1).replace(/\s+\S*$/,'')+'…':s}
 function stepBrief(b){return b.core.replace(/^You can /,'').replace(/(: )You can /,'$1')}
 // you: decyduje rywal czytelnika (ruch AI w Treningu), więc karty „rywala” z notatki to karty czytelnika: „z Twojego cmentarza”, „(Twoja)”.
 export function explainStep(label,note,lookup,max=130,you=false){
- const out={label,text:label,parts:[label],why:'',detail:[],card:null,block:null,limited:!note}
+ // short: krótki tytuł opcji (okno wyboru), about: pełniejszy opis pod nim; puste, gdy nie ma czego dodać.
+ const out={label,text:label,parts:[label],why:'',detail:[],card:null,block:null,limited:!note,short:'',about:''}
  if(!note||!note.k||note.k==='x')return out
  const name=id=>lookup(id)?.name||'#'+id
  const from=l=>STEP_ZONE[l]?.[0]||''
@@ -295,15 +318,21 @@ export function explainStep(label,note,lookup,max=130,you=false){
    if(note.c){
      const ef=stepEffect(lookup(note.c),note)
      cardPart(note.c,ef.block?.id)
+     const ask=({95:'użyć efektu',96:'użyć efektu zamiast zniszczenia'}[note.g]||'aktywować efekt')+' '+from(note.l)
      if(!note.g&&ef.string)parts.push(': „'+ef.string+'”'+cl+answer)
-     else parts.push(': '+({95:'użyć efektu',96:'użyć efektu zamiast zniszczenia'}[note.g]||'aktywować efekt')+' '+from(note.l)+(ef.block?' ('+stepCut(stepBrief(ef.block),max)+')':ef.string?' („'+ef.string+'”)':'')+'?'+cl+answer)
+     else parts.push(': '+ask+(ef.block?' ('+stepCut(stepBrief(ef.block),max)+')':ef.string?' („'+ef.string+'”)':'')+'?'+cl+answer)
+     out.short=name(note.c)+': '+(!note.g&&ef.string?'„'+ef.string+'”':ask.trim()+'?')
+     out.about=ef.block?.text||(note.g&&ef.string?'Opis efektu w silniku: „'+ef.string+'”':'')
      out.card=note.c;out.block=ef.block?.id??null
      effectDetail(ef)
    }else{
      const source=note.q?.[0]??ctx?.c,text=note.q&&lookup(note.q[0])?.strings?.[note.q[1]]
      if(source){cardPart(source,ctx?.c===source?ctx.ef.block?.id:undefined);parts.push(': ')}
-     parts.push((text?'„'+text+'”':ctx?'zastosować opcjonalną część efektu?':'pytanie silnika'+(note.g?' nr '+note.g:''))+answer)
-     if(!text)out.detail.push('Silnik nie podał treści pytania'+(note.g?' (tekst systemowy nr '+note.g+')':'')+'.')
+     const sys=!text&&STEP_SYS_ASK[note.g]
+     const ask=text?'„'+text+'”':sys?sys+'?':ctx?'zastosować opcjonalną część efektu?':'pytanie silnika'+(note.g?' nr '+note.g:'')
+     parts.push(ask+answer)
+     out.short=(source?name(source)+': ':'')+ask
+     if(!text&&!sys)out.detail.push('Silnik nie podał treści pytania'+(note.g?' (tekst systemowy nr '+note.g+')':'')+'.')
      out.card=source??null
    }
  }else if(k==='s'||k==='r'||k==='f'){
@@ -350,11 +379,17 @@ export function explainStep(label,note,lookup,max=130,you=false){
    parts.push(what+': '+note.n)
    if(ctx)out.card=ctx.c,out.block=ctx.ef.block?.id??null
  }else if(k==='o'){
-   const text=note.q&&lookup(note.q[0])?.strings?.[note.q[1]]
-   if(ctx){cardPart(ctx.c,ctx.ef.block?.id);parts.push(' • ')}
-   parts.push('opcja '+(note.i+1)+(text?': „'+text+'”':''))
-   if(!text)out.detail.push('Silnik nie podał opisu tej opcji.')
+   const src=note.q?lookup(note.q[0]):null,text=src?.strings?.[note.q[1]]||'',sys=!text&&note.g?STEP_SYS[note.g]||'':''
+   // Opis opcji (strN) bywa krótki: dokładamy punkt tekstu karty, jeśli pasuje jednoznacznie.
+   const bullet=text?stepBullet(src,text):null
+   if(ctx){cardPart(ctx.c,bullet&&note.q[0]===ctx.c?bullet.id:ctx.ef.block?.id);parts.push(' • ')}
+   parts.push('opcja '+(note.i+1)+(text?': „'+text+'”':sys?': '+sys:''))
+   out.short='Opcja '+(note.i+1)+(text||sys?' · '+(text||sys[0].toUpperCase()+sys.slice(1)):'')
+   if(bullet){out.about=bullet.text;out.detail.push('Opcja '+(note.i+1)+' • tekst karty: '+bullet.text)}
+   if(!text&&!sys)out.detail.push('Silnik nie podał opisu tej opcji'+(note.g?' (tekst systemowy nr '+note.g+')':'')+'.')
+   else if(sys)out.detail.push('Opis opcji z tekstu systemowego silnika nr '+note.g+'.')
    out.card=ctx?.c??null
+   if(bullet&&note.q[0]===ctx?.c)out.block=bullet.id
  }else if(k==='d'){
    parts.push('Zadeklaruj nazwę · ');cardPart(note.c);out.card=note.c
  }

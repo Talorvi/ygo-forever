@@ -6,7 +6,7 @@ import {scoutModel,blockPick,blindPick,starterPick,replyPick,handPeek,revealsHan
 import {key as matchKey} from './match.js'
 import {isOwn,isEndLine} from './manual-data.js'
 import {shuffle,SHUFFLES,generator} from './trials.js'
-import {stepTracker,stepEffect,stepDesc} from './step-notes.js'
+import {stepTracker,stepEffect,stepDesc,stepPublic} from './step-notes.js'
 import {sideCard,sideOwners,sidePrompt,sideFields,sideSuffix} from './card-side.js'
 import {motionRecorder,motionPublic,boardStats,boardFlags} from './board-motion.js'
 import {parsePsct} from './psct.js'
@@ -2173,6 +2173,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     // Wybór kart i łańcuch: każda opcja niesie stronę i miejsce swoich kart (card-side.js), a etykieta dopisek strony karty rywala.
     // Zakryta karta AI ma tylko stronę i położenie, które gracz i tak widzi na stole: bez kodu, nazwy i właściciela.
     const sided=sidePrompt(M[m.type]),owners=sideOwners(last.query)
+    // Opcje i pytania efektu: opis tylko z kart, które gracz widzi; inaczej sama opcja i tekst systemowy.
+    const shown=[M.SELECT_OPTION,M.SELECT_YESNO,M.SELECT_EFFECTYN].includes(m.type)?seenBy(m):null
     waiting=legal.map(c=>{
       const cards=picked(m,c.response),hidden=cards.some(x=>x.controller===0&&concealed(x))
       const sides=sided?cards.map(x=>sideCard(x,1,x.controller===0&&concealed(x)?undefined:owners(x))):[]
@@ -2180,7 +2182,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       const isPass=m.type===M.SELECT_CHAIN&&c.response.index===null
       const paths=attackTargets&&m.type===M.SELECT_BATTLECMD&&c.response.action===1?attackPaths(c.response):null
       const at=c.place?[c.place.player,c.place.location,c.place.sequence]:cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:null
-      return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,note:hidden||direct||c.place?null:mine.preview({...m,player:0},c),...(c.place?{zone:true}:{}),
+      const note=hidden||direct||c.place?null:mine.preview({...m,player:0},c)
+      return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,note:shown?stepPublic(note,shown):note,...(c.place?{zone:true}:{}),
         label:hidden?c.label.split(' · ')[0]+' · zakryta karta rywala'+extra.replace(/^ · rywala: .*?(?= · |$)/,''):isPass?'Pas':direct?'Atak bezpośredni • '+(c.response.yes?'tak':'nie, wybierz cel'):c.label+extra,
         codes:hidden?[]:cards.map(x=>x.code),...(!hidden&&cards[0]?{code:cards[0].code}:{}),...(at?{at}:{}),...sideFields(sides),
         ...(paths?.size?{paths,targets:[...paths.keys()]}:{}),
@@ -2189,6 +2192,14 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     asked=m
     return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
       options:waiting.map(({response,raw,hidden,paths,...o})=>o)}
+  }
+  // Kody kart jawnych dla gracza: ogniwa łańcucha, jawne karty AI, wszystkie jego karty poza talią. Pytanie o efekt zakrytej
+  // karty AI (SELECT_EFFECTYN) ukrywa jej kod nawet wtedy, gdy ta sama nazwa jest już jawna gdzie indziej.
+  function seenBy(m){
+    const v=look(last),open=new Set([...chain.map(c=>c.code),...aiPublic,...v.ai.xseen])
+    for(const s of [v.ai,v.you])for(const id of [...s.m,...s.s].filter(Boolean).map(c=>c[0]).concat(s.grave,s.banished,s.cards||[],s.x||[]))if(id)open.add(id)
+    const secret=m.type===M.SELECT_EFFECTYN&&m.controller===0&&concealed(m)?m.code:null
+    return id=>id!==secret&&open.has(id)
   }
   // Deklaracja nazwy: gracz szuka nazwy w całej bazie (declare: filtr silnika dla wyszukiwarki), a opcje to skróty
   // do jawnych kart AI: odkrytych na polu, z cmentarza, z odkrytych wygnanych i aktywowanych wcześniej w tej grze.

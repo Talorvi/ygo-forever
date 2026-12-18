@@ -5491,6 +5491,14 @@ function stepEffect(card2, note) {
   else if (top.length > 1 && top.includes(act[note.d]) && (ranked2[0][0] > 0 || !want.length)) out.block = act[note.d];
   return out;
 }
+function stepPublic(note, shown4) {
+  if (!note) return note;
+  const ids2 = [note.c, note.q?.[0], note.e?.[0], Array.isArray(note.h) ? note.h[0] : null, ...note.ids || []].filter(Boolean);
+  if (ids2.every((id) => shown4(id))) return note;
+  const out = { k: note.k };
+  for (const key3 of ["i", "a", "g", "p", "n"]) if (note[key3] != null) out[key3] = note[key3];
+  return out;
+}
 
 // interruptions.js
 var traps = [14558127, 10045474, 97268402, 94145021, 27204311, 73642296, 24508238, 42141493];
@@ -10517,6 +10525,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     if (legal.length === 1 && ![z.SELECT_CHAIN, z.SELECT_EFFECTYN, z.SELECT_YESNO, z.SELECT_IDLECMD, z.SELECT_BATTLECMD].includes(m2.type)) return legal[0].response;
     const direct = m2.type === z.SELECT_YESNO && Number(m2.description) === 31;
     const sided = sidePrompt(z[m2.type]), owners = sideOwners(last.query);
+    const shown4 = [z.SELECT_OPTION, z.SELECT_YESNO, z.SELECT_EFFECTYN].includes(m2.type) ? seenBy(m2) : null;
     waiting = legal.map((c) => {
       const cards = picked(m2, c.response), hidden = cards.some((x2) => x2.controller === 0 && concealed(x2));
       const sides = sided ? cards.map((x2) => sideCard(x2, 1, x2.controller === 0 && concealed(x2) ? void 0 : owners(x2))) : [];
@@ -10524,13 +10533,14 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       const isPass = m2.type === z.SELECT_CHAIN && c.response.index === null;
       const paths = attackTargets && m2.type === z.SELECT_BATTLECMD && c.response.action === 1 ? attackPaths(c.response) : null;
       const at2 = c.place ? [c.place.player, c.place.location, c.place.sequence] : cards.length === 1 ? [cards[0].controller, cards[0].location, cards[0].sequence] : null;
+      const note2 = hidden || direct || c.place ? null : mine.preview({ ...m2, player: 0 }, c);
       return {
         id: ++serial,
         response: c.response,
         raw: c.label,
         hidden,
         pass: isPass,
-        note: hidden || direct || c.place ? null : mine.preview({ ...m2, player: 0 }, c),
+        note: shown4 ? stepPublic(note2, shown4) : note2,
         ...c.place ? { zone: true } : {},
         label: hidden ? c.label.split(" \xB7 ")[0] + " \xB7 zakryta karta rywala" + extra.replace(/^ · rywala: .*?(?= · |$)/, "") : isPass ? "Pas" : direct ? "Atak bezpo\u015Bredni \u2022 " + (c.response.yes ? "tak" : "nie, wybierz cel") : c.label + extra,
         codes: hidden ? [] : cards.map((x2) => x2.code),
@@ -10550,6 +10560,12 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       chain: chain.map((c) => ({ ...c })),
       options: waiting.map(({ response, raw, hidden, paths, ...o3 }) => o3)
     };
+  }
+  function seenBy(m2) {
+    const v2 = look(last), open2 = /* @__PURE__ */ new Set([...chain.map((c) => c.code), ...aiPublic, ...v2.ai.xseen]);
+    for (const s of [v2.ai, v2.you]) for (const id of [...s.m, ...s.s].filter(Boolean).map((c) => c[0]).concat(s.grave, s.banished, s.cards || [], s.x || [])) if (id) open2.add(id);
+    const secret = m2.type === z.SELECT_EFFECTYN && m2.controller === 0 && concealed(m2) ? m2.code : null;
+    return (id) => id !== secret && open2.has(id);
   }
   function askName(m2, hand) {
     const counts = new Map(aiShown), v2 = look(last).ai;

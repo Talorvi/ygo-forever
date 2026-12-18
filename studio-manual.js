@@ -361,7 +361,9 @@ function ownEditor(){
      if(ids.length)thumbs(b,ids.slice(0,4))
      // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
      const twin=texts.filter(t=>t===texts[i]).length>1&&o.cards.length===1
-     el(b,'span',texts[i]+(twin?' · '+(OWN_ZONE[o.cards[0][1]]||'strefa')+' nr '+(o.cards[0][2]+1):''))
+     const body=el(b,'span',texts[i]+(twin?' · '+(OWN_ZONE[o.cards[0][1]]||'strefa')+' nr '+(o.cards[0][2]+1):''))
+     // Opcja efektu: pod opisem z bazy pełny punkt tekstu karty, gdy pasuje jednoznacznie.
+     if(o.note?.k==='o'&&x.about)el(body,'span',x.about,'decisioneffect')
      if(x.detail.length)b.title=x.detail.join('\n')
      return b
    })

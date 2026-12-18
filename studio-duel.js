@@ -89,10 +89,14 @@ function duelDialog(work,g,options,answer,drop=null){
    const twin=o.at&&choices.some(other=>other!==o&&other.label===o.label)
    const suffix=twin?' · '+(TRAIN_ZONE[o.at[1]]||'strefa')+' nr '+(o.at[2]+1):''
    const action=drop&&DUEL_ACTIONS[o.label.split(' · ')[0]]
-   const caption=action?action[0]:o.note?.k==='y'?((o.note.a?'Tak':'Nie')+' · '+(x.text||o.label)):o.label
+   // Opcja efektu i pytanie: krótki tytuł (co wybierasz), pełny tekst pod spodem albo raz nad listą.
+   const caption=action?action[0]:o.note?.k==='y'?((o.note.a?'Tak':'Nie')+' · '+(x.short||x.text||o.label)):o.note?.k==='o'?x.short||o.label:o.label
    el(body,'strong',caption+suffix)
-   const note=effects[i]||action?.[1]||((x?.text&&x.text!==caption&&o.note?.k!=='y')?x.text:'')
-   if(!common&&note)el(body,'span',note,'decisioneffect')
+   if(o.note?.k==='o'&&x.about)el(body,'span',x.about,'decisioneffect')
+   else{
+     const note=effects[i]||action?.[1]||((x?.text&&x.text!==caption&&o.note?.k!=='y')?x.text:'')
+     if(!common&&note)el(body,'span',note,'decisioneffect')
+   }
    if(x?.detail.length)b.title=x.detail.join('\n')
    return b
  })
