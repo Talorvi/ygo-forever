@@ -32,6 +32,14 @@ Przy przejściu ze starszej wersji wybierz w poprzedniej aplikacji „Kolejka”
 
 Interfejs jest ułożony wokół trzech rzeczy: planszy z kartami, panelu wybranej karty i panelu linii z endboardami. Zakładki dzielą się na dwie grupy. „LINIA” to praca z wybraną linią: Odtwarzacz, Drzewo, Trening, Strategia, Próby, Analiza, Quiz Toon. „TALIA” to widoki całej talii: Endboardy, Nauka, Test talii, Kolejka i Raport 0.5. Żadna wcześniejsza funkcja nie zniknęła. Przy wąskim oknie panele układają się jeden pod drugim.
 
+### Prezentacje kart na arenie
+
+W „Treningu z AI” przywołanie kluczowego potwora lub aktywacja kluczowego czaru albo pułapki uruchamia krótki pokaz nad stołem. Kliknięcie pokazu lub Escape natychmiast go kończy. W panelu karty przycisk „Podgląd na arenie” pozwala zobaczyć efekt, a pole „Kluczowa karta” zmienia wybór dla obu graczy. Ustawienie jest zapamiętywane na tym urządzeniu.
+
+W „Animacje i szczegóły rozdania” wybierz prezentacje kluczowych kart, wszystkich kart lub wyłącz je. Przy wyłączonych animacjach albo systemowym ograniczeniu ruchu pokazy nie startują samoczynnie. Pokaz odczytuje drukowane parametry karty. Bieżące wartości po modyfikacjach sprawdzisz na planszy.
+
+W „Obrazki kart” zaznacz pobieranie ilustracji bez ramek. Aplikacja zapisuje je w `images/cropped` i korzysta z lokalnej kopii także offline. Możesz też wczytać własną ilustrację pod nazwą `87209160.art.png`, zastępując numer identyfikatorem karty. Gdy brakuje ilustracji, prezentacja pokazuje fragment lokalnego obrazka całej karty lub inicjały.
+
 ### Obrazki kart
 
 Karty na planszy, w ręce, w listach GY, OUT i EXTRA, na liście linii, w endboardach, w „Nauka”, w przewodniku i w panelu karty pokazują obrazek, jeśli jest dostępny. Gdy go brak albo plik się nie wczyta, zostaje schematyczny kafelek.

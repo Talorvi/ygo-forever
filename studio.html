@@ -602,6 +602,56 @@ button.on,nav button.on,#list button.on,button:not(.tile,.slot,.thumb):hover:not
 .manualopt>span{min-width:0}
 .sidetag{flex:none;margin-left:auto;padding:1px 7px;border:1px solid var(--l-cost);border-radius:6px;background:var(--p-cost);color:var(--fg);font-size:11px;line-height:1.5;white-space:nowrap}
 .side-taken .sidetag{border-style:dashed}
+/* Prezentacja karty nad areną. Wymiary odnoszą się do widocznej części stołu. */
+.arena-tools{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;margin:6px 0}
+.arena-tools button.plain{padding:4px 0;font-size:13px;text-align:left}
+.arena-tools .check,#content .arena-tools .check{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--dim);cursor:pointer}
+.arena-tools input,#content .arena-tools input{margin:0;width:auto}
+.arenaset{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 6px 12px;color:#c7d7c9}
+.arenaset select{width:auto;padding:4px 8px;font:13px system-ui,sans-serif}
+dialog.arena-demo{width:min(94vw,1000px);height:min(84dvh,780px);max-width:94vw;padding:0;border:1px solid #857654;border-radius:4px;background:#070c13;overflow:hidden}
+dialog.arena-demo::backdrop{background:#010609cb}
+.arena-show{container-type:size;isolation:isolate;position:absolute;inset:0;z-index:20;overflow:hidden;pointer-events:auto;cursor:pointer;user-select:none;outline:0;color:#fffbeb;background:linear-gradient(180deg,#050913cf,#050913aa 51%,#06090ff7 94%),radial-gradient(ellipse at 50% 34%,var(--ac),transparent 74%);font-family:system-ui,sans-serif;text-align:center;animation:arena-open var(--duration) both}
+.arena-show::before,.arena-show::after{content:"";position:absolute;left:2%;right:2%;top:2%;height:1px;background:linear-gradient(90deg,transparent,#dfbe80 30%,#ffedbe,#dfbe80 70%,transparent);transform-origin:center;animation:arena-rule var(--duration) both}
+.arena-show::after{top:auto;bottom:2%}
+.arena-sky{position:absolute;left:50%;top:40%;width:77cqmin;aspect-ratio:1;translate:-50% -50%;background:radial-gradient(closest-side,var(--ac) 10%,transparent 100%)}
+.arena-orbit,.arena-orbit i{position:absolute;inset:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--ac) 60%,transparent)}
+.arena-orbit{animation:arena-turn var(--duration) ease-out both;box-shadow:0 0 3cqmin color-mix(in srgb,var(--ac) 22%,transparent),inset 0 0 2cqmin color-mix(in srgb,var(--ac) 25%,transparent)}
+.arena-orbit::before,.arena-orbit::after{content:"";position:absolute;inset:-3%;border-radius:50%;background:repeating-conic-gradient(#ffdf9f 0deg .45deg,transparent .5deg 5deg);mask-image:radial-gradient(closest-side,transparent 95%,black 95.5%)}
+.arena-orbit::after{inset:-7%;background:repeating-conic-gradient(var(--ac) 0deg 1deg,transparent 1.1deg 45deg);mask-image:radial-gradient(closest-side,transparent 90%,black 90.5%)}
+.arena-orbit i:nth-child(1){inset:4%;border:2px solid #fff3c2;clip-path:polygon(0 0,40% 0,60% 100%,100% 100%,100% 0,0 100%)}
+.arena-orbit i:nth-child(2){inset:9%;border:1px dashed #fffbd5}
+.arena-orbit i:nth-child(3),.arena-orbit i:nth-child(4){inset:13%;border-radius:2px;border-color:#ffe0a6;transform:rotate(45deg)}
+.arena-orbit i:nth-child(4){transform:rotate(15deg);border-color:var(--ac)}
+.arena-ray{position:absolute;top:50%;left:50%;height:2px;width:13%;background:linear-gradient(90deg,transparent,var(--ac),white);transform-origin:0 50%;rotate:var(--turn);animation:arena-ray calc(.63 * var(--duration)) calc(var(--offset) * var(--duration)) ease-out both}
+.arena-figure{position:absolute;inset:3%;display:grid;place-items:center;overflow:hidden;mask-image:radial-gradient(closest-side,#000 66%,#000c 83%,transparent 100%);background:radial-gradient(closest-side,#10151f 62%,transparent)}
+.arena-figure img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;max-width:none;max-height:none;opacity:0}
+.arena-figure.loaded img{opacity:1}
+.arena-figure.loaded .arena-mark{visibility:hidden}
+.arena-figure img.arena-sheet{width:128%;height:auto;inset:-34% auto auto -14%}
+.arena-figure img.pendulum{width:118%;inset:-32% auto auto -9%}
+.arena-mark{color:var(--ac);text-shadow:0 0 4cqmin var(--ac);font:italic 700 16cqmin Georgia,serif;letter-spacing:-.08em}
+.arena-title{position:absolute;inset:auto 0 0;padding:13cqh 4cqw 6.5cqh;background:linear-gradient(transparent,#070c15ef 46%,#040810 95%);text-shadow:0 2px 6px #000;animation:arena-title var(--duration) both}
+.arena-type,.arena-class{font:bold clamp(10px,1.9cqmin,18px)/1.4 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--ac)}
+.arena-name{font:700 clamp(19px,5.4cqmin,55px)/1.04 Georgia,serif;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance;margin:1.1cqmin auto 1.7cqmin;color:#fff4d8}
+.arena-name.long{font-size:clamp(16px,4.35cqmin,44px)}
+.arena-stats,.arena-class{display:flex;justify-content:center;align-items:center;gap:1.6cqmin;flex-wrap:wrap}
+.arena-class::before,.arena-class::after{content:"";width:13cqmin;height:1px;background:currentColor}
+.arena-stats>span{display:flex;align-items:center;gap:.8cqmin;font:bold clamp(10px,2cqmin,18px)/1.1 system-ui,sans-serif;color:#f5d399}
+.arena-stats>span+span{border-left:1px solid #d6af688c;padding-left:1.6cqmin}
+.arena-stats b{font:bold clamp(14px,3.8cqmin,36px)/1 Georgia,serif;color:#fff}
+.arena-scale span{letter-spacing:.07em;color:#ffce57;text-shadow:0 0 7px #fc843e80;font-size:2.6cqmin}
+.arena-scale span.rank{color:#1a102f;-webkit-text-stroke:.9px var(--ac);text-shadow:0 0 5px #be9bff}
+.arena-skip{position:absolute;right:3.5%;bottom:3.2%;color:#e1dccd;font:500 11px/1 system-ui,sans-serif}
+@container (aspect-ratio < 4/5){.arena-sky{width:94cqw;top:42%}.arena-title{padding-bottom:10cqh}.arena-name{font-size:6.7cqw}.arena-name.long{font-size:5.7cqw}.arena-stats .arena-scale{flex-basis:100%;justify-content:center}.arena-stats .arena-scale+span{border:0;padding:0}.arena-scale span{font-size:4cqw}}
+@container (height < 350px){.arena-title{padding-bottom:6cqh}.arena-skip{top:5%;bottom:auto}.arena-sky{top:35%;width:68cqmin}}
+@keyframes arena-open{0%,100%{opacity:0}10%,84%{opacity:1}}
+@keyframes arena-turn{from{transform:rotate(-97deg) scale(.46);opacity:0}25%{opacity:1}to{transform:rotate(19deg) scale(1.05);opacity:.86}}
+@keyframes arena-ray{from{transform:translateX(6cqmin) scaleX(.05);opacity:0}36%{opacity:1}to{transform:translateX(var(--reach)) scaleX(1.4);opacity:0}}
+@keyframes arena-rule{0%{transform:scaleX(0)}32%,100%{transform:scaleX(1)}}
+@keyframes arena-title{0%,10%{transform:translateY(12%);opacity:0}29%,100%{transform:translateY(0);opacity:1}}
+.arena-demo .arena-show{animation:none}
+@media(prefers-reduced-motion:reduce){.arena-show,.arena-show *,.arena-show::before,.arena-show::after{animation:none!important}.arena-ray{display:none}}
 </style></head>
 <body>
 <header>
@@ -5831,6 +5881,147 @@ function soundHeader(box){
 }
 soundHeader(document.getElementById('sound'))
 
+// Prezentacje na arenie korzystają wyłącznie z jawnych kroków i lokalnych obrazków.
+const ARENA_KEY='tcg.arena.presentation'
+const arenaPrefs={mode:'key',cards:{}}
+try{
+ const saved=JSON.parse(localStorage.getItem(ARENA_KEY)||'{}')
+ if(['key','all','off'].includes(saved.mode))arenaPrefs.mode=saved.mode
+ if(saved.cards&&typeof saved.cards==='object'&&!Array.isArray(saved.cards))arenaPrefs.cards=saved.cards
+}catch{}
+function arenaSave(){
+ try{localStorage.setItem(ARENA_KEY,JSON.stringify(arenaPrefs))}catch{toast('Ustawienie prezentacji tylko w tej sesji')}
+}
+function arenaSettings(parent){
+ const wrap=el(parent,'label','PREZENTACJE','arenaset')
+ const s=select(wrap,[['key','kluczowe karty'],['all','wszystkie karty'],['off','wyłączone']],'Prezentacje kart na arenie')
+ s.value=arenaPrefs.mode
+ s.onchange=()=>{arenaPrefs.mode=s.value;arenaSave();motionStop()}
+ s.title='W panelu karty możesz wybrać, które karty są kluczowe. Prezentacje wymagają włączonych animacji.'
+}
+function arenaKey(card){
+ const t=card.type
+ if(t&1)return !(t&0x4000)&&((t&0x4000000?card.level>=3:t&0x800000?card.level>=4:card.level>=7)||card.attack>=2500||!!(t&0x80))
+ return !!(t&(0x80000|0x100000|0x80))||/\b(Fusion Summon|Ritual Summon)\b/i.test(card.text||'')
+}
+// Nie powtarzaj pokazu przy rozwiązywaniu łańcucha ani przy kolejnym użyciu odkrytego czaru.
+function arenaPick(beats,before,lookup,mode,overrides={}){
+ if(mode==='off')return null
+ let pick=null
+ for(const beat of beats)for(const step of beat.steps){
+   const {k,c,at}=step
+   if(!c||!at||!(k==='summon'||k==='chain'))continue
+   if(k==='summon'&&(at.loc!==4||beat.steps.some(s=>s.k==='move'&&s.c===c&&s.to?.loc===4&&s.to.seq===at.seq&&(s.pos&10))))continue
+   const card=lookup(c)
+   if(!card||mode!=='all'&&!(overrides[c]??arenaKey(card)))continue
+   if(k==='chain'){
+     if(!(card.type&6)||at.loc!==8)continue
+     const prev=before?.sides?.[at.p]?.s?.[at.seq]
+     if(prev?.[0]===c&&!(prev[1]&10))continue
+   }else if(!(card.type&1))continue
+   const weight=(overrides[c]?100:0)+(k==='summon'?20:0)+(card.level||0)
+   if(!pick||weight>pick.weight)pick={beat,step,card,weight}
+ }
+ return pick
+}
+function arenaDetails(card){
+ const t=card.type,lv=card.level||0,stat=n=>Number.isFinite(n)&&n>=0?String(n):'?'
+ if(t&6){
+   const sub=t&0x80000?'polowy':t&0x10000?'szybki':t&0x40000?'wyposażenia':t&0x80?'rytualny':t&0x20000?'ciągły':'zwykły'
+   return t&2?{kind:'Czar',sub,color:'#60ffce'}:{kind:'Pułapka',sub:t&0x100000?'kontrująca':t&0x20000?'ciągła':'zwykła',color:'#ff75b1'}
+ }
+ const link=t&0x4000000,rank=t&0x800000
+ const [kind,color]=link?['Link','#64d9ff']:rank?['Xyz','#c2adff']:t&0x2000?['Synchro','#bdf9ff']:t&64?['Fuzja','#eb94ff']:t&0x80?['Rytuał','#84acff']:['Potwór','#ffbc65']
+ return {kind,color,scale:(link?'LINK–':rank?'Ranga ':'Poziom ')+lv,stars:link?0:Math.min(lv,13),rank:!!rank,atk:stat(card.attack),def:link?null:stat(card.defense)}
+}
+function arenaControls(side,id,card){
+ const tools=el(side,'div',null,'arena-tools')
+ const preview=button(tools,'Podgląd na arenie',()=>arenaPreview(id,card),'plain')
+ preview.title='Pokaż prezentację tej karty'
+ const choose=el(tools,'label',null,'check')
+ const flag=el(choose,'input');flag.type='checkbox'
+ flag.checked=arenaPrefs.cards[id]??arenaKey(card)
+ choose.append(' Kluczowa karta')
+ choose.title='Pokazuj tę kartę przy przywołaniu lub aktywacji na arenie. Ustawienie dotyczy obu graczy.'
+ flag.onchange=()=>{
+   if(flag.checked===arenaKey(card))delete arenaPrefs.cards[id]
+   else arenaPrefs.cards[id]=flag.checked
+   arenaSave()
+ }
+}
+function arenaImage(frame,id,card){
+ const sources=[]
+ const add=(url,whole=false)=>{if(url)sources.push({url,whole})}
+ add(art.illustrations.get(id))
+ add(photos.get(id),true)
+ if(art.cropped.has(id))add('/img/cropped/'+id+'.jpg')
+ if(art.full.has(id))add('/img/full/'+id+'.jpg',true)
+ if(art.small.has(id))add('/img/small/'+id+'.jpg',true)
+ const img=el(frame,'img')
+ img.alt=''
+ const next=()=>{
+   const src=sources.shift()
+   if(!src){img.remove();return}
+   img.className=src.whole?'arena-sheet'+(card.type&0x1000000?' pendulum':''):''
+   img.src=src.url
+ }
+ img.onerror=next
+ img.onload=()=>{
+   if(img.naturalHeight<=img.naturalWidth*1.1)img.className=''
+   frame.classList.add('loaded')
+ }
+ next()
+}
+function arenaShow(parent,step,card,ms,preview=false){
+ const info=arenaDetails(card),id=step.c
+ const scene=el(parent,'div',null,'arena-show')
+ scene.style.setProperty('--ac',info.color)
+ scene.style.setProperty('--duration',ms+'ms')
+ const sky=el(scene,'div',null,'arena-sky')
+ const orbit=el(sky,'div',null,'arena-orbit')
+ for(let i=0;i<4;i++)el(orbit,'i')
+ for(let i=0;i<22;i++){
+   const ray=el(sky,'i',null,'arena-ray')
+   ray.style.setProperty('--turn',i*137.5+'deg')
+   ray.style.setProperty('--offset',(i%5)*.045)
+   ray.style.setProperty('--reach',26+(i*11)%24+'cqmin')
+ }
+ const frame=el(sky,'div',null,'arena-figure')
+ el(frame,'span',card.name.split(/[-\s]+/).filter(Boolean).map(s=>s[0]).slice(0,3).join(''),'arena-mark')
+ arenaImage(frame,id,card)
+ const title=el(scene,'div',null,'arena-title')
+ const action=step.k==='chain'?'Aktywacja':step.how==='flip'?'Odkrycie':'Przywołanie'
+ const detail=info.scale?'  ·  '+info.kind:step.cl?'  ·  Ogniwo '+step.cl:''
+ el(title,'div',(preview?'':step.at.p?'Ty  /  ':'AI  /  ')+action+detail,'arena-type')
+ const name=el(title,'div',card.name,'arena-name')
+ if(card.name.length>42)name.classList.add('long')
+ if(info.scale){
+   const stats=el(title,'div',null,'arena-stats')
+   const scale=el(stats,'span',info.scale,'arena-scale')
+   if(info.stars){
+     const stars=el(scale,'span','★'.repeat(info.stars),info.rank?'rank':'')
+     stars.setAttribute('aria-hidden','true')
+   }
+   for(const [key,val] of [['ATK',info.atk],['DEF',info.def]])if(val!=null){
+     const pair=el(stats,'span',key)
+     el(pair,'b',val)
+   }
+ }else el(title,'div',info.kind+' '+info.sub,'arena-class')
+ el(scene,'span',preview?'Zamknij   ×':'Pomiń   ›','arena-skip')
+ return scene
+}
+function arenaPreview(id,card){
+ const dialog=el(document.body,'dialog',null,'arena-demo')
+ dialog.setAttribute('aria-label','Prezentacja karty '+card.name)
+ const scene=arenaShow(dialog,{c:id,k:card.type&1?'summon':'chain'},card,2100,true)
+ dialog.onclick=()=>dialog.close()
+ dialog.onclose=()=>dialog.remove()
+ dialog.onkeydown=e=>{e.stopPropagation();if(e.key===' '||e.key==='Enter'){e.preventDefault();dialog.close()}}
+ dialog.showModal()
+ scene.tabIndex=0
+ scene.focus()
+}
+
 // Animacje planszy: jedna warstwa nad planszą dla odtwarzacza, treningu, „Własnego combo” i „Treningu z AI”.
 // Plan ruchów liczy board-motion.js (zdarzenia silnika, notatki kroków albo różnica stanów). Plansza pod warstwą jest od razu
 // w stanie końcowym z danych; warstwa tylko zasłania zmienione strefy „duchami” kart i odsłania je na końcu albo po przerwaniu.
@@ -5863,6 +6054,7 @@ function motionControl(parent){
    motionStop()
    for(const other of document.querySelectorAll('.motionset select'))other.value=s.value
  }
+ if(parent.classList.contains('duelcontext'))arenaSettings(parent)
  return wrap
 }
 // Strzałki Link nie są częścią zapisu talii, więc strona dostaje je z bazy przy budowaniu.
@@ -6264,7 +6456,29 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(now.has(zone))after(settle,()=>{bump(zone,1);pulse(zone,s.tint==='summon'?'go':s.tint,320*factor)})
  }
  // Efekty korzystają ze współrzędnych warstwy stołu. play() i after() sprzątają też po przerwaniu ruchu.
- const duelFx=box.querySelector('.duel')&&!calm&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ const duel=box.querySelector('.duel')
+ const duelFx=duel&&!calm&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ const spotlight=duelFx&&arenaPick(plan.beats,before,cardOf,arenaPrefs.mode,arenaPrefs.cards)
+ const skipScene=e=>{
+   if(e.key==='Escape'&&layer.querySelector('.arena-show')){
+     e.preventDefault();e.stopPropagation();motionStop()
+   }
+ }
+ async function present(){
+   const ms=Math.round(1620*factor)
+   const scene=arenaShow(layer,spotlight.step,spotlight.card,ms)
+   const area=duel.getBoundingClientRect(),base=layer.getBoundingClientRect()
+   const top=Math.max(area.top,0),bottom=Math.min(area.bottom,window.innerHeight)
+   if(bottom-top>=220){
+     scene.style.top=(top-base.top)+'px'
+     scene.style.height=(bottom-top)+'px'
+   }
+   scene.onclick=motionStop
+   window.addEventListener('keydown',skipScene,true)
+   await sleep(ms)
+   window.removeEventListener('keydown',skipScene,true)
+   scene.remove()
+ }
  function sigil(r,color,ms,kind,big=false){
    const size=Math.max(42,Math.min(unit.w*2.7,Math.max(r.w,unit.w)*(big?2.55:1.9)))
    const node=mark('duel-sigil fx-'+kind,{x:r.x+r.w/2-size/2,y:r.y+r.h/2-size/2,w:size,h:size},ms)
@@ -6494,7 +6708,12 @@ function motionStage(box,plan,before,old,hooks,carry){
    for(const group of motionTiming(plan.beats,factor,hooks.cap||7000)){
      if(dead)return
      for(const b of group.beats)run(b,group.ms)
-     await sleep(group.ms+(calm?40:70*factor))
+     const pause=group.ms+(calm?40:70*factor)
+     if(spotlight&&group.beats.includes(spotlight.beat)){
+       await sleep(group.ms*.55)
+       if(dead)return
+       await present()
+     }else await sleep(pause)
    }
    if(dead)return
    // Ręka układa się w kolejności ze stanu końcowego, zanim warstwa zniknie.
@@ -6511,7 +6730,7 @@ function motionStage(box,plan,before,old,hooks,carry){
    }
    if(moved)await sleep(180*factor)
    finish(true)
- })()
+ })().catch(error=>{finish(false);console.warn('Przerwano animację planszy',error)})
  return {finish:stop,done}
 }
 window.addEventListener('resize',()=>{motionStop();motionDrop()})
@@ -6599,7 +6818,7 @@ function sideGroups(list){
 
 // Widok: obrazki kart, panel karty z PSCT, endboardy. Korzysta z el/button/select ze studio-app.js.
 // ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.
-const art={small:new Set(),full:new Set(),dir:'',source:null}
+const art={small:new Set(),full:new Set(),cropped:new Set(),illustrations:new Map(),dir:'',source:null}
 const boardCache=new WeakMap()
 let statNote=''
 let picked=null,pickedBlock=null,endFilter=null,endSort='count',endTower='all',endShown=24,endOrigin='all',psctOff=new Set(),psctOpen=false
@@ -6610,7 +6829,7 @@ async function artRefresh(){
  if(!window.tcgToken)return null
  try{
    const r=await desktopAPI('images')
-   art.small=new Set(r.have.small);art.full=new Set(r.have.full);art.dir=r.dir;art.source=r.source
+   art.small=new Set(r.have.small);art.full=new Set(r.have.full);art.cropped=new Set(r.have.cropped);art.dir=r.dir;art.source=r.source
    return r
  }catch{return null}
 }
@@ -6629,17 +6848,17 @@ function artButton(){
 }
 function artImport(parent){
  el(parent,'h3','Własne grafiki z dysku')
- el(parent,'p','Wybierz pliki PNG, JPG lub WebP nazwane identyfikatorem karty, np. 87209160.png. Pozostaną dostępne do zamknięcia strony i mają pierwszeństwo przed pobranymi.')
+ el(parent,'p','Wybierz pliki PNG, JPG lub WebP. Użyj nazwy 87209160.png dla całej karty lub 87209160.art.png dla samej ilustracji na arenę. Własne pliki mają pierwszeństwo do zamknięcia strony.')
  const images=el(parent,'input');images.type='file';images.accept='image/png,image/jpeg,image/webp';images.multiple=true
  images.setAttribute('aria-label','Własne grafiki kart')
  images.onchange=()=>{
    let n=0
    for(const file of images.files){
-     const m=file.name.match(/^(\d+)\.(png|jpe?g|webp)$/i)
+     const m=file.name.match(/^(\d+)(\.art)?\.(png|jpe?g|webp)$/i)
      if(!m)continue
-     const id=Number(m[1])
-     if(photos.has(id))URL.revokeObjectURL(photos.get(id))
-     photos.set(id,URL.createObjectURL(file));n++
+     const id=Number(m[1]),target=m[2]?art.illustrations:photos
+     if(target.has(id))URL.revokeObjectURL(target.get(id))
+     target.set(id,URL.createObjectURL(file));n++
    }
    close();draw();toast('Wczytane grafiki: '+n)
  }
@@ -6674,6 +6893,9 @@ async function artDialog(options={}){
    'Na dysku jest '+have+' małych i '+haveFull+' pełnych obrazków z tego zestawu. Każdy plik pobieramy raz, po kolei, najwyżej kilka zapytań na sekundę.',
    'Do źródła trafia tylko numer karty w adresie pliku. Nie wysyłamy talii, linii ani wyników.',
    'Pliki leżą w '+info.dir+' i nie są częścią aplikacji ani repozytorium. Ilustracje należą do ich właścicieli.'])el(list,'li',s)
+ const showArt=el(c,'label',null,'check')
+ const cropped=el(showArt,'input');cropped.type='checkbox';cropped.checked=true
+ showArt.append(' Pobierz też ilustracje bez ramek do prezentacji na arenie (na dysku '+ids.filter(id=>art.cropped.has(id)).length+' z '+ids.length+')')
  const row=el(c,'label',null,'check')
  const full=el(row,'input');full.type='checkbox'
  row.append(' Pobierz też pełne obrazki do podglądu karty (ok. 150–200 KB każdy, małe mają ok. 30 KB)')
@@ -6681,7 +6903,7 @@ async function artDialog(options={}){
  const status=el(c,'p','','muted');status.setAttribute('role','status')
  const actions=el(c,'div',null,'flex')
  const start=button(actions,'Pobierz obrazki talii',async()=>{
-   try{await desktopAPI('images-start',{ids,full:full.checked,retry:again.checked});follow()}
+   try{await desktopAPI('images-start',{ids,full:full.checked,cropped:cropped.checked,retry:again.checked});follow()}
    catch(e){status.textContent=e.message;status.className='err'}
  },'primary')
  const stopper=button(actions,'Przerwij',()=>desktopAPI('images-cancel').catch(()=>{}))
@@ -6706,7 +6928,7 @@ async function artDialog(options={}){
 }
 async function artOne(id,note){
  try{
-   await desktopAPI('images-start',{ids:[id],full:true,retry:true})
+   await desktopAPI('images-start',{ids:[id],full:true,cropped:true,retry:true})
    const s=await artWatch(()=>{})
    if(s.error)toast(s.error)
    else if(!art.small.has(id))toast('Źródło nie ma obrazka tej karty.')
@@ -6958,13 +7180,14 @@ function cardPanel(parent,id,roomy,used){
  tileFace(face,id,true)
  if(!src){el(face,'i',tileKind(x)[0]);el(face,'strong',nm(id))}
  const side=el(top,'div',null,'cardside')
- if(window.tcgToken&&!photos.has(id)&&!art.full.has(id)){
-   const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
-   button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
+ if(window.tcgToken&&!photos.has(id)&&(!art.full.has(id)||!art.cropped.has(id)&&!art.illustrations.has(id))){
+   const note=el(side,'p',art.full.has(id)?'Na arenie używany jest fragment karty.':art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
+   button(side,art.full.has(id)?'Pobierz ilustrację na arenę':'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera obrazek karty i ilustrację z YGOPRODeck na ten komputer'
  }else if(!src){
    if(tab===TRAIN_TAB)button(side,'Wczytaj grafiki z dysku',trainArt,'plain')
    else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
  }
+ if(x)arenaControls(side,id,x)
  psctText(parent,x,used)
  psctLegend(parent)
 }

@@ -22,7 +22,7 @@ function source(found,options={}){
 test('Obrazki: każdy plik pobierany raz, z przerwą, zapis na dysku i brak ponownych zapytań',async()=>{
  const {fetch,calls}=source([11,22])
  const store=new ImageStore(dir(),{fetch,pause:40})
- assert.deepEqual(store.list(),{small:[],full:[]})
+ assert.deepEqual(store.list(),{small:[],full:[],cropped:[]})
  assert.equal(store.start([11,22,22,33]).total,3)
  assert.throws(()=>store.start([11]),/już trwa/)
  await store.finished
@@ -43,6 +43,23 @@ test('Obrazki: każdy plik pobierany raz, z przerwą, zapis na dysku i brak pono
  await store.finished
  assert.deepEqual(calls.slice(3).map(c=>c.url.split('/images/')[1]),['cards/11.jpg','cards_small/33.jpg','cards/33.jpg'])
  assert.ok(store.file('full',11))
+})
+test('Ilustracje areny są opcjonalne i mają niezależną pamięć na dysku',async()=>{
+ const {fetch,calls}=source([17])
+ const store=new ImageStore(dir(),{fetch,pause:0})
+ store.start([17],{full:true})
+ await store.finished
+ assert.equal(store.file('cropped',17),null)
+ store.start([17],{cropped:true})
+ await store.finished
+ assert.equal(calls.length,3)
+ assert.equal(calls.at(-1).url,'https://images.ygoprodeck.com/images/cards_cropped/17.jpg')
+ assert.deepEqual(store.list().cropped,[17])
+ assert.deepEqual(readFileSync(store.file('cropped',17)),jpeg)
+ store.start([17],{cropped:true,full:true})
+ await store.finished
+ assert.equal(store.status().cached,3)
+ assert.equal(calls.length,3)
 })
 test('Obrazki: alternatywna grafika korzysta z ID podstawowej karty, plik trafia pod żądane ID',async()=>{
  const {fetch,calls}=source([500])

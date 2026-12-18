@@ -3,9 +3,46 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,card} from './cards.js'
 import {manualState} from './manual.js'
+import {arenaKey,arenaPick,arenaDetails} from './studio-arena.js'
 import {motionSolo,motionLine,motionStepKind,motionAttacks,motionPlan,boardLinks,motionPublic,motionTiming,motionLinks,boardPose,boardColumn,boardShare,boardShareSeq,boardShared,boardStat,boardStats,boardStatBase,boardStatParts} from './board-motion.js'
 
 const toon=parse(readFileSync('toon.ydk','utf8')),RABBIT=45536531
+test('Arena odróżnia poziom, rangę i Link. Czary i pułapki nie mają statystyk potwora',()=>{
+ const monster={type:1,level:8,attack:3000,defense:0}
+ const level=arenaDetails(monster)
+ assert.equal(level.scale,'Poziom 8')
+ assert.equal(level.stars,8)
+ assert.equal(level.def,'0')
+ const xyz=arenaDetails({...monster,type:0x800001})
+ assert.equal(xyz.scale,'Ranga 8')
+ assert.ok(xyz.rank)
+ const link=arenaDetails({...monster,type:0x4000001,level:3})
+ assert.equal(link.scale,'LINK–3')
+ assert.equal(link.def,null)
+ assert.equal(link.stars,0)
+ assert.equal(arenaDetails({type:0x80002}).sub,'polowy')
+ assert.equal(arenaDetails({type:0x100004}).atk,undefined)
+})
+test('Arena wybiera jeden pokaz, respektuje wybór użytkownika i pomija zakryte karty',()=>{
+ const small={type:1,level:2},big={type:0x800001,level:5}
+ const lookup=id=>({1:small,2:big,3:{type:0x80002}})[id]
+ const m={k:'summon',at:{p:1,loc:4,seq:0},c:1},boss={...m,c:2}
+ const spell={k:'chain',at:{p:0,loc:8,seq:5},c:3}
+ const pick=(steps,mode='key',cards={},previous=null)=>arenaPick([{steps}],{sides:[{s:{5:previous}}]},lookup,mode,cards)?.step
+ assert.ok(arenaKey(big))
+ assert.equal(pick([m]),undefined)
+ assert.equal(pick([m],'all'),m)
+ assert.equal(pick([boss],'off'),undefined)
+ assert.equal(pick([boss],'key',{2:false}),undefined)
+ assert.equal(pick([boss,m],'key',{1:true}),m)
+ assert.equal(pick([spell,boss]),boss)
+ assert.equal(pick([{...m,c:0}],'all'),undefined)
+ assert.equal(pick([{k:'move',to:boss.at,pos:8,c:2},boss]),undefined)
+ assert.equal(pick([spell],'key',{},[3,8]),spell)
+ assert.equal(pick([spell],'key',{},[3,1]),undefined)
+ assert.equal(pick([{...spell,k:'solve'}],'all'),undefined)
+ assert.equal(pick([{...spell,at:{p:0,loc:16}}],'all'),undefined)
+})
 const kinds=plan=>plan.beats.flatMap(b=>b.steps.map(s=>s.k+(s.how?':'+s.how:'')))
 test('Animacje: zdarzenia silnika z „Własnego combo” prowadzą od stanu przed do stanu po w każdym kroku linii',()=>{
  let s=manualState(toon,[RABBIT],[])

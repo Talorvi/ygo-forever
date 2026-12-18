@@ -30,6 +30,7 @@ function motionControl(parent){
    motionStop()
    for(const other of document.querySelectorAll('.motionset select'))other.value=s.value
  }
+ if(parent.classList.contains('duelcontext'))arenaSettings(parent)
  return wrap
 }
 // Strzałki Link nie są częścią zapisu talii, więc strona dostaje je z bazy przy budowaniu.
@@ -431,7 +432,29 @@ function motionStage(box,plan,before,old,hooks,carry){
    if(now.has(zone))after(settle,()=>{bump(zone,1);pulse(zone,s.tint==='summon'?'go':s.tint,320*factor)})
  }
  // Efekty korzystają ze współrzędnych warstwy stołu. play() i after() sprzątają też po przerwaniu ruchu.
- const duelFx=box.querySelector('.duel')&&!calm&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ const duel=box.querySelector('.duel')
+ const duelFx=duel&&!calm&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ const spotlight=duelFx&&arenaPick(plan.beats,before,cardOf,arenaPrefs.mode,arenaPrefs.cards)
+ const skipScene=e=>{
+   if(e.key==='Escape'&&layer.querySelector('.arena-show')){
+     e.preventDefault();e.stopPropagation();motionStop()
+   }
+ }
+ async function present(){
+   const ms=Math.round(1620*factor)
+   const scene=arenaShow(layer,spotlight.step,spotlight.card,ms)
+   const area=duel.getBoundingClientRect(),base=layer.getBoundingClientRect()
+   const top=Math.max(area.top,0),bottom=Math.min(area.bottom,window.innerHeight)
+   if(bottom-top>=220){
+     scene.style.top=(top-base.top)+'px'
+     scene.style.height=(bottom-top)+'px'
+   }
+   scene.onclick=motionStop
+   window.addEventListener('keydown',skipScene,true)
+   await sleep(ms)
+   window.removeEventListener('keydown',skipScene,true)
+   scene.remove()
+ }
  function sigil(r,color,ms,kind,big=false){
    const size=Math.max(42,Math.min(unit.w*2.7,Math.max(r.w,unit.w)*(big?2.55:1.9)))
    const node=mark('duel-sigil fx-'+kind,{x:r.x+r.w/2-size/2,y:r.y+r.h/2-size/2,w:size,h:size},ms)
@@ -661,7 +684,12 @@ function motionStage(box,plan,before,old,hooks,carry){
    for(const group of motionTiming(plan.beats,factor,hooks.cap||7000)){
      if(dead)return
      for(const b of group.beats)run(b,group.ms)
-     await sleep(group.ms+(calm?40:70*factor))
+     const pause=group.ms+(calm?40:70*factor)
+     if(spotlight&&group.beats.includes(spotlight.beat)){
+       await sleep(group.ms*.55)
+       if(dead)return
+       await present()
+     }else await sleep(pause)
    }
    if(dead)return
    // Ręka układa się w kolejności ze stanu końcowego, zanim warstwa zniknie.
@@ -678,7 +706,7 @@ function motionStage(box,plan,before,old,hooks,carry){
    }
    if(moved)await sleep(180*factor)
    finish(true)
- })()
+ })().catch(error=>{finish(false);console.warn('Przerwano animację planszy',error)})
  return {finish:stop,done}
 }
 window.addEventListener('resize',()=>{motionStop();motionDrop()})

@@ -7,7 +7,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 
 export const imageSource={name:'YGOPRODeck',host:'images.ygoprodeck.com',rules:'https://ygoprodeck.com/api-guide/',
  agent:'TCG-Explorer/1.2 (+https://github.com/Talorvi/ygo-forever)'}
-const folders={small:'cards_small',full:'cards'}
+const folders={small:'cards_small',full:'cards',cropped:'cards_cropped'}
 const MONTH=30*24*3600*1000
 export class ImageStore{
  // known(id) → czy karta istnieje w bazie, alias(id) → ID podstawowej wersji albo 0
@@ -40,13 +40,16 @@ export class ImageStore{
    if(!this.job)return
    this.job.abort()
  }
- start(ids,{full=false,retry=false}={}){
+ start(ids,{full=false,cropped=false,retry=false}={}){
    if(this.job)throw Error('Pobieranie już trwa')
    if(!Array.isArray(ids)||!ids.length)throw Error('Brak kart do pobrania')
    const list=[...new Set(ids)]
    if(list.length>this.limit)throw Error('Zbyt wiele kart w jednym pobieraniu (limit '+this.limit+')')
    for(const id of list)if(!this.path('small',id)||!this.known(id))throw Error('Nieznana karta • '+id)
-   const todo=list.flatMap(id=>(full?['small','full']:['small']).map(size=>[size,id]))
+   const sizes=['small']
+   if(cropped)sizes.push('cropped')
+   if(full)sizes.push('full')
+   const todo=list.flatMap(id=>sizes.map(size=>[size,id]))
    const job=this.job=new AbortController()
    this.state={state:'running',total:todo.length,done:0,saved:0,cached:0,missing:0,bytes:0,error:null}
    this.finished=this.run(todo,job,retry).catch(e=>{

@@ -57,7 +57,7 @@ const server=http.createServer(async(req,res)=>{
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
    return res.end(page)
  }
- const art=req.method==='GET'&&queue&&/^\/img\/(small|full)\/(\d{1,9})\.jpg$/.exec(req.url.split('?')[0])
+ const art=req.method==='GET'&&queue&&/^\/img\/(small|full|cropped)\/(\d{1,9})\.jpg$/.exec(req.url.split('?')[0])
  if(art){
    const file=images.file(art[1],Number(art[2]))
    if(!file)return send(404,{error:'Brak obrazka'})
@@ -82,7 +82,7 @@ const server=http.createServer(async(req,res)=>{
        queue.action(input.id,input.action)
        return send(200,{ok:true})
      case 'images':return send(200,{status:images.status(),have:images.list(),dir:images.dir,source:imageSource})
-     case 'images-start':return send(200,{status:images.start(input.ids,{full:input.full===true,retry:input.retry===true})})
+     case 'images-start':return send(200,{status:images.start(input.ids,{full:input.full===true,cropped:input.cropped===true,retry:input.retry===true})})
      case 'images-cancel':images.cancel();return send(200,{status:images.status()})
      case 'quit':
        send(200,{ok:true});shutdown();return

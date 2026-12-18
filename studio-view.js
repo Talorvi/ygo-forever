@@ -1,6 +1,6 @@
 // Widok: obrazki kart, panel karty z PSCT, endboardy. Korzysta z el/button/select ze studio-app.js.
 // ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.
-const art={small:new Set(),full:new Set(),dir:'',source:null}
+const art={small:new Set(),full:new Set(),cropped:new Set(),illustrations:new Map(),dir:'',source:null}
 const boardCache=new WeakMap()
 let statNote=''
 let picked=null,pickedBlock=null,endFilter=null,endSort='count',endTower='all',endShown=24,endOrigin='all',psctOff=new Set(),psctOpen=false
@@ -11,7 +11,7 @@ async function artRefresh(){
  if(!window.tcgToken)return null
  try{
    const r=await desktopAPI('images')
-   art.small=new Set(r.have.small);art.full=new Set(r.have.full);art.dir=r.dir;art.source=r.source
+   art.small=new Set(r.have.small);art.full=new Set(r.have.full);art.cropped=new Set(r.have.cropped);art.dir=r.dir;art.source=r.source
    return r
  }catch{return null}
 }
@@ -30,17 +30,17 @@ function artButton(){
 }
 function artImport(parent){
  el(parent,'h3','Własne grafiki z dysku')
- el(parent,'p','Wybierz pliki PNG, JPG lub WebP nazwane identyfikatorem karty, np. 87209160.png. Pozostaną dostępne do zamknięcia strony i mają pierwszeństwo przed pobranymi.')
+ el(parent,'p','Wybierz pliki PNG, JPG lub WebP. Użyj nazwy 87209160.png dla całej karty lub 87209160.art.png dla samej ilustracji na arenę. Własne pliki mają pierwszeństwo do zamknięcia strony.')
  const images=el(parent,'input');images.type='file';images.accept='image/png,image/jpeg,image/webp';images.multiple=true
  images.setAttribute('aria-label','Własne grafiki kart')
  images.onchange=()=>{
    let n=0
    for(const file of images.files){
-     const m=file.name.match(/^(\d+)\.(png|jpe?g|webp)$/i)
+     const m=file.name.match(/^(\d+)(\.art)?\.(png|jpe?g|webp)$/i)
      if(!m)continue
-     const id=Number(m[1])
-     if(photos.has(id))URL.revokeObjectURL(photos.get(id))
-     photos.set(id,URL.createObjectURL(file));n++
+     const id=Number(m[1]),target=m[2]?art.illustrations:photos
+     if(target.has(id))URL.revokeObjectURL(target.get(id))
+     target.set(id,URL.createObjectURL(file));n++
    }
    close();draw();toast('Wczytane grafiki: '+n)
  }
@@ -75,6 +75,9 @@ async function artDialog(options={}){
    'Na dysku jest '+have+' małych i '+haveFull+' pełnych obrazków z tego zestawu. Każdy plik pobieramy raz, po kolei, najwyżej kilka zapytań na sekundę.',
    'Do źródła trafia tylko numer karty w adresie pliku. Nie wysyłamy talii, linii ani wyników.',
    'Pliki leżą w '+info.dir+' i nie są częścią aplikacji ani repozytorium. Ilustracje należą do ich właścicieli.'])el(list,'li',s)
+ const showArt=el(c,'label',null,'check')
+ const cropped=el(showArt,'input');cropped.type='checkbox';cropped.checked=true
+ showArt.append(' Pobierz też ilustracje bez ramek do prezentacji na arenie (na dysku '+ids.filter(id=>art.cropped.has(id)).length+' z '+ids.length+')')
  const row=el(c,'label',null,'check')
  const full=el(row,'input');full.type='checkbox'
  row.append(' Pobierz też pełne obrazki do podglądu karty (ok. 150–200 KB każdy, małe mają ok. 30 KB)')
@@ -82,7 +85,7 @@ async function artDialog(options={}){
  const status=el(c,'p','','muted');status.setAttribute('role','status')
  const actions=el(c,'div',null,'flex')
  const start=button(actions,'Pobierz obrazki talii',async()=>{
-   try{await desktopAPI('images-start',{ids,full:full.checked,retry:again.checked});follow()}
+   try{await desktopAPI('images-start',{ids,full:full.checked,cropped:cropped.checked,retry:again.checked});follow()}
    catch(e){status.textContent=e.message;status.className='err'}
  },'primary')
  const stopper=button(actions,'Przerwij',()=>desktopAPI('images-cancel').catch(()=>{}))
@@ -107,7 +110,7 @@ async function artDialog(options={}){
 }
 async function artOne(id,note){
  try{
-   await desktopAPI('images-start',{ids:[id],full:true,retry:true})
+   await desktopAPI('images-start',{ids:[id],full:true,cropped:true,retry:true})
    const s=await artWatch(()=>{})
    if(s.error)toast(s.error)
    else if(!art.small.has(id))toast('Źródło nie ma obrazka tej karty.')
@@ -359,13 +362,14 @@ function cardPanel(parent,id,roomy,used){
  tileFace(face,id,true)
  if(!src){el(face,'i',tileKind(x)[0]);el(face,'strong',nm(id))}
  const side=el(top,'div',null,'cardside')
- if(window.tcgToken&&!photos.has(id)&&!art.full.has(id)){
-   const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
-   button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
+ if(window.tcgToken&&!photos.has(id)&&(!art.full.has(id)||!art.cropped.has(id)&&!art.illustrations.has(id))){
+   const note=el(side,'p',art.full.has(id)?'Na arenie używany jest fragment karty.':art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
+   button(side,art.full.has(id)?'Pobierz ilustrację na arenę':'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera obrazek karty i ilustrację z YGOPRODeck na ten komputer'
  }else if(!src){
    if(tab===TRAIN_TAB)button(side,'Wczytaj grafiki z dysku',trainArt,'plain')
    else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
  }
+ if(x)arenaControls(side,id,x)
  psctText(parent,x,used)
  psctLegend(parent)
 }
