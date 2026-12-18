@@ -6,7 +6,7 @@ TCG Explorer wyszukuje i odtwarza linie combo dla jedno- i dwukartowych otwarć 
 
 W zakładce „Edytor talii” zbudujesz talię od zera albo poprawisz talię z biblioteki: wyszukiwarka całej bazy kart, sekcje Main, Extra i Side, kontrola listy TCG na bieżąco, szkice oraz import i eksport YDK. Szczegóły są w sekcji [Edytor talii](#edytor-talii). Każda z ośmiu talii wbudowanych ma teraz także cztery pary starterów z gotowymi liniami, a w „Treningu z AI” można wybrać talię wbudowaną po obu stronach stołu. „Przejrzyj combo” pokazuje przykładowe zagrania krok po kroku, a „Combo z ręki” linie pasujące do Twojej ręki. AI daje pierwszeństwo liniom wprowadzonym ręcznie i importowanym, po kontrze szuka innego wejścia w combo, a wygraną potwierdzoną przez silnik (na przykład Toon FTK) wybiera przed oceną pola.
 
-Wersja 1.4.0 jest w źródłach i w `studio.html` z tego repozytorium (patrz „Pobieranie z GitHuba” niżej). [Wydanie przenośne na Windows i Linux](https://github.com/Talorvi/ygo-forever/releases/tag/v1.3.0) ma na razie wersję 1.3.0, bez tych nowości.
+[Wydanie przenośne 1.4.0 na Windows i Linux](https://github.com/Talorvi/ygo-forever/releases/tag/v1.4.0) zawiera te nowości i Node.js, bez instalacji. Źródła i `studio.html` są w tym repozytorium (patrz „Pobieranie z GitHuba” niżej).
 
 ## Nowości w wersji 1.3.0
 
