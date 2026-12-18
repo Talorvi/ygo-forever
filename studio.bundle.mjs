@@ -3110,6 +3110,15 @@ function read(file) {
   return Object.hasOwn(globalThis.scripts, file) ? globalThis.scripts[file] : null;
 }
 var team = { startingDrawCount: 0, drawCountPerTurn: 1, startingLP: 8e3 };
+var TCG_FLAGS = p.MODE_MR5 | p.TCG_SEGOC_NONPUBLIC | p.TCG_SEGOC_FIRSTTRIGGER;
+var DUEL_FLAGS = { tcg: TCG_FLAGS, genesys: TCG_FLAGS & ~(p.PZONE | p.EMZONE) };
+var ruleset = "tcg";
+function setRuleset(r = "tcg") {
+  if (!Object.hasOwn(DUEL_FLAGS, r)) throw Error("Nieznany tryb pojedynku: " + r);
+  const was = ruleset;
+  ruleset = r;
+  return was;
+}
 function run(deck, opening, visit, settings) {
   const duel = duelSteps(deck, opening, settings);
   try {
@@ -3123,12 +3132,13 @@ function run(deck, opening, visit, settings) {
     duel.return();
   }
 }
-function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, opponentExtra = [], seed = [1n, 2n, 3n, 4n], onDraw, onMessages, opponentSpell, opponentDeck, placed, rivalLP, ownDraw, expose } = {}) {
+function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, opponentExtra = [], seed = [1n, 2n, 3n, 4n], onDraw, onMessages, opponentSpell, opponentDeck, placed, rivalLP, ownDraw, expose, ruleset: mode = ruleset } = {}) {
   const errors = [];
+  if (!Object.hasOwn(DUEL_FLAGS, mode)) throw Error("Nieznany tryb pojedynku: " + mode);
   const h = lib.createDuel({
     team1: { ...team, startingDrawCount, ...ownDraw != null ? { drawCountPerTurn: ownDraw } : {} },
     team2: { ...team, startingDrawCount: 5, ...rivalLP ? { startingLP: rivalLP } : {} },
-    flags: p.MODE_MR5 | p.TCG_SEGOC_NONPUBLIC | p.TCG_SEGOC_FIRSTTRIGGER,
+    flags: DUEL_FLAGS[mode],
     seed,
     cardReader: card,
     scriptReader: read,
@@ -3138,6 +3148,7 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
   if (expose) {
     expose.h = h;
     expose.id = h[Object.getOwnPropertySymbols(h)[0]];
+    expose.ruleset = mode;
   }
   try {
     for (const f of ["constant.lua", "utility.lua"])
@@ -3165,13 +3176,13 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     if (opponentSpell) add(opponentSpell, 1, 1);
     for (const c of placed ?? []) lib.duelNewCard(h, { code: c.code, location: c.location, team: c.owner ?? c.player, duelist: 0, controller: c.player, sequence: c.sequence ?? 0, position: c.position ?? 1 });
     lib.startDuel(h);
-    yield* drive(lib, h, errors, { stopOnTurn, turns, onDraw, onMessages }, { i: 0, turn: 0, pending: null }, expose);
+    yield* drive(lib, h, errors, { stopOnTurn, turns, onDraw, onMessages, mode }, { i: 0, turn: 0, pending: null }, expose);
   } finally {
     if (expose) expose.at = expose.h = null;
     lib.destroyDuel(h);
   }
 }
-function viewOf(lib2, h) {
+function viewOf(lib2, h, mode = "tcg") {
   const zone = (location, flags = 1, p2 = 0) => lib2.duelQueryLocation(h, { controller: p2, location, flags }).filter(Boolean);
   const snapshot = (p2 = 0) => {
     const slots = lib2.duelQueryLocation(h, { controller: p2, location: 4, flags: 3 }), monsters = slots.filter(Boolean), spells = zone(8, 3, p2);
@@ -3190,14 +3201,14 @@ function viewOf(lib2, h) {
   };
   const layout = (p2 = 0) => {
     const slots = (location) => lib2.duelQueryLocation(h, { controller: p2, location, flags: 3 }).map((c) => c ? [c.code, c.position] : null);
-    return { m: slots(4), s: slots(8), x: zone(64, 1, p2).map((c) => c.code), d: zone(1, 1, p2).length };
+    return { m: mode === "genesys" ? slots(4).slice(0, 5) : slots(4), s: slots(8), x: zone(64, 1, p2).map((c) => c.code), d: zone(1, 1, p2).length };
   };
   const query = (controller, location, flags = 3) => lib2.duelQueryLocation(h, { controller, location, flags });
   const hand = (controller) => query(controller, 2).filter(Boolean).map((c) => c.code);
   return { zone, snapshot, layout, query, hand };
 }
-function* drive(lib2, h, errors, { stopOnTurn, turns, onDraw, onMessages }, st, expose) {
-  const { zone, snapshot, layout, query, hand } = viewOf(lib2, h);
+function* drive(lib2, h, errors, { stopOnTurn, turns, onDraw, onMessages, mode }, st, expose) {
+  const { zone, snapshot, layout, query, hand } = viewOf(lib2, h, mode);
   let hint = 0;
   for (; st.i < (turns ? 2e5 : 5e3); st.i++) {
     let msg;
@@ -3259,7 +3270,7 @@ function twin(expose, { stopOnTurn, turns, onDraw, onMessages } = {}) {
   const st = { i: expose.at.i, turn: expose.at.turn, pending: structuredClone(expose.at.msg) };
   return (function* () {
     try {
-      yield* drive(spare.core, expose.h, errors, { stopOnTurn, turns, onDraw, onMessages }, st, null);
+      yield* drive(spare.core, expose.h, errors, { stopOnTurn, turns, onDraw, onMessages, mode: expose.ruleset }, st, null);
     } finally {
       callbacks.delete(callback);
       spare.busy = false;
@@ -10873,6 +10884,12 @@ var send = (message) => self.postMessage(message);
 var progress = (m2) => send({ type: "progress", ...m2 });
 var session;
 var training = null;
+var trainRuleset = "tcg";
+function rulesetOf(value2) {
+  if (value2 == null) return "tcg";
+  if (!Object.hasOwn(DUEL_FLAGS, value2)) throw Error("Nieznany tryb pojedynku.");
+  return value2;
+}
 var TRAIN_TURNS = 40;
 function trainReport(state) {
   const game = training, view = game.view(), log = game.log(), ids2 = /* @__PURE__ */ new Set(), over = state.status === "handed" || state.status === "unsupported";
@@ -10916,7 +10933,7 @@ self.onmessage = async ({ data }) => {
     if (data.type === "parse") {
       const deck2 = parse(data.ydk, { lenient: data.lenient === true });
       const all3 = openings(deck2.main);
-      session = { deck: deck2, all: all3 };
+      session = { deck: deck2, all: all3, ruleset: rulesetOf(data.ruleset) };
       training?.close();
       training = null;
       return send({
@@ -10930,6 +10947,8 @@ self.onmessage = async ({ data }) => {
     }
     if (!session) throw Error("Wczytaj tali\u0119 ponownie.");
     const { deck, all: all2 } = session;
+    if (data.type === "train" && data.op === "start") trainRuleset = rulesetOf(data.ruleset);
+    setRuleset(data.type === "train" && data.op !== "profile" ? trainRuleset : session.ruleset);
     const full = data.line;
     if (isBattleLine(full) && data.type !== "describe") throw Error("Linia OTK jako drugi: to zadanie dzia\u0142a tylko na liniach tury 1.");
     if (isRivalLine(full) && data.type !== "describe") throw Error("Linia przez tur\u0119 rywala: to zadanie dzia\u0142a tylko na liniach tury 1.");

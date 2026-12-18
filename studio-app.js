@@ -207,7 +207,8 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
    b.dataset.zone='0:'+loc;b.dataset.pre=short+'\n'
    if(short==='DECK')b.disabled=true
  }
- slot(3,1,f.m[5],'EX 1',4,5);slot(5,1,f.m[6],'EX 2',4,6)
+ // Genesys: oryginalny układ pola, bez Extra Monster Zone (stref Pendulum plansza nie pokazuje osobno w żadnym trybie).
+ if(edRuleset(deck)!=='genesys'){slot(3,1,f.m[5],'EX 1',4,5);slot(5,1,f.m[6],'EX 2',4,6)}
  for(let j=0;j<5;j++){slot(j+2,2,f.m[j],'M'+(j+1),4,j);slot(j+2,3,f.s[j],'S/T '+(j+1),8,j)}
  slot(1,2,f.s[5],'FIELD',8,5)
  stack(7,1,'OUT','Wykluczone',f.banished);stack(7,2,'GY','Cmentarz',f.grave)
@@ -471,7 +472,7 @@ function runDefense(){
  const status=el(c,'p','Symulacja dwóch niezależnych tur przeciwnika…')
  const track=progressTrack(c,'Postęp obrony pola')
  button(c,'Przerwij',close)
- session(ydk(deck.deck),w=>w.postMessage({type:'defense',line:source}),(w,m,group)=>{
+ session(deck,w=>w.postMessage({type:'defense',line:source}),(w,m,group)=>{
    if(m.type==='progress'){
      track.report(m)
      status.textContent=m.stage==='control'?'Próby kontrolne bez odpowiedzi…':'Sprawdzanie odpowiedzi na Raigeki i Harpie’s Feather Duster…'
@@ -506,7 +507,7 @@ function runTrap(trap){
  const status=el(c,'p','Sprawdzanie linii i wyszukiwanie wariantów…')
  const track=progressTrack(c,'Postęp testu handtrapu')
  button(c,'Przerwij',close)
- session(ydk(deck.deck),w=>w.postMessage({type:'probe',line:source,trap}),(w,m,group)=>{
+ session(deck,w=>w.postMessage({type:'probe',line:source,trap}),(w,m,group)=>{
    if(m.type==='progress'){
      track.report(m)
      const d=m.detail
@@ -747,8 +748,10 @@ window.addEventListener('drop',e=>{e.preventDefault();if(!worker)readFile(e.data
 // Pakiet ma await na najwyższym poziomie (start WASM), więc owijamy go w funkcję async; błąd startu wraca jako zdarzenie error workera.
 const ENGINE_WRAP=['(async function(){"use strict";\n','\n}).call(undefined).catch(e=>setTimeout(()=>{throw e}))']
 const engineUrl=()=>URL.createObjectURL(new Blob([ENGINE_WRAP[0],Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0)),ENGINE_WRAP[1]],{type:'text/javascript'}))
-// lenient: talia z edytora z własnym formatem albo nielegalna (edLax); silnik czyta ją bez kontroli TCG.
-function session(text,onparsed,ondata,lenient=false){
+// source: tekst YDK albo pozycja biblioteki. from: pozycja, której zasady obowiązują (edEngine: lenient dla talii z edytora
+// z własnym formatem albo nielegalnej, tryb pojedynku Genesys); domyślnie sama pozycja source, przy tekście bez nich (TCG).
+function session(source,onparsed,ondata,from=typeof source==='string'?null:source){
+  const text=typeof source==='string'?source:ydk(source.deck),rules=edEngine(from)
   worker?.terminate()
   const pool=new Set()
   let url
@@ -775,7 +778,7 @@ function session(text,onparsed,ondata,lenient=false){
         try{
           if(m.type==='error')return fail(m.message)
           if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
-          if(m.type==='ready')return w.postMessage({type:'parse',ydk:text,...(lenient?{lenient:true}:{})})
+          if(m.type==='ready')return w.postMessage({type:'parse',ydk:text,...rules})
           if(m.type==='parsed')return onparsed(w,m,spawn)
           ondata(w,m,group)
         }catch(e){fail(e.message)}
@@ -874,7 +877,7 @@ function begin(text,title,from){
    result=editorAdopt(result)
    saveDeck(result)
    button(c,'Otwórz wyniki',()=>{close();chooseDeck(result)},'primary')
- },edLax(from))
+ },from)
 }
 window.addEventListener('keydown',e=>{
  if($('modal').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||tab!=='Odtwarzacz'||!line)return

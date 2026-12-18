@@ -24,11 +24,18 @@ import {card} from './cards.js'
 import {declareNames} from './declare.js'
 import {handCards,handSeeds,handScore,handGain} from './hand-lines.js'
 import {analyze} from './opening-analysis.js'
+import {setRuleset,DUEL_FLAGS} from './engine.js'
 
 const send=message=>self.postMessage(message)
 // Wspólny komunikat postępu: {stage,done,total,early,detail}.
 const progress=m=>send({type:'progress',...m})
-let session,training=null
+let session,training=null,trainRuleset='tcg'
+// Tryb pojedynku z wiadomości (deck-editor.js: edEngine): brak = TCG; Genesys = pole bez Extra Monster Zone i stref Pendulum.
+function rulesetOf(value){
+ if(value==null)return 'tcg'
+ if(!Object.hasOwn(DUEL_FLAGS,value))throw Error('Nieznany tryb pojedynku.')
+ return value
+}
 // Trening z AI: limit tur jednej gry. Po nim gra kończy się bez rozstrzygnięcia, z wyraźnym komunikatem.
 const TRAIN_TURNS=40
 // Trening z AI: do strony trafia tylko widok gracza. Interakcje pola liczymy tutaj z pełnego pola AI i wysyłamy samą liczbę.
@@ -60,13 +67,16 @@ self.onmessage=async({data})=>{
   if(data.type==='parse'){
    const deck=parse(data.ydk,{lenient:data.lenient===true})
    const all=openings(deck.main)
-   session={deck,all}
+   session={deck,all,ruleset:rulesetOf(data.ruleset)}
    training?.close();training=null
    return send({type:'parsed',deck,cards:lookup([...Object.values(deck).flat(),...traps]),format,
     solo:all.filter(h=>h.length===1).length,total:all.length})
   }
   if(!session)throw Error('Wczytaj talię ponownie.')
   const {deck,all}=session
+  // Każde zadanie gra na zasadach talii sesji; Trening z AI na zasadach talii gracza (obie strony), ustalonych przy starcie gry.
+  if(data.type==='train'&&data.op==='start')trainRuleset=rulesetOf(data.ruleset)
+  setRuleset(data.type==='train'&&data.op!=='profile'?trainRuleset:session.ruleset)
   // Zadania prowadzące grę dalej z Main Phase (handtrapy: presja, sondy, warianty) dostają część Main Phase linii „do końca tury”;
   // ranking dróg, obrona pola, tura 3 i linia ręczna w rankingu biorą całą linię (`full`) i liczą od pola po End Phase.
   const full=data.line

@@ -60,7 +60,10 @@ export function plan(input){
  const title=String(input.title||'Talia').slice(0,100)
  number(threads,1,24)
  if(![2,6,12,24,48,96].includes(budget))throw Error('Nieprawidłowy budżet')
- const p={deck,title,kind,budget,threads,...(lenient?{lenient:true,...markOf(input)}:{})}
+ const mark=lenient?markOf(input):{}
+ // Tryb pojedynku z formatu talii (deck-editor.js: edRuleset) jest częścią konfiguracji zadania: Genesys liczy się na polu bez
+ // Extra Monster Zone i nie miesza się z wynikami TCG tej samej listy. Konfiguracja zadania TCG bez zmian (bez pola ruleset).
+ const p={deck,title,kind,budget,threads,...(lenient?{lenient:true,...mark}:{}),...(mark.rules?.format==='genesys'?{ruleset:'genesys'}:{})}
  if(kind==='scan'&&(scope==='hand'||scope==='triples'))return handPlan(p,input,deck)
  if(kind==='scan'){
    if(!['all','solo','pairs'].includes(scope))throw Error('Nieprawidłowy zakres')

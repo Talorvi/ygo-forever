@@ -461,3 +461,41 @@ assert.ok(handGot.lines.length&&handGot.lines.every((l,i)=>l.key===handGot.cover
 assert.deepEqual(handGot.coverage.hand.base.opening,goalSaved.opening)
 assert.ok(handGot.coverage.hand.best.interactions>=handGot.coverage.hand.base.interactions)
 console.log('Ręka 3 kart OK',{reka:handGot.coverage.opening.length,linie:handGot.lines.length,ziarna:handGot.coverage.hand.seeds,zysk:handGot.coverage.hand.best.gain})
+// Genesys w zbudowanym pakiecie: parse z trybem pojedynku, Własne combo z Fusion do głównej strefy (pole bez Extra Monster Zone),
+// zapis i import linii w tym trybie; ta sama talia jako TCG ma pole z 7 strefami. Trening z AI startuje na zasadach talii gracza.
+{
+ const POLY=24094653,CYBER=70095154,TWIN=74157028,DOUBLE=43422537,WOLF=69247929,PEARL=71594310,own=[POLY,CYBER,CYBER,CYBER,DOUBLE,WOLF,WOLF,WOLF]
+ const demoMain=read('demo.ydk').split('#extra')[0].split('\n').map(x=>x.trim()).filter(x=>/^\d+$/.test(x)).map(Number)
+ const text=['#main',...own,...demoMain.filter(id=>!own.includes(id)).slice(0,32),'#extra',TWIN,PEARL,'!side',''].join('\n')
+ const fusion=async ruleset=>{
+  results.length=0
+  await send({type:'parse',ydk:text,lenient:true,...(ruleset?{ruleset}:{})})
+  let st,picks=[]
+  for(let i=0;i<40;i++){
+   await send({type:'manual',hand:[POLY,CYBER,CYBER],picks})
+   st=results.at(-1).state
+   if(st.prompt.idle&&st.frame.monsters.includes(TWIN))break
+   const o=st.prompt.idle?st.prompt.options.find(x=>/Aktywuj · Polymerization/.test(x.label)):st.prompt.options[0]
+   picks=[...st.picks,o.index]
+  }
+  assert.ok(st.frame.monsters.includes(TWIN))
+  await send({type:'manualSave',hand:[POLY,CYBER,CYBER],picks:st.picks})
+  const saved=results.at(-1)
+  assert.equal(saved.type,'manualSaved')
+  await send({type:'manualSave',text:JSON.stringify({opening:saved.line.opening,picks:saved.line.picks})})
+  assert.equal(results.at(-1).type,'manualSaved')
+  return {frame:st.frame,saved:saved.line,imported:results.at(-1).line}
+ }
+ const g=await fusion('genesys'),t=await fusion()
+ assert.deepEqual(g.frame.m.map(x=>x?.[0]??null),[TWIN,null,null,null,null])
+ assert.deepEqual(t.frame.m.map(x=>x?.[0]??null),[TWIN,null,null,null,null,null,null])
+ for(const l of [g.saved,g.imported])assert.equal(l.frames.at(-1).m.length,5)
+ assert.equal(t.saved.frames.at(-1).m.length,7)
+ await assert.rejects(async()=>send({type:'parse',ydk:text,lenient:true,ruleset:'mr3'}),/Nieznany tryb pojedynku/)
+ results.length=0
+ await send({type:'parse',ydk:text,lenient:true,ruleset:'genesys'})
+ await send({type:'train',op:'start',seed:3,player:text,lenient:true,ruleset:'genesys',library:[],first:'player',level:'fast'})
+ assert.equal(results.at(-1).state.status,'ready')
+ await send({type:'train',op:'surrender'})
+ console.log('Genesys OK',{pole:g.frame.m.length,tcg:t.frame.m.length,import:g.imported.frames.length})
+}

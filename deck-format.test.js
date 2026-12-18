@@ -141,3 +141,82 @@ test('Talie wbudowane w Genesys (raport)',t=>{
   t.diagnostic(p.id+': '+(r.ok?'zgodna':'niezgodna')+', '+r.points.total+' pkt'+(r.ok?'':' — '+r.problems.slice(0,4).map(x=>x.text).join('; ')))
  }
 })
+
+// Zasady pola Genesys w silniku (engine.js: DUEL_FLAGS): Extra Deck tylko do głównych stref, bez Extra Monster Zone.
+import {OcgMessageType as GM,OcgDuelMode as GD} from 'ocgcore-wasm'
+import {run as duelRun,DUEL_FLAGS,setRuleset,currentRuleset} from './engine.js'
+import {choices as duelChoices} from './decisions.js'
+import {edRuleset,edEngine,edRunKey,edAdopt,edOffField} from './deck-editor.js'
+import {presetMerge} from './preset-data.js'
+import {plan as queuePlan} from './desktop-plan.js'
+const POLY=24094653,CYBER=70095154,TWIN=74157028,DOUBLE=43422537,WOLF=69247929,PEARL=71594310
+// Mała talia Genesys: Fusion (Cyber Twin Dragon) i Xyz (Gem-Knight Pearl), bez Linków i Pendulum.
+const gdeck=deckOf(fill([POLY,CYBER,CYBER,DOUBLE,WOLF,WOLF]),[TWIN,PEARL])
+// Przebieg do przyzwania z Extra Decku pierwszymi opcjami (preferowane karty z listy): maski stref, pole, komunikaty.
+function summon(hand,goal,prefer,ruleset){
+ const out={masks:[],types:[],m:null,monsters:null,bp:null}
+ let n=0
+ duelRun(gdeck,hand,(m,snapshot,extra,layout)=>{
+  if(++n>120)return
+  out.types.push(m.type)
+  const o=duelChoices(m,gdeck)
+  if(m.type===GM.SELECT_PLACE&&m.place_card===goal)out.masks.push(m.field_mask>>>0)
+  if(m.type!==GM.SELECT_IDLECMD)return o[0]?.response
+  out.bp??=!!m.to_bp
+  const b=snapshot()
+  if(b.monsters.includes(goal)){out.m=layout().m;out.monsters=b.monsters;return}
+  for(const re of prefer){const pick=o.find(x=>re.test(x.label));if(pick)return pick.response}
+ },ruleset?{ruleset}:undefined)
+ return out
+}
+test('Genesys w silniku: Fusion i Xyz z Extra Decku tylko do głównych stref, pole bez Extra Monster Zone; TCG bez zmian',()=>{
+ assert.equal(dfCheck(gdeck,db,gen(GNEWEST)).ok,true)
+ assert.deepEqual(edOffField({deck:gdeck,cards:db}),[])
+ // Flagi: TCG jak dotąd, Genesys = te same bez stref Pendulum i Extra Monster Zone.
+ assert.equal(DUEL_FLAGS.tcg,GD.MODE_MR5|GD.TCG_SEGOC_NONPUBLIC|GD.TCG_SEGOC_FIRSTTRIGGER)
+ assert.equal(DUEL_FLAGS.genesys,DUEL_FLAGS.tcg&~(GD.PZONE|GD.EMZONE))
+ for(const [hand,goal,prefer] of [[[POLY,CYBER,CYBER],TWIN,[/Polymerization/]],[[DOUBLE,WOLF,WOLF],PEARL,[/Pearl/,/Double Summon/,/Warwolf/]]]){
+  const g=summon(hand,goal,prefer,'genesys'),t=summon(hand,goal,prefer)
+  // Genesys: wolne tylko strefy 1–5 (bity 5 i 6 = EMZ zajęte), 5 stref w polu; TCG: także obie EMZ, 7 stref.
+  assert.deepEqual(g.masks,[0xffffffe0],String(goal))
+  assert.deepEqual(t.masks,[0xffffff80],String(goal))
+  assert.deepEqual(g.m.map(x=>x?.[0]??null),[goal,null,null,null,null])
+  assert.deepEqual(t.m.map(x=>x?.[0]??null),[goal,null,null,null,null,null,null])
+  assert.deepEqual(g.monsters,[goal]);assert.deepEqual(t.monsters,[goal])
+  // Reszta zasad jak w TCG: ta sama kolejność decyzji, pierwsza tura bez Battle Phase.
+  assert.deepEqual(g.types,t.types)
+  assert.equal(g.bp,false);assert.equal(t.bp,false)
+ }
+ // Tryb bieżący (ustawia go worker): domyślnie TCG; nieznany tryb to błąd.
+ assert.equal(currentRuleset(),'tcg')
+ assert.equal(setRuleset('genesys'),'tcg')
+ try{assert.deepEqual(summon([POLY,CYBER,CYBER],TWIN,[/Polymerization/]).masks,[0xffffffe0])}
+ finally{setRuleset('tcg')}
+ assert.throws(()=>setRuleset('mr3'),/Nieznany tryb/)
+ assert.throws(()=>duelRun(gdeck,[POLY],()=>{},{ruleset:'speed'}),/Nieznany tryb/)
+})
+test('Genesys: tryb w wiadomościach silnika, kluczu wyników i konfiguracji zadania w kolejce',()=>{
+ const rules={format:'genesys',date:GNEWEST,cap:100}
+ const old={id:'stara',deck:gdeck,lines:[],coverage:[],cards:{}},tcgEntry={...old,id:'tcg',rules:{format:'tcg',date:NEWEST}},genesys={...old,id:'gen',rules}
+ assert.deepEqual([old,tcgEntry,genesys].map(edRuleset),['tcg','tcg','genesys'])
+ assert.deepEqual(edEngine(old),{});assert.deepEqual(edEngine(tcgEntry),{lenient:true});assert.deepEqual(edEngine(genesys),{lenient:true,ruleset:'genesys'})
+ // Klucz TCG jak dotąd (sama lista kart), Genesys tej samej listy inny.
+ assert.equal(edRunKey(old),edRunKey(tcgEntry))
+ assert.notEqual(edRunKey(genesys),edRunKey(tcgEntry))
+ assert.equal(edRunKey(old),['main','extra','side'].map(k=>gdeck[k].join(',')).join('|'))
+ // Wynik Genesys nie dołącza do talii TCG z tą samą listą (i odwrotnie); TCG do TCG dołącza jak dotąd.
+ const result=(r,id)=>({id,title:'Wynik',deck:structuredClone(gdeck),...(r?{rules:r}:{}),cards:{},coverage:[],lines:[],budget:2,scope:'solo'})
+ assert.equal(edAdopt(structuredClone(tcgEntry),result(rules,'w1'),presetMerge).adopted,null)
+ assert.equal(edAdopt(structuredClone(genesys),result(tcgEntry.rules,'w2'),presetMerge).adopted,null)
+ assert.notEqual(edAdopt(structuredClone(genesys),result(rules,'w3'),presetMerge).adopted,null)
+ assert.notEqual(edAdopt(structuredClone(old),result(null,'w4'),presetMerge).adopted,null)
+ // Kolejka: tryb w konfiguracji zadania tylko dla Genesys; zadanie TCG bez pola ruleset.
+ const ydk=['#main',...gdeck.main,'#extra',...gdeck.extra,'!side',''].join('\n')
+ const input={kind:'scan',title:'Genesys',ydk,budget:2,threads:1,scope:'solo',lenient:true}
+ assert.equal(queuePlan({...input,rules}).ruleset,'genesys')
+ assert.equal('ruleset' in queuePlan({...input,rules:tcgEntry.rules}),false)
+ assert.equal('ruleset' in queuePlan({...input,lenient:false}),false)
+ // Talia z Linkiem lub Pendulum: lista do ostrzeżenia w Treningu z AI.
+ const link=Object.values(db).find(c=>inPool(c)&&c.type&0x4000000&&!c.alias).code
+ assert.deepEqual(edOffField({deck:{...gdeck,extra:[...gdeck.extra,link]},cards:db}),[link])
+})

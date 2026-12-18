@@ -447,7 +447,7 @@ function fillNotes(lines,done){
    w.onmessage=({data:m})=>{
      if(m.type==='error')return finish(false)
      if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
-     if(m.type==='ready')return w.postMessage({type:'parse',ydk:ydk(owner.deck),...(edLax(owner)?{lenient:true}:{})})
+     if(m.type==='ready')return w.postMessage({type:'parse',ydk:ydk(owner.deck),...edEngine(owner)})
      if(m.type==='parsed')return w.postMessage({type:'describe',lines:list.map(l=>({opening:l.opening,picks:l.picks,...(isEndLine(l)?{end:l.end}:{}),...(isBattleLine(l)?{battle:l.battle,...(Number.isInteger(l.bp)?{bp:l.bp}:{}),...(isWinLine(l)?{win:true}:{})}:{}),...(isRivalLine(l)?{rival:l.rival}:{}),frames:l.frames.map(f=>({moves:f.moves}))}))})
      if(m.type!=='described')return
      m.rows.forEach((r,i)=>{

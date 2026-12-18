@@ -139,8 +139,9 @@ function trainStart(seed){
    seed=typed?Number(typed):Math.floor(Math.random()*1e9)
  }
  clearTimeout(trainTimer);trainAuto=false
- trainGame={seed,rival:other?other.title:s.file||'plik YDK',count:trainLibrary().length}
- trainSend({op:'start',seed,player:other?ydk(other.deck):s.text,...(edLax(other)?{lenient:true}:{}),library:trainLibrary(),scout:trainScout(other),first:s.first,strategy:s.strategy,level:s.level},true)
+ // Obie strony grają na zasadach talii gracza (edRuleset: Genesys albo TCG; plik YDK to TCG).
+ trainGame={seed,rival:other?other.title:s.file||'plik YDK',count:trainLibrary().length,ruleset:edRuleset(other)}
+ trainSend({op:'start',seed,player:other?ydk(other.deck):s.text,...edEngine(other),library:trainLibrary(),scout:trainScout(other),first:s.first,strategy:s.strategy,level:s.level},true)
 }
 function trainView(){
  if(typeof Worker!=='function'){
@@ -387,6 +388,11 @@ function trainHome(){
  first.value=s.first
  first.onchange=()=>{s.first=first.value}
  el(rules,'p','Pierwszy gracz pomija dobieranie i Battle Phase w swojej pierwszej turze.','muted')
+ if(edRuleset(s.rival===TRAIN_FILE?null:library.get(s.rival)||deck)==='genesys'){
+   el(rules,'p','Zasady Genesys z Twojej talii dla obu stron: pole bez Extra Monster Zone i stref Pendulum.','muted')
+   const off=edOffField(deck)
+   if(off.length)el(rules,'p','⚠ Talia AI ma potwory Link lub Pendulum ('+off.length+': '+off.slice(0,3).map(nm).join(', ')+(off.length>3?'…':'')+'). W Genesys są zakazane, a bez Extra Monster Zone i stref Pendulum mogą nie działać. Pojedynek mimo to wystartuje.','err')
+ }
  el(settings,'label','STRATEGIA AI')
  const p=trainProfile?.deck===deck?trainProfile:null
  const plan=select(settings,[['auto','Automatycznie'+(p?.pick?' (rozpoznano: '+p.pick.name+')':p?.failed?'':' (rozpoznawanie…)')],...(p?.strategies||[]).map(([id,name])=>[id,name])],'Strategia AI')
@@ -546,7 +552,8 @@ function trainBoard(parent,view,lp,spots,onSpot){
    stack(p,far,3,'OUT','Wygnane • '+who,sides[p].banished)
  }
  side(0)
- for(const z of boardShared(sides))slot(z.owner??1,4,z.seq??boardShareSeq(1,z.slot),3,'EX '+(z.slot+1),z)
+ // Genesys: bez wspólnych Extra Monster Zone (silnik ich nie tworzy), w środkowym rzędzie zostają same stosy wygnanych.
+ if(trainGame?.ruleset!=='genesys')for(const z of boardShared(sides))slot(z.owner??1,4,z.seq??boardShareSeq(1,z.slot),3,'EX '+(z.slot+1),z)
  side(1)
  const bared=(view.you.open||[]).some(Boolean)
  head(1,'TWOJA RĘKA  ·  '+view.you.cards.length+(bared?'  ·  ODKRYTA':''))

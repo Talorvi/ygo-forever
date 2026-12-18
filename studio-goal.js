@@ -313,7 +313,7 @@ function goalRun(){
    track.assign(j.index,j.opening.length===1?'solo':'pair')
    w.postMessage({type:'goal',scope:'opening',opening:j.opening,goal:s.goal,budget:s.budget,job:j.index,...(seedLine?{seedLine}:{})})
  }
- session(ydk(owner.deck),(w,m,spawn)=>{
+ session(owner,(w,m,spawn)=>{
    if(!started){
      started=true
      status.textContent=later?'Najpierw otwarcia solo, potem pary z najlepszymi.':'Szukanie…'

@@ -477,15 +477,28 @@ export function edSave(entry,state,pool,{id,title,illegal=false}={}){
 export function edLax(entry){return !!(entry?.rules||entry?.illegal)}
 // Pola formatu i oznaczenia do przeniesienia na talię pochodną (wynik analizy, własne combo, kolejka).
 export function edMark(entry){return {...(entry?.rules?{rules:{...entry.rules}}:{}),...(entry?.illegal?{illegal:{...entry.illegal}}:{})}}
+// Tryb pojedynku talii (engine.js: DUEL_FLAGS): Genesys gra na polu bez Extra Monster Zone i stref Pendulum, każda inna talia jak w TCG.
+export function edRuleset(entry){return entry?.rules?.format==='genesys'?'genesys':'tcg'}
+// Pola wiadomości dla workera silnika (parse, start Treningu z AI): lenient (edLax) i tryb pojedynku; puste dla zwykłej talii TCG.
+export function edEngine(entry){return {...(edLax(entry)?{lenient:true}:{}),...(edRuleset(entry)==='genesys'?{ruleset:'genesys'}:{})}}
+// Potwory Link i Pendulum z Main i Extra Decku (typ z entry.cards): ostrzeżenie, gdy talia gra na zasadach Genesys (Trening z AI).
+export function edOffField(entry){
+ const type=id=>entry?.cards?.[id]?.type??0
+ return [...new Set([...(entry?.deck?.main||[]),...(entry?.deck?.extra||[])])].filter(id=>type(id)&(0x4000000|0x1000000))
+}
+// Klucz wyników talii: lista kart, a w Genesys także tryb (wyniki TCG i Genesys tej samej listy się nie łączą); klucz TCG jak dotąd.
+export function edRunKey(entry){
+ const cards=ED_SECTIONS.map(k=>(entry?.deck?.[k]||[]).join(',')).join('|')
+ return edRuleset(entry)==='tcg'?cards:cards+'|'+edRuleset(entry)
+}
 // Etykieta oznaczenia do list talii (pusta dla talii legalnej).
 export function edMarkText(entry){return entry?.illegal?.label?'⚠ '+entry.illegal.label:''}
 const ED_RUN=['budget','scope','target','threads','dual','deep','end','burn','battle','rival','simulate','references','seconds']
-// Wynik nowej analizy tej samej listy kart dołącza do zapisanej talii zamiast tworzyć drugą pozycję: własne combo oraz linie
+// Wynik nowej analizy tej samej listy kart w tym samym trybie pojedynku (edRunKey) dołącza do zapisanej talii zamiast tworzyć drugą pozycję: własne combo oraz linie
 // zachowane i nieaktualne zostają, nowe linie i otwarcia dochodzą (merge: presetMerge z preset-data.js), a ustawienia
 // analizy są z nowego wyniku. Inna lista kart albo talia wbudowana: wynik zostaje osobną pozycją.
 export function edAdopt(target,result,merge){
- const same=(a,b)=>ED_SECTIONS.every(k=>(a[k]||[]).length===(b[k]||[]).length&&(a[k]||[]).every((x,i)=>x===b[k][i]))
- if(!target||target===result||target.preset||!same(target.deck,result.deck))return {entry:result,adopted:null}
+ if(!target||target===result||target.preset||edRunKey(target)!==edRunKey(result))return {entry:result,adopted:null}
  const adopted=merge(target,{lines:result.lines,coverage:result.coverage,cards:result.cards})
  for(const k of ED_RUN)if(k in result)target[k]=result[k];else delete target[k]
  return {entry:target,adopted}

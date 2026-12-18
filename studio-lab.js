@@ -142,7 +142,7 @@ function runStudy(config,other,title,threads,otherLax=false){
    track.assign(next)
    w.postMessage({type:'handJob',index:next++})
  }
- session(ydk(source.deck),(w,m,spawn)=>{
+ session(source,(w,m,spawn)=>{
    w.postMessage({type:'handSetup',other,config,...(otherLax?{otherLenient:true}:{})})
    if(!started){
      started=true

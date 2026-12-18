@@ -16,7 +16,8 @@ function ownReset(){ownStop();ownReport=ownGuide=null;ownDraft=ownJson='';ownHan
 function ownCall(message){
  return new Promise((resolve,reject)=>{
    const owner=deck
-   if(ownEngine&&ownEngine.deck!==owner)ownStop()
+   // Zmiana formatu talii w edytorze zmienia tryb pojedynku: silnik startuje od nowa z nową talią sesji.
+   if(ownEngine&&(ownEngine.deck!==owner||JSON.stringify(ownEngine.rules)!==JSON.stringify(edEngine(owner))))ownStop()
    if(ownEngine){
      if(ownEngine.pending)return reject(Error('Silnik jeszcze liczy poprzedni krok.'))
      ownEngine.pending={resolve,reject}
@@ -24,7 +25,7 @@ function ownCall(message){
    }
    try{
      const url=engineUrl()
-     const e=ownEngine={deck:owner,url,w:new Worker(url),ready:false,pending:{resolve,reject}}
+     const e=ownEngine={deck:owner,rules:edEngine(owner),url,w:new Worker(url),ready:false,pending:{resolve,reject}}
      const settle=(fn,value)=>{
        const p=e.pending
        e.pending=null
@@ -35,7 +36,7 @@ function ownCall(message){
      e.w.onmessage=({data:m})=>{
        if(ownEngine!==e)return
        if(m.type==='loaded')return e.w.postMessage({type:'init',payload:$('payload').textContent})
-       if(m.type==='ready')return e.w.postMessage({type:'parse',ydk:ydk(owner.deck),...(edLax(owner)?{lenient:true}:{})})
+       if(m.type==='ready')return e.w.postMessage({type:'parse',ydk:ydk(owner.deck),...e.rules})
        if(m.type==='parsed'){
          e.ready=true
          // Starsze zapisy talii nie mają opisów efektów (strN), a opcje ich potrzebują.
@@ -437,7 +438,7 @@ function runVariants(source){
    status.setAttribute('role','status')
    const track=progressTrack(c,'Postęp szukania wariantów')
    button(c,'Przerwij',close)
-   session(ydk(owner.deck),w=>w.postMessage({type:'variants',line:source,budget:n}),(w,m,group)=>{
+   session(owner,w=>w.postMessage({type:'variants',line:source,budget:n}),(w,m,group)=>{
      if(m.type==='progress'){
        track.report(m)
        status.textContent='Rozgrywka '+m.done+' / '+m.total

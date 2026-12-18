@@ -110,7 +110,7 @@ function handSearch(hand){
    start.disabled=true
    const t0=Date.now()
    state.textContent='Liczę… (metoda '+(+method.value?'1.3':'0.8')+', '+budget.value+' przebiegów)'
-   session(ydk(owner.deck),w=>w.postMessage({type:'hand',hand,budget:+budget.value,deep:!!+method.value,library:seeds}),(w,m,group)=>{
+   session(owner,w=>w.postMessage({type:'hand',hand,budget:+budget.value,deep:!!+method.value,library:seeds}),(w,m,group)=>{
      if(m.type!=='handLines')return
      group.terminate()
      state.textContent='Gotowe w '+String(Math.round((Date.now()-t0)/100)/10).replace('.',',')+' s'

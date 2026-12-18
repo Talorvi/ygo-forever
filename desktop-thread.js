@@ -13,7 +13,7 @@ async function call(data){
  return response
 }
 await call({type:'init',payload:readFileSync('studio.payload','utf8')})
-await call({type:'parse',ydk:encoder(p.deck),lenient:p.lenient===true})
+await call({type:'parse',ydk:encoder(p.deck),lenient:p.lenient===true,...(p.ruleset?{ruleset:p.ruleset}:{})})
 let last=-1
 parentPort.on('message',async({idx,winner})=>{
  try{

@@ -44,6 +44,19 @@ function read(file){
   return scripts.get(file)
 }
 const team={startingDrawCount:0,drawCountPerTurn:1,startingLP:8000}
+// Zasady pojedynku. Genesys: „oryginalny układ pola, bez Extra Monster Zone i stref Pendulum”, reszta zasad jak w TCG
+// (yugioh-card.com/en/genesys), więc to Master Rule z TCG bez flag PZONE i EMZONE; Extra Deck idzie do głównych stref potworów.
+const TCG_FLAGS=D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER
+export const DUEL_FLAGS={tcg:TCG_FLAGS,genesys:TCG_FLAGS&~(D.PZONE|D.EMZONE)}
+// Tryb bieżący (worker ustawia go przed każdym zadaniem według talii); settings.ruleset nadpisuje go dla jednego pojedynku.
+let ruleset='tcg'
+export function setRuleset(r='tcg'){
+  if(!Object.hasOwn(DUEL_FLAGS,r))throw Error('Nieznany tryb pojedynku: '+r)
+  const was=ruleset
+  ruleset=r
+  return was
+}
+export const currentRuleset=()=>ruleset
 export function run(deck,opening,visit,settings){
   const duel=duelSteps(deck,opening,settings)
   try{
@@ -57,14 +70,15 @@ export function run(deck,opening,visit,settings){
 }
 // rivalLP: LP rywala na starcie (domyślnie 8000; inne tylko w testach wariantu FTK).
 // ownDraw: ile kart gracz dobiera na turę (wariant „OTK jako drugi”: 0, ręka w jego turze = samo otwarcie).
-export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed,rivalLP,ownDraw,expose}={}){
+export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed,rivalLP,ownDraw,expose,ruleset:mode=ruleset}={}){
   const errors=[]
+  if(!Object.hasOwn(DUEL_FLAGS,mode))throw Error('Nieznany tryb pojedynku: '+mode)
   const h=lib.createDuel({team1:{...team,startingDrawCount,...(ownDraw!=null?{drawCountPerTurn:ownDraw}:{})},team2:{...team,startingDrawCount:5,...(rivalLP?{startingLP:rivalLP}:{})},
-    flags:D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER,
+    flags:DUEL_FLAGS[mode],
     seed,cardReader:card,scriptReader:read,
     errorHandler:(type,msg)=>errors.push(msg)})
   if(!h) throw Error('createDuel')
-  if(expose){expose.h=h;expose.id=h[Object.getOwnPropertySymbols(h)[0]]}
+  if(expose){expose.h=h;expose.id=h[Object.getOwnPropertySymbols(h)[0]];expose.ruleset=mode}
   try{
     for(const f of ['constant.lua','utility.lua'])
       if(!lib.loadScript(h,f,read(f))) throw Error(errors.join('\n')||f)
@@ -86,14 +100,15 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     // owner: właściciel inny niż kontroler (np. przejęty potwór); bez niego karta należy do strony, po której leży.
     for(const c of placed??[])lib.duelNewCard(h,{code:c.code,location:c.location,team:c.owner??c.player,duelist:0,controller:c.player,sequence:c.sequence??0,position:c.position??1})
     lib.startDuel(h)
-    yield* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages},{i:0,turn:0,pending:null},expose)
+    yield* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages,mode},{i:0,turn:0,pending:null},expose)
   }finally{
     if(expose)expose.at=expose.h=null
     lib.destroyDuel(h)
   }
 }
 // p: strona, której pole czytamy (domyślnie pierwsza); trening sadza AI także na drugim miejscu.
-function viewOf(lib,h){
+// Genesys: pole bez Extra Monster Zone, więc rząd potworów w layout() ma 5 stref (silnik zwraca 7, dwie zawsze puste).
+function viewOf(lib,h,mode='tcg'){
   const zone=(location,flags=1,p=0)=>lib.duelQueryLocation(h,{controller:p,location,flags}).filter(Boolean)
   const snapshot=(p=0)=>{
     const slots=lib.duelQueryLocation(h,{controller:p,location:4,flags:3}),monsters=slots.filter(Boolean), spells=zone(8,3,p)
@@ -108,7 +123,7 @@ function viewOf(lib,h){
   const layout=(p=0)=>{
     const slots=location=>lib.duelQueryLocation(h,{controller:p,location,flags:3})
       .map(c=>c?[c.code,c.position]:null)
-    return {m:slots(4),s:slots(8),x:zone(64,1,p).map(c=>c.code),d:zone(1,1,p).length}
+    return {m:mode==='genesys'?slots(4).slice(0,5):slots(4),s:slots(8),x:zone(64,1,p).map(c=>c.code),d:zone(1,1,p).length}
   }
   const query=(controller,location,flags=3)=>lib.duelQueryLocation(h,{controller,location,flags})
   const hand=controller=>query(controller,2).filter(Boolean).map(c=>c.code)
@@ -116,8 +131,8 @@ function viewOf(lib,h){
 }
 // Przebieg pojedynku: decyzje do odpowiedzi. st: {i (licznik przebiegów), turn, pending (decyzja czekająca w kopii)}.
 // expose (tylko oryginał): przy każdej decyzji opis stanu do twin(), który zwraca kopię pojedynku w tym samym miejscu.
-function* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages},st,expose){
-  const {zone,snapshot,layout,query,hand}=viewOf(lib,h)
+function* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages,mode},st,expose){
+  const {zone,snapshot,layout,query,hand}=viewOf(lib,h,mode)
   let hint=0
   for(;st.i<(turns?200000:5000);st.i++){
     let msg
@@ -166,7 +181,7 @@ export function twin(expose,{stopOnTurn,turns,onDraw,onMessages}={}){
   callbacks.set(callback,{cardReader:card,scriptReader:read,errorHandler:(type,msg)=>errors.push(msg)})
   const st={i:expose.at.i,turn:expose.at.turn,pending:structuredClone(expose.at.msg)}
   return (function*(){
-    try{yield* drive(spare.core,expose.h,errors,{stopOnTurn,turns,onDraw,onMessages},st,null)}
+    try{yield* drive(spare.core,expose.h,errors,{stopOnTurn,turns,onDraw,onMessages,mode:expose.ruleset},st,null)}
     finally{callbacks.delete(callback);spare.busy=false}
   })()
 }

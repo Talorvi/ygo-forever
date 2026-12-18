@@ -17,7 +17,7 @@ function runStrategy(count){
  const status=el(c,'p',count?'Szukanie dróg do tego samego pola…':'Odtwarzanie kolejnych tur w silniku…')
  const track=progressTrack(c,count?'Postęp rankingu odporności':'Postęp symulacji tury 3')
  button(c,'Przerwij',close)
- session(ydk(deck.deck),w=>w.postMessage({type:count?'rank':'followup',line:source,count}),(w,m,group)=>{
+ session(deck,w=>w.postMessage({type:count?'rank':'followup',line:source,count}),(w,m,group)=>{
    if(m.type==='progress'){
      track.report(m)
      const d=m.detail

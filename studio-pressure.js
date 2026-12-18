@@ -8,7 +8,7 @@ function trialRun(ids,policy){
  const status=el(c,'p','Sprawdzam obronę pola w turze przeciwnika…')
  const track=progressTrack(c,'Postęp próby odporności')
  button(c,'Przerwij',close)
- session(ydk(deck.deck),w=>w.postMessage({type:'pressure',line:source,ids,policy}),(w,m,group)=>{
+ session(deck,w=>w.postMessage({type:'pressure',line:source,ids,policy}),(w,m,group)=>{
    if(m.type==='progress'){
      track.report(m)
      const d=m.detail
