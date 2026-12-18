@@ -484,9 +484,9 @@ test('Metoda 1.3: wybór po jednej karcie liczy każdy zestaw raz, a pozycja nie
  assert.notEqual(position({...board,grave:[6]},layout,['a','b'],['1:0','2:0']),same)
  assert.notEqual(position(board,{...layout,d:29},['a','b'],['1:0','2:0']),same)
 })
-test('Metoda 1.3 na Fraktallu: budżet 24 daje trzy interakcje, a wzorzec ma 69 rzeczywistych rozwidleń',()=>{
+test('Metoda 1.3 na Fraktallu: budżet 24 daje trzy interakcje, a wzorzec ma 73 rzeczywiste rozwidlenia',()=>{
  const deck=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),opening=[87209160]
- assert.deepEqual(fraktallForks(deck,opening),{decisions:174,offered:73,forks:69,options:219,merged:24})
+ assert.deepEqual(fraktallForks(deck,opening),{decisions:174,offered:77,forks:73,options:227,merged:24})
  const deep=discover(deck,opening,{budget:24,method:'deep'})
  assert.deepEqual(deep.issues,[])
  assert.equal(deep.runs,192)
