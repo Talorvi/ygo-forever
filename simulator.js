@@ -2,6 +2,7 @@ import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} fr
 import {duelSteps,run,twin} from './engine.js'
 import {choices,equal,optionAtEnd,placeAbout} from './decisions.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
+import {scoutModel,blockPick,blindPick,starterPick,replyPick,handPeek,revealsHand,declaresName} from './scout.js'
 import {key as matchKey} from './match.js'
 import {isOwn,isEndLine} from './manual-data.js'
 import {shuffle,SHUFFLES,generator} from './trials.js'
@@ -379,6 +380,8 @@ function lpFeed(lp,m){
   else if(m.type===M.LPUPDATE&&Number.isFinite(m.lp))lp[m.player]=m.lp
 }
 const IDLE_TYPE=String(M.SELECT_IDLECMD),SIM_CHECKS=4,SEARCH_DEPTH=40,SEARCHES=2
+// Koszt w tekście efektu (część przed „;”): efekty odsłaniające rękę i deklaracje nazwy AI aktywuje z własnej inicjatywy tylko bez niego.
+const SCOUT_COST=/\b(?:discard|pay|send|banish|tribute|detach|destroy|shuffle|return)\b/i
 // Najgorszy przypadek: ile okien (aktywacji AI) i jawnych opcji w oknie sprawdza, ile innych sekwencji porównuje i od jakiej różnicy oceny zmienia decyzję.
 const WARY_WINDOWS=3,WARY_OFFERS=2,WARY_BAITS=2,WARY_LINES=2,WARY_EDGE=0.1
 // Budowanie pola: limit decyzji na turę, ile linii biblioteki AI porównuje w kopiach pojedynku na rundę, ile rund linii i przeszukiwań na turę,
@@ -409,7 +412,7 @@ const NO_LINE={key:null,opening:[],picks:[]}
 // reuse: skompilowane linie biblioteki wspólne dla kolejnych gier z tą samą talią (kompilacja zależy tylko od talii i linii).
 const compiledLines=new WeakMap()
 const compiledFor=deck=>compiledLines.get(deck)??compiledLines.set(deck,new WeakMap()).get(deck)
-function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null,learn=1,explore=null,shield=false}){
+function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null,learn=1,explore=null,shield=false,scan=true,scout=null}){
   if(untimed&&now===Date.now)now=()=>0
   // shield (createTraining guard; inna nazwa, bo guard to funkcja wary niżej): model ryzyka OTK z informacji jawnych (sim-ai.js threat) w ocenie pola własnej tury, a potwory przywoływane w turze bez własnej
   // Battle Phase (tura 1, Main Phase 2) stają w obronie. Pozycja jest zmieniana na styku z silnikiem (przy stole i w kopiach pojedynku),
@@ -452,7 +455,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // wary*: ile razy sprawdzono najgorszy przypadek, ile kopii pojedynku to kosztowało, ile razy zmieniło to decyzję (wabienie, inna linia), czas.
   const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
     waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0,endChecks:0,endRuns:0,endGains:0,endMs:0,
-    learnedRates:0,learnedRounds:0,learnedSwitches:0,guardRates:0,guardDefense:0}
+    learnedRates:0,learnedRounds:0,learnedSwitches:0,guardRates:0,guardDefense:0,scanFlips:0,scanActs:0,scanDeclares:0,scanSights:0,scanTurns:0}
   let spent=0,began=now(),lineRounds=0,linesOpen=true
   // Limit czasu tury dotyczy czasu myślenia AI (suma czasu jego decyzji w tej turze), a nie zegara: między decyzjami interfejs odtwarza
   // animacje i czeka na odpowiedzi gracza, co nie może skracać tury AI.
@@ -467,9 +470,39 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   let dealt=-1
   // Jawne karty rywala z całej gry: aktywowane i przywołane (kod → ile razy).
   const shown=new Map(),show=code=>{if(code)shown.set(code,(shown.get(code)||0)+1)}
-  // Opcje strony; przy deklaracji nazwy jedna: karta najczęściej widziana u rywala (pole odkryte, cmentarz, wygnane odkryte, historia aktywacji).
+  // scan: AI aktywuje własne efekty odsłaniające rękę rywala i korzysta z ręki, którą silnik oznaczył jako jawną (isPublic) albo pokazał
+  // AI jednorazowo (CONFIRM_CARDS, do przetasowania ręki). scout: wiedza o ARCHETYPIE talii rywala (scout.js: linie biblioteki
+  // i choke pointy z analizy), nigdy o kartach tej gry. Poza tym zasada ukrytej informacji bez zmian.
+  const insight=scan&&!baseline&&!previous
+  const peeked=handPeek(M),scans=[],actedNow=new Set()
+  let sighted=false,sightTurn=0,flipping=0,flipTried=0
+  // Karty ręki rywala znane AI: jawne według silnika albo pokazane AI i nieprzetasowane. Reszta ręki zostaje nieznana.
+  const openHand=v=>insight?v.query(1,2).map((c,i)=>c?(c.isPublic?c.code:peeked.at(i)):0).filter(Boolean):[]
+  // Nazwa do zadeklarowania; ok(kod): czy efekt ją dopuszcza. Tura rywala: karta, której blokada najbardziej psuje jego najlepszą linię
+  // z jawnej ręki (bez biblioteki: starter z jawnej ręki według tekstu; bez wglądu w rękę: z samej biblioteki archetypu).
+  // Własna tura: jawna karta rywala, która może odpowiedzieć na plan AI (handtrap z jawnej ręki, szybki efekt odkrytej karty).
+  // Silnik przyjmuje nazwę główną karty: wersja z aliasem (inna grafika, karta liczona pod inną nazwą) jest blokowana przez nazwę główną.
+  const mainName=id=>card(id)?.alias||id
+  function nameChoice(value,ok){
+    const hand=openHand(value)
+    if(own){
+      const field=[...value.query(1,4),...value.query(1,8),...value.query(1,32)].filter(c=>c&&!(c.position&10)).concat(value.query(1,16).filter(Boolean))
+      return replyPick([...hand.map(code=>({code,hand:true})),...field.map(c=>({code:c.code}))],ok,card,mainName)
+    }
+    // Odkryte karty rywala na polu wskazują, którą linią już idzie; cmentarz jest jawny. Karty z tej gry wchodzą tu wyłącznie jako jawne.
+    const up=location=>value.query(1,location).filter(c=>c&&!(c.position&10)).map(c=>c.code)
+    const field=[...up(4),...up(8)],grave=value.query(1,16).filter(Boolean).map(c=>c.code)
+    if(!hand.length&&!field.length)return blindPick(scout,ok,mainName)
+    return blockPick(scout,hand,ok,mainName,{field,grave,spent:actedNow})??starterPick(hand,ok,card,mainName)
+  }
+  // Opcje strony; przy deklaracji nazwy jedna: wybór według jawnej ręki i wiedzy o archetypie (nameChoice), a gdy nic z niego nie wynika,
+  // karta najczęściej widziana u rywala (pole odkryte, cmentarz, wygnane odkryte, historia aktywacji).
   function options(m,value){
     if(m.type!==M.ANNOUNCE_CARD)return choices(m,deck)
+    if(insight){
+      const pick=nameChoice(value,id=>!!declareStep(m,id)),step=pick&&declareStep(m,pick.code)
+      if(step)return [step]
+    }
     const counts=new Map(shown)
     // Ręka rywala liczy się tylko wtedy, gdy silnik zgłasza jej karty jako jawne (isPublic), zakryta karta na polu tak samo.
     for(const location of [2,4,8,16,32])for(const c of value.query(1,location))if(c&&(location===16||(location===2?c.isPublic:!(c.position&10)||c.isPublic)))counts.set(c.code,(counts.get(c.code)||0)+2)
@@ -492,25 +525,28 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(current)leave('turn-end')
         if(turn>1||!baseline){tried.clear();extra=made=acts=swings=0;used.clear()}
         aim=strike=focus=bait=null
+        flipping=0
+        actedNow.clear()
         searches=checks=theirActs=0
         planned=false
         clock=now()
       }
       lpFeed(lp,m)
+      if(insight)peeked.feed(m)
       if(m.type===M.ATTACK)strike=m.card.controller===1?{card:m.card,target:m.target}:null
       if(m.type===M.BATTLE||m.type===M.ATTACK_DISABLED||m.type===M.DAMAGE_STEP_START)strike=null
       if(m.type===M.NEW_PHASE){phase=m.phase;summoned=null}
       if(m.type===M.CHAINING){
         links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description,size:m.chain_size})
         // Odpowiedź rywala w Main Phase tury AI: plan tury zostanie przeliczony przy najbliższej swobodnej decyzji.
-        if(m.triggering_controller===1){theirActs++;show(m.code);if(own&&phase===4&&(drafted||personal.length&&current))replan=true}
+        if(m.triggering_controller===1){theirActs++;show(m.code);actedNow.add(mainName(m.code));if(own&&phase===4&&(drafted||personal.length&&current))replan=true}
         // Wpis o wabieniu pojawia się dopiero, gdy karta-przynęta jest aktywowana, czyli jawna.
         else if(bait){
           if(bait.code===m.code)thoughts.push(bait.label)
           bait=null
         }
       }
-      if(m.type===M.CHAIN_END){links.length=0;focus=null}
+      if(m.type===M.CHAIN_END){links.length=0;focus=null;flipping=0}
       if((m.type===M.SUMMONING||m.type===M.SPSUMMONING||m.type===M.FLIPSUMMONING)&&m.controller===1){summoned={code:m.code};show(m.code)}
     }
   }
@@ -1503,6 +1539,11 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const goal=current.plan.slice(current.offset).find(g=>!g.pass)
       if(goal&&!legal.some(c=>key(m,c)===goal.id))replan=true
     }
+    // Własna tura: odwrócenie karty odsłaniającej rękę rywala i deklaracja nazwy jawnej karty, która może odpowiedzieć na plan AI.
+    if(insight&&!current?.winning&&!tired&&phase!==END_PHASE){
+      const look=flipAsk(m,legal,value)??(idle&&phase===4||m.type===M.SELECT_CHAIN&&!m.forced?scouting(m,legal,value):null)
+      if(look)return look
+    }
     // Przeliczamy dopiero po rozstrzygnięciu łańcucha. Bez lepszego planu zostaje dotychczasowy.
     if(replan&&idle&&phase===4&&!tired){
       replan=false
@@ -1707,13 +1748,64 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     const step=done??legal.map(s=>[value(s),s]).sort((a,b)=>b[0]-a[0])[0]?.[1]
     return step?{step,off:true}:null
   }
+  // Czy po tej aktywacji ręka rywala staje się jawna: kopia pojedynku gra łańcuch do końca (rywal pasuje, AI odmawia reszty).
+  // Wynik zależy od własnego pola AI (warunek efektu), nie od kart rywala.
+  function reveals(response){
+    let done=false
+    const f=fork(ms=>{for(const x of ms)if(x.type===M.CHAIN_END||x.type===M.NEW_PHASE||x.type===M.NEW_TURN||x.type===M.WIN)done=true})
+    try{
+      let v=f.value&&f.next(response)
+      for(let n=0;n<40&&v&&!v.over&&!done;n++){
+        const q=v.msg
+        const r=q.player===1?autoRival(q):reflex(q,choices(q,deck),false)?.response
+        if(!r)break
+        v=f.next(r)
+      }
+      return !!v&&!v.over&&v.query(1,2).some(c=>c?.isPublic)
+    }catch{return false}finally{f.close()}
+  }
+  // Wolne okno (pusty łańcuch): AI odwraca własną zakrytą kartę, która odsłania rękę rywala, gdy kopia pojedynku potwierdza, że ręka
+  // staje się jawna (jedna próba na turę), i aktywuje efekt z deklaracją nazwy, gdy ma co zablokować. Oba tylko bez kosztu w tekście efektu.
+  function scouting(m,legal,value){
+    if(!insight||!fork||links.length)return null
+    for(const step of legal){
+      const r=step.response
+      if(m.type===M.SELECT_CHAIN?r.index==null:m.type!==M.SELECT_IDLECMD||r.action!==5)continue
+      const c=picked(m,r)[0],d=c&&card(c.code)
+      if(!d||c.controller!==0)continue
+      const effect=effectText(c.code,c.location,c.description).text,head=effect.split(';')[0]
+      if(SCOUT_COST.test(head.includes(':')?head.slice(head.indexOf(':')+1):head))continue
+      if(c.location&8&&c.position&10){
+        if(!revealsHand(d.text)||flipTried===turn||value.query(1,2).some(x=>x?.isPublic))continue
+        flipTried=turn
+        if(!reveals(r))continue
+        flipping=c.code
+        stats.scanFlips++
+        return {step,off:true}
+      }
+      if(declaresName(effect)&&nameChoice(value,()=>true)){stats.scanActs++;return {step,off:true}}
+    }
+    return null
+  }
+  // Pytanie o efekt przy odwracaniu karty z deklaracją nazwy: zgoda tylko wtedy, gdy AI już zna rękę rywala i ma co zablokować;
+  // inaczej deklaracja czeka na następne okno, w którym ręka jest jawna.
+  function flipAsk(m,legal,value){
+    if(!insight||m.type!==M.SELECT_EFFECTYN||!flipping||m.code!==flipping)return null
+    const yes=openHand(value).length>0&&!!nameChoice(value,()=>true)
+    const step=legal.find(c=>c.response.yes===yes)
+    return step?{step,off:true}:null
+  }
   function react(m,value){
     if(current)leave('turn-end')
     const legal=options(m,value)
     const open=()=>opening(value)
+    const flip=flipAsk(m,legal,value)
+    if(flip)return flip
     if(m.type===M.SELECT_CHAIN){
       const hit=counter(m,legal,value)
       if(hit)return hit
+      const look=scouting(m,legal,value)
+      if(look)return look
       if(!links.length)summoned=null
       const step=m.forced?legal[0]:legal.find(c=>c.response.index===null)
       return step&&{step,off:true}
@@ -1762,7 +1854,18 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         potential.set(turn,best)
         mark('hand',{hand,best})
       }
+      if(insight){
+        // Ręka rywala jawna według silnika: wpis mówi tylko, że AI ją widzi (to jawne także dla rywala), nic o planie AI.
+        const seen=value.query(1,2).filter(c=>c?.isPublic).length
+        if(seen&&!sighted){thoughts.push({label:'AI widzi Twoją odkrytą rękę • kart: '+seen,scan:true});stats.scanSights++}
+        if(seen&&sightTurn!==turn){sightTurn=turn;stats.scanTurns++}
+        sighted=seen>0
+      }
       const move=own?(baseline?decide:decideNew)(m,value):react(m,value)
+      if(m.type===M.ANNOUNCE_CARD&&move?.step?.response?.card){
+        stats.scanDeclares++
+        if(scans.length<400)scans.push({turn,own,code:move.step.response.card,seen:openHand(value).length})
+      }
       if(shield&&move?.step&&m.type===M.SELECT_POSITION){
         const r=defend(m,move.step.response)
         if(r!==move.step.response){move.step={...move.step,label:'Pozycja DEF',response:r};stats.guardDefense++}
@@ -1803,6 +1906,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     replies:()=>replies.map(r=>({...r})),
     // Wpisy o zmianie decyzji przez jawne interakcje rywala, od poprzedniego odczytu.
     thoughts:()=>thoughts.splice(0),
+    // Deklaracje nazw tej strony: tura, czy własna, zadeklarowany kod (jawny) i ile kart ręki rywala było wtedy jawnych. Tylko pomiary.
+    scans:()=>scans.map(x=>({...x})),
     trace:()=>trace.slice(),
     potential:t=>potential.get(t)??null,
     // Zapis wyboru linii w pierwszej własnej turze (self-play): ręka, kandydaci z oceną AI, wybór AI i wybór zagrany. Tylko pomiary.
@@ -1833,7 +1938,11 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // spośród n najlepszych kandydatów w pierwszej własnej turze, los z ziarna gry. guard (domyślnie wyłączone): model ryzyka OTK z informacji
 // jawnych w ocenie własnego pola i obrona potworami przywoływanymi w turze bez własnej Battle Phase. rival.learn / explore / guard: to samo dla drugiego AI.
 // endPhase (domyślnie włączone): w End Phase własnej tury AI rozważa opcjonalne efekty i odtwarza końcówkę linii do końca tury (false: odmawia wszystkiego, do porównań).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false,own=true,attackTargets=false}){
+// scan (domyślnie włączone): AI aktywuje własne efekty odsłaniające rękę gracza (np. Mind Scan, gdy spełnia warunki), korzysta z ręki oznaczonej przez silnik jako jawna
+// i deklaruje nazwę karty, której blokada najbardziej psuje najlepszą linię gracza (false: zachowanie sprzed zmiany, do porównań). scout: wiedza AI o ARCHETYPIE talii
+// gracza (scout.js scoutModel: linie biblioteki tej talii i choke pointy z analizy); bez niej AI wybiera starter z jawnej ręki według tekstu. Gdy drugą stroną jest AI
+// i scout nie podano, model powstaje z biblioteki rywala (false: bez modelu). rival.scan / rival.scout: to samo dla drugiego AI (model talii AI).
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false,own=true,attackTargets=false,scan=true,scout=null}){
   // own:false = „AI używa własnych combo” wyłączone: biblioteka bez własnych combo (tylko linie solvera).
   if(Array.isArray(library)&&own===false)library=library.filter(l=>!isOwn(l))
   if(Array.isArray(rival?.library)&&rival.own===false)rival={...rival,library:rival.library.filter(l=>!isOwn(l))}
@@ -1896,13 +2005,15 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
   }
   const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse,learned,learn,explore:explore&&{...explore,seed,stream:0},shield:!!guard})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse,learned:rival.learned??null,learn:rival.learn??1,explore:rival.explore&&{...rival.explore,seed,stream:1},shield:!!rival.guard})
+  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse,learned,learn,explore:explore&&{...explore,seed,stream:0},shield:!!guard,scan,scout:scout===false?null:scout??(rival?scoutModel(rival.library??[]):null)})
+  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse,learned:rival.learned??null,learn:rival.learn??1,explore:rival.explore&&{...rival.explore,seed,stream:1},shield:!!rival.guard,scan:rival.scan??scan,scout:rival.scout===false?null:rival.scout??scoutModel(library)})
   // Wpisy AI o decyzji zmienionej przez jawne interakcje gracza: wymieniają tylko jawne karty.
   // Wpis o planie tury (plan:true) podaje tylko liczbę decyzji i liczbę sprawdzonych rozgrywek (bez czasu: przebieg jest powtarzalny).
   const drain=()=>{
     for(const t of brain.thoughts()){
       if(t.plan)log.push({label:t.label,note:null,cards:[],meta:{line:null,phase,turn,open:true,drafted:true,runs:t.runs}})
+      // Wpis o odkrytej ręce gracza: sam fakt, że AI ją widzi (jawne dla obu stron), bez kart i bez planu AI.
+      else if(t.scan)log.push({label:t.label,note:null,cards:[],meta:{line:null,phase,turn,open:true,thought:true,scan:true}})
       // Wpis o End Phase mówi tylko, że AI aktywuje efekty albo odtwarza końcówkę linii; karty pokazują dopiero same decyzje.
       else if(t.end)log.push({label:t.label,note:null,cards:[],meta:{line:null,phase,turn,open:true,thought:true,ep:true}})
       else log.push({label:t,note:null,cards:[],meta:{line:null,phase,turn,open:true,thought:true}})
@@ -1996,7 +2107,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     if(QUIET.test(step.label))return false
     // Odmowa użycia efektu karty z ukrytej strefy nie jest widoczna dla rywala.
     if(n?.k==='y'&&!n.a&&n.c&&m.location&67)return false
-    log.push({label:step.label,note:n,cards:picked(m,step.response),meta:{line:move.off?null:move.line,phase,turn,...(move.search?{search:true}:{})}})
+    // Zadeklarowana nazwa jest jawna dla obu stron: wpis mówi wprost, co AI zadeklarowało, nic więcej o jego planie.
+    const said=m.type===M.ANNOUNCE_CARD?step.response.card:0
+    log.push({label:said?'AI deklaruje · '+name(said):step.label,note:n,cards:picked(m,step.response),meta:{line:move.off?null:move.line,phase,turn,...(move.search?{search:true}:{}),...(said?{declared:said}:{})}})
     motion.mark(log.length-1)
     return true
   }
@@ -2227,6 +2340,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       strategy:baseline?{id:'baseline',name:'Polityka 3edfd53',auto:false,reason:'punkt odniesienia'}:{...plan},level}),
     // Liczniki AI do pomiarów: tury, czas, przeszukiwania, sprawdzenia reakcji. rival: to samo dla drugiego AI.
     stats:()=>({ai:brain.stats(),rival:other?.stats()??null}),
+    // Deklaracje nazw obu AI (tura, zadeklarowany kod, ile kart ręki rywala było jawnych). Tylko pomiary.
+    scans:()=>({ai:brain.scans(),rival:other?.scans()??null}),
     rivalLines:()=>other?.lines()??[],
     // Wybór linii w pierwszej własnej turze obu stron (self-play): {ai, rival}, null, gdy strona nie planowała tury z biblioteki.
     picks:()=>({ai:brain.choice(),rival:other?.choice()??null}),

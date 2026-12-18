@@ -51,9 +51,9 @@ function play(library,interrupt,more){
     return game.diagnostics()
   }finally{game.close()}
 }
-function verify(library,total,more,cut='diverged:SELECT_IDLECMD'){
+function verify(library,total,more,cut='diverged:SELECT_IDLECMD',executed=total){
   for(const stop of [false,true]){
-    assert.deepEqual(play(library,stop,more),{executed:stop?2:total,total,handed:true,issue:null,
+    assert.deepEqual(play(library,stop,more),{executed:stop?2:executed,total,handed:true,issue:null,
       reason:stop?cut:'complete'})
   }
 }
@@ -98,9 +98,13 @@ test('AI: linia ręczna, pas 129/129 vs Ash 2/129',()=>{
   assert.equal(picks.length,174)
   const {line}=manualLine(ai,opening,picks)
   // Plan tury zaczyna się linią ręczną i ma jej 129 decyzji; po Ash Blossom AI przelicza plan (zapis kończy się 'interrupted').
-  verify([line],129,{},'interrupted')
+  // Linia deklaruje Mind Scan zapisaną nazwę; AI widzi wtedy odkrytą rękę gracza i deklaruje jego handtrap, więc ten jeden krok
+  // linii nie jest odtwarzany (128 z 129), a linia i tak dochodzi do końca.
+  verify([line],129,{},'interrupted',128)
   // Także bez planu całej tury przerwanie własnej linii uruchamia szukanie alternatywy.
-  verify([line],129,{whole:false},'interrupted')
+  verify([line],129,{whole:false},'interrupted',128)
+  // Bez korzystania z jawnej ręki (scan:false) linia odtwarza się w całości, jak przed zmianą.
+  verify([line],129,{scan:false},'interrupted')
 })
 test('AI: bez linii powód to no-line, uszkodzony zapis jawnie zatrzymuje sesję',()=>{
   assert.equal(play([],false,{whole:false}).reason,'no-line')
