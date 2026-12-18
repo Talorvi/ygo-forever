@@ -3163,7 +3163,7 @@ function* duelSteps(deck, opening, { startingDrawCount = 0, stopOnTurn, turns, o
     (opponentDeck ?? deck.main).forEach((id) => add(id, 1, 1));
     opponentExtra.forEach((id) => add(id, 64, 1));
     if (opponentSpell) add(opponentSpell, 1, 1);
-    for (const c of placed ?? []) lib.duelNewCard(h, { code: c.code, location: c.location, team: c.player, duelist: 0, controller: c.player, sequence: c.sequence ?? 0, position: c.position ?? 1 });
+    for (const c of placed ?? []) lib.duelNewCard(h, { code: c.code, location: c.location, team: c.owner ?? c.player, duelist: 0, controller: c.player, sequence: c.sequence ?? 0, position: c.position ?? 1 });
     lib.startDuel(h);
     yield* drive(lib, h, errors, { stopOnTurn, turns, onDraw, onMessages }, { i: 0, turn: 0, pending: null }, expose);
   } finally {
@@ -5254,7 +5254,7 @@ function stepHintValue(h) {
   if (v2 === 0n) return null;
   return v2 < 10000n ? Number(v2) : [Number(v2 >> 20n), Number(v2 & 0xfffffn)];
 }
-function stepBase(m2, step) {
+function stepBase(m2, step, side = () => 0) {
   const r = step.response, note = {};
   const put = (k, card2) => Object.assign(note, { k }, card2 ? { c: card2.code, l: card2.location } : null);
   switch (m2.type) {
@@ -5284,6 +5284,8 @@ function stepBase(m2, step) {
       const cards = idx.map((i) => pool[i]).filter(Boolean);
       put(m2.type === z.SELECT_TRIBUTE ? "r" : "s");
       note.ids = cards.map((c) => c.code);
+      const sd = cards.map(side);
+      if (sd.some(Boolean)) note.sd = sd;
       if (m2.type === z.SELECT_SUM) note.sum = m2.select_max ? [...m2.selects_must || [], ...cards].reduce((n2, c) => n2 + Math.max(c.amount & 65535, c.amount >>> 16), 0) : m2.amount;
       if (cards.length && cards.every((c) => c.location === cards[0].location)) note.z = cards[0].location;
       return note;
@@ -5298,7 +5300,11 @@ function stepBase(m2, step) {
       return put("x");
   }
 }
-function stepTracker() {
+function stepTracker(me3 = 0, owner = null) {
+  const side = (c) => {
+    const o3 = owner?.(c);
+    return (c.controller !== me3 ? 1 : 0) | ((o3 === 0 || o3 === 1) && o3 !== c.controller ? 2 : 0);
+  };
   let chain = [], links = [], solving = 0, activating = null, proc = null, hint = null, open = null, pending = null, number = null, last = null;
   const context = () => {
     const x2 = activating || solving && chain[solving - 1] || null;
@@ -5338,7 +5344,8 @@ function stepTracker() {
         if (i < 0) i = open.wait.findIndex(same2);
         if (i >= 0) {
           open.wait.splice(i, 1);
-          (open.note.mv ??= []).push([m2.card, m2.from.location, m2.to.location, (m2.reason & 128 ? 1 : 0) | (m2.reason & 8 ? 2 : 0) | (m2.reason & 32 ? 4 : 0)]);
+          const away = (m2.from.controller !== me3 ? 1 : 0) | (m2.to.controller !== me3 ? 2 : 0);
+          (open.note.mv ??= []).push([m2.card, m2.from.location, m2.to.location, (m2.reason & 128 ? 1 : 0) | (m2.reason & 8 ? 2 : 0) | (m2.reason & 32 ? 4 : 0), ...away ? [away] : []]);
         }
       }
     }
@@ -5357,7 +5364,7 @@ function stepTracker() {
     pending = null;
     open = null;
     number = null;
-    const note = stepBase(m2, step);
+    const note = stepBase(m2, step, side);
     if (m2.type === z.SELECT_IDLECMD) proc = note.k === "n" || note.k === "p" ? note : null;
     if ("aj".includes(note.k) || note.k === "y" && note.c && note.a) pending = note;
     if (note.k === "u") number = note;
@@ -5373,14 +5380,14 @@ function stepTracker() {
   }
   function option(m2, step) {
     if (!last || /^(Pas$|Strefa |Pozycja )/.test(step.label)) return null;
-    const note = stepBase(m2, step);
+    const note = stepBase(m2, step, side);
     if (last.h != null && "sfuro".includes(note.k)) note.h = last.h;
     if (last.e && !"ajnpt".includes(note.k) && !(note.k === "y" && note.c)) note.e = last.e;
     return note;
   }
   function preview(m2, step) {
     if (m2.player !== 0 || /^(Pas$|Strefa |Pozycja )/.test(step.label)) return null;
-    const h = stepHintValue(hint), e2 = context(), note = stepBase(m2, step);
+    const h = stepHintValue(hint), e2 = context(), note = stepBase(m2, step, side);
     if ("aj".includes(note.k) && (chain.length || m2.type === z.SELECT_CHAIN && m2.selects.length > 1)) Object.assign(note, { cl: chain.length + 1, w: 1 });
     if (h != null && "sfuro".includes(note.k)) note.h = h;
     if (e2 && !"ajnpt".includes(note.k) && !(note.k === "y" && note.c)) note.e = e2;
@@ -6709,6 +6716,56 @@ function resilience(deck, line, { traps: traps2 = 3, routes = 2, search = 24, de
   }) };
 }
 
+// card-side.js
+var SIDE_PLACE = { 1: "Talia", 2: "R\u0119ka", 16: "Cmentarz", 32: "Wygnane", 64: "Extra Deck" };
+var SIDE_FROM = { 1: "z talii", 2: "z r\u0119ki", 4: "z pola", 8: "z pola", 16: "z cmentarza", 32: "z wygnanych", 64: "z Extra Decku" };
+var SIDE_PROMPTS = /* @__PURE__ */ new Set(["SELECT_CARD", "SELECT_UNSELECT_CARD", "SELECT_TRIBUTE", "SELECT_SUM", "SELECT_CHAIN"]);
+var sidePrompt = (type) => SIDE_PROMPTS.has(type);
+function sidePlace(location, sequence2) {
+  if (location & 128) return "Materia\u0142 Xyz";
+  if (location === 4) return "Pole \xB7 " + (sequence2 > 4 ? "EMZ " + (sequence2 - 4) : "M" + (sequence2 + 1));
+  if (location === 8) return "Pole \xB7 " + (sequence2 === 5 ? "Field Spell" : sequence2 > 5 ? "Pendulum" : "S/T " + (sequence2 + 1));
+  return SIDE_PLACE[location] || "Strefa " + location;
+}
+function sideCard(c, me3, owner) {
+  const out = { mine: c.controller === me3, location: c.location, sequence: c.sequence, place: sidePlace(c.location, c.sequence) };
+  if ((owner === 0 || owner === 1) && owner !== c.controller) out.ownerMine = owner === me3;
+  return out;
+}
+function sideOwners(query) {
+  const seen = /* @__PURE__ */ new Map();
+  return (c) => {
+    if (c.location !== 4 && c.location !== 8) return void 0;
+    const k = c.controller + ":" + c.location;
+    if (!seen.has(k)) {
+      let list2 = [];
+      try {
+        list2 = query(c.controller, c.location, 262145) || [];
+      } catch {
+      }
+      seen.set(k, list2);
+    }
+    return seen.get(k)[c.sequence]?.owner;
+  };
+}
+function sideFields(sides) {
+  if (!sides?.length) return {};
+  const all2 = sides.every((s) => s.mine), none = sides.every((s) => !s.mine);
+  return { ...all2 || none ? { mine: all2 } : {}, sides };
+}
+var sideWhere = (s) => (SIDE_FROM[s.location] || "z " + s.place.toLowerCase()) + " rywala" + (s.location === 4 || s.location === 8 ? " (" + s.place.slice(7) + ")" : "");
+var sideOwn = (s) => s.ownerMine === false ? "karta rywala pod Twoj\u0105 kontrol\u0105" : s.ownerMine === true ? "Twoja karta u rywala" : "";
+function sideSuffix(sides, names2 = []) {
+  if (!sides?.length || sides.every((s) => s.mine && s.ownerMine == null)) return "";
+  const own = [...new Set(sides.map(sideOwn).filter(Boolean))];
+  if (sides.every((s) => !s.mine)) {
+    const where = [...new Set(sides.map(sideWhere))];
+    return " \xB7 " + (where.length === 1 ? where[0] : "karty rywala") + own.map((x2) => " \xB7 " + x2).join("");
+  }
+  const foe = sides.flatMap((s, i) => s.mine ? [] : [names2[i] || s.place]);
+  return (foe.length ? " \xB7 rywala: " + foe.join(", ") : "") + own.map((x2) => " \xB7 " + x2).join("");
+}
+
 // board-motion.js
 function boardFlags() {
   return 9129971;
@@ -7083,6 +7140,18 @@ function optionCards(m2, r) {
   else if (m2.type === z.SELECT_UNSELECT_CARD) list2 = [m2.select_cards[r.index]];
   return list2.map(at2).filter(Boolean);
 }
+function optionSides(m2, c, owners) {
+  const base = placeAbout(m2, c)?.join(" \xB7 ") ?? c.label;
+  if (!sidePrompt(z[m2.type]) || m2.player) return { label: base };
+  const list2 = pickedCards(m2, c.response), sides = list2.map((x2) => sideCard(x2, 0, owners(x2)));
+  return { label: base + sideSuffix(sides, list2.map((x2) => x2.controller !== 0 && (x2.location & 65 || x2.location & 2 && !(x2.position & 5) || x2.location & 44 && x2.position & 10) ? "zakryta karta" : name(x2.code))), ...sideFields(sides) };
+}
+function pickedCards(m2, r) {
+  if (m2.type === z.SELECT_CHAIN) return [m2.selects[r.index]].filter(Boolean);
+  if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM) return (r.indicies || []).map((i) => m2.selects[i]).filter(Boolean);
+  if (m2.type === z.SELECT_UNSELECT_CARD) return [m2.select_cards[r.index]].filter(Boolean);
+  return [];
+}
 function closing(m2, options) {
   if (m2.type === z.SELECT_CHAIN && !m2.forced) return options.find((c) => c.response.index === null);
   if (m2.type === z.SELECT_EFFECTYN || m2.type === z.SELECT_YESNO) return options.find((c) => c.response.yes === false) ?? options[0];
@@ -7097,9 +7166,11 @@ function manualState(deck, hand, picks = [], end = null) {
   const opening = manualHand(deck, hand);
   checkPicks(picks);
   end = endOf(picks, end);
-  const track = stepTracker(), motion = motionRecorder(z), done = [], trail = [], ids2 = /* @__PURE__ */ new Set(), burn = burnTracker();
+  let ask = null;
+  const track = stepTracker(0, (c) => ask?.(c)), motion = motionRecorder(z), done = [], trail = [], ids2 = /* @__PURE__ */ new Set(), burn = burnTracker();
   let frame = null, prompt = null, issue = null, stages = 0, stats = null;
   run(deck, opening, (m2, snapshot, extra, layout, query) => {
+    ask = sideOwners(query);
     if (burn.won) {
       if (!prompt) {
         frame = { ...layout(), ...burn.won };
@@ -7144,7 +7215,7 @@ function manualState(deck, hand, picks = [], end = null) {
       ...declare && !issue ? { declare: { opcodes: m2.opcodes.map(String), seen: declareSeen(m2, seenCounts(snapshot(1))) } } : {},
       // Lista zestawów kart obcięta do SUM_OPTIONS: karty do wyboru po kolei (zapis: cardSetPick z decisions.js).
       ...!issue && cardSetCut(m2) ? { cardSet: { min: m2.min, max: m2.max, cards: m2.selects.map((c) => [c.code, c.location, c.sequence, c.controller]) } } : {},
-      options: issue ? [] : options.map((c, index3) => ({ index: index3, label: placeAbout(m2, c)?.join(" \xB7 ") ?? c.label, note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
+      options: issue ? [] : options.map((c, index3) => ({ index: index3, ...optionSides(m2, c, ask), note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
     };
   }, { onMessages: (ms, snapshot) => {
     track.feed(ms);
@@ -8480,7 +8551,7 @@ function openTable({ sides, seed, turns, swap, placed }, onMessages) {
     ...until,
     opponentDeck: second.main,
     opponentExtra: second.extra,
-    ...placed?.length ? { placed: placed.map((c) => ({ ...c, player: swap ? 1 - c.player : c.player })) } : {},
+    ...placed?.length ? { placed: placed.map((c) => ({ ...c, player: swap ? 1 - c.player : c.player, ...c.owner == null ? {} : { owner: swap ? 1 - c.owner : c.owner } })) } : {},
     seed: [BigInt(seed) + 1n, 3n, 13n, 91n],
     onMessages: relay(onMessages),
     expose
@@ -10192,7 +10263,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     shuffle(opponentDeck, seed, version, 1);
   }
   const starter = firstTurn(first, seed), swap = starter === "player";
-  const chain = [], track = stepTracker(), mine = stepTracker(), motion = motionRecorder(z), log = [], stops = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], history = [];
+  const ownerOf = (c) => c.controller === 0 && concealed(c) || !last?.query ? void 0 : sideOwners(last.query)(c);
+  const chain = [], track = stepTracker(0, ownerOf), mine = stepTracker(1, ownerOf), motion = motionRecorder(z), log = [], stops = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], history = [];
   let ended = false, waiting = null, asked = null, serial = 0, phase = null, started = false, resume = null, issue = null, last = null, final = null;
   let fault = null, turn = 0, active = null, winner = null, built = null, gave = false, played = false, recap = 0, solving = 0;
   const aiShown = /* @__PURE__ */ new Map();
@@ -10410,8 +10482,11 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     if (!legal.length) return unknown(m2, true);
     if (legal.length === 1 && ![z.SELECT_CHAIN, z.SELECT_EFFECTYN, z.SELECT_YESNO, z.SELECT_IDLECMD, z.SELECT_BATTLECMD].includes(m2.type)) return legal[0].response;
     const direct = m2.type === z.SELECT_YESNO && Number(m2.description) === 31;
+    const sided = sidePrompt(z[m2.type]), owners = sideOwners(last.query);
     waiting = legal.map((c) => {
       const cards = picked(m2, c.response), hidden = cards.some((x2) => x2.controller === 0 && concealed(x2));
+      const sides = sided ? cards.map((x2) => sideCard(x2, 1, x2.controller === 0 && concealed(x2) ? void 0 : owners(x2))) : [];
+      const extra = sideSuffix(sides, cards.map((x2) => x2.controller === 0 && concealed(x2) ? "zakryta karta" : name(x2.code)));
       const isPass = m2.type === z.SELECT_CHAIN && c.response.index === null;
       const paths = attackTargets && m2.type === z.SELECT_BATTLECMD && c.response.action === 1 ? attackPaths(c.response) : null;
       const at2 = c.place ? [c.place.player, c.place.location, c.place.sequence] : cards.length === 1 ? [cards[0].controller, cards[0].location, cards[0].sequence] : null;
@@ -10423,10 +10498,11 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         pass: isPass,
         note: hidden || direct || c.place ? null : mine.preview({ ...m2, player: 0 }, c),
         ...c.place ? { zone: true } : {},
-        label: hidden ? c.label.split(" \xB7 ")[0] + " \xB7 zakryta karta rywala" : isPass ? "Pas" : direct ? "Atak bezpo\u015Bredni \u2022 " + (c.response.yes ? "tak" : "nie, wybierz cel") : c.label,
+        label: hidden ? c.label.split(" \xB7 ")[0] + " \xB7 zakryta karta rywala" + extra.replace(/^ · rywala: .*?(?= · |$)/, "") : isPass ? "Pas" : direct ? "Atak bezpo\u015Bredni \u2022 " + (c.response.yes ? "tak" : "nie, wybierz cel") : c.label + extra,
         codes: hidden ? [] : cards.map((x2) => x2.code),
         ...!hidden && cards[0] ? { code: cards[0].code } : {},
         ...at2 ? { at: at2 } : {},
+        ...sideFields(sides),
         ...paths?.size ? { paths, targets: [...paths.keys()] } : {},
         ...m2.type === z.SELECT_CHAIN && cards[0] ? { effect: String(cards[0].description) } : {}
       };

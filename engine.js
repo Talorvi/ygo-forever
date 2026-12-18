@@ -83,7 +83,8 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     opponentExtra.forEach(id=>add(id,64,1))
     if(opponentSpell)add(opponentSpell,1,1)
     // Scenariusz startowy treningu: karty położone od razu w strefie (odkryty potwór, zakryta pułapka).
-    for(const c of placed??[])lib.duelNewCard(h,{code:c.code,location:c.location,team:c.player,duelist:0,controller:c.player,sequence:c.sequence??0,position:c.position??1})
+    // owner: właściciel inny niż kontroler (np. przejęty potwór); bez niego karta należy do strony, po której leży.
+    for(const c of placed??[])lib.duelNewCard(h,{code:c.code,location:c.location,team:c.owner??c.player,duelist:0,controller:c.player,sequence:c.sequence??0,position:c.position??1})
     lib.startDuel(h)
     yield* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages},{i:0,turn:0,pending:null},expose)
   }finally{

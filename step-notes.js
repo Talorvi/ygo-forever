@@ -5,7 +5,8 @@ import {parsePsct} from './psct.js'
 // Notatka: k rodzaj, c karta, l strefa, d indeks efektu (strN z bazy), g tekst systemowy, q [karta,indeks] cudzego tekstu,
 // cl ogniwo łańcucha, w łańcuch miał kilka ogniw, h podpowiedź wyboru, e [karta,strefa,efekt,ogniwo,faza,rywal] efekt w tle,
 // p pytanie zadane rywalowi, sum suma wartości zestawu (SELECT_SUM),
-// ids wybrane karty, z ich strefa, mv [karta,skąd,dokąd,1 koszt|2 materiał], n liczba, f podpowiedź wyboru po liczbie, a odpowiedź, i opcja.
+// ids wybrane karty, z ich strefa, sd strona każdej z ids (1 kontroluje rywal | 2 właściciel inny niż kontroler; tylko gdy nie same zera),
+// mv [karta,skąd,dokąd,1 koszt|2 materiał,1 skąd u rywala|2 dokąd u rywala (piąty element tylko gdy niezerowy)], n liczba, f podpowiedź wyboru po liczbie, a odpowiedź, i opcja.
 const STEP_ZONE={1:['z talii','do talii'],2:['z ręki','do ręki'],4:['z pola','na pole'],8:['z pola','na pole'],16:['z cmentarza','na cmentarz'],32:['z wygnanych','do wygnanych'],64:['z Extra Decku','do Extra Decku'],128:['z materiałów Xyz','pod potwora Xyz']}
 // Podpowiedzi wyboru silnika (HINTMSG_* z constant.lua): czasownik i ewentualna strefa docelowa.
 const STEP_HINT={500:['Poświęć'],501:['Odrzuć'],502:['Zniszcz'],503:['Wygnaj'],504:['Wyślij',16],505:['Zwróć',2],506:['Dodaj',2],507:['Zwróć',1],508:['Przywołaj'],509:['Special Summon'],510:['Ustaw'],
@@ -32,7 +33,8 @@ function stepHintValue(h){
  return v<10000n?Number(v):[Number(v>>20n),Number(v&0xfffffn)]
 }
 // Część notatki znana z samego komunikatu i odpowiedzi, bez kontekstu łańcucha.
-function stepBase(m,step){
+// side(c): strona karty względem decydującego (pole sd); domyślnie 0, czyli same własne karty.
+function stepBase(m,step,side=()=>0){
  const r=step.response,note={}
  const put=(k,card)=>Object.assign(note,{k},card?{c:card.code,l:card.location}:null)
  switch(m.type){
@@ -57,6 +59,8 @@ function stepBase(m,step){
     const cards=idx.map(i=>pool[i]).filter(Boolean)
     put(m.type===M.SELECT_TRIBUTE?'r':'s')
     note.ids=cards.map(c=>c.code)
+    const sd=cards.map(side)
+    if(sd.some(Boolean))note.sd=sd
     // Suma jak w etykiecie z decisions.js: wymagana przy dokładnej, największa możliwa przy „co najmniej”.
     if(m.type===M.SELECT_SUM)note.sum=m.select_max?[...(m.selects_must||[]),...cards].reduce((n,c)=>n+Math.max(c.amount&0xffff,c.amount>>>16),0):m.amount
     if(cards.length&&cards.every(c=>c.location===cards[0].location))note.z=cards[0].location
@@ -68,7 +72,10 @@ function stepBase(m,step){
   default:return put('x')
  }
 }
-export function stepTracker(){
+// me: numer strony decydującego w silniku (karty innego kontrolera to karty rywala); owner(c): właściciel karty z zapytania
+// silnika albo nic. Same własne karty dają notatki jak dotąd.
+export function stepTracker(me=0,owner=null){
+ const side=c=>{const o=owner?.(c);return (c.controller!==me?1:0)|((o===0||o===1)&&o!==c.controller?2:0)}
  let chain=[],links=[],solving=0,activating=null,proc=null,hint=null,open=null,pending=null,number=null,last=null
  const context=()=>{
    const x=activating||solving&&chain[solving-1]||null
@@ -103,7 +110,8 @@ export function stepTracker(){
      if(i>=0){
        open.wait.splice(i,1)
        // Flagi ruchu: 1 koszt, 2 materiał, 4 zniszczenie w walce (cel ataku w Battle Phase).
-       ;(open.note.mv??=[]).push([m.card,m.from.location,m.to.location,(m.reason&0x80?1:0)|(m.reason&8?2:0)|(m.reason&0x20?4:0)])
+       const away=(m.from.controller!==me?1:0)|(m.to.controller!==me?2:0)
+       ;(open.note.mv??=[]).push([m.card,m.from.location,m.to.location,(m.reason&0x80?1:0)|(m.reason&8?2:0)|(m.reason&0x20?4:0),...(away?[away]:[])])
      }
    }
   }
@@ -121,7 +129,7 @@ export function stepTracker(){
    if(/^(Pas$|Strefa |Pozycja )/.test(step.label))return last=null
    const num=number,e=context()
    pending=null;open=null;number=null
-   const note=stepBase(m,step)
+   const note=stepBase(m,step,side)
    if(m.type===M.SELECT_IDLECMD)proc=note.k==='n'||note.k==='p'?note:null
    if('aj'.includes(note.k)||note.k==='y'&&note.c&&note.a)pending=note
    if(note.k==='u')number=note
@@ -138,7 +146,7 @@ export function stepTracker(){
  // Notatka do niewybranej opcji tej samej decyzji (trening). Wołać po decide().
  function option(m,step){
    if(!last||/^(Pas$|Strefa |Pozycja )/.test(step.label))return null
-   const note=stepBase(m,step)
+   const note=stepBase(m,step,side)
    if(last.h!=null&&'sfuro'.includes(note.k))note.h=last.h
    if(last.e&&!'ajnpt'.includes(note.k)&&!(note.k==='y'&&note.c))note.e=last.e
    return note
@@ -147,7 +155,7 @@ export function stepTracker(){
  // Ogniwo łańcucha znamy z góry tylko wtedy, gdy łańcuch już trwa albo silnik każe ułożyć kilka efektów.
  function preview(m,step){
    if(m.player!==0||/^(Pas$|Strefa |Pozycja )/.test(step.label))return null
-   const h=stepHintValue(hint),e=context(),note=stepBase(m,step)
+   const h=stepHintValue(hint),e=context(),note=stepBase(m,step,side)
    if('aj'.includes(note.k)&&(chain.length||m.type===M.SELECT_CHAIN&&m.selects.length>1))Object.assign(note,{cl:chain.length+1,w:1})
    if(h!=null&&'sfuro'.includes(note.k))note.h=h
    if(e&&!'ajnpt'.includes(note.k)&&!(note.k==='y'&&note.c))note.e=e
@@ -242,7 +250,6 @@ export function explainStep(label,note,lookup,max=130){
  const cl=note.w&&note.cl?' (CL'+note.cl+')':''
  const parts=[]
  const cardPart=(id,block)=>parts.push({t:name(id),id,...(block==null?{}:{b:block})})
- const cards=ids=>ids.forEach((id,i)=>{if(i)parts.push(' + ');cardPart(id)})
  const effectDetail=(ef,who)=>{
    if(ef.block)out.detail.push((who?who+' • ':'')+'pełny tekst efektu: '+ef.block.text)
    if(ef.string)out.detail.push('Opis efektu w silniku: „'+ef.string+'”.')
@@ -311,8 +318,17 @@ export function explainStep(label,note,lookup,max=130){
    }
    if(k==='f'){parts.push('Zatwierdź wybór'+(verb&&verb!=='Wybierz'?' • '+verb:''))}
    else{
-     parts.push(join(verb,from(src),dest,cost?'jako koszt':'')+' · ')
-     if(note.ids.length)cards(note.ids);else parts.push('pomiń')
+     // Strona kart (sd, mv[4]) względem decydującego: „z cmentarza rywala”, „do talii rywala”, przy zestawie z obu stron „(rywala)”.
+     const sd=note.ids.map((_,i)=>note.sd?.[i]||0),foe=sd.length>0&&sd.every(x=>x&1),mixed=!foe&&sd.some(x=>x&1)
+     // Właściciel to rywal: inny kontroler albo przejęta karta rywala.
+     const owned=x=>(x&1)!==(x&2?1:0)
+     // Bez ruchu kart (cel efektu): stos, ręka i Extra Deck z podpowiedzi należą do właściciela karty.
+     const destFoe=mv.length?mv.every(x=>(x[4]||0)&2):!!hint?.[1]&&!(hint[1]&12)&&sd.length>0&&sd.every(owned)
+     const srcWord=src&&from(src)?from(src)+(foe?' rywala':''):'',destWord=dest&&destFoe?dest+' rywala':dest
+     parts.push(join(verb,srcWord,destWord,cost?'jako koszt':'')+' · ')
+     const mark=x=>(x&1&&(mixed||!srcWord)?' (rywala)':'')+(x&2?(x&1?' (własna karta)':' (karta rywala)'):'')
+     if(note.ids.length)note.ids.forEach((id,i)=>{if(i)parts.push(' + ');cardPart(id);const t=mark(sd[i]);if(t)parts.push(t)})
+     else parts.push('pomiń')
      if(note.sum!=null)parts.push(' (suma poziomów '+note.sum+')')
      if(ctx?.phase===2&&(material||/^Materiały/.test(verb))){parts.push(' → ');cardPart(ctx.c)}
      if(to&&src)out.detail.push('Ruch kart: '+from(src)+' '+STEP_ZONE[to][1]+(cost?' jako koszt aktywacji':material?' jako materiał':battle?' po zniszczeniu w walce':' efektem')+'.')

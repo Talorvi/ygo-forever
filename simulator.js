@@ -7,6 +7,7 @@ import {key as matchKey} from './match.js'
 import {isOwn,isEndLine} from './manual-data.js'
 import {shuffle,SHUFFLES,generator} from './trials.js'
 import {stepTracker,stepEffect,stepDesc} from './step-notes.js'
+import {sideCard,sideOwners,sidePrompt,sideFields,sideSuffix} from './card-side.js'
 import {motionRecorder,motionPublic,boardStats,boardFlags} from './board-motion.js'
 import {parsePsct} from './psct.js'
 import {card,name} from './cards.js'
@@ -329,7 +330,7 @@ function openTable({sides,seed,turns,swap,placed},onMessages){
     close(){duel.return()}
   })
   const duel=duelSteps(first,[],{startingDrawCount:5,...until,opponentDeck:second.main,opponentExtra:second.extra,
-    ...(placed?.length?{placed:placed.map(c=>({...c,player:swap?1-c.player:c.player}))}:{}),
+    ...(placed?.length?{placed:placed.map(c=>({...c,player:swap?1-c.player:c.player,...(c.owner==null?{}:{owner:swap?1-c.owner:c.owner})}))}:{}),
     seed:[BigInt(seed)+1n,3n,13n,91n],onMessages:relay(onMessages),expose})
   return {...wrap(duel),twin(listen){const copy=twin(expose,{...until,onMessages:relay(listen)});return copy&&wrap(copy)}}
 }
@@ -1955,7 +1956,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   if(version===1){shuffle(main,seed);shuffle(opponentDeck,seed^0x12345678)}
   else{shuffle(main,seed,version);shuffle(opponentDeck,seed,version,1)}
   const starter=firstTurn(first,seed),swap=starter==='player'
-  const chain=[],track=stepTracker(),mine=stepTracker(),motion=motionRecorder(M),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
+  // Właściciel karty z bieżącego stanu silnika; zakryta karta AI bez zapytania (gracz widzi tylko jej położenie).
+  const ownerOf=c=>c.controller===0&&concealed(c)||!last?.query?undefined:sideOwners(last.query)(c)
+  const chain=[],track=stepTracker(0,ownerOf),mine=stepTracker(1,ownerOf),motion=motionRecorder(M),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
   let ended=false,waiting=null,asked=null,serial=0,phase=null,started=false,resume=null,issue=null,last=null,final=null
   let fault=null,turn=0,active=null,winner=null,built=null,gave=false,played=false,recap=0,solving=0
   // Karty AI, które gracz widział w tej grze przy aktywacji (kod → ile razy): skróty przy deklaracji nazwy.
@@ -2165,14 +2168,19 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     if(!legal.length)return unknown(m,true)
     if(legal.length===1&&![M.SELECT_CHAIN,M.SELECT_EFFECTYN,M.SELECT_YESNO,M.SELECT_IDLECMD,M.SELECT_BATTLECMD].includes(m.type))return legal[0].response
     const direct=m.type===M.SELECT_YESNO&&Number(m.description)===31
+    // Wybór kart i łańcuch: każda opcja niesie stronę i miejsce swoich kart (card-side.js), a etykieta dopisek strony karty rywala.
+    // Zakryta karta AI ma tylko stronę i położenie, które gracz i tak widzi na stole: bez kodu, nazwy i właściciela.
+    const sided=sidePrompt(M[m.type]),owners=sideOwners(last.query)
     waiting=legal.map(c=>{
       const cards=picked(m,c.response),hidden=cards.some(x=>x.controller===0&&concealed(x))
+      const sides=sided?cards.map(x=>sideCard(x,1,x.controller===0&&concealed(x)?undefined:owners(x))):[]
+      const extra=sideSuffix(sides,cards.map(x=>x.controller===0&&concealed(x)?'zakryta karta':name(x.code)))
       const isPass=m.type===M.SELECT_CHAIN&&c.response.index===null
       const paths=attackTargets&&m.type===M.SELECT_BATTLECMD&&c.response.action===1?attackPaths(c.response):null
       const at=c.place?[c.place.player,c.place.location,c.place.sequence]:cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:null
       return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,note:hidden||direct||c.place?null:mine.preview({...m,player:0},c),...(c.place?{zone:true}:{}),
-        label:hidden?c.label.split(' · ')[0]+' · zakryta karta rywala':isPass?'Pas':direct?'Atak bezpośredni • '+(c.response.yes?'tak':'nie, wybierz cel'):c.label,
-        codes:hidden?[]:cards.map(x=>x.code),...(!hidden&&cards[0]?{code:cards[0].code}:{}),...(at?{at}:{}),
+        label:hidden?c.label.split(' · ')[0]+' · zakryta karta rywala'+extra.replace(/^ · rywala: .*?(?= · |$)/,''):isPass?'Pas':direct?'Atak bezpośredni • '+(c.response.yes?'tak':'nie, wybierz cel'):c.label+extra,
+        codes:hidden?[]:cards.map(x=>x.code),...(!hidden&&cards[0]?{code:cards[0].code}:{}),...(at?{at}:{}),...sideFields(sides),
         ...(paths?.size?{paths,targets:[...paths.keys()]}:{}),
         ...(m.type===M.SELECT_CHAIN&&cards[0]?{effect:String(cards[0].description)}:{})}
     })

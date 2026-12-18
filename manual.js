@@ -4,11 +4,12 @@ import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,pla
 import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
+import {sideCard,sideOwners,sidePrompt,sideFields,sideSuffix} from './card-side.js'
 import {motionRecorder,boardStats,boardFlags} from './board-motion.js'
 import {score,deepen} from './discovery.js'
 import {value as boardValue} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
-import {card,tcgIssue,tcgProblems,format} from './cards.js'
+import {card,name,tcgIssue,tcgProblems,format} from './cards.js'
 import {fieldKeys} from './studio-analysis.js'
 import {undoPicks,cleanRemarks} from './manual-data.js'
 import {parseComboText,cardMatcher,comboSteps,stepChoice,stepMatches} from './combo-text.js'
@@ -47,6 +48,20 @@ function optionCards(m,r){
  else if(m.type===M.SELECT_UNSELECT_CARD)list=[m.select_cards[r.index]]
  return list.map(at).filter(Boolean)
 }
+// Etykieta opcji z dopiskiem strony karty rywala oraz pola mine i sides (card-side.js); karta rywala w ręce, talii,
+// Extra Decku albo zakryta nie dostaje nazwy w dopisku (sama strona i miejsce).
+function optionSides(m,c,owners){
+ const base=placeAbout(m,c)?.join(' · ')??c.label
+ if(!sidePrompt(M[m.type])||m.player)return {label:base}
+ const list=pickedCards(m,c.response),sides=list.map(x=>sideCard(x,0,owners(x)))
+ return {label:base+sideSuffix(sides,list.map(x=>x.controller!==0&&(x.location&65||x.location&2&&!(x.position&5)||x.location&44&&x.position&10)?'zakryta karta':name(x.code))),...sideFields(sides)}
+}
+function pickedCards(m,r){
+ if(m.type===M.SELECT_CHAIN)return [m.selects[r.index]].filter(Boolean)
+ if(m.type===M.SELECT_CARD||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM)return (r.indicies||[]).map(i=>m.selects[i]).filter(Boolean)
+ if(m.type===M.SELECT_UNSELECT_CARD)return [m.select_cards[r.index]].filter(Boolean)
+ return []
+}
 // Wybór domykający End Phase bez decyzji gracza: pas, odmowa efektu, pierwsza opcja wyboru obowiązkowego.
 function closing(m,options){
  if(m.type===M.SELECT_CHAIN&&!m.forced)return options.find(c=>c.response.index===null)
@@ -66,9 +81,12 @@ export function manualState(deck,hand,picks=[],end=null){
  const opening=manualHand(deck,hand)
  checkPicks(picks)
  end=endOf(picks,end)
- const track=stepTracker(),motion=motionRecorder(M),done=[],trail=[],ids=new Set(),burn=burnTracker()
+ // Właściciel karty z bieżącego zapytania silnika (strona kart w notatkach i opcjach).
+ let ask=null
+ const track=stepTracker(0,c=>ask?.(c)),motion=motionRecorder(M),done=[],trail=[],ids=new Set(),burn=burnTracker()
  let frame=null,prompt=null,issue=null,stages=0,stats=null
  run(deck,opening,(m,snapshot,extra,layout,query)=>{
+   ask=sideOwners(query)
    // LP rywala spadły do 0: linia kończy się zwycięstwem (FTK), pole = odczyt z komunikatem WIN.
    if(burn.won){
      if(!prompt){frame={...layout(),...burn.won};stats=boardStats([{m:query(0,4,boardFlags()),s:query(0,8,boardFlags())}],card)[0]
@@ -113,7 +131,7 @@ export function manualState(deck,hand,picks=[],end=null){
      ...(declare&&!issue?{declare:{opcodes:m.opcodes.map(String),seen:declareSeen(m,seenCounts(snapshot(1)))}}:{}),
      // Lista zestawów kart obcięta do SUM_OPTIONS: karty do wyboru po kolei (zapis: cardSetPick z decisions.js).
      ...(!issue&&cardSetCut(m)?{cardSet:{min:m.min,max:m.max,cards:m.selects.map(c=>[c.code,c.location,c.sequence,c.controller])}}:{}),
-     options:issue?[]:options.map((c,index)=>({index,label:placeAbout(m,c)?.join(' · ')??c.label,note:track.preview(m,c),cards:optionCards(m,c.response)}))}
+     options:issue?[]:options.map((c,index)=>({index,...optionSides(m,c,ask),note:track.preview(m,c),cards:optionCards(m,c.response)}))}
  },{onMessages:(ms,snapshot)=>{track.feed(ms);motion.feed(ms);burn.feed(ms,snapshot)},...(end!=null?{stopOnTurn:1}:{})})
  if(!frame&&burn.won)frame={...burn.won,m:[],s:[],x:[],d:0},prompt={type:null,idle:false,over:true,win:true,title:'Zwycięstwo w turze 1 • LP rywala 0',min:null,max:null,toEnd:null,options:[]}
  if(!frame)throw Error('Silnik zakończył rozgrywkę przed kolejną decyzją.')

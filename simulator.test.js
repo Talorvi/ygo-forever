@@ -1241,3 +1241,65 @@ test('AI rozpoznaje zwycięstwo w wyszukiwaniu bez zapisu FTK i bez obniżenia L
     assert.deepEqual([game.info().winner,game.info().turn,game.info().lp[1]],[0,1,9000])
   }finally{game.close()}
 })
+
+// Strona kart w oknach wyboru (card-side.js). Lustro Toon kontra Toon, tura AI, okno łańcucha gracza: want to karta gracza,
+// którą aktywuje, choose wybiera opcję z pierwszego pytania o karty po aktywacji. Bez zegara (untimed).
+function sideTurn(placed,want,choose){
+  const game=createTraining({ai:player,player,seed:7,library:[],turns:1,first:'ai',placed,untimed:true})
+  try{
+    game.begin()
+    let state=game.step(),used=false,pick=null,answered=null
+    for(let n=0;n<80&&state.status==='reaction';n++){
+      const act=!used&&state.prompt==='SELECT_CHAIN'&&state.options.find(o=>o.code===want)
+      if(act)used=true
+      let o=act||null
+      if(!o&&used&&!pick&&state.prompt==='SELECT_CARD'){pick=JSON.parse(JSON.stringify(state));o=answered=choose(state.options)}
+      state=game.answer((o||state.options.find(o=>o.pass)||state.options.find(o=>/Zakończ/.test(o.label))||state.options[0]).id)
+    }
+    return {state,pick,answered,log:game.log(),fault:game.fault()}
+  }finally{game.close()}
+}
+test('Strona kart: Evil Box w lustrze Toon kontra Toon oznacza karty z cmentarza rywala i opisuje powrót do jego talii',()=>{
+  const BOX=8915275,KITT=56196385,FRAK=87209160
+  // Gracz (strona 1 w silniku): Evil Box na polu, w cmentarzu Kitt i Ash; AI (strona 0): w cmentarzu Kitt i Fraktall.
+  const placed=[{code:BOX,player:1,location:4,sequence:0,position:1},
+    {code:KITT,player:1,location:16,sequence:0,position:1},{code:ash,player:1,location:16,sequence:1,position:1},
+    {code:KITT,player:0,location:16,sequence:0,position:1},{code:FRAK,player:0,location:16,sequence:1,position:1}]
+  const r=sideTurn(placed,BOX,list=>list.find(o=>o.code===KITT&&o.mine===false))
+  assert.equal(r.fault,null)
+  assert.equal(r.pick.prompt,'SELECT_CARD')
+  // Kolejność i etykiety z decisions.js bez zmian; dochodzi tylko dopisek strony i pola mine / sides.
+  assert.deepEqual(r.pick.options.map(o=>[o.label,o.code,o.mine,o.sides]),[
+    ['Wybierz · Tri-Brigade Fraktall · z cmentarza rywala',FRAK,false,[{mine:false,location:16,sequence:1,place:'Cmentarz'}]],
+    ['Wybierz · Tri-Brigade Kitt · z cmentarza rywala',KITT,false,[{mine:false,location:16,sequence:0,place:'Cmentarz'}]],
+    ['Wybierz · Ash Blossom & Joyous Spring',ash,true,[{mine:true,location:16,sequence:1,place:'Cmentarz'}]],
+    ['Wybierz · Tri-Brigade Kitt',KITT,true,[{mine:true,location:16,sequence:0,place:'Cmentarz'}]]])
+  // Skrypt: cel z obu cmentarzy, Duel.SendtoDeck(tc,nil,…) odsyła kartę do talii jej właściciela.
+  const texts=r.pick.options.map(o=>explainStep(o.label,o.note,card).text)
+  assert.deepEqual([texts[1],texts[3]],['Zwróć z cmentarza rywala do talii rywala · Tri-Brigade Kitt','Zwróć z cmentarza do talii · Tri-Brigade Kitt'])
+  // Przebieg: wpis gracza ma ten sam dopisek w etykiecie i w opisie kroku.
+  const entry=r.log.find(e=>e.rival&&e.label.startsWith('Wybierz · Tri-Brigade Kitt'))
+  assert.equal(entry.label,'Wybierz · Tri-Brigade Kitt · z cmentarza rywala')
+  assert.equal(explainStep(entry.label,entry.note,card).text,'Zwróć z cmentarza rywala do talii rywala · Tri-Brigade Kitt')
+})
+test('Strona kart: zakryta karta AI ma w opcji tylko stronę i strefę, a przejęta karta rywala właściciela',()=>{
+  const MST=5318639,MIND=34298391,PTW=7293697
+  // Gracz: zakryty Mystical Space Typhoon i odkryty Perfect Toon World należący do AI (owner); AI: zakryty Mind Scan.
+  const placed=[{code:MST,player:1,location:8,sequence:0,position:8},{code:MIND,player:0,location:8,sequence:1,position:8},
+    {code:PTW,player:1,owner:0,location:8,sequence:2,position:1}]
+  const r=sideTurn(placed,MST,list=>list.find(o=>o.mine===false))
+  assert.equal(r.fault,null)
+  const [hidden,taken]=r.pick.options
+  assert.deepEqual(hidden,{id:hidden.id,pass:false,note:null,label:'Wybierz · zakryta karta rywala · z pola rywala (S/T 2)',codes:[],at:[0,8,1],
+    mine:false,sides:[{mine:false,location:8,sequence:1,place:'Pole · S/T 2'}]})
+  assert.deepEqual([taken.label,taken.code,taken.mine,taken.sides],['Wybierz · Perfect Toon World · karta rywala pod Twoją kontrolą',PTW,true,
+    [{mine:true,location:8,sequence:2,place:'Pole · S/T 3',ownerMine:false}]])
+  assert.equal(explainStep(taken.label,taken.note,card).text,'Zniszcz z pola · Perfect Toon World (karta rywala)')
+  // Bez wycieku: ani kod, ani nazwa zakrytej karty AI w danych opcji ani we wpisie gracza z tego wyboru. (Później AI samo
+  // odkrywa Mind Scan, dołączając go do łańcucha, więc dalszy przebieg może go już jawnie nazywać.)
+  assert.equal(r.answered.id,hidden.id)
+  const entry=r.log.find(e=>e.rival&&e.label.startsWith('Wybierz · zakryta karta rywala'))
+  assert.deepEqual([entry.label,entry.note,entry.codes],['Wybierz · zakryta karta rywala · z pola rywala (S/T 2)',null,[]])
+  const seen=JSON.stringify([r.pick,entry])
+  assert.ok(!seen.includes(String(MIND))&&!seen.includes(card(MIND).name))
+})

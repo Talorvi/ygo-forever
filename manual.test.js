@@ -305,6 +305,9 @@ test('Własne combo: zestaw o wymaganej sumie przy Ritual Summon jest wyborem gr
  assert.deepEqual(s.prompt.options.map(o=>o.label),['Wybierz · Ritual Raven (suma 8)',"Wybierz · Ritual Raven + Jack's Knight + Mushroom Man (suma 8)"])
  assert.deepEqual(s.prompt.options.map(o=>o.cards.map(c=>c[0])),[[RAVEN],[RAVEN,JACK,MUSH]])
  assert.deepEqual(s.prompt.options.map(o=>[o.note.k,o.note.sum]),[['s',8],['s',8]])
+ // Strona kart (card-side.js): same własne karty z ręki, więc etykiety bez dopisku i notatki bez pola sd.
+ assert.deepEqual(s.prompt.options.map(o=>[o.mine,o.sides.map(x=>[x.mine,x.place])]),[[true,[[true,'Ręka']]],[true,[[true,'Ręka'],[true,'Ręka'],[true,'Ręka']]]])
+ assert.ok(s.prompt.options.every(o=>!('sd' in o.note)))
  assert.match(explainStep(s.prompt.options[1].label,s.prompt.options[1].note,card).text,/ · Ritual Raven \+ Jack's Knight \+ Mushroom Man \(suma poziomów 8\)$/)
  // Wybór trzech kart: silnik przyjmuje odpowiedź, Zorc wchodzi na pole, a zapis odtwarza się od początku.
  const end=manualUntil(d,hand,x=>x.picks.length>s.picks.length&&x.prompt.idle)

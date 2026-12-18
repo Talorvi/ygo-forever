@@ -140,3 +140,16 @@ test('Opis decyzji: eksporty Markdown i odzyskana droga po handtrapie używają 
  }
  assert.ok(moved.some(t=>stepTexts(t.moves,t.notes,card).some(s=>/^(Aktywuj|Normal Summon) z (ręki|pola) · /.test(s))))
 })
+test('Opis decyzji: karty rywala i przejęte karty mają dopisek strony, własne karty i stare notatki bez zmian',()=>{
+ const look=id=>({[kitt]:{name:'Tri-Brigade Kitt'},[fraktall]:{name:'Tri-Brigade Fraktall'},[world]:{name:'Perfect Toon World'}})[id]
+ // Cel Evil Box (podpowiedź 507: do talii) bez ruchu kart: karta rywala wraca do talii właściciela.
+ assert.equal(explainStep('x',{k:'s',ids:[kitt],sd:[1],z:16,h:507},look).text,'Zwróć z cmentarza rywala do talii rywala · Tri-Brigade Kitt')
+ assert.equal(explainStep('x',{k:'s',ids:[kitt],z:16,h:507},look).text,'Zwróć z cmentarza do talii · Tri-Brigade Kitt')
+ // Ruch kart (mv[4]: 1 skąd u rywala, 2 dokąd u rywala) ma pierwszeństwo przed podpowiedzią.
+ assert.equal(explainStep('x',{k:'s',ids:[kitt],sd:[1],z:16,mv:[[kitt,16,1,0,3]]},look).text,'Zwróć z cmentarza rywala do talii rywala · Tri-Brigade Kitt')
+ // Zestaw z obu cmentarzy: dopisek przy karcie rywala.
+ assert.equal(explainStep('x',{k:'s',ids:[kitt,fraktall],sd:[0,1],z:16,h:503},look).text,'Wygnaj z cmentarza · Tri-Brigade Kitt + Tri-Brigade Fraktall (rywala)')
+ // Kontroler inny niż właściciel: przejęta karta rywala (2) i własna karta u rywala (3); cel na polu bez strefy docelowej.
+ assert.equal(explainStep('x',{k:'s',ids:[world],sd:[2],z:8,h:502},look).text,'Zniszcz z pola · Perfect Toon World (karta rywala)')
+ assert.equal(explainStep('x',{k:'s',ids:[world],sd:[3],z:8,h:505},look).text,'Zwróć z pola rywala do ręki · Perfect Toon World (własna karta)')
+})
