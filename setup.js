@@ -8,11 +8,12 @@ const deps=[
 for(const [repo,dir,rev] of deps){
   const cwd='data/'+dir
   mkdirSync(cwd,{recursive:true})
-  const git=(...args)=>execFileSync('git',args,{cwd,stdio:'inherit'})
+  // Pliki mają końce wierszy jak w źródle, także przy globalnym core.autocrlf=true.
+  const git=(...args)=>execFileSync('git',['-c','core.autocrlf=false',...args],{cwd,stdio:'inherit'})
   if(!existsSync(cwd+'/.git')) git('init')
   let have=false
   try{
-    execFileSync('git',['cat-file','-e',rev],{cwd,stdio:'ignore'})
+    execFileSync('git',['-c','core.autocrlf=false','cat-file','-e',rev],{cwd,stdio:'ignore'})
     have=true
   }catch{}
   if(!have){

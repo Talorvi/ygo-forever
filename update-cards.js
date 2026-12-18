@@ -13,7 +13,8 @@ const API='https://db.ygoprodeck.com/api/v7/'
 const repos=['BabelCDB','LFLists','CardScripts']
 const setup=readFileSync('setup.js','utf8')
 const before=Object.fromEntries(repos.map(r=>[r,setup.match(new RegExp("'"+r+"','\\w+','([0-9a-f]{40})'"))[1]]))
-const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim()
+// Pliki mają końce wierszy jak w źródle, także przy globalnym core.autocrlf=true.
+const git=(cwd,...args)=>execFileSync('git',['-c','core.autocrlf=false',...args],{cwd,encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim()
 const temp=from?null:mkdtempSync(join(tmpdir(),'tcg-cards-'))
 // Bazy używane przez program: główna, wydane dodatki jednego regionu i zapowiedzi; bez Rush, Speed i kart nieoficjalnych.
 const wanted=f=>f==='cards.cdb'||(/^(pre)?release-.*\.cdb$/.test(f)&&!f.includes('rush'))
