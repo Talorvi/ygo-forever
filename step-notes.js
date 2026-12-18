@@ -8,6 +8,8 @@ import {parsePsct} from './psct.js'
 // ids wybrane karty, z ich strefa, sd strona każdej z ids (1 kontroluje rywal | 2 właściciel inny niż kontroler; tylko gdy nie same zera),
 // mv [karta,skąd,dokąd,1 koszt|2 materiał,1 skąd u rywala|2 dokąd u rywala (piąty element tylko gdy niezerowy)], n liczba, f podpowiedź wyboru po liczbie, a odpowiedź, i opcja.
 const STEP_ZONE={1:['z talii','do talii'],2:['z ręki','do ręki'],4:['z pola','na pole'],8:['z pola','na pole'],16:['z cmentarza','na cmentarz'],32:['z wygnanych','do wygnanych'],64:['z Extra Decku','do Extra Decku'],128:['z materiałów Xyz','pod potwora Xyz']}
+// Strefy czytelnika, gdy decyduje jego rywal (ruch AI w Treningu czytany przez gracza).
+const STEP_ZONE_YOU={1:['z Twojej talii','do Twojej talii'],2:['z Twojej ręki','do Twojej ręki'],4:['z Twojego pola','na Twoje pole'],8:['z Twojego pola','na Twoje pole'],16:['z Twojego cmentarza','na Twój cmentarz'],32:['z Twoich wygnanych','do Twoich wygnanych'],64:['z Twojego Extra Decku','do Twojego Extra Decku'],128:['z Twoich materiałów Xyz','pod Twojego potwora Xyz']}
 // Podpowiedzi wyboru silnika (HINTMSG_* z constant.lua): czasownik i ewentualna strefa docelowa.
 const STEP_HINT={500:['Poświęć'],501:['Odrzuć'],502:['Zniszcz'],503:['Wygnaj'],504:['Wyślij',16],505:['Zwróć',2],506:['Dodaj',2],507:['Zwróć',1],508:['Przywołaj'],509:['Special Summon'],510:['Ustaw'],
  511:['Materiały Fusion'],512:['Materiały Synchro'],513:['Materiały Xyz'],514:['Wybierz odkrytą kartę'],515:['Wybierz zakrytą kartę'],518:['Wyposaż'],519:['Odłącz materiał Xyz'],520:['Przejmij kontrolę'],
@@ -241,7 +243,8 @@ export function stepEffect(card,note){
 }
 function stepCut(s,max){return s.length>max?s.slice(0,max-1).replace(/\s+\S*$/,'')+'…':s}
 function stepBrief(b){return b.core.replace(/^You can /,'').replace(/(: )You can /,'$1')}
-export function explainStep(label,note,lookup,max=130){
+// you: decyduje rywal czytelnika (ruch AI w Treningu), więc karty „rywala” z notatki to karty czytelnika: „z Twojego cmentarza”, „(Twoja)”.
+export function explainStep(label,note,lookup,max=130,you=false){
  const out={label,text:label,parts:[label],why:'',detail:[],card:null,block:null,limited:!note}
  if(!note||!note.k||note.k==='x')return out
  const name=id=>lookup(id)?.name||'#'+id
@@ -261,8 +264,8 @@ export function explainStep(label,note,lookup,max=130){
    const [c,l,d,link,phase,foe]=note.e
    const ef=phase===2?{block:null}:stepEffect(lookup(c),{k:'a',l,...(d>=0?{d}:{})})
    ctx={c,phase,ef}
-   out.why=(phase===2?'przywołanie ':phase===0?'aktywacja efektu ':'efekt ')+name(c)+(link>1?' (CL'+link+')':'')+(foe?' · rywal':'')
-   out.detail.push('W ramach: '+name(c)+(link?' (CL'+link+')':'')+' • '+STEP_PHASE[phase]+(foe?' • karta rywala':'')+'.')
+   out.why=(phase===2?'przywołanie ':phase===0?'aktywacja efektu ':'efekt ')+name(c)+(link>1?' (CL'+link+')':'')+(foe?you?' · Twoja karta':' · rywal':'')
+   out.detail.push('W ramach: '+name(c)+(link?' (CL'+link+')':'')+' • '+STEP_PHASE[phase]+(foe?you?' • Twoja karta':' • karta rywala':'')+'.')
    if(phase!==2)effectDetail(ef,name(c))
  }
  const k=note.k
@@ -324,9 +327,12 @@ export function explainStep(label,note,lookup,max=130){
      const owned=x=>(x&1)!==(x&2?1:0)
      // Bez ruchu kart (cel efektu): stos, ręka i Extra Deck z podpowiedzi należą do właściciela karty.
      const destFoe=mv.length?mv.every(x=>(x[4]||0)&2):!!hint?.[1]&&!(hint[1]&12)&&sd.length>0&&sd.every(owned)
-     const srcWord=src&&from(src)?from(src)+(foe?' rywala':''):'',destWord=dest&&destFoe?dest+' rywala':dest
+     const destZone=+Object.keys(STEP_ZONE).find(z=>STEP_ZONE[z][1]===dest)
+     const srcWord=src&&from(src)?foe?you?STEP_ZONE_YOU[src][0]:from(src)+' rywala':from(src):'',destWord=dest&&destFoe?you?STEP_ZONE_YOU[destZone][1]:dest+' rywala':dest
      parts.push(join(verb,srcWord,destWord,cost?'jako koszt':'')+' · ')
-     const mark=x=>(x&1&&(mixed||!srcWord)?' (rywala)':'')+(x&2?(x&1?' (własna karta)':' (karta rywala)'):'')
+     // Z perspektywy czytelnika (you): karta rywala decydującego jest „Twoja”, a jego własna karta pod Twoją kontrolą to „przejęta karta rywala”.
+     const mark=you?x=>x===3?' (przejęta karta rywala)':(x&1&&(mixed||!srcWord)?' (Twoja)':'')+(x&2?' (Twoja karta)':'')
+       :x=>(x&1&&(mixed||!srcWord)?' (rywala)':'')+(x&2?(x&1?' (własna karta)':' (karta rywala)'):'')
      if(note.ids.length)note.ids.forEach((id,i)=>{if(i)parts.push(' + ');cardPart(id);const t=mark(sd[i]);if(t)parts.push(t)})
      else parts.push('pomiń')
      if(note.sum!=null)parts.push(' (suma poziomów '+note.sum+')')

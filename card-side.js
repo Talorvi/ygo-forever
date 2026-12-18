@@ -53,3 +53,28 @@ export function sideSuffix(sides,names=[]){
  const foe=sides.flatMap((s,i)=>s.mine?[]:[names[i]||s.place])
  return (foe.length?' · rywala: '+foe.join(', '):'')+own.map(x=>' · '+x).join('')
 }
+
+// Wygląd okien wyboru (strona UI; tylko pola mine i sides, nigdy kod ani nazwa karty, więc zakryta karta rywala nic nie ujawnia).
+// Strona opcji: 'mine' same karty wybierającego, 'foe' same karty rywala, 'both' zestaw z obu stron, null opcja bez kart.
+export function sideOf(o){
+ if(o?.mine===true)return 'mine'
+ if(o?.mine===false)return 'foe'
+ return o?.sides?.length?'both':null
+}
+// Tekst plakietki (drugi kanał obok koloru); pusty dla samych własnych kart u siebie.
+export function sideTag(o){
+ const side=sideOf(o),sides=o?.sides||[]
+ if(!side)return ''
+ const taken=sides.some(s=>s.mine&&s.ownerMine===false),lent=sides.some(s=>!s.mine&&s.ownerMine===true)
+ const own=[taken?'przejęta · karta rywala':'',lent?'Twoja karta u rywala':''].filter(Boolean)
+ if(side==='mine')return own.join(' · ')
+ return [side==='foe'?'rywal':'Twoje + rywala',...own].join(' · ')
+}
+const SIDE_GROUPS=[['mine','Twoje karty'],['foe','Karty rywala'],['both','Karty obu stron'],[null,'Pozostałe']]
+// Sekcje listy opcji, gdy wybór obejmuje karty obu stron: te same obiekty opcji, w każdej sekcji w pierwotnej kolejności.
+// Jedna sekcja bez tytułu, gdy wszystkie karty leżą po jednej stronie. Odpowiedź (id, index) zostaje przy opcji.
+export function sideGroups(list){
+ const keys=list.map(sideOf)
+ if(new Set(keys.filter(Boolean)).size<2)return [{key:null,title:'',items:list.slice()}]
+ return SIDE_GROUPS.map(([key,title])=>({key,title,items:list.filter((o,i)=>keys[i]===key)})).filter(g=>g.items.length)
+}

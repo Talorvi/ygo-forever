@@ -153,3 +153,19 @@ test('Opis decyzji: karty rywala i przejęte karty mają dopisek strony, własne
  assert.equal(explainStep('x',{k:'s',ids:[world],sd:[2],z:8,h:502},look).text,'Zniszcz z pola · Perfect Toon World (karta rywala)')
  assert.equal(explainStep('x',{k:'s',ids:[world],sd:[3],z:8,h:505},look).text,'Zwróć z pola rywala do ręki · Perfect Toon World (własna karta)')
 })
+test('Opis decyzji: ruch AI w Treningu czytany z perspektywy gracza nazywa karty gracza „Twoimi”, karty AI bez dopisku',()=>{
+ const look=id=>({[kitt]:{name:'Tri-Brigade Kitt'},[fraktall]:{name:'Tri-Brigade Fraktall'},[world]:{name:'Perfect Toon World'}})[id]
+ const you=note=>explainStep('x',note,look,130,true).text
+ // Notatka z trackera AI: sd 1 = karta, którą kontroluje gracz (rywal AI).
+ assert.equal(you({k:'s',ids:[kitt],sd:[1],z:16,h:507}),'Zwróć z Twojego cmentarza do Twojej talii · Tri-Brigade Kitt')
+ assert.equal(you({k:'s',ids:[kitt],sd:[1],z:16,mv:[[kitt,16,1,0,3]]}),'Zwróć z Twojego cmentarza do Twojej talii · Tri-Brigade Kitt')
+ assert.equal(you({k:'s',ids:[kitt],z:16,h:507}),'Zwróć z cmentarza do talii · Tri-Brigade Kitt')
+ assert.equal(you({k:'s',ids:[kitt,fraktall],sd:[0,1],z:16,h:503}),'Wygnaj z cmentarza · Tri-Brigade Kitt + Tri-Brigade Fraktall (Twoja)')
+ // Karta gracza pod kontrolą AI (2) i karta AI pod kontrolą gracza (3).
+ assert.equal(you({k:'s',ids:[world],sd:[2],z:8,h:502}),'Zniszcz z pola · Perfect Toon World (Twoja karta)')
+ assert.equal(you({k:'s',ids:[world],sd:[3],z:8,h:505}),'Zwróć z Twojego pola do ręki · Perfect Toon World (przejęta karta rywala)')
+ // Efekt w tle zagrany przez gracza.
+ assert.match(explainStep('x',{k:'s',ids:[kitt],z:16,e:[world,8,0,1,1,1]},look,130,true).why,/· Twoja karta$/)
+ // Bez flagi (wpis gracza, „Własne combo”) tekst jak dotąd.
+ assert.equal(explainStep('x',{k:'s',ids:[kitt],sd:[1],z:16,h:507},look).text,'Zwróć z cmentarza rywala do talii rywala · Tri-Brigade Kitt')
+})

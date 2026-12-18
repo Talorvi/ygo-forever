@@ -193,6 +193,26 @@ function thumbs(parent,ids,cls){
  for(const id of ids)thumb(row,id)
  return row
 }
+// Lista opcji wyboru kart: przy kartach obu stron sekcje „Twoje karty” / „Karty rywala” (card-side.js sideGroups).
+// Kolejność na ekranie może się zmienić, ale każda opcja wysyła swoją odpowiedź; render(box,o) zwraca przycisk opcji.
+function sideList(parent,list,render){
+ for(const g of sideGroups(list)){
+   let box=parent
+   if(g.title){
+     box=el(parent,'div',null,'sidegroup side-'+(g.key||'rest'))
+     box.setAttribute('role','group');box.setAttribute('aria-label',g.title)
+     el(box,'div',g.title+' · '+g.items.length,'sidehead').setAttribute('aria-hidden','true')
+   }
+   for(const o of g.items)sideMark(render(box,o),o)
+ }
+}
+// Oznaczenie przycisku opcji: ramka w kolorze strony i plakietka z tekstem („rywal”, „przejęta · karta rywala”), bez kodów kart.
+function sideMark(b,o){
+ const side=sideOf(o),tag=sideTag(o)
+ if(side==='foe'||side==='both')b.classList.add('side-'+side)
+ if(o.sides?.some(s=>s.ownerMine!=null))b.classList.add('side-taken')
+ if(tag)el(b,'span',tag,'sidetag')
+}
 // Pole w miniaturze: rząd potworów i rząd S/T. progress: wynik boardProgress albo nic.
 function miniBoard(parent,frame,progress){
  const box=el(parent,'span',null,'mini')

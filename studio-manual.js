@@ -350,16 +350,17 @@ function ownEditor(){
      el(row,'span','Opcje wskazanej karty · '+list.length+' z '+all.length,'muted')
      button(row,'Pokaż wszystkie',()=>{ownFocus=null;fill()},'plain')
    }
-   for(const o of list){
+   sideList(opts,list,(box,o)=>{
      const i=all.indexOf(o),x=stepInfo(o.label,o.note,150)
-     const b=button(opts,'',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index]),'manualopt')
+     const b=button(box,'',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index]),'manualopt')
      const ids=o.cards.length?o.cards.map(c=>c[0]):o.note?.ids||(o.note?.c?[o.note.c]:[])
      if(ids.length)thumbs(b,ids.slice(0,4))
      // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
      const twin=texts.filter(t=>t===texts[i]).length>1&&o.cards.length===1
      el(b,'span',texts[i]+(twin?' · '+(OWN_ZONE[o.cards[0][1]]||'strefa')+' nr '+(o.cards[0][2]+1):''))
      if(x.detail.length)b.title=x.detail.join('\n')
-   }
+     return b
+   })
    if(focus)opts.querySelector('.manualopt')?.focus()
  }
  fill()

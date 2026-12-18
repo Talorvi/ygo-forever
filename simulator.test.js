@@ -12,6 +12,7 @@ import {announceMatch,declareStep,declareNames,declareGuess,declareSeen,pickOk} 
 import {choices,optionAt} from './decisions.js'
 import {duelSteps} from './engine.js'
 import {explainStep} from './step-notes.js'
+import {sideGroups,sideTag} from './card-side.js'
 import {openReplies,firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
 import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,battlePlan,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,looseKey} from './sim-ai.js'
@@ -1281,6 +1282,18 @@ test('Strona kart: Evil Box w lustrze Toon kontra Toon oznacza karty z cmentarza
   const entry=r.log.find(e=>e.rival&&e.label.startsWith('Wybierz · Tri-Brigade Kitt'))
   assert.equal(entry.label,'Wybierz · Tri-Brigade Kitt · z cmentarza rywala')
   assert.equal(explainStep(entry.label,entry.note,card).text,'Zwróć z cmentarza rywala do talii rywala · Tri-Brigade Kitt')
+  // Okno wyboru: sekcje „Twoje karty” / „Karty rywala” z tymi samymi obiektami opcji (id i kolejność opcji w stanie bez zmian), plakietka „rywal”.
+  const ids=r.pick.options.map(o=>o.id)
+  assert.deepEqual(sideGroups(r.pick.options).map(g=>[g.key,g.title,g.items.map(o=>o.id)]),[['mine','Twoje karty',[ids[2],ids[3]]],['foe','Karty rywala',[ids[0],ids[1]]]])
+  assert.ok(sideGroups(r.pick.options).flatMap(g=>g.items).every(o=>r.pick.options.includes(o)))
+  assert.deepEqual(r.pick.options.map(sideTag),['rywal','rywal','',''])
+})
+test('Strona kart: sekcje tylko przy kartach obu stron, opcje bez kart na końcu',()=>{
+  const mine={id:1,mine:true,sides:[{mine:true}]},foe={id:2,mine:false,sides:[{mine:false}]},both={id:3,sides:[{mine:true},{mine:false}]},end={id:4}
+  assert.deepEqual(sideGroups([foe,end,mine,both]).map(g=>[g.title,g.items.map(o=>o.id)]),[['Twoje karty',[1]],['Karty rywala',[2]],['Karty obu stron',[3]],['Pozostałe',[4]]])
+  for(const list of [[mine,end],[foe,foe,end],[both],[]])assert.deepEqual(sideGroups(list),[{key:null,title:'',items:list}])
+  assert.deepEqual([both,end].map(sideTag),['Twoje + rywala',''])
+  assert.equal(sideTag({mine:false,sides:[{mine:false,ownerMine:true}]}),'rywal · Twoja karta u rywala')
 })
 test('Strona kart: zakryta karta AI ma w opcji tylko stronę i strefę, a przejęta karta rywala właściciela',()=>{
   const MST=5318639,MIND=34298391,PTW=7293697
@@ -1300,6 +1313,10 @@ test('Strona kart: zakryta karta AI ma w opcji tylko stronę i strefę, a przej�
   assert.equal(r.answered.id,hidden.id)
   const entry=r.log.find(e=>e.rival&&e.label.startsWith('Wybierz · zakryta karta rywala'))
   assert.deepEqual([entry.label,entry.note,entry.codes],['Wybierz · zakryta karta rywala · z pola rywala (S/T 2)',null,[]])
-  const seen=JSON.stringify([r.pick,entry])
+  // Oznaczenia w oknie wyboru (plakietka, sekcje) też pochodzą tylko ze strony i strefy.
+  assert.deepEqual([sideTag(hidden),sideTag(taken)],['rywal','przejęta · karta rywala'])
+  const groups=sideGroups(r.pick.options)
+  assert.deepEqual(groups.map(g=>g.title).slice(0,2),['Twoje karty','Karty rywala'])
+  const seen=JSON.stringify([r.pick,entry,groups,r.pick.options.map(sideTag)])
   assert.ok(!seen.includes(String(MIND))&&!seen.includes(card(MIND).name))
 })

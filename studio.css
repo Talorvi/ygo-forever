@@ -591,3 +591,12 @@ button.on,nav button.on,#list button.on,button:not(.tile,.slot,.thumb):hover:not
  .edwork :is(.edsearch,.edcard){grid-column:1;grid-row:2}
 }
 @media(max-width:560px){.edrow{flex-wrap:wrap}.edsave button,.edtools button{flex:1 1 auto}}
+/* Strona kart w oknach wyboru: sekcje „Twoje karty” / „Karty rywala”, pasek w kolorze strony i plakietka z tekstem (drugi kanał obok koloru) */
+.sidegroup{display:grid;gap:6px}.decisionlist .sidegroup{gap:7px}.playing .manualopts .sidegroup{gap:0}
+.sidehead{display:flex;align-items:center;gap:8px;margin-top:6px;font:bold 11px/1.5 ui-monospace,monospace;letter-spacing:1.2px;text-transform:uppercase;color:var(--hi)}
+.sidehead::after{content:'';flex:1;border-top:1px solid var(--line)}
+.sidegroup:first-child>.sidehead{margin-top:0}.side-foe>.sidehead,.side-both>.sidehead{color:var(--l-cost)}.side-rest>.sidehead{color:var(--dim)}
+.manualopt:is(.side-foe,.side-both),.decisionoption:is(.side-foe,.side-both){box-shadow:inset 4px 0 0 var(--l-cost)}
+.manualopt>span{min-width:0}
+.sidetag{flex:none;margin-left:auto;padding:1px 7px;border:1px solid var(--l-cost);border-radius:6px;background:var(--p-cost);color:var(--fg);font-size:11px;line-height:1.5;white-space:nowrap}
+.side-taken .sidetag{border-style:dashed}

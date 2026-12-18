@@ -80,8 +80,9 @@ function duelDialog(work,g,options,answer,drop=null){
  const common=effects.length>1&&effects[0]&&effects.every(t=>t===effects[0])
  if(common)el(dialog,'p',effects[0],'decisioncommon')
  const list=el(dialog,'div',null,'decisionlist')
- for(const [i,o] of choices.entries()){
-   const b=button(list,'',()=>choose(o),'decisionoption')
+ sideList(list,choices,(box,o)=>{
+   const i=choices.indexOf(o)
+   const b=button(box,'',()=>choose(o),'decisionoption')
    if(o.codes.length)thumbs(b,o.codes.slice(0,4))
    const body=el(b,'span')
    const x=o.note?explainStep(o.label,o.note,trainCard,200):null
@@ -93,7 +94,8 @@ function duelDialog(work,g,options,answer,drop=null){
    const note=effects[i]||action?.[1]||((x?.text&&x.text!==caption&&o.note?.k!=='y')?x.text:'')
    if(!common&&note)el(body,'span',note,'decisioneffect')
    if(x?.detail.length)b.title=x.detail.join('\n')
- }
+   return b
+ })
  const foot=el(dialog,'div',null,'decisionfoot')
  if(pass){
    const b=button(foot,'Pas   ·   Spacja',()=>choose(pass),'pass')

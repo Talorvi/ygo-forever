@@ -586,7 +586,8 @@ function trainRow(parent,e,i){
    el(row,'span','negacja','chip').title=e.codes[1]?'Silnik zanegował to ogniwo w trakcie rozpatrywania wskazanej karty':'Silnik zanegował to ogniwo bez osobnego ogniwa negującego (np. efekt ciągły karty na polu)'
    return row
  }
- const x=explainStep(e.label,e.note,trainCard),line=el(row,'div',null,'action step'),text=el(line,'span')
+ // Przebieg czytamy z perspektywy gracza: w ruchach AI karta gracza to „Twoja”, a nie „rywala”.
+ const x=explainStep(e.label,e.note,trainCard,130,!e.rival),line=el(row,'div',null,'action step'),text=el(line,'span')
  const noted=e.note&&e.note.k!=='x'
  // Deklaracja nazwy przez AI jest jawna dla obu stron: wpis mówi wprost, co AI zadeklarowało.
  const said=!e.rival&&e.declared
@@ -713,9 +714,10 @@ function trainTable(){
        el(row,'span','Opcje wskazanej karty · '+list.length+' z '+s.options.length,'muted')
        button(row,'Pokaż wszystkie',()=>{work.querySelector('.duelmenu')?.remove();trainFocus=null;fill()},'plain')
      }
-     list.forEach((o,n)=>{
+     let n=0
+     sideList(opts,list,(box,o)=>{
        const i=s.options.indexOf(o)
-       const b=button(opts,'',()=>answer(o),'manualopt'+(n?'':' trainfocus'))
+       const b=button(box,'',()=>answer(o),'manualopt'+(n++?'':' trainfocus'))
        if(o.codes.length)thumbs(b,o.codes.slice(0,4))
        // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
        const twin=o.at&&!o.zone&&texts.filter(t=>t===texts[i]).length>1
@@ -724,6 +726,7 @@ function trainTable(){
        if(short)b.title=texts[i]
        const x=o.note?explainStep(o.label,o.note,trainCard,150):null
        if(x?.detail.length)b.title=x.detail.join('\n')
+       return b
      })
      if(focus)opts.querySelector('.manualopt')?.focus({preventScroll:true})
    }

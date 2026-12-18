@@ -593,6 +593,15 @@ button.on,nav button.on,#list button.on,button:not(.tile,.slot,.thumb):hover:not
  .edwork :is(.edsearch,.edcard){grid-column:1;grid-row:2}
 }
 @media(max-width:560px){.edrow{flex-wrap:wrap}.edsave button,.edtools button{flex:1 1 auto}}
+/* Strona kart w oknach wyboru: sekcje „Twoje karty” / „Karty rywala”, pasek w kolorze strony i plakietka z tekstem (drugi kanał obok koloru) */
+.sidegroup{display:grid;gap:6px}.decisionlist .sidegroup{gap:7px}.playing .manualopts .sidegroup{gap:0}
+.sidehead{display:flex;align-items:center;gap:8px;margin-top:6px;font:bold 11px/1.5 ui-monospace,monospace;letter-spacing:1.2px;text-transform:uppercase;color:var(--hi)}
+.sidehead::after{content:'';flex:1;border-top:1px solid var(--line)}
+.sidegroup:first-child>.sidehead{margin-top:0}.side-foe>.sidehead,.side-both>.sidehead{color:var(--l-cost)}.side-rest>.sidehead{color:var(--dim)}
+.manualopt:is(.side-foe,.side-both),.decisionoption:is(.side-foe,.side-both){box-shadow:inset 4px 0 0 var(--l-cost)}
+.manualopt>span{min-width:0}
+.sidetag{flex:none;margin-left:auto;padding:1px 7px;border:1px solid var(--l-cost);border-radius:6px;background:var(--p-cost);color:var(--fg);font-size:11px;line-height:1.5;white-space:nowrap}
+.side-taken .sidetag{border-style:dashed}
 </style></head>
 <body>
 <header>
@@ -4014,6 +4023,8 @@ function burnSource(text,type=0){
 // ids wybrane karty, z ich strefa, sd strona każdej z ids (1 kontroluje rywal | 2 właściciel inny niż kontroler; tylko gdy nie same zera),
 // mv [karta,skąd,dokąd,1 koszt|2 materiał,1 skąd u rywala|2 dokąd u rywala (piąty element tylko gdy niezerowy)], n liczba, f podpowiedź wyboru po liczbie, a odpowiedź, i opcja.
 const STEP_ZONE={1:['z talii','do talii'],2:['z ręki','do ręki'],4:['z pola','na pole'],8:['z pola','na pole'],16:['z cmentarza','na cmentarz'],32:['z wygnanych','do wygnanych'],64:['z Extra Decku','do Extra Decku'],128:['z materiałów Xyz','pod potwora Xyz']}
+// Strefy czytelnika, gdy decyduje jego rywal (ruch AI w Treningu czytany przez gracza).
+const STEP_ZONE_YOU={1:['z Twojej talii','do Twojej talii'],2:['z Twojej ręki','do Twojej ręki'],4:['z Twojego pola','na Twoje pole'],8:['z Twojego pola','na Twoje pole'],16:['z Twojego cmentarza','na Twój cmentarz'],32:['z Twoich wygnanych','do Twoich wygnanych'],64:['z Twojego Extra Decku','do Twojego Extra Decku'],128:['z Twoich materiałów Xyz','pod Twojego potwora Xyz']}
 // Podpowiedzi wyboru silnika (HINTMSG_* z constant.lua): czasownik i ewentualna strefa docelowa.
 const STEP_HINT={500:['Poświęć'],501:['Odrzuć'],502:['Zniszcz'],503:['Wygnaj'],504:['Wyślij',16],505:['Zwróć',2],506:['Dodaj',2],507:['Zwróć',1],508:['Przywołaj'],509:['Special Summon'],510:['Ustaw'],
  511:['Materiały Fusion'],512:['Materiały Synchro'],513:['Materiały Xyz'],514:['Wybierz odkrytą kartę'],515:['Wybierz zakrytą kartę'],518:['Wyposaż'],519:['Odłącz materiał Xyz'],520:['Przejmij kontrolę'],
@@ -4247,7 +4258,8 @@ function stepEffect(card,note){
 }
 function stepCut(s,max){return s.length>max?s.slice(0,max-1).replace(/\s+\S*$/,'')+'…':s}
 function stepBrief(b){return b.core.replace(/^You can /,'').replace(/(: )You can /,'$1')}
-function explainStep(label,note,lookup,max=130){
+// you: decyduje rywal czytelnika (ruch AI w Treningu), więc karty „rywala” z notatki to karty czytelnika: „z Twojego cmentarza”, „(Twoja)”.
+function explainStep(label,note,lookup,max=130,you=false){
  const out={label,text:label,parts:[label],why:'',detail:[],card:null,block:null,limited:!note}
  if(!note||!note.k||note.k==='x')return out
  const name=id=>lookup(id)?.name||'#'+id
@@ -4267,8 +4279,8 @@ function explainStep(label,note,lookup,max=130){
    const [c,l,d,link,phase,foe]=note.e
    const ef=phase===2?{block:null}:stepEffect(lookup(c),{k:'a',l,...(d>=0?{d}:{})})
    ctx={c,phase,ef}
-   out.why=(phase===2?'przywołanie ':phase===0?'aktywacja efektu ':'efekt ')+name(c)+(link>1?' (CL'+link+')':'')+(foe?' · rywal':'')
-   out.detail.push('W ramach: '+name(c)+(link?' (CL'+link+')':'')+' • '+STEP_PHASE[phase]+(foe?' • karta rywala':'')+'.')
+   out.why=(phase===2?'przywołanie ':phase===0?'aktywacja efektu ':'efekt ')+name(c)+(link>1?' (CL'+link+')':'')+(foe?you?' · Twoja karta':' · rywal':'')
+   out.detail.push('W ramach: '+name(c)+(link?' (CL'+link+')':'')+' • '+STEP_PHASE[phase]+(foe?you?' • Twoja karta':' • karta rywala':'')+'.')
    if(phase!==2)effectDetail(ef,name(c))
  }
  const k=note.k
@@ -4330,9 +4342,12 @@ function explainStep(label,note,lookup,max=130){
      const owned=x=>(x&1)!==(x&2?1:0)
      // Bez ruchu kart (cel efektu): stos, ręka i Extra Deck z podpowiedzi należą do właściciela karty.
      const destFoe=mv.length?mv.every(x=>(x[4]||0)&2):!!hint?.[1]&&!(hint[1]&12)&&sd.length>0&&sd.every(owned)
-     const srcWord=src&&from(src)?from(src)+(foe?' rywala':''):'',destWord=dest&&destFoe?dest+' rywala':dest
+     const destZone=+Object.keys(STEP_ZONE).find(z=>STEP_ZONE[z][1]===dest)
+     const srcWord=src&&from(src)?foe?you?STEP_ZONE_YOU[src][0]:from(src)+' rywala':from(src):'',destWord=dest&&destFoe?you?STEP_ZONE_YOU[destZone][1]:dest+' rywala':dest
      parts.push(join(verb,srcWord,destWord,cost?'jako koszt':'')+' · ')
-     const mark=x=>(x&1&&(mixed||!srcWord)?' (rywala)':'')+(x&2?(x&1?' (własna karta)':' (karta rywala)'):'')
+     // Z perspektywy czytelnika (you): karta rywala decydującego jest „Twoja”, a jego własna karta pod Twoją kontrolą to „przejęta karta rywala”.
+     const mark=you?x=>x===3?' (przejęta karta rywala)':(x&1&&(mixed||!srcWord)?' (Twoja)':'')+(x&2?' (Twoja karta)':'')
+       :x=>(x&1&&(mixed||!srcWord)?' (rywala)':'')+(x&2?(x&1?' (własna karta)':' (karta rywala)'):'')
      if(note.ids.length)note.ids.forEach((id,i)=>{if(i)parts.push(' + ');cardPart(id);const t=mark(sd[i]);if(t)parts.push(t)})
      else parts.push('pomiń')
      if(note.sum!=null)parts.push(' (suma poziomów '+note.sum+')')
@@ -6501,6 +6516,87 @@ function motionStage(box,plan,before,old,hooks,carry){
 }
 window.addEventListener('resize',()=>{motionStop();motionDrop()})
 
+// Strona i miejsce kart w oknach wyboru (Trening z AI, „Własne combo”). Moduł bez silnika, bez DOM i bez node:*.
+// Dane opisowe: nie zmieniają opcji, ich kolejności, etykiet z decisions.js ani odpowiedzi dla silnika (zapisane picks i linie bez zmian).
+const SIDE_PLACE={1:'Talia',2:'Ręka',16:'Cmentarz',32:'Wygnane',64:'Extra Deck'}
+const SIDE_FROM={1:'z talii',2:'z ręki',4:'z pola',8:'z pola',16:'z cmentarza',32:'z wygnanych',64:'z Extra Decku'}
+// Pytania silnika, w których gracz wybiera karty z listy albo aktywuje efekt karty z łańcucha.
+const SIDE_PROMPTS=new Set(['SELECT_CARD','SELECT_UNSELECT_CARD','SELECT_TRIBUTE','SELECT_SUM','SELECT_CHAIN'])
+const sidePrompt=type=>SIDE_PROMPTS.has(type)
+// Miejsce karty: „Cmentarz”, „Pole · M3”, „Pole · S/T 2”, „Pole · EMZ 1”.
+function sidePlace(location,sequence){
+ if(location&128)return 'Materiał Xyz'
+ if(location===4)return 'Pole · '+(sequence>4?'EMZ '+(sequence-4):'M'+(sequence+1))
+ if(location===8)return 'Pole · '+(sequence===5?'Field Spell':sequence>5?'Pendulum':'S/T '+(sequence+1))
+ return SIDE_PLACE[location]||'Strefa '+location
+}
+// Wpis karty opcji względem wybierającego gracza (me: numer strony w silniku). mine: kontroler to wybierający;
+// ownerMine: tylko gdy silnik podał właściciela innego niż kontroler (np. przejęty potwór). Bez kodu karty.
+function sideCard(c,me,owner){
+ const out={mine:c.controller===me,location:c.location,sequence:c.sequence,place:sidePlace(c.location,c.sequence)}
+ if((owner===0||owner===1)&&owner!==c.controller)out.ownerMine=owner===me
+ return out
+}
+// Właściciel karty z zapytania silnika (flagi CODE|OWNER). Pytamy tylko o pole: w stosach i w ręce karta leży u właściciela.
+function sideOwners(query){
+ const seen=new Map()
+ return c=>{
+   if(c.location!==4&&c.location!==8)return undefined
+   const k=c.controller+':'+c.location
+   if(!seen.has(k)){
+     let list=[]
+     try{list=query(c.controller,c.location,0x40001)||[]}catch{}
+     seen.set(k,list)
+   }
+   return seen.get(k)[c.sequence]?.owner
+ }
+}
+// Pola opcji: sides (wpis każdej karty) i mine, gdy wszystkie karty leżą po jednej stronie.
+function sideFields(sides){
+ if(!sides?.length)return {}
+ const all=sides.every(s=>s.mine),none=sides.every(s=>!s.mine)
+ return {...(all||none?{mine:all}:{}),sides}
+}
+const sideWhere=s=>(SIDE_FROM[s.location]||'z '+s.place.toLowerCase())+' rywala'+(s.location===4||s.location===8?' ('+s.place.slice(7)+')':'')
+const sideOwn=s=>s.ownerMine===false?'karta rywala pod Twoją kontrolą':s.ownerMine===true?'Twoja karta u rywala':''
+// Dopisek do etykiety opcji, gdy któraś karta nie jest w pełni karty wybierającego; pusty dla samych własnych kart.
+// names[i]: nazwa karty i do listy przy zestawie z kart obu stron (zakryta karta: „zakryta karta”).
+function sideSuffix(sides,names=[]){
+ if(!sides?.length||sides.every(s=>s.mine&&s.ownerMine==null))return ''
+ const own=[...new Set(sides.map(sideOwn).filter(Boolean))]
+ if(sides.every(s=>!s.mine)){
+   const where=[...new Set(sides.map(sideWhere))]
+   return ' · '+(where.length===1?where[0]:'karty rywala')+own.map(x=>' · '+x).join('')
+ }
+ const foe=sides.flatMap((s,i)=>s.mine?[]:[names[i]||s.place])
+ return (foe.length?' · rywala: '+foe.join(', '):'')+own.map(x=>' · '+x).join('')
+}
+
+// Wygląd okien wyboru (strona UI; tylko pola mine i sides, nigdy kod ani nazwa karty, więc zakryta karta rywala nic nie ujawnia).
+// Strona opcji: 'mine' same karty wybierającego, 'foe' same karty rywala, 'both' zestaw z obu stron, null opcja bez kart.
+function sideOf(o){
+ if(o?.mine===true)return 'mine'
+ if(o?.mine===false)return 'foe'
+ return o?.sides?.length?'both':null
+}
+// Tekst plakietki (drugi kanał obok koloru); pusty dla samych własnych kart u siebie.
+function sideTag(o){
+ const side=sideOf(o),sides=o?.sides||[]
+ if(!side)return ''
+ const taken=sides.some(s=>s.mine&&s.ownerMine===false),lent=sides.some(s=>!s.mine&&s.ownerMine===true)
+ const own=[taken?'przejęta · karta rywala':'',lent?'Twoja karta u rywala':''].filter(Boolean)
+ if(side==='mine')return own.join(' · ')
+ return [side==='foe'?'rywal':'Twoje + rywala',...own].join(' · ')
+}
+const SIDE_GROUPS=[['mine','Twoje karty'],['foe','Karty rywala'],['both','Karty obu stron'],[null,'Pozostałe']]
+// Sekcje listy opcji, gdy wybór obejmuje karty obu stron: te same obiekty opcji, w każdej sekcji w pierwotnej kolejności.
+// Jedna sekcja bez tytułu, gdy wszystkie karty leżą po jednej stronie. Odpowiedź (id, index) zostaje przy opcji.
+function sideGroups(list){
+ const keys=list.map(sideOf)
+ if(new Set(keys.filter(Boolean)).size<2)return [{key:null,title:'',items:list.slice()}]
+ return SIDE_GROUPS.map(([key,title])=>({key,title,items:list.filter((o,i)=>keys[i]===key)})).filter(g=>g.items.length)
+}
+
 // Widok: obrazki kart, panel karty z PSCT, endboardy. Korzysta z el/button/select ze studio-app.js.
 // ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.
 const art={small:new Set(),full:new Set(),dir:'',source:null}
@@ -6695,6 +6791,26 @@ function thumbs(parent,ids,cls){
  const row=el(parent,'span',null,'thumbs'+(cls?' '+cls:''))
  for(const id of ids)thumb(row,id)
  return row
+}
+// Lista opcji wyboru kart: przy kartach obu stron sekcje „Twoje karty” / „Karty rywala” (card-side.js sideGroups).
+// Kolejność na ekranie może się zmienić, ale każda opcja wysyła swoją odpowiedź; render(box,o) zwraca przycisk opcji.
+function sideList(parent,list,render){
+ for(const g of sideGroups(list)){
+   let box=parent
+   if(g.title){
+     box=el(parent,'div',null,'sidegroup side-'+(g.key||'rest'))
+     box.setAttribute('role','group');box.setAttribute('aria-label',g.title)
+     el(box,'div',g.title+' · '+g.items.length,'sidehead').setAttribute('aria-hidden','true')
+   }
+   for(const o of g.items)sideMark(render(box,o),o)
+ }
+}
+// Oznaczenie przycisku opcji: ramka w kolorze strony i plakietka z tekstem („rywal”, „przejęta · karta rywala”), bez kodów kart.
+function sideMark(b,o){
+ const side=sideOf(o),tag=sideTag(o)
+ if(side==='foe'||side==='both')b.classList.add('side-'+side)
+ if(o.sides?.some(s=>s.ownerMine!=null))b.classList.add('side-taken')
+ if(tag)el(b,'span',tag,'sidetag')
 }
 // Pole w miniaturze: rząd potworów i rząd S/T. progress: wynik boardProgress albo nic.
 function miniBoard(parent,frame,progress){
@@ -7812,16 +7928,17 @@ function ownEditor(){
      el(row,'span','Opcje wskazanej karty · '+list.length+' z '+all.length,'muted')
      button(row,'Pokaż wszystkie',()=>{ownFocus=null;fill()},'plain')
    }
-   for(const o of list){
+   sideList(opts,list,(box,o)=>{
      const i=all.indexOf(o),x=stepInfo(o.label,o.note,150)
-     const b=button(opts,'',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index]),'manualopt')
+     const b=button(box,'',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index]),'manualopt')
      const ids=o.cards.length?o.cards.map(c=>c[0]):o.note?.ids||(o.note?.c?[o.note.c]:[])
      if(ids.length)thumbs(b,ids.slice(0,4))
      // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
      const twin=texts.filter(t=>t===texts[i]).length>1&&o.cards.length===1
      el(b,'span',texts[i]+(twin?' · '+(OWN_ZONE[o.cards[0][1]]||'strefa')+' nr '+(o.cards[0][2]+1):''))
      if(x.detail.length)b.title=x.detail.join('\n')
-   }
+     return b
+   })
    if(focus)opts.querySelector('.manualopt')?.focus()
  }
  fill()
@@ -8962,8 +9079,9 @@ function duelDialog(work,g,options,answer,drop=null){
  const common=effects.length>1&&effects[0]&&effects.every(t=>t===effects[0])
  if(common)el(dialog,'p',effects[0],'decisioncommon')
  const list=el(dialog,'div',null,'decisionlist')
- for(const [i,o] of choices.entries()){
-   const b=button(list,'',()=>choose(o),'decisionoption')
+ sideList(list,choices,(box,o)=>{
+   const i=choices.indexOf(o)
+   const b=button(box,'',()=>choose(o),'decisionoption')
    if(o.codes.length)thumbs(b,o.codes.slice(0,4))
    const body=el(b,'span')
    const x=o.note?explainStep(o.label,o.note,trainCard,200):null
@@ -8975,7 +9093,8 @@ function duelDialog(work,g,options,answer,drop=null){
    const note=effects[i]||action?.[1]||((x?.text&&x.text!==caption&&o.note?.k!=='y')?x.text:'')
    if(!common&&note)el(body,'span',note,'decisioneffect')
    if(x?.detail.length)b.title=x.detail.join('\n')
- }
+   return b
+ })
  const foot=el(dialog,'div',null,'decisionfoot')
  if(pass){
    const b=button(foot,'Pas   ·   Spacja',()=>choose(pass),'pass')
@@ -9743,7 +9862,8 @@ function trainRow(parent,e,i){
    el(row,'span','negacja','chip').title=e.codes[1]?'Silnik zanegował to ogniwo w trakcie rozpatrywania wskazanej karty':'Silnik zanegował to ogniwo bez osobnego ogniwa negującego (np. efekt ciągły karty na polu)'
    return row
  }
- const x=explainStep(e.label,e.note,trainCard),line=el(row,'div',null,'action step'),text=el(line,'span')
+ // Przebieg czytamy z perspektywy gracza: w ruchach AI karta gracza to „Twoja”, a nie „rywala”.
+ const x=explainStep(e.label,e.note,trainCard,130,!e.rival),line=el(row,'div',null,'action step'),text=el(line,'span')
  const noted=e.note&&e.note.k!=='x'
  // Deklaracja nazwy przez AI jest jawna dla obu stron: wpis mówi wprost, co AI zadeklarowało.
  const said=!e.rival&&e.declared
@@ -9870,9 +9990,10 @@ function trainTable(){
        el(row,'span','Opcje wskazanej karty · '+list.length+' z '+s.options.length,'muted')
        button(row,'Pokaż wszystkie',()=>{work.querySelector('.duelmenu')?.remove();trainFocus=null;fill()},'plain')
      }
-     list.forEach((o,n)=>{
+     let n=0
+     sideList(opts,list,(box,o)=>{
        const i=s.options.indexOf(o)
-       const b=button(opts,'',()=>answer(o),'manualopt'+(n?'':' trainfocus'))
+       const b=button(box,'',()=>answer(o),'manualopt'+(n++?'':' trainfocus'))
        if(o.codes.length)thumbs(b,o.codes.slice(0,4))
        // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
        const twin=o.at&&!o.zone&&texts.filter(t=>t===texts[i]).length>1
@@ -9881,6 +10002,7 @@ function trainTable(){
        if(short)b.title=texts[i]
        const x=o.note?explainStep(o.label,o.note,trainCard,150):null
        if(x?.detail.length)b.title=x.detail.join('\n')
+       return b
      })
      if(focus)opts.querySelector('.manualopt')?.focus({preventScroll:true})
    }
