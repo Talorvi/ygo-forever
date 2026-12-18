@@ -1,0 +1,301 @@
+{
+ "app": "TCG Explorer",
+ "kind": "lines",
+ "version": 2,
+ "deck": {
+  "title": "Skull Servant",
+  "main": [32274490,32274490,36021814,36021814,36021814,6128460,6128460,6128460,19093698,19093698,19093698,57473560,57473560,57473560,22970795,22970795,22970795,40991587,40991587,90243945,62098216,42141493,42141493,42141493,39848658,24299458,24299458,24299458,2263869,2263869,2263869,66236707,66236707,66236707,48130397,48130397,14532163,14532163,2295440,81439173],
+  "extra": [93672138,26847978,72860663,37129797,91420202,94259633,60303245,41209827,69946549,80532587,45445571,54757758,11765832,93125329,9940036]
+ },
+ "lines": [
+  {
+   "key": "19093698_m44-1h4i62w",
+   "name": "Moissa Wight → Vampire Sucker i King",
+   "origin": "manual",
+   "opening": [19093698],
+   "picks": [0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,4,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],
+   "moves": [
+    "Normal Summon · Moissa Wight",
+    "Moissa Wight · Tak",
+    "Wybierz · Wightbaking",
+    "Normal Summon · Wightbaking",
+    "Special Summon · Vampire Sucker",
+    "Wybierz · Moissa Wight",
+    "Wybierz · Wightbaking",
+    "Wightbaking · Tak",
+    "Wybierz · Wightlord",
+    "Wybierz · Wightprince",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Aktywuj · Wightprince",
+    "Wybierz · The Lady in Wight + Skull Servant",
+    "Wybierz · King of the Skull Servants"
+   ],
+   "cards": [19093698,6128460,37129797,22970795,57473560,32274490,40991587,36021814],
+   "field": {
+    "monsters": [36021814,37129797],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wykorzystaj dodatkowy Normal Summon przed użyciem Moissy do Link Summon. W tej talii dobierz Wightlord zamiast Wightmare. • https://archetypesnexus.com/pages/skull%20servant%20deck%20analysis"
+    ]
+   ]
+  },
+  {
+   "key": "81439173_m27-152tnh7",
+   "name": "Foolish Burial → Wightbaking i King",
+   "origin": "manual",
+   "opening": [81439173],
+   "picks": [0,0,0,0,16,0,0,0,2,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0],
+   "moves": [
+    "Aktywuj · Foolish Burial",
+    "Wybierz · Wightbaking",
+    "Wightbaking · Tak",
+    "Wybierz · Wightlord",
+    "Wybierz · Wightprince",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Aktywuj · Wightprince",
+    "Wybierz · Skull Servant + The Lady in Wight",
+    "Wybierz · King of the Skull Servants"
+   ],
+   "cards": [81439173,22970795,6128460,57473560,40991587,32274490,36021814],
+   "field": {
+    "monsters": [36021814],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wyślij Wightbaking, odrzuć Wightprince i zostaw Wightlord na ręce. Nie zużywasz Normal Summon. • https://ygoprodeck.com/deck/skull-servants-252856"
+    ]
+   ]
+  },
+  {
+   "key": "6128460_m33-1p9tdhs",
+   "name": "Wightbaking → Almiraj i King",
+   "origin": "manual",
+   "opening": [6128460],
+   "picks": [0,0,0,0,0,0,1,0,0,0,0,0,0,0,3,3,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1,0],
+   "moves": [
+    "Normal Summon · Wightbaking",
+    "Special Summon · Salamangreat Almiraj",
+    "Wybierz · Wightbaking",
+    "Wightbaking · Tak",
+    "Wybierz · Wightlord",
+    "Wybierz · Wightprince",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Aktywuj · Wightprince",
+    "Wybierz · The Lady in Wight + Skull Servant",
+    "Wybierz · King of the Skull Servants"
+   ],
+   "cards": [6128460,60303245,22970795,57473560,32274490,40991587,36021814],
+   "field": {
+    "monsters": [36021814,60303245],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wyślij Wightbaking przez Link Summon. Zachowaj Wightlord na dalszą grę. • https://ygoprodeck.com/deck/skull-servants-252856"
+    ]
+   ]
+  },
+  {
+   "key": "19093698-39848658_m75-1x1r729",
+   "name": "Moissa + Reanimator → dwa Kingi i Vampire Sucker",
+   "origin": "manual",
+   "opening": [19093698,39848658],
+   "picks": [1,0,0,0,0,0,0,9,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,6,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,3,0],
+   "end": 73,
+   "endMove": 27,
+   "moves": [
+    "Normal Summon · Moissa Wight",
+    "Moissa Wight · Tak",
+    "Wybierz · Wightbaking",
+    "Normal Summon · Wightbaking",
+    "Special Summon · Vampire Sucker",
+    "Wybierz · Moissa Wight",
+    "Wybierz · Wightbaking",
+    "Wightbaking · Tak",
+    "Wybierz · Wightlord",
+    "Wybierz · Wightprince",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Aktywuj · Wight Reanimator",
+    "Aktywuj · Wight Reanimator",
+    "Wybierz · Skull Servant",
+    "Wybierz · Wightprince",
+    "Dołącz do łańcucha · Wightprince",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Aktywuj · Wightprince",
+    "Wybierz · The Lady in Wight + Skull Servant",
+    "Wybierz · King of the Skull Servants",
+    "Aktywuj · Wightprince",
+    "Wybierz · The Lady in Wight + Wightbaking",
+    "Wybierz · King of the Skull Servants"
+   ],
+   "cards": [19093698,39848658,6128460,37129797,22970795,57473560,40991587,32274490,42141493,36021814],
+   "field": {
+    "monsters": [32274490,36021814,36021814,37129797],
+    "spells": [39848658]
+   },
+   "remarks": [
+    [
+     0,
+     "Rozwinięcie linii z Moissą. Wyślij drugiego Wightprince przez Reanimator. Przywołaj obu Kingów i zachowaj Wightlord. Dobór z Sucker zależy od talii. • https://archetypesnexus.com/pages/Skull%20Servant%20Deck%20Analysis.html"
+    ]
+   ]
+  },
+  {
+   "key": "6128460-2295440_m70-lynk0i",
+   "name": "One for One + Wightbaking → dwa Kingi i Vampire Sucker",
+   "origin": "manual",
+   "opening": [6128460,2295440],
+   "picks": [0,0,0,0,0,11,0,0,0,0,0,6,1,1,0,0,0,0,0,0,0,1,0,0,0,0,0,0,6,0,0,1,0,0,0,0,0,1,3,0,0,0,0,0,0,0,0,0,0,0,0,3,2,1,0,0,0,0,0,0,11,0,0,0,0,0,0,0,3,0],
+   "end": 68,
+   "endMove": 26,
+   "moves": [
+    "Aktywuj · One for One",
+    "Wybierz · Wightbaking",
+    "Wybierz · King of the Skull Servants",
+    "Wightbaking · Tak",
+    "Wybierz · Moissa Wight",
+    "Wybierz · Wightprince",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Normal Summon · Moissa Wight",
+    "Moissa Wight · Tak",
+    "Wybierz · Wight Reanimator",
+    "Aktywuj · Wight Reanimator",
+    "Aktywuj · Wight Reanimator",
+    "Wybierz · Wightbaking",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Special Summon · Vampire Sucker",
+    "Wybierz · Wightbaking",
+    "Wybierz · Moissa Wight",
+    "Aktywuj · Wightprince",
+    "Wybierz · The Lady in Wight + Skull Servant",
+    "Wybierz · King of the Skull Servants"
+   ],
+   "cards": [6128460,2295440,36021814,19093698,57473560,32274490,40991587,39848658,37129797],
+   "field": {
+    "monsters": [36021814,36021814,37129797],
+    "spells": [39848658]
+   },
+   "remarks": [
+    [
+     0,
+     "Wariant z Reanimatorem. Odrzuć Wightbaking za pierwszego Kinga. Wyszukaj Moissę i księcia, aby przywołać drugiego Kinga. • https://ygoprodeck.com/deck/skull-servant-rollback-554592"
+    ]
+   ]
+  },
+  {
+   "key": "39848658-81439173_m72-j4j9q9",
+   "name": "Foolish Burial + Reanimator → dwa Kingi i Vampire Sucker",
+   "origin": "manual",
+   "opening": [39848658,81439173],
+   "picks": [1,0,0,0,16,0,0,0,3,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,2,3,0,0,6,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,3,0,0,0,0,0,0,0,0,11,0,0,0,0,0,0,0,0,5,0,0,0,0,0,0,0,3,0],
+   "end": 70,
+   "endMove": 26,
+   "moves": [
+    "Aktywuj · Foolish Burial",
+    "Wybierz · Wightbaking",
+    "Wightbaking · Tak",
+    "Wybierz · Wightlord",
+    "Wybierz · Wightprince",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Aktywuj · Wight Reanimator",
+    "Aktywuj · Wight Reanimator",
+    "Wybierz · Wightbaking",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Normal Summon · Wightlord",
+    "Special Summon · Vampire Sucker",
+    "Wybierz · Wightbaking",
+    "Wybierz · Wightlord",
+    "Aktywuj · Wightprince",
+    "Wybierz · Skull Servant + The Lady in Wight",
+    "Wybierz · King of the Skull Servants",
+    "Aktywuj · Wightprince",
+    "Wybierz · Skull Servant + The Lady in Wight",
+    "Wybierz · King of the Skull Servants"
+   ],
+   "cards": [39848658,81439173,22970795,6128460,57473560,40991587,32274490,37129797,36021814],
+   "field": {
+    "monsters": [36021814,36021814,37129797],
+    "spells": [39848658]
+   },
+   "remarks": [
+    [
+     0,
+     "Rozwinięcie przez Reanimator. Wyślij Wightbaking, odrzuć Wightprince. Wykorzystaj Normal Summon na Wightlord i zachowaj dwa zestawy kosztów dla Kingów. • https://ygoprodeck.com/deck/skull-servants-252856"
+    ]
+   ]
+  },
+  {
+   "key": "90243945-39848658_m61-1tpma9i",
+   "name": "Wightprincess + Reanimator → dwa Kingi i Vampire Sucker",
+   "origin": "manual",
+   "opening": [90243945,39848658],
+   "picks": [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,6,0,0,0,0,1,0,0,1,0,3,1,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0],
+   "moves": [
+    "Normal Summon · Wightprincess",
+    "Wightprincess · Tak",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Aktywuj · Wight Reanimator",
+    "Aktywuj · Wight Reanimator",
+    "Wybierz · Skull Servant",
+    "Wybierz · Wightprince",
+    "Wightprince · Tak",
+    "Wybierz · Skull Servant",
+    "Wybierz · The Lady in Wight",
+    "Special Summon · Vampire Sucker",
+    "Wybierz · Skull Servant",
+    "Wybierz · Wightprincess",
+    "Aktywuj · Wightprince",
+    "Wybierz · Skull Servant + The Lady in Wight",
+    "Wybierz · King of the Skull Servants",
+    "Aktywuj · Wightprince",
+    "Wybierz · Skull Servant + The Lady in Wight",
+    "Wybierz · King of the Skull Servants"
+   ],
+   "cards": [90243945,39848658,57473560,40991587,32274490,37129797,36021814],
+   "field": {
+    "monsters": [36021814,36021814,37129797],
+    "spells": [39848658]
+   },
+   "remarks": [
+    [
+     0,
+     "Adaptacja z Wightprincess. Przywróć Skull Servant, wysyłając drugiego Wightprince. Użyj obu efektów z cmentarza po Link Summon. • https://archetypesnexus.com/pages/Skull%20Servant%20Deck%20Analysis.html"
+    ]
+   ]
+  }
+ ]
+}

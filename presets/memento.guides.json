@@ -1,0 +1,175 @@
+{
+ "app": "TCG Explorer",
+ "kind": "lines",
+ "version": 2,
+ "deck": {
+  "title": "Memento",
+  "main": [18165869,18165869,18165869,54550967,54550967,54550967,81677154,81677154,81677154,23288411,23288411,52918032,52918032,17943271,17943271,81945676,81945676,50042011,50042011,55272555,54207171,14558127,14558127,14558127,43338320,43338320,43338320,66518509,66518509,66518509,80722024,80722024,80722024,16227633,43215738,43215738,79600447,10045474,10045474,10045474],
+  "extra": [14529511,14529511,14529511,19181420,19181420,19181420,86066372,8264361,29301450,29301450,65741786,46935289,41999284,94259633,94259633]
+ },
+ "lines": [
+  {
+   "key": "18165869_m148-1p5s38f",
+   "name": "Dark Blade → I:P, Combined Creation i Cranium Burst",
+   "origin": "manual",
+   "opening": [18165869],
+   "picks": [0,0,0,0,0,0,0,0,0,0,8,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,1,1,4,3,0,0,0,0,0,0,2,0,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0,1,8,1,0,0,0,0,0,0,5,2,0,0,0,0,0,0,1,6,0,0,5,0,0,0,0,0,0,0,0,0,1,6,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,2,14,18,1,0,1,0,0,3,0,0,0,0,3,1,1,0,0,0,0,0,3,1,0,1,1,1,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0],
+   "end": 138,
+   "endMove": 52,
+   "moves": [
+    "Normal Summon · Mementotlan Dark Blade",
+    "Aktywuj · Mementotlan Dark Blade",
+    "Wybierz · Mementotlan Dark Blade",
+    "Wybierz · Mementotlan Angwitch",
+    "Mementotlan Angwitch · Tak",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Aktywuj · Mementotlan Tatsunootoshigo",
+    "Aktywuj · Mementotlan Tatsunootoshigo",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Wybierz · Mementotlan Mace",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Ghattic",
+    "Mementotlan Ghattic · Tak",
+    "Mementotlan Ghattic · Tak",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Aktywuj · Mementotlan Angwitch",
+    "Wybierz · Mementotlan Mace",
+    "Wybierz · Mementotlan Ghattic",
+    "Aktywuj · Mementotlan Mace",
+    "Wybierz · Mementotlan Mace",
+    "Wybierz · Mementotlan Fusion",
+    "Aktywuj · Mementotlan Fusion",
+    "Wybierz · Mementotlan Twin Dragon",
+    "Wybierz · Mementotlan Dark Blade",
+    "Wybierz · Mementotlan Mace",
+    "Mementotlan Twin Dragon · Tak",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Wybierz · Mementotlan-Horned Dragon",
+    "Wybierz · Mementotlan Mace",
+    "Special Summon · Mementotlan-Horned Dragon",
+    "Aktywuj · Mementotlan Fusion",
+    "Wybierz · Mementotlan Twin Dragon",
+    "Wybierz · Mementomictlan",
+    "Mementotlan Twin Dragon · Tak",
+    "Wybierz · Mementotlan Goblin",
+    "Aktywuj · Mementomictlan",
+    "Aktywuj · Mementotlan Goblin",
+    "Wybierz · Mementotlan-Horned Dragon",
+    "Wybierz · Mementoal Tecuhtlica - Combined Creation",
+    "Wybierz · Mementotlan Cranium Burst",
+    "Dołącz do łańcucha · Mementomictlan",
+    "Wybierz · Mementotlan-Horned Dragon",
+    "Wybierz · Mementotlan Ghattic",
+    "Special Summon · I:P Masquerena",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Ghattic",
+    "Special Summon · Mementoal Tecuhtlica - Combined Creation",
+    "Wybierz · Mementotlan Ghattic",
+    "Wybierz · Mementotlan Mace",
+    "Wybierz · Mementotlan-Horned Dragon",
+    "Wybierz · Mementotlan Twin Dragon",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Mementomictlan · Tak",
+    "Wybierz · Mementotlan Cranium Burst"
+   ],
+   "cards": [18165869,54550967,81677154,52918032,81945676,17943271,66518509,19181420,55272555,43338320,23288411,79600447,65741786],
+   "field": {
+    "monsters": [23288411,54550967,65741786],
+    "spells": [43338320,79600447]
+   },
+   "remarks": [
+    [
+     0,
+     "Dłuższy wariant. Zachowaj Mementomictlan do End Phase, żeby ustawić pułapkę z cmentarza. • https://yugipedia.com/wiki/Mementotlan"
+    ]
+   ]
+  },
+  {
+   "key": "54550967_m55-rvdybw",
+   "name": "Angwitch → Combined Creation",
+   "origin": "manual",
+   "opening": [54550967],
+   "picks": [0,0,0,0,0,0,0,12,0,0,0,0,0,0,0,0,0,0,0,0,1,1,2,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,22,15,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+   "moves": [
+    "Normal Summon · Mementotlan Angwitch",
+    "Mementotlan Angwitch · Tak",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Aktywuj · Mementotlan Tatsunootoshigo",
+    "Aktywuj · Mementotlan Tatsunootoshigo",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Wybierz · Mementotlan Mace",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Angwitch",
+    "Aktywuj · Mementotlan Angwitch",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Angwitch",
+    "Aktywuj · Mementotlan Goblin",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan-Horned Dragon",
+    "Wybierz · Mementoal Tecuhtlica - Combined Creation",
+    "Special Summon · Mementoal Tecuhtlica - Combined Creation",
+    "Wybierz · Mementotlan-Horned Dragon",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Angwitch",
+    "Wybierz · Mementotlan Mace",
+    "Wybierz · Mementotlan Tatsunootoshigo"
+   ],
+   "cards": [54550967,81677154,81945676,17943271,23288411,55272555],
+   "field": {
+    "monsters": [23288411],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wariant podstawowy. Zniszcz Tatsunootoshigo, żeby przygotować pięć różnych nazw Memento. • https://yugipedia.com/wiki/Mementotlan"
+    ]
+   ]
+  },
+  {
+   "key": "18165869_m64-4oyayl",
+   "name": "Dark Blade → Combined Creation",
+   "origin": "manual",
+   "opening": [18165869],
+   "picks": [0,0,0,0,0,0,0,0,0,0,8,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,1,1,4,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9,7,0,0,0,5,0,0,0,0,0,0,0,0,0,0],
+   "moves": [
+    "Normal Summon · Mementotlan Dark Blade",
+    "Aktywuj · Mementotlan Dark Blade",
+    "Wybierz · Mementotlan Dark Blade",
+    "Wybierz · Mementotlan Angwitch",
+    "Mementotlan Angwitch · Tak",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Aktywuj · Mementotlan Tatsunootoshigo",
+    "Aktywuj · Mementotlan Tatsunootoshigo",
+    "Wybierz · Mementotlan Tatsunootoshigo",
+    "Wybierz · Mementotlan Mace",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Angwitch",
+    "Aktywuj · Mementotlan Angwitch",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Angwitch",
+    "Aktywuj · Mementotlan Goblin",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Cranium Burst",
+    "Wybierz · Mementoal Tecuhtlica - Combined Creation",
+    "Special Summon · Mementoal Tecuhtlica - Combined Creation",
+    "Wybierz · Mementotlan Dark Blade",
+    "Wybierz · Mementotlan Goblin",
+    "Wybierz · Mementotlan Angwitch",
+    "Wybierz · Mementotlan Mace",
+    "Wybierz · Mementotlan Tatsunootoshigo"
+   ],
+   "cards": [18165869,54550967,81677154,81945676,17943271,23288411,79600447],
+   "field": {
+    "monsters": [23288411],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Przywołaj Angwitch z talii. Zostaw Cranium Burst w cmentarzu. • https://yugipedia.com/wiki/Mementotlan"
+    ]
+   ]
+  }
+ ]
+}

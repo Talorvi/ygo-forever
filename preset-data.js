@@ -78,6 +78,20 @@ export function presetMerge(target,{lines=[],coverage=[],cards={}}){
  for(const r of coverage)if(!opened.has(r.opening.join())){opened.add(r.opening.join());target.coverage.push(r);openings++}
  return {added,skipped,openings}
 }
+// Pakiet poradników jest na końcu listy własnych combo. Jednorazowe uzupełnienie
+// starej biblioteki nie przywraca wcześniej usuniętych linii z innych pakietów.
+export const GUIDE_VERSION=2
+// Liczba poradników obecnych w pierwszej paczce. Kolejne linie dopisujemy na końcu.
+const firstGuides={memento:3,'toon-ftk':7,branded:3,unchained:3,'cyber-dragon':2,'skull-servant':3,toon:2,'ars-magna':2}
+export function presetAddGuides(d,pkg){
+ if(!pkg?.guideCount||d.edited||d.guideVersion>=GUIDE_VERSION||d.preset!==pkg.expected.id)return false
+ const file=pkg.lines
+ if(!presetStatus(file,pkg.expected).ok||!sameDeck(d.deck,file.deck)||!(file.own?.length>=pkg.guideCount))return false
+ const previous=d.guideVersion===1?(firstGuides[d.preset]||0):0
+ presetMerge(d,{lines:file.own.slice(-pkg.guideCount).slice(previous).map(unpackLine),cards:file.cards})
+ d.guideVersion=GUIDE_VERSION
+ return true
+}
 // Ta sama talia: identyczne listy Main, Extra i Side (z kolejnością; od niej zależą ręce i ziarno solvera).
 export function sameDeck(a,b){
  const eq=(x,y)=>Array.isArray(x)&&Array.isArray(y)&&x.length===y.length&&x.every((v,i)=>v===y[i])

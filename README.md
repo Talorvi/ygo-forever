@@ -177,14 +177,20 @@ Część talii jest wbudowana w aplikację razem z gotowymi liniami solvera i w�
 
 | Talia | Plik | Styl | Zalecana metoda | Własne combo | Linie solvera |
 |---|---|---|---|---|---|
-| Memento | `memento.ydk` | combo | 1.3 • pogłębianie | 10 (`memento-combos.json`) | 33 |
-| Toon FTK | `toon-ftk.ydk` | FTK | 1.3 • FTK / obrażenia | 1 (`toon-ftk-8000.json`) | 77 |
-| Branded | `branded.ydk` | combo | 1.3 • do końca tury | — | 83 |
-| Unchained | `unchained.ydk` | gra w turze rywala | 1.3 • przez turę rywala (Ancient Rules) | — | 60 |
-| Cyber Dragon | `cyber-dragon.ydk` | OTK jako drugi | 1.3 • OTK jako drugi (1 potwór) | — | 81 |
-| Skull Servant | `skull-servant.ydk` | OTK jako drugi | 1.3 • OTK jako drugi (1 potwór) | — | 79 |
-| Toon Tri-Brigade | `toon.ydk` | combo / kontrola | 1.3 • pogłębianie | — | 78 |
-| Ars Magna | `ars-magna.ydk` | combo | 1.3 • pogłębianie | — | 75 |
+| Memento | `memento.ydk` | combo | 1.3 • pogłębianie | 13 | 33 |
+| Toon FTK | `toon-ftk.ydk` | FTK | 1.3 • FTK / obrażenia | 11 | 77 |
+| Branded | `branded.ydk` | combo | 1.3 • do końca tury | 7 | 83 |
+| Unchained | `unchained.ydk` | gra w turze rywala | 1.3 • przez turę rywala (Ancient Rules) | 6 | 60 |
+| Cyber Dragon | `cyber-dragon.ydk` | OTK jako drugi | 1.3 • OTK jako drugi (1 potwór) | 6 | 81 |
+| Skull Servant | `skull-servant.ydk` | OTK jako drugi | 1.3 • OTK jako drugi (1 potwór) | 7 | 79 |
+| Toon Tri-Brigade | `toon.ydk` | combo / kontrola | 1.3 • pogłębianie | 8 | 78 |
+| Ars Magna | `ars-magna.ydk` | combo | 1.3 • pogłębianie | 5 | 75 |
+
+**Combo z poradników** znajdziesz po wybraniu talii i filtra „Własne”. Pierwszy krok zawiera wskazówkę i adres źródła. W 52 liniach z plików `presets/*.guides.json` kolejność ruchów ustalono ręcznie na podstawie poradników i dopasowano do kart w poszczególnych taliach. Silnik sprawdził zapisane decyzje. Starsze pakiety `memento-combos.json` i `toon-ftk-8000.json` nadal są dołączane. Przy pierwszym otwarciu programu zapisane talie wbudowane z identyczną listą kart otrzymują brakujące poradniki. Kopie z edytora pozostają bez zmian.
+
+Dziewięć wariantów z [poradnika Toon FTK](https://www.ygocombo.com/guides/toon-ftk/) daje 8000 obrażeń przy braku przerwań. Trzy z nich różnią się kosztem One for One. Sam Funny Dark Rabbit w zapisanym wariancie daje 5000. Pozostałe talie obejmują zarówno pełne pola, jak i krótsze sekwencje, które można kontynuować zależnie od ręki. Źródła obejmują m.in. [Mementotlan](https://yugipedia.com/wiki/Mementotlan), [Cyber Dragons](https://yugipedia.com/wiki/Cyber_Dragons), [Skull Servants](https://ygoprodeck.com/deck/skull-servants-252856) oraz ćwiczenia YGO Lab dla [Branded](https://ygolab.net/practice/branded), [Unchained](https://ygolab.net/practice/unchained), [Toon Tri-Brigade](https://ygolab.net/practice/toon-tri-brigade) i [Ars Magna](https://ygolab.net/practice/rolad-ars-magna).
+
+Drugi pakiet dodaje 24 linie dla sześciu talii i trzy warianty Toon FTK. W Toon Tri-Brigade zostaw wolną strefę pod strzałką Ferrijit, aby przywołać Double Dragon Lords. Ars Magna wykorzystuje Photon Lord i S:P Little Knight w miejsce Number 38 i I:P. Warianty Cyber Dragon z Limiter Removal kończą się przed Battle Phase. Grając jako drugi, zaatakuj przed End Phase.
 
 Każdą talię sprawdza importer TCG. Pakiety z oznaczeniem „Własne” przechodzą kontrolę importu combo. Solver używa budżetu 12 dla pojedynczych kart i 48 dla każdej z czterech wybranych par na talię. Dla pary zapisuje jedną linię odtworzoną w silniku. Jeśli otwarcie w `presets/index.json` ma pole `target`, wskazana karta musi znaleźć się na końcowym polu.
 
@@ -230,7 +236,7 @@ Zakładka „Trening z AI” (grupa TALIA) to narzędzie treningowe: grasz swoj�
 
 **Twoje tury.** Wybierasz z listy legalnych opcji silnika albo klikasz kartę na planszy (żółta ramka), co zawęża listę do tej karty: Normal Summon i Set potwora, przywołania specjalne, zakrywanie i aktywacja Spell/Trap, efekty, zmiana pozycji, Battle Phase, atak z wyborem celu albo bezpośredni, Main Phase 2, koniec tury i odrzucanie do limitu ręki. Gdy silnik pyta o strefę, wybierasz ją z listy albo klikasz wolną strefę (także Extra Monster Zone). Pasek nad planszą pokazuje numer tury, czyja to tura, fazę i LP obu stron.
 
-**FTK w treningu.** AI sprawdza pasujące zapisane linie zwycięstwa w kopii bieżącego rozdania. Wygrana potwierdzona przez silnik ma pierwszeństwo przed oceną pola, również gdy AI znajdzie ją podczas przeszukiwania. Gracz nadal dostaje okna reakcji. Aby zobaczyć pełne 8000 obrażeń, wybierz dla AI talię Toon FTK, włącz własne combo, ustaw „Zaczyna AI” i ziarno 22, a następnie pasuj. Z talią Toon Tri-Brigade po stronie gracza można w tym samym rozdaniu użyć Ash Blossom i sprawdzić, jak AI zmieni plan.
+**FTK w treningu.** AI sprawdza pasujące zapisane linie zwycięstwa w kopii bieżącego rozdania. Wygrana potwierdzona przez silnik ma pierwszeństwo przed oceną pola, również gdy AI znajdzie ją podczas przeszukiwania. AI sprawdza też starsze własne combo bez znacznika wygranej. Kiedy po odpowiedzi rywala wróci do swobodnej decyzji, najpierw sprawdzi pozostałe kroki wygrywającej linii. Gracz nadal dostaje okna reakcji. Aby zobaczyć pełne 8000 obrażeń, wybierz dla AI talię Toon FTK, włącz własne combo, ustaw „Zaczyna AI” i ziarno 22, a następnie pasuj. Z talią Toon Tri-Brigade po stronie gracza można w tym samym rozdaniu użyć Ash Blossom i sprawdzić, jak AI zmieni plan.
 
 **Tury AI.** Turę budowania pola (pierwszą własną i każdą późniejszą, w której AI ma na polu najwyżej jedną kartę) AI zaczyna od planu na całej ręce. W kopiach pojedynku składa łańcuch tak, jak budowałoby pole krok po kroku (najlepsza linia z biblioteki dla ręki, kolejne linie dla pozostałych kart, przeszukiwania od końca), a resztę budżetu planu wydaje na przeszukiwanie całej tury metodą 1.3, w którym ten łańcuch jest pierwszą rozgrywką, więc wynik nie jest gorszy od łańcucha. Plan to jedna sekwencja grana od początku do końca; własne i importowane combo zostaje na jej czele, gdy daje porównywalną ocenę. Budżet planu to najwyżej 70% limitu myślenia tury (3,6, 4,6 albo 6,3 s zależnie od poziomu). Podczas planowania widać „AI planuje turę…” z tym limitem, a w przebiegu wpis „AI planuje turę na całej ręce • plan: N decyzji” z czasem myślenia. Gdy odpowiesz w turze AI (handtrap, negacja), AI przelicza plan od bieżącego stanu w pozostałym budżecie („AI przelicza plan tury po Twojej odpowiedzi”) i gra dalej. Po turze AI wpis „Pole AI po turze” podaje „pole: N interakcji” i „plan tury: wykonano X z Y decyzji”; ten sam licznik widać w trakcie tury nad planszą. Po planie i w pozostałych turach AI gra w trzech krokach, tych samych dla każdej talii:
 

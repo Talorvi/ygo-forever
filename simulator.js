@@ -31,10 +31,11 @@ function fits(hand,opening){
   }
   return true
 }
-// Ocena linii (własne combo i linie solvera na równi), potem linia używająca większej części ręki; pochodzenie rozstrzyga tylko pełny remis.
+// Tylko wskazówka do ustalenia kolejności prób. Zwycięstwo w Battle Phase nie jest FTK.
+const finishHint=l=>!l.battle&&!l.rival&&(l.win===true||l.damage>=8000)
 function ranked(hand,library){
   return library.filter(l=>l?.picks?.length&&fits(hand,l.opening))
-    .sort((a,b)=>(b.score??0)-(a.score??0)||b.opening.length-a.opening.length||Number(isOwn(b))-Number(isOwn(a)))
+    .sort((a,b)=>Number(finishHint(b))-Number(finishHint(a))||(b.score??0)-(a.score??0)||b.opening.length-a.opening.length||Number(isOwn(b))-Number(isOwn(a)))
 }
 export function selectLine(hand,library){return ranked(hand,library)[0]}
 
@@ -439,7 +440,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   const old=baseline||previous||!fork,cap=old?AI_DECISIONS:BUILD_DECISIONS
   // Budowanie pola zostawia część limitu myślenia tury na End Phase.
   const personal=old?[]:library.filter(l=>playerLine(l)&&l.picks?.length&&Array.isArray(l.opening))
-  const finishes=old?[]:library.filter(l=>l?.win===true&&l.picks?.length)
+  const finishes=old?[]:library.filter(l=>l?.picks?.length&&Array.isArray(l.opening)&&finishHint(l))
+  // Starszy import może zawierać komplet decyzji bez oznaczenia wygranej.
+  const unmarked=personal.filter(l=>!l.battle&&!l.rival&&!finishHint(l)&&l.win==null)
+  const checkedFinishes=new Set()
   // Zostaw czas na szukanie innego wejścia po kontrze, także przy długiej pierwszej symulacji.
   const reserve=personal.length?Math.min(1400,Math.round(think.ms*0.4)+300):0
   const limit=old?turnMs:turnMs-END_MS
@@ -481,6 +485,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(own&&stats.turns===1)role=turn===1?'first':'second'
         spent=0;lineRounds=0;linesOpen=true
         drafted=replan=false
+        checkedFinishes.clear()
         buildMs=limit-reserve
         ending=null;endTried=false
         // Nowa tura: linia z poprzedniej tury jest zamknięta, a limity i próby linii liczą się od zera.
@@ -861,15 +866,23 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     mark('win-plan',{steps:steps.length,key:line?.key})
     // Gracz wciąż może odpowiedzieć. Nie zdradzaj warunku zwycięstwa ani kart w ręce.
     thoughts.push({label:'AI planuje turę na całej ręce • plan: '+steps.length+' decyzji',plan:true,runs:1})
-    return {line:line??NO_LINE,plan:steps,offset:0,executed:0,skipped:0,drift:0,end:null,turn,whole:true,parts}
+    return {line:line??NO_LINE,plan:steps,offset:0,executed:0,skipped:0,drift:0,end:null,turn,whole:true,parts,winning:true}
   }
   // Zapis zwycięstwa jest tylko wskazówką. Trzeba jeszcze wygrać w kopii faktycznego
   // rozdania (dodatkowe karty w ręce mogły np. zabrać cel wyszukiwania z talii).
   function tryFinish(value){
     const hand=value.hand(0)
-    for(const l of finishes){
+    // Po odpowiedzi przeciwnika sprawdź najpierw, czy nadal można dokończyć FTK.
+    if(replan&&current?.winning){
+      const rest=rehearse(current.plan.slice(current.offset))
+      if(rest?.won)return winningPlan(rest.keys,current.line,current.parts)
+    }
+    if(replan)checkedFinishes.clear()
+    // Przy nowych kartach w ręce można przejść na FTK także w trakcie innej linii.
+    for(const l of turn===1?[...finishes,...unmarked]:finishes){
       if(elapsed()>=buildMs-600)break
-      if(!fits(hand,l.opening))continue
+      if(checkedFinishes.has(l)||!fits(hand,l.opening))continue
+      checkedFinishes.add(l)
       const p=plan(l)
       if(!p?.win)continue
       stats.lineSims++
@@ -1477,11 +1490,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const hit=endMove(m,value,legal)
       if(hit)return hit
     }
-    if(finishes.length&&idle&&phase===4&&!tired&&(!current||replan)&&!planned){
+    if(idle&&phase===4&&!tired&&(replan||!current?.winning)&&
+      (finishes.length||turn===1&&unmarked.length||current?.winning)){
       const next=tryFinish(value)
       if(next){
         if(current)leave('interrupted')
-        replan=false;drafted=true;current=next;lines.push(current);reason=null
+        replan=planned=false;drafted=true;current=next;lines.push(current);reason=null
       }
     }
     // Także bez nowego łańcucha (np. inny wynik doboru) kolejna akcja może być niedostępna.

@@ -1,7 +1,7 @@
 import {cardMatchesOpcode,OcgMessageType as M,OcgResponseType as R} from 'ocgcore-wasm'
 import {card,name} from './cards.js'
 import {declareStep,bitChoices} from './declare.js'
-import {effectPlaceMatters,effectPlaceSign,effectPlaceAbout} from './board-effects.js'
+import {effectLinkTargets,effectPlaceMatters,effectPlaceSign,effectPlaceAbout} from './board-effects.js'
 import {runnerFor} from './battle.js'
 import {rivalTracker,rivalField} from './rival.js'
 
@@ -116,10 +116,22 @@ export function choices(m,deck,want){
         if(!(m.field_mask & (1<<i))) places.push({player:i>>4,location:(i&8)?8:4,sequence:i%8})
       }
       const out=[make('Strefa '+places.map(x=>x.sequence+1).join(', '),{places})]
-      // Inne strefy potworów tylko przy karcie z warunkiem strzałek i tylko, gdy zmieniają układ wskazań; pierwsza wolna
-      // strefa zostaje opcją 0, więc zapisane linie (picks) i linie innych talii się nie zmieniają.
+      // Pierwsza wolna strefa pozostaje opcją 0 dla zgodności z zapisanymi liniami.
       const zones=m.place_zones,code=m.place_card,first=places[0]
-      if(m.count!==1||!zones||!code||!first||first.player!==0||first.location!==4||!effectPlaceMatters(zones,code,card))return out
+      if(m.count!==1||!zones||!code||!first||first.player!==0||first.location!==4)return out
+      if(!effectPlaceMatters(zones,code,card)){
+        // Nawet bez efektu zależnego od strzałek można zablokować kolejny Link Summon.
+        // Pozwól np. przywołać Fraktalla poza ostatnią strefą wskazywaną przez Ferrijit.
+        if(first.sequence<5){
+          const linked=new Set(zones.flatMap((id,i)=>id?effectLinkTargets(i,card(id)?.link_marker||0):[]))
+          if(linked.has(first.sequence))for(let seq=first.sequence+1;seq<5;seq++){
+            if((m.field_mask&(1<<seq))||linked.has(seq))continue
+            out.push(make('Strefa '+(seq+1),{places:[{player:0,location:4,sequence:seq}]}))
+            break
+          }
+        }
+        return out
+      }
       const seen=new Set([effectPlaceSign(zones,code,first.sequence,card)])
       for(let seq=first.sequence+1;seq<7;seq++){
         if(m.field_mask&(1<<seq))continue

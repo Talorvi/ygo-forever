@@ -8,6 +8,7 @@
    "style": "combo",
    "ydk": "memento.ydk",
    "combos": "memento-combos.json",
+   "guides": "presets/memento.guides.json",
    "lines": "presets/memento.lines.json",
    "pairs": [
     {"opening":[54550967,80722024],"target":23288411},
@@ -25,6 +26,7 @@
    "style": "FTK",
    "ydk": "toon-ftk.ydk",
    "combos": "toon-ftk-8000.json",
+   "guides": "presets/toon-ftk.guides.json",
    "lines": "presets/toon-ftk.lines.json",
    "pairs": [
     {"opening":[45536531,91500017],"target":29436665},
@@ -41,6 +43,7 @@
    "description": "Combo Fusion Branded i Dogmatika; część zasobów przychodzi dopiero w End Phase (potwory Fusion z cmentarza), więc linie liczone są do końca tury.",
    "style": "combo",
    "ydk": "branded.ydk",
+   "guides": "presets/branded.guides.json",
    "lines": "presets/branded.lines.json",
    "pairs": [
     {"opening":[44362883,19096726],"target":44146295},
@@ -56,6 +59,7 @@
    "description": "Gra w turze rywala: Link Summon z potworem rywala i efekty po zniszczeniu własnych kart Unchained; linie przez turę rywala (scenariusz Ancient Rules).",
    "style": "gra w turze rywala",
    "ydk": "unchained.ydk",
+   "guides": "presets/unchained.guides.json",
    "lines": "presets/unchained.lines.json",
    "pairs": [
     {"opening":[26236560,53417695]},
@@ -72,6 +76,7 @@
    "description": "OTK jako drugi: Cyber Dragon i Fusion Machine z Battle Phase w turze 2 (pole rywala: 1 potwór 2500 ATK).",
    "style": "OTK jako drugi",
    "ydk": "cyber-dragon.ydk",
+   "guides": "presets/cyber-dragon.guides.json",
    "lines": "presets/cyber-dragon.lines.json",
    "pairs": [
     {"opening":[23893227,23171610]},
@@ -89,6 +94,7 @@
    "description": "OTK jako drugi: King of the Skull Servants rośnie z cmentarza Wight, Super Polymerization i Gordian Slicer (pole rywala: 1 potwór 2500 ATK).",
    "style": "OTK jako drugi",
    "ydk": "skull-servant.ydk",
+   "guides": "presets/skull-servant.guides.json",
    "lines": "presets/skull-servant.lines.json",
    "pairs": [
     {"opening":[19093698,6128460]},
@@ -105,6 +111,7 @@
    "description": "Combo z kontrolą: Toon World, Toon Terror i Tri-Brigade budują pole z przerwaniami i ochroną Toonów.",
    "style": "combo / kontrola",
    "ydk": "toon.ydk",
+   "guides": "presets/toon.guides.json",
    "lines": "presets/toon.lines.json",
    "pairs": [
     {"opening":[87209160,14816857]},
@@ -121,6 +128,7 @@
    "description": "Combo rytualne i Power Patron (60 kart): Medius, Vidolium i Ars Magna prowadzą do Mediclius the Extraordinary Power Patron.",
    "style": "combo",
    "ydk": "ars-magna.ydk",
+   "guides": "presets/ars-magna.guides.json",
    "lines": "presets/ars-magna.lines.json",
    "pairs": [
     {"opening":[97556336,36270527]},

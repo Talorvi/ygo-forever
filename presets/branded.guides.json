@@ -1,0 +1,318 @@
+{
+ "app": "TCG Explorer",
+ "kind": "lines",
+ "version": 2,
+ "deck": {
+  "title": "Branded",
+  "main": [62962630,62962630,62962630,73819701,73819701,68468459,95515789,95515789,45883110,55273560,55273560,60303688,69680031,19304410,45484331,94395649,19096726,42141493,42141493,42141493,14558128,14558128,14558128,59438930,59438930,59438930,94145021,97268402,97268402,44362883,29948294,36637374,1984618,1984618,1984618,30271097,30271097,30271097,48130397,48130397,48130397,75500286],
+  "extra": [72272462,44146295,70534340,24915933,41373230,51409648,1906812,76666602,76666602,33166263,80843006,89851827,11765832,74405783,78397661]
+ },
+ "lines": [
+  {
+   "key": "62962630-73819701_m120-e19yqj",
+   "name": "Aluber + Fallen → Champions, Quem i Mixousia",
+   "origin": "manual",
+   "opening": [62962630,73819701],
+   "picks": [1,0,0,0,0,0,0,5,0,0,0,6,0,0,0,0,0,0,0,0,0,0,1,0,3,0,1,0,0,0,0,1,0,0,0,0,8,0,0,0,0,0,5,0,0,0,0,0,1,0,1,1,0,0,0,0,0,0,2,0,0,0,2,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1,3,0,0,0,0,0,3,0,0,0,0,0,0,0,0,3,1,0,0,0,0,0,0,0,0,0,4,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+   "end": 84,
+   "endMove": 28,
+   "moves": [
+    "Normal Summon · Aluber the Jester of Despia",
+    "Aluber the Jester of Despia · Tak",
+    "Wybierz · Branded Fusion",
+    "Aktywuj · Fallen of the White Dragon",
+    "Wybierz · Titaniklad the Ash Dragon",
+    "Fallen of the White Dragon · Tak",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Special Summon · Ecclesia and the Dark Dragon",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Wybierz · Fallen of the White Dragon",
+    "Aktywuj · Ecclesia and the Dark Dragon",
+    "Wybierz · Guiding Quem, the Virtuous",
+    "Guiding Quem, the Virtuous · Tak",
+    "Wybierz · Tri-Brigade Springans Kitt",
+    "Tri-Brigade Springans Kitt · Tak",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Special Summon · The Three Champions of Swordsoul",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Wybierz · Aluber the Jester of Despia",
+    "Guiding Quem, the Virtuous · Tak",
+    "Wybierz · Fallen of the White Dragon",
+    "Dołącz do łańcucha · The Three Champions of Swordsoul",
+    "Wybierz · Blazing Cartesia, the Virtuous",
+    "Aktywuj · Blazing Cartesia, the Virtuous",
+    "Aktywuj · Blazing Cartesia, the Virtuous",
+    "Wybierz · Mixousia the Confounder",
+    "Wybierz · Blazing Cartesia, the Virtuous",
+    "Wybierz · Fallen of the White Dragon",
+    "Dołącz do łańcucha · Ecclesia and the Dark Dragon",
+    "Dołącz do łańcucha · Titaniklad the Ash Dragon",
+    "Wybierz · Dogmatika Ecclesia, the Virtuous",
+    "Opcja 2",
+    "Dogmatika Ecclesia, the Virtuous · Tak",
+    "Wybierz · The Fallen & The Virtuous",
+    "Dołącz do łańcucha · The Fallen & The Virtuous",
+    "Opcja 1",
+    "Wybierz · Lubellion the Searing Dragon",
+    "Wybierz · Dogmatika Ecclesia, the Virtuous",
+    "Dołącz do łańcucha · Incredible Ecclesia, the Virtuous",
+    "Blazing Cartesia, the Virtuous · Tak"
+   ],
+   "cards": [62962630,73819701,44362883,55273560,41373230,78397661,45883110,19304410,74405783,95515789,80843006,70534340,60303688,30271097],
+   "field": {
+    "monsters": [45883110,74405783,78397661,80843006],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Zachowaj Branded Fusion. W End Phase użyj efektów Ecclesia and the Dark Dragon i Titaniklad. • https://ygolab.net/practice/branded"
+    ]
+   ]
+  },
+  {
+   "key": "62962630-97268402_m30-lirhzm",
+   "name": "Aluber → Lubellion → Mirrorjade",
+   "origin": "manual",
+   "opening": [62962630,97268402],
+   "picks": [0,0,0,0,0,0,0,5,0,0,0,0,0,0,2,3,3,0,0,0,0,0,0,7,0,0,0,0,1,0],
+   "moves": [
+    "Normal Summon · Aluber the Jester of Despia",
+    "Aluber the Jester of Despia · Tak",
+    "Wybierz · Branded Fusion",
+    "Aktywuj · Branded Fusion",
+    "Wybierz · Lubellion the Searing Dragon",
+    "Wybierz · Fallen of Albaz",
+    "Wybierz · Tri-Brigade Mercourier",
+    "Lubellion the Searing Dragon · Tak",
+    "Wybierz · Effect Veiler",
+    "Wybierz · Mirrorjade the Iceblade Dragon",
+    "Wybierz · Lubellion the Searing Dragon",
+    "Wybierz · Fallen of Albaz"
+   ],
+   "cards": [62962630,97268402,44362883,44146295,19096726],
+   "field": {
+    "monsters": [44146295,62962630],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Przykład z Effect Veiler jako kosztem odrzucenia. Wtasuj Lubelliona i Albaza. • https://yugipedia.com/wiki/Card_Tips%3AMirrorjade_the_Iceblade_Dragon"
+    ]
+   ]
+  },
+  {
+   "key": "44362883_m16-1hge89w",
+   "name": "Branded Fusion → Rindbrumm i Albaz",
+   "origin": "manual",
+   "opening": [44362883],
+   "picks": [0,0,0,0,0,7,6,0,0,0,0,0,0,0,0,0],
+   "moves": [
+    "Aktywuj · Branded Fusion",
+    "Wybierz · Rindbrumm the Striking Dragon",
+    "Wybierz · Fallen of Albaz",
+    "Wybierz · Tri-Brigade Springans Kitt",
+    "Tri-Brigade Springans Kitt · Tak",
+    "Wybierz · Fallen of Albaz"
+   ],
+   "cards": [44362883,51409648,68468459,19304410],
+   "field": {
+    "monsters": [51409648,68468459],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Użyj Tri-Brigade Springans Kitt jako materiału i przywróć Albaza z cmentarza. • https://yugipedia.com/wiki/Card_Tips%3ABranded_Fusion"
+    ]
+   ]
+  },
+  {
+   "key": "94395649_m126-1yg1d92",
+   "name": "Cocatorium → Champions, Mixousia i Quem",
+   "origin": "manual",
+   "opening": [94395649],
+   "picks": [0,0,0,0,0,0,0,3,0,0,0,0,0,4,0,0,0,6,0,0,0,0,0,0,0,1,0,0,1,0,2,0,1,0,0,0,0,1,0,0,0,0,3,0,0,0,0,0,4,0,0,0,0,0,1,0,1,1,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1,3,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,4,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+   "end": 90,
+   "endMove": 30,
+   "moves": [
+    "Normal Summon · Cocatorium the Heavy Metal Avian",
+    "Aktywuj · Cocatorium the Heavy Metal Avian",
+    "Wybierz · Tri-Brigade Mercourier",
+    "Tri-Brigade Mercourier · Tak",
+    "Wybierz · Fallen of the White Dragon",
+    "Aktywuj · Fallen of the White Dragon",
+    "Wybierz · Titaniklad the Ash Dragon",
+    "Fallen of the White Dragon · Tak",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Special Summon · Ecclesia and the Dark Dragon",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Wybierz · Fallen of the White Dragon",
+    "Aktywuj · Ecclesia and the Dark Dragon",
+    "Wybierz · Guiding Quem, the Virtuous",
+    "Guiding Quem, the Virtuous · Tak",
+    "Wybierz · Tri-Brigade Springans Kitt",
+    "Tri-Brigade Springans Kitt · Tak",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Special Summon · The Three Champions of Swordsoul",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Wybierz · Cocatorium the Heavy Metal Avian",
+    "Guiding Quem, the Virtuous · Tak",
+    "Wybierz · Fallen of the White Dragon",
+    "Dołącz do łańcucha · The Three Champions of Swordsoul",
+    "Wybierz · Blazing Cartesia, the Virtuous",
+    "Aktywuj · Blazing Cartesia, the Virtuous",
+    "Aktywuj · Blazing Cartesia, the Virtuous",
+    "Wybierz · Mixousia the Confounder",
+    "Wybierz · Blazing Cartesia, the Virtuous",
+    "Wybierz · Fallen of the White Dragon",
+    "Dołącz do łańcucha · Ecclesia and the Dark Dragon",
+    "Dołącz do łańcucha · Titaniklad the Ash Dragon",
+    "Wybierz · Dogmatika Ecclesia, the Virtuous",
+    "Opcja 2",
+    "Dogmatika Ecclesia, the Virtuous · Tak",
+    "Wybierz · The Fallen & The Virtuous",
+    "Dołącz do łańcucha · The Fallen & The Virtuous",
+    "Opcja 1",
+    "Wybierz · Lubellion the Searing Dragon",
+    "Wybierz · Dogmatika Ecclesia, the Virtuous",
+    "Dołącz do łańcucha · Incredible Ecclesia, the Virtuous",
+    "Blazing Cartesia, the Virtuous · Tak"
+   ],
+   "cards": [94395649,73819701,19096726,55273560,41373230,78397661,45883110,19304410,74405783,95515789,80843006,70534340,60303688,30271097],
+   "field": {
+    "monsters": [45883110,74405783,78397661,80843006],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wygnaj Mercouriera, żeby dobrać Fallen. Użyj Cocatorium jako drugiego materiału do Champions. Zakończ efektami z cmentarza. • https://ygolab.net/practice/branded"
+    ]
+   ]
+  },
+  {
+   "key": "73819701_m63-1p0zhi",
+   "name": "Fallen solo → Quem, Ecclesia i Fleurdelis",
+   "origin": "manual",
+   "opening": [73819701],
+   "picks": [0,6,0,0,0,0,0,0,0,1,0,0,1,0,2,0,0,0,0,0,0,1,0,0,0,0,4,0,0,0,0,0,1,0,0,0,1,0,0,0,1,0,1,0,0,2,1,0,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0],
+   "end": 40,
+   "endMove": 13,
+   "moves": [
+    "Aktywuj · Fallen of the White Dragon",
+    "Wybierz · Titaniklad the Ash Dragon",
+    "Fallen of the White Dragon · Tak",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Special Summon · Ecclesia and the Dark Dragon",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Wybierz · Fallen of the White Dragon",
+    "Aktywuj · Ecclesia and the Dark Dragon",
+    "Wybierz · Guiding Quem, the Virtuous",
+    "Guiding Quem, the Virtuous · Tak",
+    "Wybierz · Tri-Brigade Springans Kitt",
+    "Tri-Brigade Springans Kitt · Tak",
+    "Wybierz · Fallen of the White Dragon",
+    "Dołącz do łańcucha · Titaniklad the Ash Dragon",
+    "Wybierz · Dogmatika Ecclesia, the Virtuous",
+    "Opcja 2",
+    "Dogmatika Ecclesia, the Virtuous · Tak",
+    "Wybierz · Dogmatika Fleurdelis, the Knighted",
+    "Dołącz do łańcucha · Incredible Ecclesia, the Virtuous"
+   ],
+   "cards": [73819701,55273560,41373230,78397661,45883110,19304410,60303688,69680031],
+   "field": {
+    "monsters": [45883110,60303688,73819701,78397661],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wyślij Titaniklad na początku. W End Phase przywołaj Dogmatika Ecclesia i dodaj Fleurdelis do ręki. • https://ygolab.net/practice/branded"
+    ]
+   ]
+  },
+  {
+   "key": "75500286_m74-1u08q82",
+   "name": "Gold Sarcophagus → Quem, Fallen i Dogmatika Ecclesia",
+   "origin": "manual",
+   "opening": [75500286],
+   "picks": [0,0,0,0,24,0,0,0,4,0,0,0,6,0,0,0,0,0,0,0,1,0,0,1,0,2,0,0,0,0,0,0,1,0,0,0,0,3,0,0,0,0,0,4,0,0,0,1,0,0,0,1,0,1,0,0,3,1,0,0,0,0,0,1,0,0,1,0,0,0,0,0,0,0],
+   "end": 51,
+   "endMove": 17,
+   "moves": [
+    "Aktywuj · Gold Sarcophagus",
+    "Wybierz · Tri-Brigade Mercourier",
+    "Tri-Brigade Mercourier · Tak",
+    "Wybierz · Fallen of the White Dragon",
+    "Aktywuj · Fallen of the White Dragon",
+    "Wybierz · Titaniklad the Ash Dragon",
+    "Fallen of the White Dragon · Tak",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Special Summon · Ecclesia and the Dark Dragon",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Wybierz · Fallen of the White Dragon",
+    "Aktywuj · Ecclesia and the Dark Dragon",
+    "Wybierz · Guiding Quem, the Virtuous",
+    "Guiding Quem, the Virtuous · Tak",
+    "Wybierz · Tri-Brigade Springans Kitt",
+    "Tri-Brigade Springans Kitt · Tak",
+    "Wybierz · Fallen of the White Dragon",
+    "Dołącz do łańcucha · Titaniklad the Ash Dragon",
+    "Wybierz · Dogmatika Ecclesia, the Virtuous",
+    "Opcja 2",
+    "Dogmatika Ecclesia, the Virtuous · Tak",
+    "Wybierz · Dogmatika Fleurdelis, the Knighted",
+    "Dołącz do łańcucha · Incredible Ecclesia, the Virtuous"
+   ],
+   "cards": [75500286,73819701,19096726,55273560,41373230,78397661,45883110,19304410,60303688,69680031],
+   "field": {
+    "monsters": [45883110,60303688,73819701,78397661],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wygnaj Mercouriera. Po przywołaniu Quem przywróć Fallen przez Kitt. Titaniklad daje dostęp do Fleurdelis w End Phase. • https://ygolab.net/practice/branded"
+    ]
+   ]
+  },
+  {
+   "key": "55273560_m51-sntpt1",
+   "name": "Incredible Ecclesia → Quem i Fallen",
+   "origin": "manual",
+   "opening": [55273560],
+   "picks": [0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,1,0,0,0,0,0,0,1,0,0,0,0,2,0,0,0,0,0,2,0,0,0,1,0,0,0,1,0,0,0,0],
+   "end": 46,
+   "endMove": 14,
+   "moves": [
+    "Normal Summon · Incredible Ecclesia, the Virtuous",
+    "Aktywuj · Incredible Ecclesia, the Virtuous",
+    "Wybierz · Fallen of the White Dragon",
+    "Fallen of the White Dragon · Tak",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Special Summon · Ecclesia and the Dark Dragon",
+    "Wybierz · Incredible Ecclesia, the Virtuous",
+    "Wybierz · Fallen of the White Dragon",
+    "Aktywuj · Ecclesia and the Dark Dragon",
+    "Wybierz · Guiding Quem, the Virtuous",
+    "Guiding Quem, the Virtuous · Tak",
+    "Wybierz · Tri-Brigade Springans Kitt",
+    "Tri-Brigade Springans Kitt · Tak",
+    "Wybierz · Fallen of the White Dragon"
+   ],
+   "cards": [55273560,73819701,78397661,45883110,19304410],
+   "field": {
+    "monsters": [45883110,73819701,78397661],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Przywołaj Fallen z talii, potem odzyskaj Ecclesię. Zostaw Quem obok Albaza i Ecclesia and the Dark Dragon. • https://ygolab.net/practice/branded"
+    ]
+   ]
+  }
+ ]
+}

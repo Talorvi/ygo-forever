@@ -4242,7 +4242,18 @@ function choices(m2, deck, want) {
       }
       const out = [make("Strefa " + places.map((x2) => x2.sequence + 1).join(", "), { places })];
       const zones = m2.place_zones, code = m2.place_card, first = places[0];
-      if (m2.count !== 1 || !zones || !code || !first || first.player !== 0 || first.location !== 4 || !effectPlaceMatters(zones, code, card)) return out;
+      if (m2.count !== 1 || !zones || !code || !first || first.player !== 0 || first.location !== 4) return out;
+      if (!effectPlaceMatters(zones, code, card)) {
+        if (first.sequence < 5) {
+          const linked = new Set(zones.flatMap((id, i) => id ? effectLinkTargets(i, card(id)?.link_marker || 0) : []));
+          if (linked.has(first.sequence)) for (let seq = first.sequence + 1; seq < 5; seq++) {
+            if (m2.field_mask & 1 << seq || linked.has(seq)) continue;
+            out.push(make("Strefa " + (seq + 1), { places: [{ player: 0, location: 4, sequence: seq }] }));
+            break;
+          }
+        }
+        return out;
+      }
       const seen = /* @__PURE__ */ new Set([effectPlaceSign(zones, code, first.sequence, card)]);
       for (let seq = first.sequence + 1; seq < 7; seq++) {
         if (m2.field_mask & 1 << seq) continue;
@@ -8023,8 +8034,9 @@ function fits(hand, opening) {
   }
   return true;
 }
+var finishHint = (l3) => !l3.battle && !l3.rival && (l3.win === true || l3.damage >= 8e3);
 function ranked(hand, library) {
-  return library.filter((l3) => l3?.picks?.length && fits(hand, l3.opening)).sort((a, b2) => (b2.score ?? 0) - (a.score ?? 0) || b2.opening.length - a.opening.length || Number(isOwn(b2)) - Number(isOwn(a)));
+  return library.filter((l3) => l3?.picks?.length && fits(hand, l3.opening)).sort((a, b2) => Number(finishHint(b2)) - Number(finishHint(a)) || (b2.score ?? 0) - (a.score ?? 0) || b2.opening.length - a.opening.length || Number(isOwn(b2)) - Number(isOwn(a)));
 }
 function key2(m2, step) {
   const r = step.response;
@@ -8427,7 +8439,9 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   const w2 = STRATEGIES[strategy] ?? STRATEGIES.midrange, think = LEVELS[level] ?? LEVELS.normal, turnMs = baseline ? AI_MS : AI_MS + think.ms;
   const old = baseline || previous || !fork, cap = old ? AI_DECISIONS : BUILD_DECISIONS;
   const personal = old ? [] : library.filter((l3) => playerLine(l3) && l3.picks?.length && Array.isArray(l3.opening));
-  const finishes = old ? [] : library.filter((l3) => l3?.win === true && l3.picks?.length);
+  const finishes = old ? [] : library.filter((l3) => l3?.picks?.length && Array.isArray(l3.opening) && finishHint(l3));
+  const unmarked = personal.filter((l3) => !l3.battle && !l3.rival && !finishHint(l3) && l3.win == null);
+  const checkedFinishes = /* @__PURE__ */ new Set();
   const reserve = personal.length ? Math.min(1400, Math.round(think.ms * 0.4) + 300) : 0;
   const limit = old ? turnMs : turnMs - END_MS;
   let buildMs = limit - reserve;
@@ -8493,6 +8507,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         lineRounds = 0;
         linesOpen = true;
         drafted = replan = false;
+        checkedFinishes.clear();
         buildMs = limit - reserve;
         ending = null;
         endTried = false;
@@ -8890,13 +8905,19 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     for (const l3 of parts) tried.add(l3);
     mark("win-plan", { steps: steps.length, key: line?.key });
     thoughts.push({ label: "AI planuje tur\u0119 na ca\u0142ej r\u0119ce \u2022 plan: " + steps.length + " decyzji", plan: true, runs: 1 });
-    return { line: line ?? NO_LINE, plan: steps, offset: 0, executed: 0, skipped: 0, drift: 0, end: null, turn, whole: true, parts };
+    return { line: line ?? NO_LINE, plan: steps, offset: 0, executed: 0, skipped: 0, drift: 0, end: null, turn, whole: true, parts, winning: true };
   }
   function tryFinish(value2) {
     const hand = value2.hand(0);
-    for (const l3 of finishes) {
+    if (replan && current?.winning) {
+      const rest = rehearse(current.plan.slice(current.offset));
+      if (rest?.won) return winningPlan(rest.keys, current.line, current.parts);
+    }
+    if (replan) checkedFinishes.clear();
+    for (const l3 of turn === 1 ? [...finishes, ...unmarked] : finishes) {
       if (elapsed() >= buildMs - 600) break;
-      if (!fits(hand, l3.opening)) continue;
+      if (checkedFinishes.has(l3) || !fits(hand, l3.opening)) continue;
+      checkedFinishes.add(l3);
       const p2 = plan(l3);
       if (!p2?.win) continue;
       stats.lineSims++;
@@ -9535,11 +9556,11 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       const hit = endMove(m2, value2, legal);
       if (hit) return hit;
     }
-    if (finishes.length && idle2 && phase === 4 && !tired && (!current || replan) && !planned2) {
+    if (idle2 && phase === 4 && !tired && (replan || !current?.winning) && (finishes.length || turn === 1 && unmarked.length || current?.winning)) {
       const next = tryFinish(value2);
       if (next) {
         if (current) leave("interrupted");
-        replan = false;
+        replan = planned2 = false;
         drafted = true;
         current = next;
         lines.push(current);

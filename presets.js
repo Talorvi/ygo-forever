@@ -14,7 +14,7 @@ export function presetManifest(file='presets/index.json'){
   if(!ID.test(p.id||'')||ids.has(p.id))throw Error('presets/index.json: nieprawidłowe albo powtórzone id „'+p.id+'”')
   ids.add(p.id)
   for(const k of ['name','description','ydk'])if(typeof p[k]!=='string'||!p[k])throw Error('presets/index.json: '+p.id+' bez pola '+k)
-  for(const k of ['ydk','combos','lines'])if(p[k]!=null&&(typeof p[k]!=='string'||p[k].includes('..')||p[k].startsWith('/')))throw Error('presets/index.json: '+p.id+' nieprawidłowa ścieżka '+k)
+  for(const k of ['ydk','combos','guides','lines'])if(p[k]!=null&&(typeof p[k]!=='string'||!p[k]||p[k].includes('..')||p[k].startsWith('/')))throw Error('presets/index.json: '+p.id+' nieprawidłowa ścieżka '+k)
  }
  return m.decks
 }
@@ -47,7 +47,17 @@ export function cardsPrint(deck){
 // Talia wbudowana z plikami: tekst YDK, talia po kontroli TCG (parse), pakiet combo (tekst) i plik linii (obiekt albo null).
 export function presetLoad(p){
  const ydk=read(p.ydk),deck=parse(ydk)
- const combos=p.combos?read(p.combos):null
+ let combos=p.combos?read(p.combos):null,guideCount=0
+ if(p.guides){
+  const guides=JSON.parse(read(p.guides))
+  guideCount=guides.lines.length
+  const pack=combos?JSON.parse(combos):null
+  if(pack){
+   for(const k of ['main','extra'])if(JSON.stringify(pack.deck[k])!==JSON.stringify(guides.deck[k]))throw Error(p.id+' – pakiety combo mają różne listy kart')
+   guides.lines.unshift(...pack.lines)
+  }
+  combos=JSON.stringify(guides)
+ }
  const lines=p.lines&&existsSync(p.lines)?JSON.parse(read(p.lines)):null
- return {ydk,deck,combos,lines,expected:{id:p.id,deck:deckPrint(deck),cards:cardsPrint(deck)}}
+ return {ydk,deck,combos,guideCount,lines,expected:{id:p.id,deck:deckPrint(deck),cards:cardsPrint(deck)}}
 }

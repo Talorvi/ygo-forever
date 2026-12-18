@@ -56,8 +56,16 @@ try{
  req.onsuccess=()=>{
   db=req.result
   const get=db.transaction('decks').objectStore('decks').getAll()
-  get.onsuccess=()=>{
-    for(const d of get.result)if(!library.has(d.id))library.set(d.id,d)
+  get.onsuccess=async()=>{
+    const saved=get.result
+    let packages
+    if(saved.some(d=>d.preset&&!d.edited&&!(d.guideVersion>=GUIDE_VERSION))){
+      try{packages=await presetData()}catch{toast('Nie udało się odczytać poradników. Twoje zapisane talie są dostępne.')}
+    }
+    for(const d of saved)if(!library.has(d.id)){
+      if(presetAddGuides(d,packages?.[d.preset]))saveDeck(d)
+      else library.set(d.id,d)
+    }
     decks()
     if(tab===TRAIN_TAB&&!trainGame&&!trainLoading)content()
   }

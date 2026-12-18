@@ -1,0 +1,337 @@
+{
+ "app": "TCG Explorer",
+ "kind": "lines",
+ "version": 2,
+ "deck": {
+  "title": "Cyber Dragon",
+  "main": [23893227,23893227,23893227,55704856,60600126,60600126,60600126,33041277,56100345,5370235,3659803,37630732,19715246,19715246,1142880,56364287,66664203,66664203,66664203,23171610,92058902,92058902,92058902,10045474,10045474,10045474,70095154,70095154,64753988,84797028,24299458,24299458,24299458,42141493,42141493,42141493,14558127,14558127,14558127,14532163,14532163],
+  "extra": [74157028,79229522,87116928,30275298,82315403,84058253,8963089,84058253,58069384,58069384,10443957,10443957,46724542,29301450,41739381]
+ },
+ "lines": [
+  {
+   "key": "23893227_m131-ibxr3j",
+   "name": "Core → Sieger, Nova i Infinity",
+   "origin": "manual",
+   "opening": [23893227],
+   "picks": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,1,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,3,0,0,0,0,0,0,0,0,34,0,0,2,1,0,0,0,0,0,1,0,0,1,0,0,1,0,0,0,1,0,1,0,0,1,0,3,0,0,0,0,0,0,0],
+   "moves": [
+    "Normal Summon · Cyber Dragon Core",
+    "Wybierz · Cyberdark Realm",
+    "Aktywuj · Cyberdark Realm",
+    "Tak",
+    "Wybierz · Cyberdark Chimera",
+    "Aktywuj · Cyberdark Realm",
+    "Wybierz · Cyberdark Chimera",
+    "Special Summon · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Clockwork Knight · Tak",
+    "Wybierz · Cyberdark Realm",
+    "Wybierz · Clockwork Night",
+    "Aktywuj · Cyberdark Chimera",
+    "Wybierz · Clockwork Night",
+    "Wybierz · Power Bond",
+    "Aktywuj · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Wybierz · Cyberdark Chimera",
+    "Cyberdark Chimera · Tak",
+    "Wybierz · Cyberdark Wurm",
+    "Special Summon · Cyber Dragon Sieger",
+    "Wybierz · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Aktywuj · Cyberdark Wurm",
+    "Wybierz · Cyber Dragon Herz",
+    "Tak",
+    "Wybierz · Cyberdark Realm",
+    "Cyber Dragon Herz · Tak",
+    "Wybierz · Cyber Dragon",
+    "Aktywuj · Power Bond",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Core",
+    "Wybierz · Cyber Dragon Herz",
+    "Zatwierdź",
+    "Aktywuj · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Jormungardr + Cyber Dragon Nachster",
+    "Special Summon · Cyber Dragon Nova",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyberdark Wurm",
+    "Aktywuj · Cyber Dragon Nova",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Nachster",
+    "Cyber Dragon Nachster · Tak",
+    "Wybierz · Cyber Jormungardr",
+    "Special Summon · Cyber Dragon Infinity",
+    "Wybierz · Cyber Dragon Nova"
+   ],
+   "cards": [23893227,64753988,5370235,41739381,84797028,37630732,56100345,46724542,70095154,56364287,84058253,19715246,1142880,58069384,10443957],
+   "field": {
+    "monsters": [1142880,10443957,19715246,46724542],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wariant bez Regulus i Fusion Substitute. Użyj efektu Nova przed nałożeniem Infinity. • https://yugipedia.com/wiki/Cyber_Dragons"
+    ]
+   ]
+  },
+  {
+   "key": "23893227-37630732_m34-12untdc",
+   "name": "Core + Power Bond → Rampage z trzema atakami",
+   "origin": "manual",
+   "opening": [23893227,37630732],
+   "picks": [0,0,0,0,0,0,2,0,0,0,0,0,0,2,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,0,0,39,0,0],
+   "moves": [
+    "Normal Summon · Cyber Dragon Core",
+    "Wybierz · Cyber Emergency",
+    "Aktywuj · Cyber Emergency",
+    "Wybierz · Cyber Dragon Herz",
+    "Aktywuj · Power Bond",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Core",
+    "Wybierz · Cyber Dragon Herz",
+    "Cyber Dragon Herz · Nie",
+    "Aktywuj · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Core + Cyber Dragon Nachster"
+   ],
+   "cards": [23893227,37630732,60600126,56364287,84058253,1142880],
+   "field": {
+    "monsters": [84058253],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wariant z Cyber Emergency po Herz zamiast Repair Plant. Przygotowuje trzy ataki, bez rozgrywania Battle Phase. • https://yugipedia.com/wiki/Card_Tips%3ACyber_Dragon_Core"
+    ]
+   ]
+  },
+  {
+   "key": "60600126_m142-a6evrb",
+   "name": "Cyber Emergency → Infinity, Sieger i Jormungardr",
+   "origin": "manual",
+   "opening": [60600126],
+   "picks": [0,0,0,0,9,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,1,8,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,3,0,0,0,0,0,0,0,0,25,0,0,2,1,0,0,0,0,0,1,0,0,1,0,0,1,0,0,0,1,0,1,0,0,1,0,3,0,0,0,0,0,0,0,4,0,0,0],
+   "end": 138,
+   "endMove": 48,
+   "moves": [
+    "Aktywuj · Cyber Emergency",
+    "Wybierz · Cyber Dragon Core",
+    "Normal Summon · Cyber Dragon Core",
+    "Wybierz · Cyberdark Realm",
+    "Aktywuj · Cyberdark Realm",
+    "Tak",
+    "Wybierz · Cyberdark Chimera",
+    "Aktywuj · Cyberdark Realm",
+    "Wybierz · Cyberdark Chimera",
+    "Special Summon · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Clockwork Knight · Tak",
+    "Wybierz · Cyberdark Realm",
+    "Wybierz · Clockwork Night",
+    "Aktywuj · Cyberdark Chimera",
+    "Wybierz · Clockwork Night",
+    "Wybierz · Power Bond",
+    "Aktywuj · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Wybierz · Cyberdark Chimera",
+    "Cyberdark Chimera · Tak",
+    "Wybierz · Cyberdark Wurm",
+    "Special Summon · Cyber Dragon Sieger",
+    "Wybierz · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Aktywuj · Cyberdark Wurm",
+    "Wybierz · Cyber Dragon Herz",
+    "Tak",
+    "Wybierz · Cyberdark Realm",
+    "Cyber Dragon Herz · Tak",
+    "Wybierz · Cyber Dragon",
+    "Aktywuj · Power Bond",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Core",
+    "Wybierz · Cyber Dragon Herz",
+    "Zatwierdź",
+    "Aktywuj · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Nachster + Cyber Jormungardr",
+    "Special Summon · Cyber Dragon Nova",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyberdark Wurm",
+    "Aktywuj · Cyber Dragon Nova",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Nachster",
+    "Cyber Dragon Nachster · Tak",
+    "Wybierz · Cyber Jormungardr",
+    "Special Summon · Cyber Dragon Infinity",
+    "Wybierz · Cyber Dragon Nova"
+   ],
+   "cards": [60600126,23893227,64753988,5370235,41739381,84797028,37630732,56100345,46724542,70095154,56364287,84058253,1142880,19715246,58069384,10443957],
+   "field": {
+    "monsters": [1142880,10443957,19715246,46724542],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Wyszukaj Core przez Emergency. Wariant bez Regulusa. Przed nałożeniem Infinity użyj Nova po Nachster i Jormungardr. • https://yugipedia.com/wiki/Cyber_Dragon_OTK"
+    ]
+   ]
+  },
+  {
+   "key": "23893227-70095154_m103-1yi9zem",
+   "name": "Core + Cyber Dragon → Final Strike przez Power Bond",
+   "origin": "manual",
+   "opening": [23893227,70095154],
+   "picks": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,1,0,0,0,0,0,0,1,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,2,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+   "moves": [
+    "Normal Summon · Cyber Dragon Core",
+    "Wybierz · Cyberdark Realm",
+    "Aktywuj · Cyberdark Realm",
+    "Tak",
+    "Wybierz · Cyberdark Chimera",
+    "Aktywuj · Cyberdark Realm",
+    "Wybierz · Cyberdark Chimera",
+    "Special Summon · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Clockwork Knight · Tak",
+    "Wybierz · Cyberdark Realm",
+    "Wybierz · Clockwork Night",
+    "Aktywuj · Cyberdark Chimera",
+    "Wybierz · Clockwork Night",
+    "Wybierz · Power Bond",
+    "Aktywuj · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Wybierz · Cyberdark Chimera",
+    "Cyberdark Chimera · Tak",
+    "Wybierz · Cyberdark Wurm",
+    "Special Summon · Cyber Dragon Sieger",
+    "Wybierz · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Aktywuj · Cyberdark Wurm",
+    "Wybierz · Cyber Dragon Herz",
+    "Tak",
+    "Wybierz · Cyberdark Realm",
+    "Cyber Dragon Herz · Tak",
+    "Wybierz · Cyber Dragon",
+    "Aktywuj · Power Bond",
+    "Wybierz · Cyber End Dragon, the Final Strike Dragon",
+    "Wybierz · Cyber Dragon Sieger",
+    "Wybierz · Cyber Dragon",
+    "Wybierz · Cyber Dragon",
+    "Cyber End Dragon, the Final Strike Dragon · Tak",
+    "Wybierz · Limiter Removal",
+    "Aktywuj · Limiter Removal"
+   ],
+   "cards": [23893227,70095154,64753988,5370235,41739381,84797028,37630732,56100345,46724542,56364287,30275298,23171610],
+   "field": {
+    "monsters": [30275298,56100345],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Na drugą turę. Użyj Siegera i dwóch Cyber Dragonów. Wariant bez Regulusa. Po Limiter Removal przejdź do ataków, zanim rozliczysz Power Bond w End Phase. • https://yugipedia.com/wiki/Cyber_Dragon_OTK"
+    ]
+   ]
+  },
+  {
+   "key": "92058902_m22-1nidy8o",
+   "name": "Future Fusion Nova → Final Strike i Limiter Removal",
+   "origin": "manual",
+   "opening": [92058902],
+   "picks": [0,0,0,0,2,0,1,1,0,0,0,0,0,0,1,0,0,0,0,0,0,0],
+   "moves": [
+    "Aktywuj · Future Fusion Nova",
+    "Wybierz · Cyber End Dragon, the Final Strike Dragon",
+    "Wybierz · Cyber Dragon",
+    "Wybierz · Cyber Dragon, the Luminous Mech Dragon",
+    "Wybierz · Cyber Dragon, the Luminous Mech Dragon",
+    "Cyber End Dragon, the Final Strike Dragon · Tak",
+    "Wybierz · Limiter Removal",
+    "Aktywuj · Limiter Removal"
+   ],
+   "cards": [92058902,30275298,23171610,70095154,66664203],
+   "field": {
+    "monsters": [30275298],
+    "spells": [92058902]
+   },
+   "remarks": [
+    [
+     0,
+     "Na drugą turę. Poświęć 4000 LP za Limiter Removal. Atakować może tylko przywołany smok. Zapis obejmuje przygotowanie trzech ataków, bez Battle Phase. • https://yugipedia.com/wiki/Cyber_Dragon_OTK"
+    ]
+   ]
+  },
+  {
+   "key": "23893227-3659803_m149-jpnr3w",
+   "name": "Core + Overload Fusion → Infinity i Rampage",
+   "origin": "manual",
+   "opening": [23893227,3659803],
+   "picks": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,1,0,0,0,0,0,0,2,4,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,4,3,0,0,0,0,0,1,0,0,17,0,0,3,1,0,0,0,0,0,1,0,1,1,0,0,1,0,0,0,1,0,1,0,0,1,0,4,0,0,0,0,0,0,0,0,0,0,1,0,1,1,0,0,0,0,0,1,0,1,8,0,0],
+   "moves": [
+    "Normal Summon · Cyber Dragon Core",
+    "Wybierz · Cyberdark Realm",
+    "Aktywuj · Cyberdark Realm",
+    "Tak",
+    "Wybierz · Cyberdark Chimera",
+    "Aktywuj · Cyberdark Realm",
+    "Wybierz · Cyberdark Chimera",
+    "Special Summon · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Clockwork Knight · Tak",
+    "Wybierz · Cyberdark Realm",
+    "Wybierz · Clockwork Night",
+    "Aktywuj · Cyberdark Chimera",
+    "Wybierz · Clockwork Night",
+    "Wybierz · Power Bond",
+    "Aktywuj · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Wybierz · Cyberdark Chimera",
+    "Cyberdark Chimera · Tak",
+    "Wybierz · Cyberdark Wurm",
+    "Special Summon · Cyber Dragon Sieger",
+    "Wybierz · Clockwork Knight",
+    "Wybierz · Cyber Dragon Core",
+    "Aktywuj · Cyberdark Wurm",
+    "Wybierz · Cyber Dragon Herz",
+    "Tak",
+    "Wybierz · Cyberdark Realm",
+    "Cyber Dragon Herz · Tak",
+    "Wybierz · Cyber Dragon",
+    "Aktywuj · Power Bond",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Core",
+    "Wybierz · Cyber Dragon Herz",
+    "Zatwierdź",
+    "Aktywuj · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Jormungardr + Cyber Dragon Nachster",
+    "Special Summon · Cyber Dragon Nova",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyberdark Wurm",
+    "Aktywuj · Cyber Dragon Nova",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Nachster",
+    "Cyber Dragon Nachster · Tak",
+    "Wybierz · Cyber Jormungardr",
+    "Special Summon · Cyber Dragon Infinity",
+    "Wybierz · Cyber Dragon Nova",
+    "Aktywuj · Overload Fusion",
+    "Wybierz · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Nachster",
+    "Wybierz · Cyber Dragon Sieger",
+    "Zatwierdź",
+    "Aktywuj · Chimeratech Rampage Dragon",
+    "Wybierz · Cyber Dragon Core + Cyber Dragon, the Luminous Mech Dragon"
+   ],
+   "cards": [23893227,3659803,64753988,5370235,41739381,84797028,37630732,56100345,46724542,70095154,56364287,84058253,19715246,1142880,58069384,10443957,66664203],
+   "field": {
+    "monsters": [10443957,19715246,84058253],
+    "spells": []
+   },
+   "remarks": [
+    [
+     0,
+     "Rozwinięcie linii Core na drugą turę. Po Infinity wykorzystaj Nachster i Sieger do drugiego Rampage. Zapis kończy się przed atakami. • https://yugipedia.com/wiki/Cyber_Dragon_OTK"
+    ]
+   ]
+  }
+ ]
+}

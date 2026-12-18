@@ -59,7 +59,9 @@ function presetFinish(p,list,data,format,note,then){
  }
  const r=presetMerge(home,data)
  home.preset??=p.id
- if(fresh||r.added||r.openings)saveDeck(home)
+ const updated=!(home.guideVersion>=GUIDE_VERSION)
+ if(updated)home.guideVersion=GUIDE_VERSION
+ if(fresh||updated||r.added||r.openings)saveDeck(home)
  else library.set(home.id,home)
  close()
  if(then)then(home);else chooseDeck(home)

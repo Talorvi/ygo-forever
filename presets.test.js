@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {Script as PageScript} from 'node:vm'
 import {presetManifest,presetLoad} from './presets.js'
+import {presetAddGuides} from './preset-data.js'
 import {presetStatus,presetStale,presetMerge,presetSpot,packFrames,unpackFrames,unpackLine,sameDeck,PRESET_VERSION} from './preset-data.js'
 import {tcgProblems,card} from './cards.js'
 import {manualSteps,manualImportList} from './manual.js'
@@ -34,7 +35,7 @@ test('Talie wbudowane: manifest, kontrola TCG talii i aktualne pliki linii',()=>
   assert.ok(size<5e6,'presets '+size)
 })
 test('Talie wbudowane: pakiety combo przechodzą kontrolę TCG i import, każda linia odtwarza się (replay)',()=>{
-  for(const p of all.filter(p=>p.combos)){
+  for(const p of all.filter(p=>p.combos||p.guides)){
     const {deck,combos,lines}=loaded.get(p.id),list=JSON.parse(combos)
     for(const e of list.lines){
       const raw=manualSteps(deck,e.opening,e.picks,e.end??null)
@@ -50,6 +51,38 @@ test('Talie wbudowane: pakiety combo przechodzą kontrolę TCG i import, każda 
   bad.lines[0]={...bad.lines[0],cards:[...bad.lines[0].cards,24224830]}
   const r=manualImportList(deck,bad).results
   assert.equal(r[0].ok,false);assert.equal(r[0].code,'tcg')
+})
+test('Poradniki mają źródła, a dziewięć wariantów FTK kończy się zwycięstwem',()=>{
+ const packs=[...loaded.values()]
+ assert.deepEqual(packs.map(p=>p.guideCount),[3,10,7,6,6,7,8,5])
+ for(const {lines,guideCount} of packs)for(const l of lines.own.slice(-guideCount)){
+  assert.ok(l.title)
+  assert.match(l.remarks[0][1],/https:\/\//)
+ }
+ const toon=loaded.get('toon-ftk').lines.own.slice(-10)
+ assert.equal(toon.filter(l=>l.win&&l.damage===8000).length,9)
+ assert.equal(toon.filter(l=>!l.win&&l.damage===5000).length,1)
+})
+test('Zapisana talia dostaje tylko nowe poradniki, raz, z zachowaniem własnych zmian',()=>{
+ const pkg=loaded.get('memento'),{lines:file}=pkg
+ const mine={...unpackLine(file.own.at(-1)),title:'Moja nazwa'}
+ const d={preset:'memento',deck:file.deck,lines:[mine]}
+ assert.equal(presetAddGuides({...d,edited:true},pkg),false)
+ assert.equal(presetAddGuides({...d,deck:loaded.get('branded').deck},pkg),false)
+ assert.equal(presetAddGuides({...d},{...pkg,lines:null}),false)
+ assert.equal(presetAddGuides(d,pkg),true)
+ assert.equal(d.lines.length,pkg.guideCount)
+ assert.equal(d.lines[0],mine)
+ d.lines.pop()
+ assert.equal(presetAddGuides(d,pkg),false)
+ assert.equal(d.lines.length,pkg.guideCount-1)
+})
+test('Aktualizacja z pierwszej paczki poradników zachowuje usunięcia i dodaje tylko drugą paczkę',()=>{
+ const pkg=loaded.get('toon'),{lines:file}=pkg
+ const d={preset:'toon',deck:file.deck,guideVersion:1,lines:[unpackLine(file.own[0])]}
+ assert.ok(presetAddGuides(d,pkg))
+ assert.deepEqual(d.lines.map(l=>l.key),file.own.filter((_,i)=>i!==1).map(l=>l.key))
+ assert.equal(presetAddGuides(d,pkg),false)
 })
 test('Wszystkie wybrane pary odtwarzają się od pierwszego ruchu do zapisanego pola',()=>{
  for(const p of all){
@@ -115,9 +148,15 @@ test('Talie wbudowane: strona zawiera kafle i dane, skrypt kompiluje się, każd
   const index=JSON.parse(html.match(/<script id="presetIndex" type="application\/json">([^<]*)<\/script>/)[1])
   assert.deepEqual(index.map(p=>p.id),all.map(p=>p.id))
   assert.ok(index.every(p=>!p.stale&&p.lines>0))
-  assert.deepEqual(index.filter(p=>p.combos).map(p=>[p.id,p.combos,p.own]),[['memento',10,10],['toon-ftk',1,1]])
+  assert.deepEqual(index.map(p=>p.combos),[13,11,7,6,6,7,8,5])
+  assert.ok(index.every(p=>p.combos===p.own))
   const data=JSON.parse(gunzipSync(Buffer.from(html.match(/<script id="presets" type="application\/octet-stream">([^<]*)<\/script>/)[1],'base64')))
-  for(const p of all)assert.deepEqual(presetStatus(data[p.id].lines,loaded.get(p.id).expected),{ok:true},p.id)
+  for(const p of all){
+    const pkg=loaded.get(p.id)
+    assert.deepEqual(presetStatus(data[p.id].lines,pkg.expected),{ok:true},p.id)
+    assert.equal(data[p.id].guideCount,pkg.guideCount)
+    assert.deepEqual(data[p.id].lines.own,pkg.lines.own)
+  }
   const at=html.lastIndexOf('<script>'),js=html.slice(at+8,html.indexOf('</script>',at))
   assert.match(js,/function presetOpen\(/);assert.match(js,/function presetMerge\(/)
   assert.doesNotThrow(()=>new PageScript(js))

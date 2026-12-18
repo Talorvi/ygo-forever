@@ -1165,6 +1165,25 @@ test('Po Ash AI wchodzi w inną ręczną linię bez jej startera i odrzuca niedo
   duel(false)
 })
 
+test('Priorytet FTK działa również dla starego importu bez znacznika zwycięstwa',()=>{
+  const deck=parse(readFileSync('toon-ftk.ydk','utf8'))
+  const {own}=JSON.parse(readFileSync('presets/toon-ftk.lines.json','utf8'))
+  const finish=own.find(l=>l.win),setup={...own.find(l=>!l.win),score:9999}
+  assert.equal(selectLine(finish.opening,[setup,finish]).key,finish.key)
+  assert.equal(selectLine(finish.opening,[setup,{...finish,battle:'one',score:0}]).key,setup.key)
+  const legacy={...finish,score:0}
+  delete legacy.win
+  delete legacy.damage
+  const game=createTraining({ai:deck,player,library:[setup,legacy],seed:22,shuffle:2,turns:1,level:'fast'})
+  try{
+    let s=game.step()
+    while(s.status==='reaction')s=game.answer(s.options.find(o=>o.pass).id)
+    assert.deepEqual([game.info().winner,game.info().turn,game.info().lp[1]],[0,1,0])
+    assert.equal(game.lines()[0].line.key,finish.key)
+    assert.equal(game.stats().ai.searches,0)
+  }finally{game.close()}
+})
+
 test('Toon FTK ma pierwszeństwo przed oceną pola, ale Ash może przerwać sekwencję',()=>{
   const deck=parse(readFileSync('toon-ftk.ydk','utf8'))
   const {lines,own}=JSON.parse(readFileSync('presets/toon-ftk.lines.json','utf8'))
