@@ -17,13 +17,13 @@ function number(n,min,max){
  if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Liczba poza zakresem '+min+'–'+max)
  return n
 }
-export function variants(deck,limit,seed){
+export function variants(deck,limit,seed,lenient=false){
  const ids=[...new Set(deck.main)].sort((a,b)=>a-b),list=[]
  for(const from of ids)for(const to of ids){
    if(from===to)continue
    const main=deck.main.slice()
    main[main.indexOf(from)]=to
-   try{parse(encoder({...deck,main}))}catch{continue}
+   try{parse(encoder({...deck,main}),{lenient})}catch{continue}
    list.push({from,to,label:'−1 '+name(from)+' / +1 '+name(to)})
  }
  if(!list.length)throw Error('Brak legalnych zmian o jedną kopię w Main Decku.')
@@ -54,11 +54,13 @@ export function unitGroups(p){
 }
 export function plan(input){
  const {kind,budget,seed,threads,scope,goal}=input
- const deck=parse(input.ydk)
+ // Talia z edytora z własnym formatem albo nielegalna (deck-editor.js: edLax, edMark): bez kontroli TCG, z oznaczeniem w wyniku.
+ const lenient=input.lenient===true
+ const deck=parse(input.ydk,{lenient})
  const title=String(input.title||'Talia').slice(0,100)
  number(threads,1,24)
  if(![2,6,12,24,48,96].includes(budget))throw Error('Nieprawidłowy budżet')
- const p={deck,title,kind,budget,threads}
+ const p={deck,title,kind,budget,threads,...(lenient?{lenient:true,...markOf(input)}:{})}
  if(kind==='scan'&&(scope==='hand'||scope==='triples'))return handPlan(p,input,deck)
  if(kind==='scan'){
    if(!['all','solo','pairs'].includes(scope))throw Error('Nieprawidłowy zakres')
@@ -101,7 +103,7 @@ export function plan(input){
  if(goal.type==='card'&&![...deck.extra,...deck.main].includes(goal.id))throw Error('Karta spoza talii')
  if(!['extra','card'].includes(goal.type))throw Error('Nieznany cel')
  const n=number(input.n,5,1000),hold=number(input.hold,10,5000)
- const pool=variants(deck,number(input.limit,1,512),seed)
+ const pool=variants(deck,number(input.limit,1,512),seed,lenient)
  const train=n*pool.changes.length
  return {...p,seed,n,hold,checkBudget,goal,...pool,train,total:train+hold}
 }
@@ -161,6 +163,15 @@ export function optimizeReport(p,scores,tests){
  return {scores,chosen,better,paired,rates,rows,ydk:encoder(changed(p.deck,chosen)),available:p.available,
    n:p.n,hold:p.hold,seed:p.seed,budget:p.budget,checkBudget:p.checkBudget,goal:p.goal}
 }
+// Format i oznaczenie talii nielegalnej z formularza strony: tylko znane pola, krótkie teksty.
+function markOf(input){
+ const r=input.rules,i=input.illegal,out={},date=d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)
+ const rules=x=>x&&['tcg','genesys'].includes(x.format)&&date(x.date)?{format:x.format,date:x.date,...(x.format==='genesys'?{cap:Number.isSafeInteger(x.cap)&&x.cap>=0?x.cap:100}:{})}:null
+ if(rules(r))out.rules=rules(r)
+ if(i&&typeof i.label==='string'&&rules(i))out.illegal={...rules(i),label:i.label.slice(0,120),count:Number.isSafeInteger(i.count)?i.count:0,
+  problems:(Array.isArray(i.problems)?i.problems:[]).slice(0,30).map(t=>String(t).slice(0,200))}
+ return out
+}
 export function reopen(id,p,records){
  const cards={}
  for(const code of new Set(Object.values(p.deck).flat())){
@@ -169,7 +180,7 @@ export function reopen(id,p,records){
  }
  const references=records.filter(r=>r.coverage.opening.length===1&&!r.coverage.manual).map(r=>r.coverage)
  const solos=new Map(references.map(r=>[r.opening[0],r]))
- const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,...(p.hands?{hands:p.scope,...(p.origin?{origin:p.origin}:{})}:{}),
+ const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,...(p.rules?{rules:p.rules}:{}),...(p.illegal?{illegal:p.illegal}:{}),...(p.hands?{hands:p.scope,...(p.origin?{origin:p.origin}:{})}:{}),
    budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,...(p.end?{end:true}:{}),...(p.burn?{burn:true}:{}),...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{}),threads:p.threads,simulate:p.simulate,...(p.target?{target:p.target}:{})}
  for(const r of records){
    if(p.scope==='pairs'&&r.coverage.opening.length===1)continue

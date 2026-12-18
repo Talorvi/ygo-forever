@@ -58,7 +58,7 @@ self.onmessage=async({data})=>{
  try{
   if(data.type==='init')return await init(data.payload)
   if(data.type==='parse'){
-   const deck=parse(data.ydk)
+   const deck=parse(data.ydk,{lenient:data.lenient===true})
    const all=openings(deck.main)
    session={deck,all}
    training?.close();training=null
@@ -89,7 +89,7 @@ self.onmessage=async({data})=>{
     return send({type:'pressure',report,defense,cards:lookup([...ids])})
   }
   if(data.type==='handSetup'){
-    const other=data.other?parse(data.other):null
+    const other=data.other?parse(data.other,{lenient:data.otherLenient===true}):null
     session.lists=alignDecks(deck,other)
     session.config=data.config
     return send({type:'handsReady',other,cards:other?lookup(Object.values(other).flat()):{}})
@@ -128,7 +128,7 @@ self.onmessage=async({data})=>{
       training?.close();training=null
       if(!Array.isArray(data.library)||data.library.length>5000)throw Error('Nieprawidłowa biblioteka linii.')
       if(!Number.isSafeInteger(data.seed)||data.seed<0||data.seed>999999999)throw Error('Nieprawidłowe ziarno.')
-      const player=parse(String(data.player))
+      const player=parse(String(data.player),{lenient:data.lenient===true})
       if(player.main.length<5)throw Error('Twoja talia ma mniej niż 5 kart w Main Decku.')
       const first=data.first??'ai'
       if(!['ai','player','random'].includes(first))throw Error('Nieprawidłowy wybór zaczynającego.')

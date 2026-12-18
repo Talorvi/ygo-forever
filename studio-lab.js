@@ -35,7 +35,7 @@ function showGuide(){
  const sections=guideRows(deck)
  if(!sections.length){
    el(pane,'p','Przewodnik powstaje z zapisanych linii z jednej i dwóch kart. Uruchom analizę bez filtra celu.')
-   button(pane,'Wyszukaj linie',()=>begin(ydk(deck.deck),deck.title))
+   button(pane,'Wyszukaj linie',()=>begin(ydk(deck.deck),deck.title,deck))
    return
  }
  el(pane,'h2','Plan nauki • '+deck.title)
@@ -109,13 +109,13 @@ function setupStudy(){
      const id=+goal.value
      const config={count:+count.value,budget:+budget.value,seed:+seed.value,
        goal:id?{type:'card',id,set:!!+state.value}:goal.value==='field'?{type:'field',keys:active}:{type:'extra'}}
-     let other=null,title=''
+     let other=null,title='',lax=false
      if(compare.value==='swap'){
        const a=+remove.value,b=+add.value,n=+quantity.value
        if(!a||!b||a===b||deck.deck.main.filter(x=>x===a).length<n)throw Error('Wybierz dwie różne karty i dostępną liczbę kopii.')
        const clone=structuredClone(deck.deck)
        for(let i=0;i<n;i++)clone.main[clone.main.indexOf(a)]=b
-       other=ydk(clone);title='−'+n+' '+nm(a)+' / +'+n+' '+nm(b)
+       other=ydk(clone);title='−'+n+' '+nm(a)+' / +'+n+' '+nm(b);lax=edLax(deck)
      }else if(compare.value==='file'){
        const f=file.files[0]
        if(!f||!f.name.toLowerCase().endsWith('.ydk')||f.size>65536)throw Error('Wybierz plik YDK do 64 KB.')
@@ -123,13 +123,13 @@ function setupStudy(){
        if(!start.isConnected||!$('modal').open)return
        if(!other.trim())throw Error('Pusty plik YDK.')
      }else if(compare.value!=='none'){
-       const b=library.get(compare.value);other=ydk(b.deck);title=b.title
+       const b=library.get(compare.value);other=ydk(b.deck);title=b.title;lax=edLax(b)
      }
-     runStudy(config,other,title,+threads.value)
+     runStudy(config,other,title,+threads.value,lax)
    }catch(e){start.disabled=false;message.textContent=e.message}
  },'primary')
 }
-function runStudy(config,other,title,threads){
+function runStudy(config,other,title,threads,otherLax=false){
  modal('Test pięciokartowych rąk')
  const source=deck
  const track=progressTrack(c,'Postęp testu rąk',{total:config.count,threads})
@@ -143,7 +143,7 @@ function runStudy(config,other,title,threads){
    w.postMessage({type:'handJob',index:next++})
  }
  session(ydk(source.deck),(w,m,spawn)=>{
-   w.postMessage({type:'handSetup',other,config})
+   w.postMessage({type:'handSetup',other,config,...(otherLax?{otherLenient:true}:{})})
    if(!started){
      started=true
      for(let i=1;i<threads&&worker;i++)spawn()

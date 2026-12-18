@@ -221,7 +221,7 @@ function jobForm(kind,machine){
  const start=button(c,'Dodaj do kolejki',async()=>{
    try{
      start.disabled=true
-     await desktopAPI('add',{kind,title:deck.title,ydk:ydk(deck.deck),budget:+budget.value,threads:+threads.value,...config()})
+     await desktopAPI('add',{kind,title:deck.title,ydk:ydk(deck.deck),...(edLax(deck)?{lenient:true,...edMark(deck)}:{}),budget:+budget.value,threads:+threads.value,...config()})
      close();content()
    }catch(e){start.disabled=false;msg.textContent=e.message}
  },'primary')

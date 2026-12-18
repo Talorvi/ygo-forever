@@ -140,7 +140,7 @@ function trainStart(seed){
  }
  clearTimeout(trainTimer);trainAuto=false
  trainGame={seed,rival:other?other.title:s.file||'plik YDK',count:trainLibrary().length}
- trainSend({op:'start',seed,player:other?ydk(other.deck):s.text,library:trainLibrary(),scout:trainScout(other),first:s.first,strategy:s.strategy,level:s.level},true)
+ trainSend({op:'start',seed,player:other?ydk(other.deck):s.text,...(edLax(other)?{lenient:true}:{}),library:trainLibrary(),scout:trainScout(other),first:s.first,strategy:s.strategy,level:s.level},true)
 }
 function trainView(){
  if(typeof Worker!=='function'){

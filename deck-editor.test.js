@@ -9,7 +9,9 @@ import {unpackLine,presetMerge} from './preset-data.js'
 import {isOwn} from './manual-data.js'
 import {ED_SECTIONS,ED_SIZE,ED_PAGE,ED_STALE,ED_SUBTYPES,edPool,edHome,edStatus,edState,edDirty,edMarkSaved,edUndo,edRedo,edCopies,edRefusal,edAdd,edRemove,edMove,
   edClear,edReplace,edSort,edProblems,edStats,edYdkRead,edYdkText,edFileName,edSetNames,edInSet,edIndex,edQuery,edSearch,edCards,edCopyTitle,edCopyEntry,
-  edLineNeeds,edLineMissing,edRefit,edRefitText,edSave,edAdopt} from './deck-editor.js'
+  edLineNeeds,edLineMissing,edRefit,edRefitText,edSave,edAdopt,edCheck,edLax,edMark,edMarkText,edIllegalLabel} from './deck-editor.js'
+import {dfPack,dfLists,dfRules,dfFormatOf,dfChoices,dfDefault,dfPointsText} from './deck-format.js'
+import {deckLabels} from './studio-analysis.js'
 
 // Ta sama baza co w pakiecie strony (studio-build.js): każda karta z cards.js, typ potwora jako tekst.
 const db={}
@@ -395,9 +397,9 @@ test('Edytor: zapis nowej talii jako pozycji biblioteki; talia z błędami tylko
  // znacznik talii z edytora: taka pozycja nie zostaje pozycją talii wbudowanej, nawet z identyczną listą
  assert.equal(entry.edited,true)
 })
-test('Moduł edytora wchodzi do strony: bez importów, bez DOM i bez zegara',()=>{
+test('Moduł edytora wchodzi do strony: jedyny import (deck-format.js, wycinany w stronie), bez DOM i bez zegara',()=>{
  const src=readFileSync('deck-editor.js','utf8')
- assert.equal(/^\s*import\b/m.test(src),false)
+ assert.deepEqual(src.match(/^\s*import\b.*$/gm),["import {dfFormat,dfCardIssue,dfLimit,dfCardPoints,dfCheck,dfLabel} from './deck-format.js'"])
  assert.equal(/\b(document|window|localStorage|Date\.now|performance\.now|Math\.random|require)\b/.test(src),false)
  // studio-build.js zamienia tylko „export function” i „export const”
  assert.deepEqual(src.match(/^export (?!function |const )/gm),null)
@@ -457,4 +459,171 @@ test('Strona zawiera edytor talii: skrypt kompiluje się, lista TCG i baza kart 
  // archetypy do filtra są w pakiecie strony
  assert.ok(edSetNames(payload.scripts['archetype_setcode_constants.lua']).some(s=>s.name==='Memento'))
  assert.equal(edIndex(page,edSetNames(payload.scripts['archetype_setcode_constants.lua'])).size,index.size)
+})
+
+// ───── Formaty talii (TCG z datą listy, Genesys) i talie nielegalne ─────
+// Daty są stałe: „dziś” podaje test (dfChoices / dfDefault), moduły nie czytają zegara.
+const lists=dfLists(dfPack(JSON.parse(readFileSync('data/lists/index.json','utf8')),f=>readFileSync('data/lists/'+f,'utf8')))
+const poolOf=rules=>edPool(db,null,dfFormatOf(rules,lists))
+const GDEF=lists.default.genesys,TDEF=lists.default.tcg
+const LINKS=find((c,r)=>r.legal&&c.type&0x4000000,3)
+// Talia 40 kart bez punktów Genesys i legalna w obu formatach.
+function plain40(gpool){
+ const ok=MAINS.filter(id=>!gpool.points(id)&&!gpool.issue(id)).slice(0,14)
+ assert.equal(ok.length,14)
+ const s=edState()
+ for(const id of ok.slice(0,13))for(let i=0;i<3;i++)assert.equal(edAdd(s,gpool,id).ok,true)
+ assert.equal(edAdd(s,gpool,ok[13]).ok,true)
+ return s
+}
+test('Format talii: zapis i odczyt z formatem, datą i limitem; stara talia bez tych pól to TCG z domyślną listą',()=>{
+ const rules={format:'genesys',date:'2026-12-04',cap:80},gpool=poolOf(rules)
+ assert.deepEqual(gpool.rules,rules);assert.equal(gpool.genesys,true);assert.match(gpool.format,/Genesys \(limit 80 pkt\)/)
+ const s=plain40(gpool);s.title='Genesys 80';s.rules=gpool.rules
+ const {entry}=edSave(null,s,gpool,{id:'g-1'})
+ assert.deepEqual(entry.rules,rules);assert.equal(entry.illegal,undefined)
+ // zapis w bibliotece (IndexedDB / JSON) i ponowne otwarcie: te same zasady, bez niezapisanych zmian
+ const back=JSON.parse(JSON.stringify(entry))
+ assert.deepEqual(dfRules(back.rules,lists),rules)
+ const again=edState(back.deck,{title:back.title,rules:dfRules(back.rules,lists)})
+ assert.equal(edDirty(again),false)
+ again.rules={...again.rules,cap:100};assert.equal(edDirty(again),true)
+ edMarkSaved(again);assert.equal(edDirty(again),false)
+ // limit 0 jest dozwolony; zły limit wraca do 100
+ assert.deepEqual(dfRules({format:'genesys',date:GDEF,cap:0},lists),{format:'genesys',date:GDEF,cap:0})
+ assert.deepEqual(dfRules({format:'genesys',cap:-3},lists),{format:'genesys',date:GDEF,cap:100})
+ // stara talia (bez pól), nieznany format albo data: TCG / domyślna lista
+ const old={id:'stara',title:'Stara',deck:s.deck,cards:{},lines:[],coverage:[]}
+ assert.deepEqual(dfRules(old.rules,lists),{format:'tcg',date:TDEF})
+ assert.deepEqual(dfRules({format:'ocg',date:'2001-01-01'},lists),{format:'tcg',date:TDEF})
+ assert.deepEqual(dfRules({format:'tcg',date:'1999-01-01'},lists),{format:'tcg',date:TDEF})
+ assert.equal(edLax(old),false);assert.equal(edLax(entry),true)
+ assert.deepEqual(edMark(old),{});assert.deepEqual(edMark(entry),{rules})
+ // domyślna lista TCG ma te same limity co lista silnika (0TCG.lflist.conf)
+ const tpool=poolOf(null)
+ for(const id of [...BANNED,...ONE,...TWO,...MAINS])assert.equal(tpool.limit(id),pool.limit(id),String(id))
+})
+test('Talia nielegalna: karty zakazane, spoza puli i ponad limit tylko po włączeniu; zapis tylko po potwierdzeniu, z oznaczeniem',()=>{
+ const gpool=poolOf({format:'genesys',date:GDEF,cap:100}),s=plain40(gpool)
+ s.rules=gpool.rules
+ // domyślnie edytor odmawia; z lax (przełącznik „Pozwól na karty nielegalne”) karta wchodzi
+ const r=edAdd(s,gpool,LINKS[0])
+ assert.equal(r.ok,false);assert.match(r.reason,/Link, zakazany w Genesys/)
+ assert.equal(edAdd(s,gpool,LINKS[0],undefined,undefined,true).ok,true)
+ const tpool=poolOf({format:'tcg',date:TDEF}),t=forty()
+ assert.equal(edAdd(t,tpool,BANNED[0],'side').ok,false)
+ assert.equal(edAdd(t,tpool,BANNED[0],'side',undefined,true).ok,true)
+ assert.equal(edAdd(t,tpool,OCG,'side',undefined,true).ok,true)
+ for(let i=0;i<3;i++)edAdd(t,tpool,MAINS[0],'side',undefined,true)
+ assert.equal(edCopies(t.deck,tpool,MAINS[0]),6)
+ // sekcja i rozmiar nadal obowiązują
+ assert.match(edAdd(t,tpool,EXTRAS[0],'main',undefined,true).reason,/Extra/)
+ assert.equal(edAdd(edState(),tpool,999999999,'main',undefined,true).ok,false)
+ const kinds=edProblems(t.deck,tpool).map(p=>p.kind)
+ for(const k of ['banned','pool','copies'])assert.ok(kinds.includes(k),k)
+ // zapis bez potwierdzenia: odmowa z listą problemów; z potwierdzeniem: oznaczenie
+ assert.throws(()=>edSave(null,s,gpool,{id:'n-1'}),/Zapisz mimo to[\s\S]*Link/)
+ const {entry}=edSave(null,s,gpool,{id:'n-1',title:'Nielegalna',illegal:true})
+ assert.equal(entry.illegal.label,'nielegalna w Genesys ('+GDEF.split('-').reverse().join('.')+')')
+ assert.equal(entry.illegal.label,'nielegalna w Genesys (21.12.2026)')
+ assert.deepEqual({format:entry.illegal.format,date:entry.illegal.date,cap:entry.illegal.cap,count:entry.illegal.count},{format:'genesys',date:GDEF,cap:100,count:1})
+ assert.match(entry.illegal.problems[0],/Link, zakazany w Genesys/)
+ assert.equal(edMarkText(entry),'⚠ nielegalna w Genesys (21.12.2026)')
+ assert.equal(edLax(entry),true);assert.deepEqual(edMark(entry).illegal,entry.illegal)
+ // oznaczenie na liście talii (wybór talii w aplikacji, solverze i Treningu z AI)
+ assert.equal(deckLabels([entry]).get('n-1'),'Nielegalna · ⚠ nielegalna w Genesys (21.12.2026)')
+ assert.equal(deckLabels([{id:'z',title:'Zwykła',lines:[]}]).get('z'),'Zwykła')
+ // talia poprawiona i zapisana ponownie traci oznaczenie
+ const fix=edState(entry.deck,{title:entry.title,rules:entry.rules})
+ edRemove(fix,'extra',undefined,LINKS[0])
+ assert.equal(edSave(entry,fix,gpool).entry.illegal,undefined)
+ // inny limit punktów jest w oznaczeniu
+ const zero=poolOf({format:'genesys',date:GDEF,cap:0})
+ assert.equal(edIllegalLabel(zero),'nielegalna w Genesys (21.12.2026, limit 0 pkt)')
+ assert.equal(edIllegalLabel(poolOf({format:'tcg',date:'2015-04-01'})),'nielegalna w TCG (01.04.2015)')
+ // silnik: talia nielegalna przechodzi tylko z lenient (edLax); karta spoza bazy i zła strefa nadal są błędem
+ const text=edYdkText(t.deck)
+ assert.throws(()=>parse(text),/zakazan|Limit kopii|Poza pulą/)
+ assert.deepEqual(parse(text,{lenient:true}),t.deck)
+ assert.throws(()=>parse('#main\n999999999\n#extra\n!side\n',{lenient:true}),/Brak karty/)
+ assert.throws(()=>parse('#main\n'+EXTRAS[0]+'\n#extra\n!side\n',{lenient:true}),/Błędna strefa/)
+})
+test('Filtr „Tylko legalne w formacie”: według formatu i daty listy; potwory Link ukryte w Genesys',()=>{
+ // karta zakazana na najnowszej liście TCG, dozwolona na starszej (wydana przed końcem jej okresu)
+ const newest=poolOf({format:'tcg',date:TDEF})
+ let pair=null
+ for(const id of BANNED){
+  if(!index.rows.some(r=>r.id===id))continue
+  const e=lists.entries('tcg').slice().reverse().find(e=>e.date<TDEF&&!poolOf({format:'tcg',date:e.date}).issue(id))
+  if(e){pair=[id,e.date];break}
+ }
+ assert.ok(pair,'karta zakazana dziś, dozwolona wcześniej')
+ const [id,date]=pair,older=poolOf({format:'tcg',date})
+ const q={name:db[id].name,size:500}
+ assert.equal(edSearch(index,q,newest).ids.includes(id),false)
+ assert.equal(edSearch(index,q,older).ids.includes(id),true)
+ assert.equal(edSearch(index,{...q,legal:false},newest).ids.includes(id),true)
+ assert.equal(edStatus(newest,id)[0],'banned');assert.notEqual(edStatus(older,id)[0],'banned')
+ // Link: w TCG widoczny, w Genesys ukryty (i z powodem), po wyłączeniu filtra widoczny
+ const g=poolOf({format:'genesys',date:GDEF}),lq={name:db[LINKS[0]].name,size:500}
+ assert.equal(edSearch(index,lq,newest).ids.includes(LINKS[0]),true)
+ assert.equal(edSearch(index,lq,g).ids.includes(LINKS[0]),false)
+ assert.equal(edSearch(index,{...lq,legal:false},g).ids.includes(LINKS[0]),true)
+ assert.deepEqual(edStatus(g,LINKS[0]),['genesys','potwór Link, zakazany w Genesys'])
+ // karta wydana w TCG po okresie listy historycznej jest poza pulą tej listy
+ const fresh=lists.released(),late=[...fresh].find(([code,d])=>d>='2025-01-01'&&index.rows.some(r=>r.id===code&&r.legal))
+ const old=poolOf({format:'tcg',date:'2015-04-01'})
+ assert.equal(old.kind(late[0]),'unreleased');assert.equal(edSearch(index,{name:db[late[0]].name,size:500},old).ids.includes(late[0]),false)
+})
+test('Licznik punktów Genesys: suma Main + Extra + Side, przekroczenie limitu wyraźne',()=>{
+ const g=poolOf({format:'genesys',date:GDEF,cap:100})
+ const scored=find((c,r)=>r.legal&&!(c.type&0x4802040)&&!g.issue(r.id)&&g.points(r.id)>=10&&g.points(r.id)<=30,1)[0]
+ assert.ok(scored)
+ const p=g.points(scored),s=plain40(g)
+ edRemove(s,'main',0);edRemove(s,'main',0)
+ for(let i=0;i<2;i++)assert.equal(edAdd(s,g,scored).ok,true)
+ assert.equal(edAdd(s,g,scored,'side').ok,true)
+ assert.deepEqual(edStatus(g,scored),['points',p+' pkt Genesys za kopię, do 3 kopii'])
+ const check=edCheck(s.deck,g)
+ assert.deepEqual({total:check.points.total,cap:check.points.cap},{total:3*p,cap:100})
+ assert.deepEqual(check.points.cards,[{code:g.same(scored),name:db[scored].name,points:p,copies:3,total:3*p}])
+ assert.equal(dfPointsText(check.points).text,3*p+' / 100 pkt');assert.equal(dfPointsText(check.points).over,0)
+ assert.equal(check.ok,true)
+ // ten sam stos przy limicie mniejszym niż suma: przekroczenie i problem „points”
+ const low=poolOf({format:'genesys',date:GDEF,cap:3*p-1}),over=edCheck(s.deck,low)
+ assert.deepEqual(dfPointsText(over.points),{text:3*p+' / '+(3*p-1)+' pkt',over:1,label:'Punkty Genesys: '+3*p+' z '+(3*p-1)+', ponad limit o 1'})
+ assert.deepEqual(over.problems.map(x=>x.kind),['points'])
+ assert.equal(dfPointsText(edCheck(s.deck,poolOf({format:'tcg',date:TDEF})).points),null)
+})
+test('Domyślna lista Genesys: przed 21.12.2026 z dopiskiem „obowiązuje od 21.12.2026”, potem bez niego',()=>{
+ assert.equal(GDEF,'2026-12-21')
+ const before=dfChoices(lists.entries('genesys'),'2026-12-18')
+ assert.deepEqual(dfDefault(lists,'genesys','2026-12-18'),{date:'2026-12-21',note:'obowiązuje od 21.12.2026'})
+ assert.equal(before[0].label,'2026-12-21 · obowiązuje od 21.12.2026');assert.equal(before[0].future,true)
+ assert.equal(before.find(x=>x.now).date,'2026-12-04');assert.equal(before[1].label,'2026-12-04 · obowiązuje teraz')
+ assert.equal(before.at(-1).date,lists.entries('genesys')[0].date)
+ for(const today of ['2026-12-20'])assert.equal(dfDefault(lists,'genesys',today).note,'obowiązuje od 21.12.2026')
+ for(const today of ['2026-12-21','2027-01-05']){
+  const after=dfChoices(lists.entries('genesys'),today)
+  assert.deepEqual(dfDefault(lists,'genesys',today),{date:'2026-12-21',note:'obowiązuje teraz'})
+  assert.equal(after[0].label,'2026-12-21 · obowiązuje teraz');assert.equal(after.some(x=>x.future),false)
+  assert.equal(after[1].label,'2026-12-04 · do 20.12.2026')
+ }
+ // TCG: najnowsza lista z października obowiązuje; historyczne z datą końca
+ assert.deepEqual(dfDefault(lists,'tcg','2026-12-18'),{date:TDEF,note:'obowiązuje teraz'})
+ const tcg=dfChoices(lists.entries('tcg'),'2026-12-18')
+ assert.equal(tcg.length,lists.entries('tcg').length);assert.equal(tcg[0].date,TDEF)
+ assert.match(tcg.at(-1).label,/^2012-03-01 · do 31\.08\.2012$/)
+})
+test('Strona zawiera spakowane listy formatów i moduł deck-format.js bez importów',()=>{
+ const html=readFileSync('studio.html','utf8')
+ const packed=JSON.parse(gunzipSync(Buffer.from(html.match(/<script id="formats" type="application\/octet-stream">([^<]*)<\/script>/)[1],'base64')))
+ assert.deepEqual(packed,dfPack(JSON.parse(readFileSync('data/lists/index.json','utf8')),f=>readFileSync('data/lists/'+f,'utf8')))
+ const at=html.lastIndexOf('<script>'),js=html.slice(at+8,html.indexOf('</script>',at))
+ for(const name of ['dfLists','dfCheck','dfChoices','dfDefault','edLax','edMark','editorFormatBar','editorConfirm','editorSetRules'])assert.match(js,new RegExp('function '+name+'\\('),name)
+ assert.equal(/^\s*(import|export)\b/m.test(js),false)
+ const src=readFileSync('deck-format.js','utf8')
+ assert.equal(/^\s*import\b/m.test(src),false)
+ assert.equal(/\b(document|window|localStorage|Date\.now|performance\.now|Math\.random|require)\b/.test(src),false)
+ assert.deepEqual(src.match(/^export (?!function |const )/gm),null)
 })

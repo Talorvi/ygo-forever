@@ -54,7 +54,9 @@ const list = readFileSync('data/lists/0TCG.lflist.conf','utf8')
 export const format = list.match(/^!(.+)/m)[1].trim()
 const limits = new Map([...list.matchAll(/^(\d+)\s+([0123])\b/gm)].map(m=>[+m[1],+m[2]]))
 // Kontrola zbiera wszystkie problemy talii naraz i przy każdym podaje nazwę i kod karty.
-export function parse(text){
+// lenient: talia zapisana w edytorze z własnym formatem albo jako nielegalna (deck-editor.js: edLax) — bez kontroli puli TCG,
+// listy F&L, limitu kopii i najmniejszego rozmiaru; nieczytelne wiersze, karty spoza bazy, żetony i złe strefy nadal są błędem.
+export function parse(text,{lenient=false}={}){
   const deck={main:[],extra:[],side:[]}, counts=new Map(), problems=[]
   const add=p=>{if(!problems.includes(p))problems.push(p)}
   let zone
@@ -67,17 +69,17 @@ export function parse(text){
     if(!c){add('Brak karty w bazie kart: kod '+line+' (nowy dodatek? zaktualizuj bazę: npm run update:cards)');continue}
     const label=c.name+' ('+c.code+')'
     if(c.type&0x4000){add('Poza pulą TCG (żeton): '+label);continue}
-    if(c.ot&0x100){add('Poza pulą TCG (zapowiedź, jeszcze niewydana): '+label);continue}
-    if(!(c.ot&2)){add('Poza pulą TCG (karta wydana tylko w OCG): '+label);continue}
+    if(!lenient&&c.ot&0x100){add('Poza pulą TCG (zapowiedź, jeszcze niewydana): '+label);continue}
+    if(!lenient&&!(c.ot&2)){add('Poza pulą TCG (karta wydana tylko w OCG): '+label);continue}
     if(zone!=='side' && Boolean(c.type&0x4802040)!==(zone==='extra')){
       add('Błędna strefa: '+label+(zone==='extra'?' nie należy do Extra Decku':' należy do Extra Decku'));continue}
     const id=c.alias||c.code
     const n=(counts.get(id)||0)+1, limit=limits.get(id)??3
     counts.set(id,n)
-    if(n>limit){add('Limit kopii: '+label+', '+(limit===3?'najwyżej 3 kopie':'lista '+format+' pozwala na '+limit));continue}
+    if(n>limit&&!lenient){add('Limit kopii: '+label+', '+(limit===3?'najwyżej 3 kopie':'lista '+format+' pozwala na '+limit));continue}
     deck[zone].push(c.code)
   }
-  if(!problems.length&&(deck.main.length<40||deck.main.length>60||deck.extra.length>15||deck.side.length>15))
+  if(!problems.length&&((lenient?deck.main.length<1:deck.main.length<40)||deck.main.length>60||deck.extra.length>15||deck.side.length>15))
     add('Niepoprawny rozmiar talii: Main '+deck.main.length+' (40–60), Extra '+deck.extra.length+' (do 15), Side '+deck.side.length+' (do 15)')
   if(problems.length)throw Error(problems.slice(0,12).join('\n')+(problems.length>12?'\n… i jeszcze '+(problems.length-12):''))
   return deck

@@ -35,7 +35,7 @@ function ownCall(message){
      e.w.onmessage=({data:m})=>{
        if(ownEngine!==e)return
        if(m.type==='loaded')return e.w.postMessage({type:'init',payload:$('payload').textContent})
-       if(m.type==='ready')return e.w.postMessage({type:'parse',ydk:ydk(owner.deck)})
+       if(m.type==='ready')return e.w.postMessage({type:'parse',ydk:ydk(owner.deck),...(edLax(owner)?{lenient:true}:{})})
        if(m.type==='parsed'){
          e.ready=true
          // Starsze zapisy talii nie mają opisów efektów (strN), a opcje ich potrzebują.
@@ -86,7 +86,7 @@ function ownStore(l,cards){
  let d=deck
  if(d===base){
    const id='own-'+base.id
-   d=library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:{...base.cards},format:base.format,coverage:[],lines:[],scope:'solo',budget:base.budget}
+   d=library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:{...base.cards},format:base.format,...edMark(base),coverage:[],lines:[],scope:'solo',budget:base.budget}
    const o=l.opening.join()
    if(!d.lines.some(x=>x.opening.join()===o)){
      d.lines.push(...base.lines.filter(x=>x.opening.join()===o))
@@ -221,7 +221,7 @@ function ownAppend(owner,results){
    tx.onabort=()=>reject(Error(reason))
    tx.oncomplete=()=>resolve({d,added,skipped,kinds})
    req.onsuccess=()=>{
-     d=req.result||structuredClone(library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:base.cards,format:base.format,coverage:[],lines:[],scope:'solo',budget:base.budget})
+     d=req.result||structuredClone(library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:base.cards,format:base.format,...edMark(base),coverage:[],lines:[],scope:'solo',budget:base.budget})
      if(JSON.stringify(d.deck)!==JSON.stringify(owner.deck)){
        reason='Talia zmieniła się podczas importu. Otwórz ją ponownie.';tx.abort();return
      }

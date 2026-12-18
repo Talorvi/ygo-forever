@@ -2386,7 +2386,7 @@ var name = (id) => card(id)?.name ?? String(id);
 var ids = () => Object.keys(globalThis.database).map(Number);
 var format = list.match(/^!(.+)/m)[1].trim();
 var limits = new Map([...list.matchAll(/^(\d+)\s+([0123])\b/gm)].map((m2) => [+m2[1], +m2[2]]));
-function parse(text) {
+function parse(text, { lenient = false } = {}) {
   const deck = { main: [], extra: [], side: [] }, counts = /* @__PURE__ */ new Map(), problems = [];
   const add = (p2) => {
     if (!problems.includes(p2)) problems.push(p2);
@@ -2413,11 +2413,11 @@ function parse(text) {
       add("Poza pul\u0105 TCG (\u017Ceton): " + label2);
       continue;
     }
-    if (c.ot & 256) {
+    if (!lenient && c.ot & 256) {
       add("Poza pul\u0105 TCG (zapowied\u017A, jeszcze niewydana): " + label2);
       continue;
     }
-    if (!(c.ot & 2)) {
+    if (!lenient && !(c.ot & 2)) {
       add("Poza pul\u0105 TCG (karta wydana tylko w OCG): " + label2);
       continue;
     }
@@ -2428,13 +2428,13 @@ function parse(text) {
     const id = c.alias || c.code;
     const n2 = (counts.get(id) || 0) + 1, limit = limits.get(id) ?? 3;
     counts.set(id, n2);
-    if (n2 > limit) {
+    if (n2 > limit && !lenient) {
       add("Limit kopii: " + label2 + ", " + (limit === 3 ? "najwy\u017Cej 3 kopie" : "lista " + format + " pozwala na " + limit));
       continue;
     }
     deck[zone].push(c.code);
   }
-  if (!problems.length && (deck.main.length < 40 || deck.main.length > 60 || deck.extra.length > 15 || deck.side.length > 15))
+  if (!problems.length && ((lenient ? deck.main.length < 1 : deck.main.length < 40) || deck.main.length > 60 || deck.extra.length > 15 || deck.side.length > 15))
     add("Niepoprawny rozmiar talii: Main " + deck.main.length + " (40\u201360), Extra " + deck.extra.length + " (do 15), Side " + deck.side.length + " (do 15)");
   if (problems.length) throw Error(problems.slice(0, 12).join("\n") + (problems.length > 12 ? "\n\u2026 i jeszcze " + (problems.length - 12) : ""));
   return deck;
@@ -10914,7 +10914,7 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.type === "init") return await init(data.payload);
     if (data.type === "parse") {
-      const deck2 = parse(data.ydk);
+      const deck2 = parse(data.ydk, { lenient: data.lenient === true });
       const all3 = openings(deck2.main);
       session = { deck: deck2, all: all3 };
       training?.close();
@@ -10946,7 +10946,7 @@ self.onmessage = async ({ data }) => {
       return send({ type: "pressure", report, defense, cards: lookup([...ids2]) });
     }
     if (data.type === "handSetup") {
-      const other = data.other ? parse(data.other) : null;
+      const other = data.other ? parse(data.other, { lenient: data.otherLenient === true }) : null;
       session.lists = alignDecks(deck, other);
       session.config = data.config;
       return send({ type: "handsReady", other, cards: other ? lookup(Object.values(other).flat()) : {} });
@@ -10988,7 +10988,7 @@ self.onmessage = async ({ data }) => {
         training = null;
         if (!Array.isArray(data.library) || data.library.length > 5e3) throw Error("Nieprawid\u0142owa biblioteka linii.");
         if (!Number.isSafeInteger(data.seed) || data.seed < 0 || data.seed > 999999999) throw Error("Nieprawid\u0142owe ziarno.");
-        const player = parse(String(data.player));
+        const player = parse(String(data.player), { lenient: data.lenient === true });
         if (player.main.length < 5) throw Error("Twoja talia ma mniej ni\u017C 5 kart w Main Decku.");
         const first = data.first ?? "ai";
         if (!["ai", "player", "random"].includes(first)) throw Error("Nieprawid\u0142owy wyb\xF3r zaczynaj\u0105cego.");

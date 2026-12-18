@@ -3,7 +3,10 @@
 // Korzysta z el/button/select/toast/modal ze studio-app.js oraz kafelków, obrazków i PSCT ze studio-view.js.
 // ui-design: keep middot-join, arrow-link — „·”, „•” i strzałki w etykietach to dotychczasowy ton aplikacji.
 const ED_TAB='Edytor talii',ED_DRAFTS='tcg13.editor.drafts'
-const editor={pool:null,index:null,loading:null,work:null,query:edQuery(),sel:null,panel:'search',side:false,filters:false,ui:null,seq:0,note:null}
+// pool: pula według formatu edytowanej talii (TCG z datą listy albo Genesys); lists: listy formatów z pakietu strony (#formats).
+// lax: „Pozwól na karty nielegalne” (domyślnie wyłączone: edytor odmawia kart spoza puli, zakazanych i ponad limit).
+const editor={pool:null,index:null,loading:null,work:null,query:edQuery(),sel:null,panel:'search',side:false,filters:false,ui:null,seq:0,note:null,
+ cards:null,lists:null,pools:new Map(),lax:false}
 
 // ───── Dane: baza kart z pakietu strony (ten sam, z którego startuje silnik) i lista TCG ─────
 // Rozpakowanie w osobnym, zwykłym workerze (działa też w studio.html otwartym z pliku), żeby strona nie zamierała.
@@ -21,8 +24,11 @@ function editorLoad(){
    w.onmessage=({data})=>{end();if(data.error)reject(Error(data.error));else resolve(data)}
    w.onerror=e=>{end();reject(Error(e.message||'nie udało się uruchomić workera'))}
    w.postMessage($('payload').textContent)
-  }).then(({cards,sets})=>{
-   editor.pool=edPool(cards,$('lflist').textContent)
+  }).then(async({cards,sets})=>{
+   const bytes=Uint8Array.from(atob($('formats').textContent),s=>s.charCodeAt(0))
+   editor.lists=dfLists(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json())
+   editor.cards=cards
+   editor.pool=editorPoolFor(null)
    editor.index=edIndex(editor.pool,edSetNames(sets))
    return editor
   }).catch(e=>{editor.loading=null;throw e})
@@ -30,6 +36,23 @@ function editorLoad(){
  return editor.loading
 }
 const editorId=()=>'ed'+Date.now().toString(36)+(editor.seq++).toString(36)
+// Bieżąca data lokalna 'RRRR-MM-DD': domyślna lista i dopiski „obowiązuje od” (deck-format.js nie czyta zegara).
+function editorToday(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+// Pula dla zasad talii (bez zasad: TCG z domyślną listą); jedna pula na format, datę i limit.
+function editorPoolFor(rules){
+ const r=dfRules(rules,editor.lists),key=JSON.stringify(r)
+ if(!editor.pools.has(key))editor.pools.set(key,edPool(editor.cards,null,dfFormatOf(r,editor.lists)))
+ return editor.pools.get(key)
+}
+// Zasady talii z edytora po wczytaniu list: talia bez zasad to TCG z domyślną listą (to nie jest niezapisana zmiana).
+function editorRulesSync(){
+ const s=editor.work?.state
+ if(!s){editor.pool=editorPoolFor(null);return}
+ const same=JSON.stringify(s.rules??null)===s.savedRules
+ s.rules=dfRules(s.rules,editor.lists)
+ if(same)s.savedRules=JSON.stringify(s.rules)
+ editor.pool=editorPoolFor(s.rules)
+}
 const editorTitles=()=>[...library.values()].map(d=>d.title)
 
 // ───── Szkice (talie z błędami albo niedokończone): pamięć przeglądarki, poza biblioteką talii ─────
@@ -41,13 +64,13 @@ function editorDraftsWrite(list){
 function editorDraftSave(){
  const w=editor.work,list=editorDrafts()
  w.draft=w.draft||editorId()
- const item={id:w.draft,title:w.state.title.trim()||'Szkic talii',deck:w.state.deck,header:w.state.header,target:w.target&&!w.fresh?w.target.id:null}
+ const item={id:w.draft,title:w.state.title.trim()||'Szkic talii',deck:w.state.deck,header:w.state.header,rules:w.state.rules,target:w.target&&!w.fresh?w.target.id:null}
  const at=list.findIndex(d=>d.id===item.id)
  if(at<0)list.push(item);else list[at]=item
  if(!editorDraftsWrite(list))return
  edMarkSaved(w.state)
  w.drafted=true
- editorSay('Zapisano szkic „'+item.title+'”. Szkic czeka w edytorze; do analizy trafi dopiero talia bez problemów.')
+ editorSay('Zapisano szkic „'+item.title+'”. Szkic czeka w edytorze; do analizy trafi talia zapisana w bibliotece.')
  editorButtons()
 }
 function editorDraftDrop(id){if(id)editorDraftsWrite(editorDrafts().filter(d=>d.id!==id))}
@@ -71,12 +94,14 @@ function editorOpen(entry,draft){
  if(!editorDiscard())return
  let target=entry||null,fresh=false
  if(entry&&(entry.preset||entry===base)){target=edCopyEntry(entry,editorId(),editorTitles());fresh=true}
- const state=draft?edState(draft.deck,{header:draft.header||null,title:draft.title}):edState(target?.deck,{header:target?.header||null,title:target?.title||'Nowa talia'})
+ // Zasady (format, data listy, limit punktów) z talii albo szkicu; uzupełnia je editorRulesSync po wczytaniu list.
+ const state=draft?edState(draft.deck,{header:draft.header||null,title:draft.title,rules:draft.rules||null}):edState(target?.deck,{header:target?.header||null,title:target?.title||'Nowa talia',rules:target?.rules||null})
  // Szkic różni się od talii w bibliotece, więc od razu liczy się jako niezapisany.
  if(draft)state.saved=''
  editor.work={state,target,fresh,origin:fresh?entry.title:null,draft:draft?.id||null,notice:null}
  editor.sel=null;editor.note=null
  editor.panel=state.deck.main.length?'deck':'search'
+ if(editor.lists)editorRulesSync()
  editorShow()
 }
 // Talia wbudowana spoza biblioteki: kopia z gotowymi liniami prosto z danych strony; sama talia wbudowana nie jest zapisywana.
@@ -126,6 +151,7 @@ function editorView(){
   })
   return
  }
+ editorRulesSync()
  if(!editor.work){editorHome(root);return}
  root.classList.add('edwork')
  const tabs=el(root,'div',null,'edtabs')
@@ -166,9 +192,9 @@ function editorPanel(key,jump){
 // Ekran startowy edytora: nowa talia, talie z biblioteki, talie wbudowane (jako kopie) i szkice.
 function editorHome(root){
  const box=el(root,'section',null,'box inspect edhome')
- el(box,'span','EDYTOR TALII · '+editor.pool.format,'tag')
+ el(box,'span','EDYTOR TALII · TCG · GENESYS','tag')
  el(box,'h2','Zbuduj albo popraw talię')
- el(box,'p','Wyszukiwarka obejmuje całą bazę kart aplikacji ('+editor.index.size+' kart). Kontrola TCG działa na bieżąco: pula kart, lista zakazanych i limitowanych, limity kopii i rozmiary sekcji.')
+ el(box,'p','Wyszukiwarka obejmuje całą bazę kart aplikacji ('+editor.index.size+' kart). Kontrola formatu działa na bieżąco: TCG z listą zakazanych i limitowanych z wybranej daty albo Genesys z punktami, do tego limity kopii i rozmiary sekcji.')
  const bar=el(box,'div',null,'flex')
  button(bar,'Nowa talia',()=>editorOpen(null),'primary')
  button(bar,'Importuj YDK do edytora',()=>editorFile((r,name)=>{
@@ -195,7 +221,7 @@ function editorHome(root){
  const labels=deckLabels([...library.values()])
  for(const d of library.values()){
   const copy=!!d.preset||d===base
-  row(box,labels.get(d.id),sizes(d.deck)+(d.lines.length?' · linie '+d.lines.length:'')+(d.staleLines?.length?' · nieaktualne '+d.staleLines.length:'')+(copy?' · wbudowana, tylko do odczytu':''),copy?'Edytuj kopię':'Edytuj talię',()=>editorOpen(d))
+  row(box,labels.get(d.id),sizes(d.deck)+' · '+dfLabel(dfRules(d.rules,editor.lists))+(d.lines.length?' · linie '+d.lines.length:'')+(d.staleLines?.length?' · nieaktualne '+d.staleLines.length:'')+(copy?' · wbudowana, tylko do odczytu':''),copy?'Edytuj kopię':'Edytuj talię',()=>editorOpen(d))
  }
  const built=presetIndex().filter(p=>![...library.values()].some(d=>d.preset===p.id))
  if(built.length){
@@ -280,9 +306,18 @@ function editorSearchPanel(box){
  showDir()
  const legal=el(box,'label',null,'check')
  const only=el(legal,'input');only.type='checkbox';only.checked=q.legal
- legal.append(' Tylko legalne w TCG')
- legal.title='Wyłącz, żeby zobaczyć też karty zakazane, wydane tylko w OCG i zapowiedzi. Takich kart nie da się dodać do talii.'
+ legal.append(' Tylko legalne w formacie')
+ legal.title='Według formatu i daty listy talii. Wyłącz, żeby zobaczyć też karty zakazane, spoza puli, wydane po okresie listy i (w Genesys) potwory Link i Pendulum.'
  only.onchange=()=>{q.legal=only.checked;again()}
+ const allow=el(box,'label',null,'check')
+ const lax=el(allow,'input');lax.type='checkbox';lax.checked=editor.lax
+ allow.append(' Pozwól na karty nielegalne')
+ allow.title='Karty spoza puli, zakazane i ponad limit wejdą do talii. Talię z problemami zapiszesz po potwierdzeniu, z oznaczeniem „nielegalna”.'
+ lax.onchange=()=>{
+  editor.lax=lax.checked
+  editorSay(lax.checked?'Karty nielegalne można dodawać. Problemy pokaże lista pod nazwą talii.':'Edytor znowu odmawia kart nielegalnych.')
+  editorCardPanel()
+ }
  button(more,'Wyczyść filtry',()=>{
   editor.query=edQuery({name:q.name,legal:q.legal})
   box.replaceChildren();editorSearchPanel(box)
@@ -321,7 +356,7 @@ function editorSay(text,bad){
 }
 function editorResults(){
  const ui=editor.ui,q=editor.query
- const r=edSearch(editor.index,q)
+ const r=edSearch(editor.index,q,editor.pool)
  q.page=r.page
  ui.filterCount()
  ui.total.textContent='WYNIKI · '+r.total
@@ -329,7 +364,7 @@ function editorResults(){
  ui.prev.disabled=r.page<=0;ui.next.disabled=r.page>=r.pages-1
  ui.results.replaceChildren()
  if(!r.total){
-  el(ui.results,'p',q.legal?'Brak kart dla tych filtrów. Wyłącz „Tylko legalne w TCG”, żeby zobaczyć też karty zakazane i spoza puli.':'Brak kart dla tych filtrów.','muted')
+  el(ui.results,'p',q.legal?'Brak kart dla tych filtrów. Wyłącz „Tylko legalne w formacie”, żeby zobaczyć też karty zakazane i spoza puli.':'Brak kart dla tych filtrów.','muted')
   return
  }
  r.ids.forEach((id,i)=>{
@@ -359,9 +394,14 @@ function editorTile(parent,id){
  return b
 }
 const ED_MARK={banned:'ZAKAZ',out:'POZA TCG',limited:'LIMIT 1',semi:'LIMIT 2'}
+// Znak na kafelku: limit z listy TCG, punkty Genesys albo zakaz (w Genesys „LINK ✕” / „PEND ✕”); zawsze tekst, nie tylko kolor.
 function editorLabel(t,extra){
  const pool=editor.pool,id=+t.dataset.id,x=pool.card(id),[key,text]=edStatus(pool,id)
- if(key!=='free'&&!t.querySelector('.edmark'))el(t,'span',ED_MARK[key],'edmark '+key)
+ t.querySelector('.edmark')?.remove();t.querySelector('.edpts')?.remove()
+ if(key==='points')el(t,'span',pool.points(id)+' pkt','edpts')
+ else if(key==='genesys')el(t,'span',(x.type&0x4000000?'LINK':'PEND')+' ✕','edmark banned')
+ else if(key==='out'&&pool.kind(id)==='unreleased')el(t,'span','NOWSZA','edmark out')
+ else if(key!=='free')el(t,'span',ED_MARK[key],'edmark '+key)
  const label=pool.name(id)+(x?' · '+typeLine(x):'')+' · '+text+(extra?' · '+extra:'')
  t.title=label;t.setAttribute('aria-label',label)
 }
@@ -380,12 +420,13 @@ function editorBadges(){
 function editorDeckPanel(focus){
  const w=editor.work,s=w.state,pool=editor.pool,ui=editor.ui,box=ui.deck
  box.replaceChildren()
- const problems=edProblems(s.deck,pool),stats=edStats(s.deck,pool)
- el(box,'span',w.fresh?'KOPIA TALII „'+w.origin+'”':w.target?'TALIA Z BIBLIOTEKI':'NOWA TALIA','tag')
+ const check=edCheck(s.deck,pool),problems=check.problems,stats=edStats(s.deck,pool)
+ el(box,'span',(w.fresh?'KOPIA TALII „'+w.origin+'”':w.target?'TALIA Z BIBLIOTEKI':'NOWA TALIA')+(w.target?.illegal&&!w.fresh?' · ⚠ '+w.target.illegal.label.toUpperCase():''),'tag')
  const head=el(box,'div',null,'edname')
  const label=el(head,'label','NAZWA TALII');label.htmlFor='edname'
  const name=el(head,'input');name.id='edname';name.maxLength=80;name.value=s.title;name.autocomplete='off'
  name.oninput=()=>{s.title=name.value;editorButtons()}
+ editorFormatBar(box,check)
  const tools=el(box,'div',null,'flex edtools')
  ui.undo=button(tools,'↶ Cofnij',()=>editorUndo(false));ui.undo.title='Ctrl+Z'
  ui.redo=button(tools,'↷ Ponów',()=>editorUndo(true));ui.redo.title='Ctrl+Y'
@@ -404,18 +445,18 @@ function editorDeckPanel(focus){
  ui.run=button(save,'Analizuj talię',()=>editorAnalyse(w.target))
  ui.dirty=el(box,'p','','muted eddirty')
  if(w.notice)editorNotice(box,w.notice)
- const check=el(box,'div',null,'edcheck'+(problems.length?' bad':''))
- check.setAttribute('role','status')
- if(!problems.length)el(check,'p','✓ Zgodna z '+pool.format+' · gotowa do analizy','ok')
+ const report=el(box,'div',null,'edcheck'+(problems.length?' bad':''))
+ report.setAttribute('role','status')
+ if(!problems.length)el(report,'p','✓ Zgodna z '+pool.format+' · gotowa do analizy','ok')
  else{
-  el(check,'h3','Problemy · '+problems.length)
-  const list=el(check,'ul')
+  el(report,'h3','⚠ Problemy · '+problems.length+' · '+pool.format)
+  const list=el(report,'ul')
   for(const p of problems){
    const li=el(list,'li')
    if(p.code!=null&&pool.card(p.code)){button(li,p.name,()=>editorFocusCard(p.code),'plain');li.append(' · '+p.reason)}
    else li.textContent=p.text
   }
-  el(check,'p','Talii z problemami nie da się zapisać jako gotowej do analizy. Można ją zapisać jako szkic.','muted')
+  el(report,'p','Talię z problemami zapiszesz jako szkic albo po potwierdzeniu, z oznaczeniem „'+edIllegalLabel(pool)+'”.','muted')
  }
  const st=el(box,'div',null,'edstats')
  const chips=el(st,'div',null,'flex')
@@ -430,7 +471,8 @@ function editorDeckPanel(focus){
   el(col,'i').style.height=Math.round(n/top*100)+'%'
   el(col,'small',String(lv))
  }
- const bad=new Set(problems.filter(p=>p.code!=null).map(p=>(p.kind==='limit'?'*':p.section)+':'+(p.kind==='limit'?pool.same(p.code):p.code)))
+ // Problemy z całej talii (limit kopii) nie mają sekcji: zaznaczają każdą kopię karty.
+ const bad=new Set(problems.filter(p=>p.code!=null).map(p=>(p.section==null?'*':p.section)+':'+(p.section==null?pool.same(p.code):p.code)))
  for(const sec of ED_SECTIONS){
   const [min,max]=ED_SIZE[sec],n=s.deck[sec].length,part=el(box,'section',null,'edsection')
   const row=el(part,'div',null,'row')
@@ -463,14 +505,15 @@ function editorButtons(){
  const w=editor.work,ui=editor.ui
  if(!ui?.save)return
  const s=w.state,problems=edProblems(s.deck,editor.pool).length,dirty=edDirty(s)
+ const mark='Talia ma problemy ('+problems+'): zapis po potwierdzeniu, z oznaczeniem „'+edIllegalLabel(editor.pool)+'”'
  ui.undo.disabled=!s.past.length;ui.redo.disabled=!s.future.length
- ui.save.disabled=!!problems||(!dirty&&!w.fresh&&!!w.target)
- ui.save.title=problems?'Talia ma problemy ('+problems+'). Popraw je albo zapisz szkic.':'Zapisuje talię w bibliotece aplikacji'
- ui.copy.disabled=!!problems
- ui.copy.title=problems?ui.save.title:'Zapisuje talię jako nową pozycję biblioteki; poprzednia zostaje bez zmian'
+ ui.save.disabled=!dirty&&!w.fresh&&!!w.target
+ ui.save.title=problems?mark:'Zapisuje talię w bibliotece aplikacji'
+ ui.copy.title=problems?mark+'; nowa pozycja biblioteki':'Zapisuje talię jako nową pozycję biblioteki; poprzednia zostaje bez zmian'
  ui.draft.hidden=!problems
- ui.run.disabled=!!problems||dirty||!w.target||w.fresh||!!w.drafted
- ui.run.title=ui.run.disabled?'Najpierw zapisz talię bez problemów w bibliotece':'Otwiera okno analizy dla zapisanej listy kart; nowe linie dołączą do tej talii'
+ // Talia nielegalna zapisana po potwierdzeniu też idzie do solvera (z oznaczeniem).
+ ui.run.disabled=dirty||!w.target||w.fresh||!!w.drafted||!!problems&&!w.target.illegal
+ ui.run.title=ui.run.disabled?'Najpierw zapisz talię w bibliotece':'Otwiera okno analizy dla zapisanej listy kart; nowe linie dołączą do tej talii'
  ui.dirty.textContent=dirty?'● Niezapisane zmiany':w.drafted?'Szkic zapisany w edytorze'+(w.target&&!w.fresh?' · w bibliotece jest poprzednia wersja talii':' · talii nie ma jeszcze w bibliotece'):w.target&&!w.fresh?'Zapisana w bibliotece':w.fresh?'Kopia jeszcze niezapisana w bibliotece':''
 }
 // Podsumowanie po zapisie: linie zachowane i nieaktualne, przejście do analizy.
@@ -500,10 +543,12 @@ function editorChanged(text,bad,focus){
  editorCardPanel()
 }
 function editorRefuse(reason){editorSay('Odmowa • '+reason,true);toast(reason)}
+const ED_LAX_HINT=' · Włącz „Pozwól na karty nielegalne”, żeby dodać ją mimo to.'
 function editorAdd(id,section,index){
- const s=editor.work.state,r=edAdd(s,editor.pool,id,section,index)
- if(!r.ok){editorRefuse(r.reason);return false}
- editorChanged('Dodano „'+editor.pool.name(id)+'” do '+ED_LABEL[r.section]+' · kopii w talii: '+edCopies(s.deck,editor.pool,id))
+ const s=editor.work.state,pool=editor.pool,r=edAdd(s,pool,id,section,index,editor.lax)
+ if(!r.ok){editorRefuse(r.reason+(!editor.lax&&!edRefusal(s.deck,pool,id,section||edHome(pool,id),false,true)?ED_LAX_HINT:''));return false}
+ const n=edCopies(s.deck,pool,id),warn=pool.issue(id)||(n>pool.limit(id)?'ponad limit kopii':'')
+ editorChanged('Dodano „'+pool.name(id)+'” do '+ED_LABEL[r.section]+' · kopii w talii: '+n+(warn?' · ⚠ '+warn:''),!!warn)
  return true
 }
 // Usuwa jedną kopię karty: najpierw z jej sekcji (Main albo Extra), potem z Side.
@@ -523,7 +568,7 @@ function editorRemoveAt(section,index,focus){
  editorChanged('Usunięto „'+editor.pool.name(r.id)+'” z '+ED_LABEL[section]+'.',false,focus?{section,index}:null)
 }
 function editorMove(from,index,to,at){
- const r=edMove(editor.work.state,editor.pool,from,index,to,at)
+ const r=edMove(editor.work.state,editor.pool,from,index,to,at,editor.lax)
  if(!r.ok){editorRefuse(r.reason);return}
  if(!r.changed)return
  editor.sel={id:r.id,from:to,index:r.index}
@@ -535,24 +580,90 @@ function editorUndo(redo){
  editor.sel=editor.sel&&editor.sel.from!=='results'?{id:editor.sel.id,from:'results'}:editor.sel
  editorChanged(redo?'Ponowiono zmianę.':'Cofnięto zmianę.')
 }
-function editorSave(copy){
+// Talia z problemami: zapis dopiero po potwierdzeniu w oknie z listą problemów („Zapisz mimo to”).
+function editorSave(copy,confirmed=false){
  const w=editor.work,pool=editor.pool,s=w.state
+ const problems=edProblems(s.deck,pool)
+ if(problems.length&&!confirmed){editorConfirm(problems,()=>editorSave(copy,true));return}
  const taken=editorTitles()
  try{
   const source=copy&&w.target?edCopyEntry(w.target,editorId(),taken):w.target
   const title=(s.title.trim()||'Nowa talia').slice(0,80)
-  const r=edSave(source,s,pool,{id:editorId(),title:copy?(w.target&&!w.fresh&&title===w.target.title?edCopyTitle(title,taken):title):title})
+  const r=edSave(source,s,pool,{id:editorId(),title:copy?(w.target&&!w.fresh&&title===w.target.title?edCopyTitle(title,taken):title):title,illegal:confirmed&&problems.length>0})
   saveDeck(r.entry)
   editorDraftDrop(w.draft)
   w.target=r.entry;w.fresh=false;w.draft=null;w.origin=null;w.drafted=false
   s.title=r.entry.title
   edMarkSaved(s)
   w.notice=r
-  editor.note={text:'Zapisano „'+r.entry.title+'”. '+edRefitText(r.refit)+'.',bad:false}
+  editor.note={text:'Zapisano „'+r.entry.title+'”'+(r.entry.illegal?' z oznaczeniem „'+r.entry.illegal.label+'”':'')+'. '+edRefitText(r.refit)+'.',bad:!!r.entry.illegal}
   editorActivate(r.entry)
  }catch(e){editorRefuse(e.message)}
 }
-function editorAnalyse(entry){editor.analyse=entry.id;begin(edYdkText(entry.deck),entry.title)}
+function editorConfirm(problems,go){
+ const label=edIllegalLabel(editor.pool)
+ modal('Zapisać talię z problemami?')
+ el(c,'p','Talia nie spełnia zasad '+editor.pool.format+'. Po zapisie dostanie oznaczenie „'+label+'”, widoczne na liście talii, przy wyborze talii w solverze i w Treningu z AI. Można jej tam używać mimo problemów.')
+ el(c,'h3','⚠ Problemy · '+problems.length)
+ const list=el(c,'ul',null,'edconfirm')
+ for(const p of problems.slice(0,12))el(list,'li',p.text)
+ if(problems.length>12)el(list,'li','… i jeszcze '+(problems.length-12),'muted')
+ const bar=el(c,'div',null,'flex')
+ button(bar,'Zapisz mimo to',()=>{close();go()},'primary')
+ button(bar,'Wróć do edycji',close).focus()
+}
+function editorAnalyse(entry){editor.analyse=entry.id;begin(edYdkText(entry.deck),entry.title,entry)}
+// Format talii nad listą problemów: TCG albo Genesys, data listy (domyślnie najnowsza; ogłoszona na przyszłość z dopiskiem
+// „obowiązuje od”), w Genesys limit punktów i licznik punktów talii.
+function editorFormatBar(box,check){
+ const s=editor.work.state,r=s.rules,lists=editor.lists,today=editorToday()
+ const bar=el(box,'div',null,'edformat')
+ bar.setAttribute('role','group');bar.setAttribute('aria-label','Format talii')
+ const field=(label,id,node)=>{const l=el(bar,'label',label);l.htmlFor=id;node.id=id;l.append(node);return node}
+ const format=field('FORMAT','edfmt',document.createElement('select'))
+ for(const f of DF_FORMATS)el(format,'option',DF_NAMES[f]).value=f
+ format.value=r.format
+ format.onchange=()=>editorSetRules({format:format.value,date:dfDefault(lists,format.value,today).date},'edfmt')
+ const date=field('LISTA Z DNIA','edlist',document.createElement('select'))
+ const choices=dfChoices(lists.entries(r.format),today)
+ for(const x of choices)el(date,'option',x.label).value=x.date
+ date.value=r.date
+ date.onchange=()=>editorSetRules({...r,date:date.value},'edlist')
+ if(r.format==='genesys'){
+  const cap=field('LIMIT PUNKTÓW','edcap',document.createElement('input'))
+  cap.type='number';cap.min=0;cap.step=1;cap.inputMode='numeric';cap.value=r.cap
+  cap.onchange=()=>{
+   const v=Number(cap.value)
+   if(cap.value.trim()===''||!Number.isInteger(v)||v<0){editorSay('Limit punktów to liczba całkowita od 0 wzwyż.',true);cap.value=r.cap;return}
+   editorSetRules({...r,cap:v},'edcap')
+  }
+ }
+ const pick=choices.find(x=>x.date===r.date),now=choices.find(x=>x.now)
+ const info=[pick?.future?'Lista ogłoszona, obowiązuje od '+dfDay(r.date)+(now?'. Dziś obowiązuje lista z '+dfDay(now.date):''):pick?.now?'Lista obowiązująca dziś':'Lista historyczna: karty wydane w TCG po jej okresie są poza pulą',
+  r.format==='genesys'?'Genesys: bez potworów Link i Pendulum, bez listy F&L TCG, do 3 kopii; punkty Main + Extra + Side do limitu':'']
+ el(box,'p',info.filter(Boolean).join('. ')+'.','muted edformatnote')
+ const points=dfPointsText(check.points)
+ if(!points)return
+ const row=el(box,'div',null,'row edpoints')
+ const chip=el(row,'span',(points.over?'⚠ ':'')+points.text+(points.over?' · ponad limit o '+points.over:''),'chip'+(points.over?' err':' ok'))
+ chip.setAttribute('aria-label',points.label);chip.title=points.label
+ if(check.points.cards.length){
+  const d=el(row,'details')
+  el(d,'summary','Karty z punktami · '+check.points.cards.length)
+  for(const x of check.points.cards)el(d,'p',x.name+' · '+x.points+' pkt × '+x.copies+' = '+x.total+' pkt','muted')
+ }
+}
+function editorSetRules(next,focus){
+ const w=editor.work,s=w.state
+ s.rules=dfRules(next,editor.lists)
+ editor.pool=editorPoolFor(s.rules)
+ w.notice=null;w.drafted=false
+ const ui=editor.ui
+ ui.search.replaceChildren();editorSearchPanel(ui.search)
+ editorDeckPanel();editorCardPanel()
+ editorSay('Format talii: '+editor.pool.format+'.')
+ if(focus)document.getElementById(focus)?.focus()
+}
 // Analiza talii zapisanej w edytorze (przycisk w edytorze albo „Analizuj ponownie” przy tej talii): wynik dołącza do niej,
 // jeśli lista kart jest ta sama. Inne talie dostają osobną pozycję biblioteki, jak dotąd.
 function editorAdopt(result){
@@ -590,7 +701,7 @@ function editorCardPanel(){
  box.replaceChildren()
  if(!sel){
   el(box,'span','KARTA','tag')
-  el(box,'p','Wskaż kartę w wynikach albo w talii, żeby zobaczyć jej tekst, status w TCG i liczbę kopii w talii.','muted')
+  el(box,'p','Wskaż kartę w wynikach albo w talii, żeby zobaczyć jej tekst, status w formacie talii i liczbę kopii w talii.','muted')
   return
  }
  const id=sel.id,x=pool.card(id),home=edHome(pool,id)
@@ -599,13 +710,16 @@ function editorCardPanel(){
  if(x)el(box,'p',typeLine(x),'muted')
  const [key,text]=edStatus(pool,id)
  const facts=el(box,'div',null,'flex edfacts')
- el(facts,'span',{free:'TCG • do 3 kopii',semi:'TCG • limit 2 kopii',limited:'TCG • limit 1 kopii',banned:'TCG • zakazana',out:'Poza pulą TCG'}[key],'chip edstat '+key).title=text
+ const pts=pool.points(id)
+ el(facts,'span',pool.genesys?{free:'Genesys • 0 pkt',points:'Genesys • '+pts+' pkt',genesys:'Genesys • zakazany ('+(x.type&0x4000000?'Link':'Pendulum')+')',out:'Poza pulą Genesys'}[key]
+  :{free:'TCG • do 3 kopii',semi:'TCG • limit 2 kopii',limited:'TCG • limit 1 kopii',banned:'TCG • zakazana',out:pool.kind(id)==='unreleased'?'Wydana po okresie listy':'Poza pulą TCG'}[key],'chip edstat '+key).title=text
  const same=pool.same(id),per=ED_SECTIONS.map(sec=>s.deck[sec].filter(c=>pool.same(c)===same).length),n=per[0]+per[1]+per[2]
  el(facts,'span','W talii • '+n+(n?' (Main '+per[0]+' · Extra '+per[1]+' · Side '+per[2]+')':''),'chip')
- if(key==='banned'||key==='out')el(box,'p',text[0].toUpperCase()+text.slice(1)+'. Tej karty nie można dodać do talii.','err')
+ if(pts&&n)el(facts,'span','Punkty w talii • '+pts*n,'chip')
+ if(key==='banned'||key==='out'||key==='genesys')el(box,'p',text[0].toUpperCase()+text.slice(1)+'. '+(editor.lax?'Wejdzie do talii, bo włączone jest „Pozwól na karty nielegalne”; talia będzie nielegalna.':'Tej karty nie można dodać do talii. Włącz „Pozwól na karty nielegalne”, żeby dodać ją mimo to.'),'err')
  const act=el(box,'div',null,'flex edact')
- const can=sec=>!edRefusal(s.deck,pool,id,sec)
- const add=(label,sec)=>{const b=button(act,label,()=>editorAdd(id,sec));b.disabled=!can(sec);if(b.disabled)b.title=edRefusal(s.deck,pool,id,sec)}
+ const can=sec=>!edRefusal(s.deck,pool,id,sec,false,editor.lax)
+ const add=(label,sec)=>{const b=button(act,label,()=>editorAdd(id,sec));b.disabled=!can(sec);if(b.disabled)b.title=edRefusal(s.deck,pool,id,sec,false,editor.lax)}
  add('＋ '+(home==='extra'?'Extra':'Main'),home);add('＋ Side','side')
  button(act,'− Usuń kopię',()=>editorTake(id)).disabled=!n
  if(sel.from!=='results'&&s.deck[sel.from]?.[sel.index]===id){
@@ -717,7 +831,7 @@ function editorDrag(root){
    const s=editor.work.state,pool=editor.pool
    for(const zone of root.querySelectorAll('.edzone')){
     const sec=zone.dataset.section
-    const no=d.from==='results'?edRefusal(s.deck,pool,d.id,sec):d.from===sec?null:edRefusal({...s.deck,[d.from]:s.deck[d.from].filter((x,i)=>i!==d.index)},pool,d.id,sec,true)
+    const no=d.from==='results'?edRefusal(s.deck,pool,d.id,sec,false,editor.lax):d.from===sec?null:edRefusal({...s.deck,[d.from]:s.deck[d.from].filter((x,i)=>i!==d.index)},pool,d.id,sec,true,editor.lax)
     zone.classList.add(no?'dropno':'dropready')
     if(no)zone.dataset.no=no
    }

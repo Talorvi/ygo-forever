@@ -50,5 +50,7 @@ export function deckLabels(list){
  const scope={all:'solo i pary',solo:'solo',pairs:'pary',triples:'trójki'}
  const tail=d=>d.id.startsWith('desktop-')?['kolejka',scope[d.scope]||d.scope,kind(d),d.budget&&'budżet '+d.budget].filter(Boolean).join(' · ')
   :d.lines?.length?'linie '+d.lines.length:'bez linii'
- return new Map(list.map(d=>[d.id,count.get(d.title)>1?d.title+' · '+tail(d):d.title]))
+ // Talia zapisana w edytorze jako nielegalna: oznaczenie „⚠ nielegalna w Genesys (21.12.2026)” w każdym wyborze talii.
+ const mark=d=>d.illegal?.label?' · ⚠ '+d.illegal.label:''
+ return new Map(list.map(d=>[d.id,(count.get(d.title)>1?d.title+' · '+tail(d):d.title)+mark(d)]))
 }

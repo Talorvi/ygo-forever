@@ -2,6 +2,9 @@
 // dopasowanie zapisanych linii do zmienionej talii. Strona i Node, bez DOM i bez silnika (testy: deck-editor.test.js).
 // Zasady są te same co w cards.js (parse, tcgIssue): pula kart TCG, lista zakazanych i limitowanych, wspólny limit kopii
 // w Main + Extra + Side, rozmiary 40–60 / 0–15 / 0–15, potwory Fusion / Synchro / Xyz / Link tylko w Extra Decku.
+// Z formatem (edPool z fmt) kontrola idzie przez deck-format.js: lista TCG z wybranej daty albo Genesys (punkty, bez Link i Pendulum).
+// Jedyny import (deck-format.js) studio-build.js wycina, bo w stronie oba moduły są w jednym skrypcie.
+import {dfFormat,dfCardIssue,dfLimit,dfCardPoints,dfCheck,dfLabel} from './deck-format.js'
 export const ED_SECTIONS=['main','extra','side']
 export const ED_SIZE={main:[40,60],extra:[0,15],side:[0,15]}
 export const ED_LABEL={main:'Main Deck',extra:'Extra Deck',side:'Side Deck'}
@@ -21,7 +24,8 @@ export const ED_SORTS=[['name','Nazwa'],['level','Poziom / ranga / Link'],['atk'
 // ───── Pula kart ─────
 // db: kod → karta (jak w pakiecie strony: name, text, type, attack, defense, level, attribute, race, setcodes, ot, alias);
 // list: treść pliku lflist (pierwszy wiersz „!nazwa”, potem „kod limit”).
-export function edPool(db,list){
+export function edPool(db,list,fmt){
+ if(fmt)return edFormatPool(db,dfFormat(fmt))
  const format=(/^!(.+)/m.exec(list||'')?.[1]||'TCG').trim()
  const limits=new Map([...(list||'').matchAll(/^(\d+)\s+([0123])\b/gm)].map(m=>[+m[1],+m[2]]))
  const card=id=>db[id]||null
@@ -37,15 +41,31 @@ export function edPool(db,list){
   if(limit(id)===0)return 'zakazana na liście '+format
   return null
  }
- return {db,format,card,same,limit,issue,name:id=>card(id)?.name||'#'+id}
+ return {db,format,card,same,limit,issue,kind:id=>{const i=issue(id);return i?i.startsWith('zakazana')?'banned':'pool':null},points:()=>null,name:id=>card(id)?.name||'#'+id}
+}
+// Pula według formatu z deck-format.js (dfFormat): TCG z listy z daty albo Genesys. rules: zasady zapisywane z talią.
+function edFormatPool(db,f){
+ const card=id=>db[id]||null
+ const same=id=>{const c=card(id);return c?c.alias||c.code||+id:+id}
+ const found=new Map()
+ const look=id=>{
+  id=+id
+  if(!found.has(id))found.set(id,dfCardIssue(card(id),same(id),f))
+  return found.get(id)
+ }
+ const rules={format:f.format,date:f.date,...(f.genesys?{cap:f.cap}:{})}
+ return {db,format:f.name,fmt:f,rules,genesys:f.genesys,cap:f.cap,card,same,limit:id=>dfLimit(same(id),f),issue:id=>look(id)?.reason||null,kind:id=>look(id)?.kind||null,
+  points:id=>dfCardPoints(same(id),id,f),name:id=>card(id)?.name||'#'+id}
 }
 export function edIsExtra(c){return !!(c&&c.type&ED_EXTRA)}
 // Sekcja, do której karta trafia po kliknięciu w wynikach.
 export function edHome(pool,id){return edIsExtra(pool.card(id))?'extra':'main'}
 // Status na liście TCG do podglądu karty: [klucz, opis].
+// W Genesys: potwory Link i Pendulum ['genesys', powód], karty z punktami ['points', opis], pozostałe ['free', opis].
 export function edStatus(pool,id){
  const issue=pool.issue(id)
- if(issue)return [issue.startsWith('zakazana')?'banned':'out',issue]
+ if(issue){const k=pool.kind(id);return [k==='banned'?'banned':k==='genesys'?'genesys':'out',issue]}
+ if(pool.genesys){const p=pool.points(id);return p?['points',p+' pkt Genesys za kopię, do 3 kopii']:['free','0 pkt Genesys, do 3 kopii']}
  const n=pool.limit(id)
  return n===1?['limited','limit 1 kopii na liście '+pool.format]:n===2?['semi','limit 2 kopii na liście '+pool.format]:['free','bez ograniczeń, do 3 kopii']
 }
@@ -53,12 +73,13 @@ export function edStatus(pool,id){
 // ───── Stan talii z cofaniem ─────
 const edLists=d=>({main:[...(d?.main||[])].map(Number),extra:[...(d?.extra||[])].map(Number),side:[...(d?.side||[])].map(Number)})
 const edSnap=d=>JSON.stringify([d.main,d.extra,d.side])
-export function edState(deck,{header=null,title=''}={}){
+// rules: format, data listy i limit punktów talii; zmiana zasad też jest niezapisaną zmianą.
+export function edState(deck,{header=null,title='',rules=null}={}){
  const d=edLists(deck)
- return {deck:d,header,title,past:[],future:[],saved:edSnap(d),savedTitle:title}
+ return {deck:d,header,title,rules,past:[],future:[],saved:edSnap(d),savedTitle:title,savedRules:JSON.stringify(rules)}
 }
-export function edDirty(s){return edSnap(s.deck)!==s.saved||s.title!==s.savedTitle}
-export function edMarkSaved(s){s.saved=edSnap(s.deck);s.savedTitle=s.title}
+export function edDirty(s){return edSnap(s.deck)!==s.saved||s.title!==s.savedTitle||JSON.stringify(s.rules??null)!==(s.savedRules??'null')}
+export function edMarkSaved(s){s.saved=edSnap(s.deck);s.savedTitle=s.title;s.savedRules=JSON.stringify(s.rules??null)}
 const ED_HISTORY=200
 // Krok historii to para [talia, nagłówek YDK]: cofnięcie importu przywraca też poprzedni nagłówek.
 function edCommit(s,next){
@@ -87,12 +108,13 @@ export function edCopies(deck,pool,id){
  return n
 }
 // Czy karta może wejść do sekcji: null albo powód odmowy. moving: karta jest przenoszona, więc limit kopii już ją obejmuje.
-export function edRefusal(deck,pool,id,section,moving=false){
+// lax: talia może być nielegalna (karty spoza puli, zakazane i ponad limit wchodzą); sekcja i rozmiar nadal obowiązują.
+export function edRefusal(deck,pool,id,section,moving=false,lax=false){
  const c=pool.card(id),name=pool.name(id)
  const issue=pool.issue(id)
- if(issue)return name+': '+issue
+ if(issue&&(!lax||!c))return name+': '+issue
  if(section!=='side'&&edIsExtra(c)!==(section==='extra'))return name+': '+(edIsExtra(c)?'potwór z Extra Decku, pasuje tylko do Extra albo Side':'ta karta nie należy do Extra Decku')
- if(!moving){
+ if(!moving&&!lax){
   const have=edCopies(deck,pool,id),limit=pool.limit(id)
   if(have>=limit)return name+': '+(limit===3?'najwyżej 3 kopie w Main + Extra + Side':'lista '+pool.format+' pozwala na '+limit+(limit===1?' kopię':' kopie'))+' (w talii '+have+')'
  }
@@ -100,11 +122,11 @@ export function edRefusal(deck,pool,id,section,moving=false){
  return null
 }
 // Dodaje kartę; section domyślnie według rodzaju karty. Zwraca {ok,section} albo {ok:false,reason}.
-export function edAdd(s,pool,id,section,index){
+export function edAdd(s,pool,id,section,index,lax=false){
  id=Number(id)
  section=section||edHome(pool,id)
  if(!ED_SECTIONS.includes(section))return {ok:false,reason:'Nieznana sekcja talii'}
- const reason=edRefusal(s.deck,pool,id,section)
+ const reason=edRefusal(s.deck,pool,id,section,false,lax)
  if(reason)return {ok:false,reason}
  const next=edLists(s.deck),at=Number.isInteger(index)?Math.max(0,Math.min(index,next[section].length)):next[section].length
  next[section].splice(at,0,id)
@@ -122,14 +144,14 @@ export function edRemove(s,section,index,id){
  return {ok:true,section,id:gone}
 }
 // Przenosi kartę między sekcjami albo zmienia jej miejsce w sekcji.
-export function edMove(s,pool,from,index,to,at){
+export function edMove(s,pool,from,index,to,at,lax=false){
  const list=s.deck[from]
  if(!list||!s.deck[to])return {ok:false,reason:'Nieznana sekcja talii'}
  if(!(index>=0&&index<list.length))return {ok:false,reason:'Tej karty nie ma w sekcji '+ED_LABEL[from]}
  const id=list[index],next=edLists(s.deck)
  next[from].splice(index,1)
  if(from!==to){
-  const reason=edRefusal(next,pool,id,to,true)
+  const reason=edRefusal(next,pool,id,to,true,lax)
   if(reason)return {ok:false,reason}
  }
  const spot=Number.isInteger(at)?Math.max(0,Math.min(at,next[to].length)):next[to].length
@@ -172,7 +194,9 @@ export function edSort(s,pool,section){
 // ───── Kontrola TCG ─────
 // Lista problemów talii: {kind,section,code,name,reason,text}. Pusta lista = talia gotowa do analizy.
 // kind: unknown | pool | banned | limit | section | size.
+// Pula z formatem: lista z deck-format.js (dfCheck), także kind unreleased | genesys | copies | points.
 export function edProblems(deck,pool){
+ if(pool.fmt)return dfCheck(deck,pool.card,pool.fmt).problems
  const out=[],seen=new Set()
  const add=(kind,section,code,reason)=>{
   const key=kind+'|'+(kind==='limit'?pool.same(code):code)+'|'+(kind==='limit'?'':section)
@@ -200,6 +224,12 @@ export function edProblems(deck,pool){
   if(n<min||n>max)add('size',section,null,ED_LABEL[section]+': '+n+' kart, wymagane '+(min?min+'–'+max:'najwyżej '+max))
  }
  return out
+}
+// Pełny wynik kontroli formatu (problemy i punkty Genesys); pula bez formatu: problemy jak edProblems, bez punktów.
+export function edCheck(deck,pool){
+ if(pool.fmt)return dfCheck(deck,pool.card,pool.fmt)
+ const problems=edProblems(deck,pool)
+ return {format:'tcg',name:pool.format,ok:!problems.length,problems,points:null}
 }
 // Liczniki do nagłówków sekcji i statystyk: rodzaje kart w Main, rodzaje potworów w Extra, krzywa poziomów potworów z Main.
 export function edStats(deck,pool){
@@ -283,14 +313,14 @@ export function edQuery(q={}){
  return {name:'',text:'',kind:'',sub:[],attribute:0,race:0,level:[null,null],atk:[null,null],def:[null,null],set:0,legal:true,sort:'name',desc:false,page:0,size:ED_PAGE,...q}
 }
 const edRange=(v,[min,max])=>(min==null||min==='')&&(max==null||max==='')?true:v!=null&&v>=0&&(min==null||min===''||v>=+min)&&(max==null||max===''||v<=+max)
-function edMatcher(q){
+function edMatcher(q,pool){
  const name=q.name.trim().toLowerCase(),text=q.text.trim().toLowerCase()
  const kind=ED_KINDS.find(k=>k[0]===q.kind),subs=kind?ED_SUBTYPES[kind[0]].filter(s=>q.sub.includes(s[0])):[]
  const stats=[q.level,q.atk,q.def].some(r=>r.some(v=>v!=null&&v!==''))
  const words=name.split(/\s+/).filter(Boolean)
  return r=>{
   const c=r.c,t=c.type
-  if(q.legal&&!r.legal)return false
+  if(q.legal&&(pool?!!pool.issue(r.id):!r.legal))return false
   if(kind&&!(t&kind[2]))return false
   for(const [,,bit] of subs)if(bit?!(t&bit):t&ED_PLAIN)return false
   if(q.attribute&&!(t&1&&c.attribute&q.attribute))return false
@@ -306,9 +336,9 @@ function edMatcher(q){
   return true
  }
 }
-// Wynik: {total,page,pages,ids}; strona jest przycinana do zakresu.
-export function edSearch(index,query){
- const q=edQuery(query),match=edMatcher(q)
+// Wynik: {total,page,pages,ids}; strona jest przycinana do zakresu. pool: „tylko legalne” według formatu tej puli (inaczej puli indeksu).
+export function edSearch(index,query,pool){
+ const q=edQuery(query),match=edMatcher(q,pool)
  const order=index.orders[q.sort]||index.orders.name,size=Math.max(1,q.size|0)
  const hits=[]
  // Przy kolejności malejącej wiersze bez wartości (zaklęcia, „?”) zostają na końcu.
@@ -414,18 +444,25 @@ export function edRefit(entry,lookup){
 export function edRefitText(r){
  return 'Zachowano '+r.kept+' linii, nieaktualnych '+r.stale+(r.restored?' · wróciło '+r.restored:'')
 }
+// Oznaczenie talii nielegalnej: „nielegalna w Genesys (21.12.2026)”; pula bez formatu: nazwa listy.
+export function edIllegalLabel(pool){return 'nielegalna w '+(pool.rules?dfLabel(pool.rules):pool.format)}
 // Zapis talii z edytora do pozycji biblioteki. entry: edytowana pozycja albo null (nowa talia; wtedy id jest wymagane).
 // Zwraca {entry,refit}. Zmienia tylko podaną pozycję; talie wbudowane trafiają tu wyłącznie jako kopie (edCopyEntry).
-export function edSave(entry,state,pool,{id,title}={}){
+// Talia z problemami tylko z illegal:true (wyraźne potwierdzenie „Zapisz mimo to”): dostaje entry.illegal z oznaczeniem i listą problemów.
+// Pula z formatem zapisuje entry.rules (format, data listy, limit punktów).
+export function edSave(entry,state,pool,{id,title,illegal=false}={}){
  if(entry?.preset)throw Error('Talia wbudowana jest tylko do odczytu: zapisz ją jako kopię.')
  const problems=edProblems(state.deck,pool)
- if(problems.length)throw Error('Talia ma błędy i nie może być zapisana jako gotowa do analizy:\n'+problems.slice(0,8).map(p=>p.text).join('\n'))
+ if(problems.length&&!illegal)throw Error('Talia ma błędy i nie może być zapisana jako gotowa do analizy bez potwierdzenia „Zapisz mimo to”:\n'+problems.slice(0,8).map(p=>p.text).join('\n'))
  const deck=edLists(state.deck)
  const out=entry||{id,title:'',deck,cards:{},format:pool.format,coverage:[],lines:[],scope:'hands'}
  if(!out.id)throw Error('Brak identyfikatora talii')
  out.title=String(title??state.title??out.title).trim().slice(0,80)||out.title||'Nowa talia'
  out.deck=deck
  out.format=pool.format
+ if(pool.rules)out.rules={...pool.rules};else delete out.rules
+ if(problems.length)out.illegal={...(pool.rules||{format:'tcg'}),label:edIllegalLabel(pool),count:problems.length,problems:problems.slice(0,30).map(p=>p.text)}
+ else delete out.illegal
  out.cards={...(out.cards||{}),...edCards([...deck.main,...deck.extra,...deck.side],pool)}
  if(state.header)out.header=state.header;else delete out.header
  // Talia z edytora nie staje się pozycją talii wbudowanej, nawet gdy ma identyczną listę (studio-presets.js: presetHome).
@@ -435,6 +472,13 @@ export function edSave(entry,state,pool,{id,title}={}){
  if(!out.lines.length&&!out.scope)out.scope='hands'
  return {entry:out,refit}
 }
+// Talia z zasadami spoza domyślnej kontroli TCG (zapisana w edytorze z formatem albo nielegalna): silnik czyta ją bez kontroli
+// puli, listy F&L i rozmiaru (cards.js: parse z lenient). Ta sama talia w solverze, Treningu z AI, teście rąk i kolejce.
+export function edLax(entry){return !!(entry?.rules||entry?.illegal)}
+// Pola formatu i oznaczenia do przeniesienia na talię pochodną (wynik analizy, własne combo, kolejka).
+export function edMark(entry){return {...(entry?.rules?{rules:{...entry.rules}}:{}),...(entry?.illegal?{illegal:{...entry.illegal}}:{})}}
+// Etykieta oznaczenia do list talii (pusta dla talii legalnej).
+export function edMarkText(entry){return entry?.illegal?.label?'⚠ '+entry.illegal.label:''}
 const ED_RUN=['budget','scope','target','threads','dual','deep','end','burn','battle','rival','simulate','references','seconds']
 // Wynik nowej analizy tej samej listy kart dołącza do zapisanej talii zamiast tworzyć drugą pozycję: własne combo oraz linie
 // zachowane i nieaktualne zostają, nowe linie i otwarcia dochodzą (merge: presetMerge z preset-data.js), a ustawienia

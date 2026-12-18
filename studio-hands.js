@@ -81,7 +81,7 @@ function handPicker(parent,d,{min=HAND_PICK_MIN,max=HAND_PICK_MAX,onChange}={}){
 function handStore(d,lines,cards){
  if(d===base){
    const id='own-'+base.id
-   d=library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:{...base.cards},format:base.format,coverage:[],lines:[],scope:'solo',budget:base.budget}
+   d=library.get(id)||{id,title:base.title+' • własne combo',deck:base.deck,cards:{...base.cards},format:base.format,...edMark(base),coverage:[],lines:[],scope:'solo',budget:base.budget}
    const hand=lines[0]?.opening||[]
    const have=new Set(d.lines.map(l=>l.key))
    for(const l of base.lines)if(!have.has(l.key)&&l.opening.length<hand.length&&handContains(hand,l.opening))d.lines.push(l)

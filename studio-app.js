@@ -614,7 +614,7 @@ function draw(){
  artButton()
  if(old){archive();return}
  const extraOpen=ownOpenings(deck).length
- $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+(deck.coverage.length+extraOpen)+' otwarć'+(extraOpen?' (w tym '+extraOpen+' z własnych combo)':'')
+ $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+(deck.coverage.length+extraOpen)+' otwarć'+(extraOpen?' (w tym '+extraOpen+' z własnych combo)':'')+(edMarkText(deck)?'   ·   '+edMarkText(deck):'')
  $('filters').replaceChildren()
  for(const type of ['Wszystkie','Solo','Pary',...(deck.lines.some(l=>l.opening.length>=3)?['Ręce 3–5']:[]),...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(isOwn)?['Solver','Własne']:[]),'★']){
   button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Własne combo: linie wprowadzone ręcznie, zaimportowane, warianty i drogi do celu',Solver:'Tylko linie znalezione przez solver',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo','Ręce 3–5':'Linie dla całej ręki 3–6 kart (szukanie dla ręki, najlepsze trójki, linie ręczne)' })[type]||type
@@ -676,7 +676,7 @@ function manage(){
  if(deck.staleLines?.length)el(c,'p','Linie nieaktualne po zmianie talii • '+deck.staleLines.length+'. Używają kart, których w talii już nie ma; nie biorą udziału w szukaniu, rankingu ani w bibliotece AI i wrócą, gdy karty wrócą (Edytor talii).','muted')
  const actions=el(c,'div',null,'flex')
  button(actions,'Eksport YDK',()=>download(deck.title+'.ydk',ydk(deck.deck)))
- button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title))
+ button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title,deck))
  button(actions,deck.preset||deck===base?'Edytuj kopię':'Edytuj talię',()=>editorOpen(deck)).title=deck.preset||deck===base?'Talia wbudowana otwiera się w edytorze jako kopia; oryginał się nie zmienia':'Otwiera tę talię w edytorze talii'
  button(actions,'Nowa talia',()=>editorOpen(null))
  const preset=presetFor(deck)
@@ -747,7 +747,8 @@ window.addEventListener('drop',e=>{e.preventDefault();if(!worker)readFile(e.data
 // Pakiet ma await na najwyższym poziomie (start WASM), więc owijamy go w funkcję async; błąd startu wraca jako zdarzenie error workera.
 const ENGINE_WRAP=['(async function(){"use strict";\n','\n}).call(undefined).catch(e=>setTimeout(()=>{throw e}))']
 const engineUrl=()=>URL.createObjectURL(new Blob([ENGINE_WRAP[0],Uint8Array.from(atob($('bundle').textContent),s=>s.charCodeAt(0)),ENGINE_WRAP[1]],{type:'text/javascript'}))
-function session(text,onparsed,ondata){
+// lenient: talia z edytora z własnym formatem albo nielegalna (edLax); silnik czyta ją bez kontroli TCG.
+function session(text,onparsed,ondata,lenient=false){
   worker?.terminate()
   const pool=new Set()
   let url
@@ -774,7 +775,7 @@ function session(text,onparsed,ondata){
         try{
           if(m.type==='error')return fail(m.message)
           if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
-          if(m.type==='ready')return w.postMessage({type:'parse',ydk:text})
+          if(m.type==='ready')return w.postMessage({type:'parse',ydk:text,...(lenient?{lenient:true}:{})})
           if(m.type==='parsed')return onparsed(w,m,spawn)
           ondata(w,m,group)
         }catch(e){fail(e.message)}
@@ -783,7 +784,8 @@ function session(text,onparsed,ondata){
   }
   spawn()
 }
-function begin(text,title){
+// from: pozycja biblioteki, z której jest lista (format i oznaczenie talii nielegalnej przechodzą na wynik).
+function begin(text,title,from){
  modal('Analiza talii')
  el(c,'p','Wczytywanie silnika i bazy kart…')
  let result,next=0,total=0,done=0,started,track,solo
@@ -798,14 +800,15 @@ function begin(text,title){
    c.replaceChildren();el(c,'label','Nazwa w bibliotece')
    const titleBox=el(c,'input');titleBox.value=title;titleBox.maxLength=80
    el(c,'p',m.deck.main.length+' Main · '+m.deck.extra.length+' Extra · '+m.deck.side.length+' Side')
+   if(edMarkText(from))el(c,'p',edMarkText(from)+' · problemy: '+from.illegal.count+'. Solver liczy linie mimo to; oznaczenie zostaje przy wyniku.','err')
    button(c,'Przejdź od razu do testu 5 kart',()=>{
      worker.terminate()
-     const entry={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],scope:'hands'}
+     const entry={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,...edMark(from),coverage:[],lines:[],scope:'hands'}
      saveDeck(entry);chooseDeck(entry);setupStudy()
    })
    if(window.tcgToken)button(c,'Otwórz w kolejce zadań',()=>{
      worker.terminate()
-     const entry={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],scope:'hands'}
+     const entry={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,...edMark(from),coverage:[],lines:[],scope:'hands'}
      close();saveDeck(entry);chooseDeck(entry);tab='Kolejka';draw()
    })
    el(c,'p','Poniżej możesz zamiast tego wyszukać linie z jednej lub dwóch kart.')
@@ -834,7 +837,7 @@ function begin(text,title){
    threads.value=String(auto)
    el(c,'p','Każdy wątek ładuje własną kopię silnika i danych. Do trzech pól na otwarcie z rankingu i do dwóch dodatkowych z najcięższym przywołaniem (na przykład potwór rytualny albo z Extra Decku), jeśli ranking ich nie pokazał. Filtr uwzględnia karty zakryte. W trybie par sprawdzamy też solo jako punkt odniesienia. Zamknięcie okna przerywa obliczenia.')
    button(c,'Analizuj talię',()=>{
-     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep'||mode.value==='end'||mode.value==='burn'||mode.value==='battle'||mode.value==='rival',...(mode.value==='end'?{end:true}:mode.value==='burn'?{burn:true}:mode.value==='battle'?{battle:field.value}:mode.value==='rival'?{rival:turn.value}:{}),simulate:future.value==='now'}
+     result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,...edMark(from),coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep'||mode.value==='end'||mode.value==='burn'||mode.value==='battle'||mode.value==='rival',...(mode.value==='end'?{end:true}:mode.value==='burn'?{burn:true}:mode.value==='battle'?{battle:field.value}:mode.value==='rival'?{rival:turn.value}:{}),simulate:future.value==='now'}
      total=result.scope==='solo'?m.solo:m.total
      solo=m.solo
      started=performance.now()
@@ -871,7 +874,7 @@ function begin(text,title){
    result=editorAdopt(result)
    saveDeck(result)
    button(c,'Otwórz wyniki',()=>{close();chooseDeck(result)},'primary')
- })
+ },edLax(from))
 }
 window.addEventListener('keydown',e=>{
  if($('modal').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||tab!=='Odtwarzacz'||!line)return
