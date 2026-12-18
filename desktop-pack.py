@@ -18,7 +18,7 @@ files.extend(str(f) for f in sorted(Path('data/db').glob('*.cdb')))
 engine=Path('node_modules/ocgcore-wasm')
 files.extend([str(engine/'package.json'),str(engine/'LICENSE.md')])
 files.extend(str(f) for f in sorted((engine/'dist').glob('*.js')))
-version='1.4.0'
+version='1.5.0'
 for key,digest in hashes.items():
  archive=args.archives/f'node-{key}-x64-24.22.3.tgz'
  if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:raise ValueError('Check Node.js tarball')

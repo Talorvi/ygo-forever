@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 
 export const imageSource={name:'YGOPRODeck',host:'images.ygoprodeck.com',rules:'https://ygoprodeck.com/api-guide/',
- agent:'TCG-Explorer/1.2 (+https://github.com/Talorvi/ygo-forever)'}
+ agent:'TCG-Explorer/1.5.0 (+https://github.com/Talorvi/ygo-forever)'}
 const folders={small:'cards_small',full:'cards',cropped:'cards_cropped'}
 const MONTH=30*24*3600*1000
 export class ImageStore{
