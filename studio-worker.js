@@ -16,6 +16,7 @@ import {goalPath,GOAL_BUDGETS} from './goal.js'
 import {goalNormalize,goalMatch} from './goal-data.js'
 import {score,DEEP_RUNS} from './discovery.js'
 import {createTraining} from './simulator.js'
+import {scoutClean} from './scout-data.js'
 import {SHUFFLE,SHUFFLES} from './trials.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
 import {boardEffects} from './board-effects.js'
@@ -35,7 +36,7 @@ function trainReport(state){
  const game=training,view=game.view(),log=game.log(),ids=new Set(),over=state.status==='handed'||state.status==='unsupported'
  for(const side of view?[view.ai,view.you]:[])for(const id of [...side.m,...side.s].filter(Boolean).map(c=>c[0]).concat(side.grave,side.banished,side.cards||[],side.x||[],side.xseen||[]))ids.add(id)
  const noted=n=>[n?.c,...(n?.ids||[]),n?.e?.[0],n?.q?.[0]]
- for(const e of log)for(const id of [...noted(e.note),...(e.codes||[]),e.against])ids.add(id)
+ for(const e of log)for(const id of [...noted(e.note),...(e.codes||[]),e.against,e.declared])ids.add(id)
  const replies=game.replies()
  for(const r of replies){ids.add(r.code);ids.add(r.against)}
  for(const c of state.chain||[])ids.add(c.code)
@@ -138,7 +139,8 @@ self.onmessage=async({data})=>{
       // Nowe gry tasują rzetelnie (wersja 2); shuffle:1 odtwarza rozdania sprzed zmiany dla tych samych ziaren.
       const version=data.shuffle??SHUFFLE
       if(!SHUFFLES.includes(version))throw Error('Nieznana wersja tasowania.')
-      training=createTraining({attackTargets:true,ai:deck,player,seed:data.seed,library:data.library,turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again,recover:m.recover})})
+      // scout: wiedza o archetypie talii gracza (linie jej biblioteki i choke pointy); scoutClean przepuszcza tylko pola modelu, nigdy listę talii.
+      training=createTraining({attackTargets:true,ai:deck,player,seed:data.seed,library:data.library,scout:scoutClean(data.scout),turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again,recover:m.recover})})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')

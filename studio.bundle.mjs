@@ -3478,7 +3478,7 @@ function bossWeight(id, lookup2) {
   return boss;
 }
 var heavier = (a, b2) => b2.w[0] - a.w[0] || b2.w[1] - a.w[1] || a.at - b2.at || a.id - b2.id;
-function pickFields(lines, lookup2, { limit = FIELDS, boss = BOSS_FIELDS, usable = () => true } = {}) {
+function pickFields(lines, lookup2, { limit = FIELDS, boss = BOSS_FIELDS, usable: usable2 = () => true } = {}) {
   const layouts = /* @__PURE__ */ new Map();
   for (const l3 of lines) {
     const keys = fieldKeys(l3.board), k = (l3.damage != null ? (l3.win ? "win" : "") + l3.damage + "|" : "") + (l3.rival ? "r" + l3.removed + "/" + l3.theirs + "|" : "") + keys.join(), group = layouts.get(k);
@@ -3488,7 +3488,7 @@ function pickFields(lines, lookup2, { limit = FIELDS, boss = BOSS_FIELDS, usable
   }
   const groups2 = [...layouts.values()], chosen = [], rest = [];
   for (const g of groups2) {
-    if (chosen.length < limit && usable(g)) chosen.push(g);
+    if (chosen.length < limit && usable2(g)) chosen.push(g);
     else rest.push(g);
   }
   const up = (g) => g.keys.filter((k) => k[0] === "m" && k.endsWith("+")).map((k) => +k.slice(1, -1));
@@ -3513,7 +3513,7 @@ function pickFields(lines, lookup2, { limit = FIELDS, boss = BOSS_FIELDS, usable
       return !shown4.has(x2.id) && !skip2.has(x2.id) && (i === 0 || lead && !kinds.has(x2.kind));
     });
     if (!want) break;
-    const g = rest.find((g2) => !chosen.some((c) => c.keys === g2.keys) && up(g2).includes(want.id) && usable(g2));
+    const g = rest.find((g2) => !chosen.some((c) => c.keys === g2.keys) && up(g2).includes(want.id) && usable2(g2));
     if (g) chosen.push({ ...g, boss: want.id });
     else {
       skip2.add(want.id);
@@ -3745,7 +3745,7 @@ function pickStrategy(p2) {
     aggro: Math.max(0, (p2.atk - 1400) / 700) + 4 * p2.damage + (p2.lineInteractions < 0.5 ? 0.3 : 0),
     stun: 9 * p2.floodgates + 1.5 * p2.traps
   };
-  const order = Object.entries(scores).sort((a, b2) => b2[1] - a[1]), [top, second] = order;
+  const order2 = Object.entries(scores).sort((a, b2) => b2[1] - a[1]), [top, second] = order2;
   const clear = top[1] >= 1.2 && top[1] - second[1] >= 0.25;
   const id = clear ? top[0] : "midrange";
   const why = {
@@ -3755,7 +3755,7 @@ function pickStrategy(p2) {
     stun: "karty ograniczaj\u0105ce rywala " + pct(p2.floodgates) + ", pu\u0142apki " + pct(p2.traps) + " talii g\u0142\xF3wnej"
   };
   const reason = clear ? why[id] : "profil niejednoznaczny: najwy\u017Cej " + STRATEGIES[top[0]].name + " (" + top[1].toFixed(2) + ") przed " + STRATEGIES[second[0]].name + " (" + second[1].toFixed(2) + "); " + why[top[0]];
-  return { id, name: STRATEGIES[id].name, reason, scores: Object.fromEntries(order.map(([k, v2]) => [k, Math.round(v2 * 100) / 100])) };
+  return { id, name: STRATEGIES[id].name, reason, scores: Object.fromEntries(order2.map(([k, v2]) => [k, Math.round(v2 * 100) / 100])) };
 }
 function battlePlan(attackers, targets, { lp = 8e3, w: w2 = STRATEGIES.midrange, mode = "value" } = {}) {
   const A = attackers.slice(0, 7), T3 = targets.slice(0, 7), full = (1 << T3.length) - 1;
@@ -4766,11 +4766,11 @@ function burnPriority(m2, c, b2, hint, ctx) {
   if (picked2.some((x2) => x2.location === 4 && x2.controller === 0 && working(x2.code, b2))) return base - 3;
   return base;
 }
-function aimOf(order, index2) {
-  const a = order?.ready[index2];
+function aimOf(order2, index2) {
+  const a = order2?.ready[index2];
   if (!a) return null;
-  if (order.first?.id === index2) return { attack: a.attack, target: order.first.target };
-  const theirs = order.theirs;
+  if (order2.first?.id === index2) return { attack: a.attack, target: order2.first.target };
+  const theirs = order2.theirs;
   if (!theirs.length) return { attack: a.attack, target: null };
   let top = null, best = -Infinity;
   for (const t of theirs) {
@@ -4782,24 +4782,24 @@ function aimOf(order, index2) {
   }
   return { attack: a.attack, target: a.direct && a.attack / 1e3 > best ? null : top.sequence };
 }
-function battlePriority(m2, c, b2, hint, ctx, order, swing) {
+function battlePriority(m2, c, b2, hint, ctx, order2, swing) {
   const r = c.response;
   if (m2.type === z.SELECT_BATTLECMD) {
     if (r.action === 1) {
-      if (order?.first?.id === r.index) return 10;
-      const a = order?.ready[r.index];
+      if (order2?.first?.id === r.index) return 10;
+      const a = order2?.ready[r.index];
       if (!a) return 5;
-      const best = Math.max(a.direct || !order.theirs.length ? a.attack : 0, ...order.theirs.map((t) => {
+      const best = Math.max(a.direct || !order2.theirs.length ? a.attack : 0, ...order2.theirs.map((t) => {
         const x2 = fight(a.attack, t);
         return x2.kill ? x2.damage + 1 : -1;
       }));
       return best > 0 ? 6 + Math.min(2, best / 2e3) : 3;
     }
     if (r.action === 0) return 5;
-    return order?.plan.moves.length ? 2 : 9;
+    return order2?.plan.moves.length ? 2 : 9;
   }
   if (swing && m2.type === z.SELECT_CARD && m2.min === 1 && m2.max === 1 && m2.selects.every((x2) => x2.controller === 1 && x2.location === 4)) {
-    const t = m2.selects[r.indicies[0]], seen = order?.theirs.find((x3) => x3.sequence === t.sequence);
+    const t = m2.selects[r.indicies[0]], seen = order2?.theirs.find((x3) => x3.sequence === t.sequence);
     if (swing.target === t.sequence) return 9;
     const x2 = fight(swing.attack, seen ?? { position: t.position });
     return x2.kill ? 4 + Math.min(3, x2.damage / 1e3) : 1;
@@ -4853,7 +4853,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     let topV = -Infinity, topAt = 0, topPlace = "", lastV = -Infinity;
     const sign = (m2, c) => m2.type + "|" + c.label + "|" + (m2.type === z.SELECT_IDLECMD ? "" : chain);
     let dealt = 0, lp = settings?.rivalLP ?? START_LP, won = null;
-    let reach = 0, order = null, swing = null;
+    let reach = 0, order2 = null, swing = null;
     const tracker2 = rival ? rivalTracker() : null;
     let theirs = 0, acted = 0;
     const rated = (b2) => track ? rate(b2) + (dealt + (won || battle2 && endAt >= 0 ? 0 : BURN_POTENTIAL * (burnPotential(b2) + reach))) / BURN_UNIT + (won ? BURN_WIN : 0) : rate(b2);
@@ -4877,9 +4877,9 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
             swing = null;
           }
           if (m2.type === z.SELECT_BATTLECMD) {
-            order = attackOrder(m2, query, lp);
+            order2 = attackOrder(m2, query, lp);
             m2.attacks.forEach((c, i) => {
-              c.attack = order.ready[i].attack;
+              c.attack = order2.ready[i].attack;
             });
             swing = null;
           }
@@ -4949,7 +4949,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         if (next && !available.some((c) => equal(c, next))) throw Error("Rozbie\u017Cno\u015B\u0107 prefiksu");
         if (!next || open2) {
           const foes = later && m2.type === z.SELECT_CHAIN && query(1, 4, 1).some(Boolean);
-          const ranked2 = available.map((c) => ({ c, value: (c === exit ? RIVAL_END : battle2 ? battlePriority(m2, c, current, hint, ctx, order, swing) : later ? rivalPriority(m2, c, current, hint, foes) : burn ? burnPriority(m2, c, current, hint, ctx) : deepPriority(m2, c, current, hint)) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
+          const ranked2 = available.map((c) => ({ c, value: (c === exit ? RIVAL_END : battle2 ? battlePriority(m2, c, current, hint, ctx, order2, swing) : later ? rivalPriority(m2, c, current, hint, foes) : burn ? burnPriority(m2, c, current, hint, ctx) : deepPriority(m2, c, current, hint)) + (learned.get(sign(m2, c)) || 0) })).sort((a, b2) => b2.value - a.value);
           let options = distinct(m2, ranked2.map((x2) => x2.c)).map((c) => ranked2.find((x2) => x2.c === c));
           stats.merged += ranked2.length - options.length;
           cut += ranked2.length - options.length;
@@ -4978,7 +4978,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         }
         if (available.length > 1) since.push(optionKey(m2, next));
         if (idle2) active++;
-        if (battle2 && m2.type === z.SELECT_BATTLECMD) swing = next.response.action === 1 ? aimOf(order, next.response.index) : null;
+        if (battle2 && m2.type === z.SELECT_BATTLECMD) swing = next.response.action === 1 ? aimOf(order2, next.response.index) : null;
         else if (battle2 && m2.type === z.SELECT_CARD) swing = null;
         steps.push(next);
         hint = void 0;
@@ -5333,9 +5333,9 @@ function stepTracker() {
       } else if (m2.type === z.SUMMONING || m2.type === z.SPSUMMONING) {
         if (proc?.c === m2.code) proc = null;
       } else if (m2.type === z.MOVE && open) {
-        const same = (x2) => x2.code === m2.card && x2.location === m2.from.location && x2.controller === m2.from.controller;
-        let i = open.wait.findIndex((x2) => same(x2) && x2.sequence === m2.from.sequence);
-        if (i < 0) i = open.wait.findIndex(same);
+        const same2 = (x2) => x2.code === m2.card && x2.location === m2.from.location && x2.controller === m2.from.controller;
+        let i = open.wait.findIndex((x2) => same2(x2) && x2.sequence === m2.from.sequence);
+        if (i < 0) i = open.wait.findIndex(same2);
         if (i >= 0) {
           open.wait.splice(i, 1);
           (open.note.mv ??= []).push([m2.card, m2.from.location, m2.to.location, (m2.reason & 128 ? 1 : 0) | (m2.reason & 8 ? 2 : 0) | (m2.reason & 32 ? 4 : 0)]);
@@ -6036,8 +6036,8 @@ function reconstructEnd(deck, { opening, picks, frames, end }) {
     steps.push(step);
     return step.response;
   }, { stopOnTurn: 1 });
-  const same = (b2, f) => b2 && f && Object.keys(b2).every((k) => equal(b2[k], f[k]));
-  if (!same(board, frames.at(-1)) || !same(before, frames.at(-2))) throw Error("Pole kontrolne r\xF3\u017Cni si\u0119 od zapisu");
+  const same2 = (b2, f) => b2 && f && Object.keys(b2).every((k) => equal(b2[k], f[k]));
+  if (!same2(board, frames.at(-1)) || !same2(before, frames.at(-2))) throw Error("Pole kontrolne r\xF3\u017Cni si\u0119 od zapisu");
   return { steps, board, end, main: { steps: steps.slice(0, end), board: before } };
 }
 function findVariants(deck, selected, { limit = 3, budget = 24 } = {}) {
@@ -6052,9 +6052,9 @@ function findVariants(deck, selected, { limit = 3, budget = 24 } = {}) {
   const seen = /* @__PURE__ */ new Set([labels(selected)]);
   const result = discover(deck, opening, { budget, width: 4, variants: true });
   for (const issue of result.issues) warnings.add(issue);
-  const same = result.lines.filter((l3) => equal(fieldKeys(l3.board), field));
-  same.sort((a, b2) => a.actions - b2.actions || a.steps.length - b2.steps.length);
-  for (const raw of same) {
+  const same2 = result.lines.filter((l3) => equal(fieldKeys(l3.board), field));
+  same2.sort((a, b2) => a.actions - b2.actions || a.steps.length - b2.steps.length);
+  for (const raw of same2) {
     if (routes.length >= limit) break;
     try {
       let line;
@@ -6229,9 +6229,9 @@ function retained(goal, board) {
 function better(a, b2) {
   return !b2 || a.kept > b2.kept || a.kept === b2.kept && (a.hit ? a.length < b2.length : a.score > b2.score || a.score === b2.score && a.length < b2.length);
 }
-function execute(ctx, order, spot, path, policy, prefix, queue, limit = 220) {
+function execute(ctx, order2, spot, path, policy, prefix, queue, limit = 220) {
   const { deck, opening, profile, route } = ctx;
-  const { events, settings } = tracker(...order);
+  const { events, settings } = tracker(...order2);
   const chainEvents = settings.onMessages;
   let resolved = 0, chain = 0, lastOwner = null;
   const actual = [], played = [], trace = [], log = [], frames = [], best = [];
@@ -6239,7 +6239,7 @@ function execute(ctx, order, spot, path, policy, prefix, queue, limit = 220) {
     chainEvents(messages);
     for (const m2 of messages) {
       if (m2.type === z.CHAINING) lastOwner = m2.controller;
-      if (m2.type === z.CHAINING && m2.controller === 1 && order.includes(m2.code)) actual.push(m2.code);
+      if (m2.type === z.CHAINING && m2.controller === 1 && order2.includes(m2.code)) actual.push(m2.code);
       if (m2.type === z.CHAIN_END) {
         resolved = actual.length;
         chain++;
@@ -6290,10 +6290,10 @@ function execute(ctx, order, spot, path, policy, prefix, queue, limit = 220) {
     }
     if (m2.player === 1) {
       if (m2.type === z.SELECT_CHAIN && !m2.forced) {
-        const index2 = m2.selects.findIndex((c) => c.code === order[played.length]);
-        const secondAllowed = (resolved > 0 || policy.sameChain) && !(lastOwner === 1 && [14558127, 73642296].includes(order[1]));
+        const index2 = m2.selects.findIndex((c) => c.code === order2[played.length]);
+        const secondAllowed = (resolved > 0 || policy.sameChain) && !(lastOwner === 1 && [14558127, 73642296].includes(order2[1]));
         if (index2 >= 0 && (played.length === 0 || secondAllowed && ++secondSeen === policy.second)) {
-          const id = order[played.length];
+          const id = order2[played.length];
           if (!played.length) {
             if (i !== spot.at || index2 !== spot.index) throw Error("Brak pierwszej reakcji");
             pos = spot.pos;
@@ -6344,14 +6344,14 @@ function execute(ctx, order, spot, path, policy, prefix, queue, limit = 220) {
   }, settings);
   return best;
 }
-function explore(ctx, order, spot, path, policy, tick) {
+function explore(ctx, order2, spot, path, policy, tick) {
   const queue = [[]], best = [], issues = /* @__PURE__ */ new Set();
   let runs = 0;
   while (queue.length && runs < policy.budget) {
     const prefix = queue.shift();
     runs++;
     try {
-      const options = execute(ctx, order, spot, path, policy, prefix, queue);
+      const options = execute(ctx, order2, spot, path, policy, prefix, queue);
       for (const n2 of [1, 2]) if (options[n2] && better(options[n2], best[n2])) best[n2] = options[n2];
       if (best[2]?.hit) break;
     } catch (e2) {
@@ -6365,7 +6365,7 @@ function explore(ctx, order, spot, path, policy, tick) {
     if (!item) continue;
     if (n2 === 1 && outcomes.length) break;
     try {
-      const repeat = execute(ctx, order, spot, path, policy, item.trace, null, item.length)[n2];
+      const repeat = execute(ctx, order2, spot, path, policy, item.trace, null, item.length)[n2];
       if (!equal(item, repeat)) throw Error("Niezgodno\u015B\u0107 podczas ponownego odtworzenia");
       const { trace, ...verified } = item;
       outcomes.push(verified);
@@ -6382,10 +6382,10 @@ function pressure(deck, line, ids2, { budget = 6, second = 1, last = false, same
   const field = fieldKeys(original.board);
   if (!field.length) throw Error("Wybierz niepuste pole");
   const ctx = prepare(deck, { opening: line.opening, line: original, profile: { field } });
-  const plans = [ids2, ids2.slice().reverse()].map((order) => {
-    const group = { order, rows: [] };
+  const plans = [ids2, ids2.slice().reverse()].map((order2) => {
+    const group = { order: order2, rows: [] };
     try {
-      const { spots, path } = windows(ctx, ...order);
+      const { spots, path } = windows(ctx, ...order2);
       group.windows = spots.length;
       return { group, path, spots: spots.slice(0, cap) };
     } catch (e2) {
@@ -6395,14 +6395,14 @@ function pressure(deck, line, ids2, { budget = 6, second = 1, last = false, same
   });
   const total2 = plans.reduce((n2, g) => n2 + g.spots.length * budget, 0);
   let base = 0;
-  const report = (done, order, spot, count) => notify?.({ stage: "trial", done, total: total2, early: true, detail: { order, number: spot.number, total: count } });
+  const report = (done, order2, spot, count) => notify?.({ stage: "trial", done, total: total2, early: true, detail: { order: order2, number: spot.number, total: count } });
   for (const { group, path, spots } of plans) {
-    const { order } = group;
+    const { order: order2 } = group;
     try {
       for (const spot of spots) {
-        report(base, order, spot, spots.length);
-        group.rows.push(explore(ctx, order, spot, path, { budget, second, last, sameChain }, (runs) => {
-          if (runs < budget) report(base + runs, order, spot, spots.length);
+        report(base, order2, spot, spots.length);
+        group.rows.push(explore(ctx, order2, spot, path, { budget, second, last, sameChain }, (runs) => {
+          if (runs < budget) report(base + runs, order2, spot, spots.length);
         }));
         base += budget;
       }
@@ -6415,7 +6415,7 @@ function pressure(deck, line, ids2, { budget = 6, second = 1, last = false, same
 }
 
 // pressure-field.js
-function sequence(deck, opening, raw, order, plan) {
+function sequence(deck, opening, raw, order2, plan) {
   let cursor = 0, ended = false, active = false, current = null, final;
   const events = [], trace = [];
   const feed = raw.end != null ? endFeed(deck, raw) : null;
@@ -6446,8 +6446,8 @@ function sequence(deck, opening, raw, order, plan) {
         current.after = snapshot();
         current = null;
       }
-      while (events.length < order.length) {
-        const spell = order[events.length], index2 = m2.activates.findIndex((c) => c.code === spell);
+      while (events.length < order2.length) {
+        const spell = order2[events.length], index2 = m2.activates.findIndex((c) => c.code === spell);
         if (index2 < 0) {
           events.push({ spell, unavailable: true, offered: [] });
           continue;
@@ -6488,7 +6488,7 @@ function sequence(deck, opening, raw, order, plan) {
     }
     throw Error("Nieobs\u0142ugiwana decyzja " + z[m2.type]);
   }, {
-    opponentDeck: opponent(...order),
+    opponentDeck: opponent(...order2),
     onMessages(messages, snapshot) {
       feed?.messages(messages, snapshot);
       if (!current) return;
@@ -6511,9 +6511,9 @@ function sequence(deck, opening, raw, order, plan) {
   if (!final || events.length !== 2) throw Error("Nieuko\u0144czona tura przeciwnika");
   return { events, final, trace };
 }
-function verify(deck, opening, raw, order, plan) {
-  const out = sequence(deck, opening, raw, order, plan);
-  if (!equal(out, sequence(deck, opening, raw, order, plan))) throw Error("Niezgodne odtworzenie");
+function verify(deck, opening, raw, order2, plan) {
+  const out = sequence(deck, opening, raw, order2, plan);
+  if (!equal(out, sequence(deck, opening, raw, order2, plan))) throw Error("Niezgodne odtworzenie");
   return out;
 }
 function grade(attempt, pass3) {
@@ -6527,14 +6527,14 @@ function grade(attempt, pass3) {
 function compare(x2, y) {
   return y.independent - x2.independent || y.stopped - x2.stopped || y.kept - x2.kept || y.final.hand.length - x2.final.hand.length || x2.spent - y.spent;
 }
-function orderTest(deck, opening, raw, order, tick) {
+function orderTest(deck, opening, raw, order2, tick) {
   const issues = /* @__PURE__ */ new Set(), paths = [];
   const goal = fieldKeys(raw.board);
   let count = 0;
   const test = (plan) => {
     count++;
     try {
-      return verify(deck, opening, raw, order, plan);
+      return verify(deck, opening, raw, order2, plan);
     } finally {
       tick?.();
     }
@@ -6577,7 +6577,7 @@ function orderTest(deck, opening, raw, order, tick) {
   const control = paths[0];
   const best = paths.slice().sort(compare)[0];
   const preserved = paths.slice().sort((x2, y) => y.kept - x2.kept || compare(x2, y))[0];
-  return { order, issues: [...issues], count, control, best, preserved, verified: paths.length };
+  return { order: order2, issues: [...issues], count, control, best, preserved, verified: paths.length };
 }
 function fieldTrial(deck, line, progress2) {
   progress2?.({ stage: "field", done: 0, total: null });
@@ -6585,7 +6585,7 @@ function fieldTrial(deck, line, progress2) {
   if (!fieldKeys(raw.board).length) throw Error("Wybierz niepuste pole");
   let done = 0;
   const tick = progress2 && (() => progress2({ stage: "field", done: ++done, total: null }));
-  return [[RAIGEKI, DUSTER], [DUSTER, RAIGEKI]].map((order) => orderTest(deck, line.opening, raw, order, tick));
+  return [[RAIGEKI, DUSTER], [DUSTER, RAIGEKI]].map((order2) => orderTest(deck, line.opening, raw, order2, tick));
 }
 
 // hands09.js
@@ -7062,13 +7062,13 @@ var TITLES = {
 };
 function manualHand(deck, ids2) {
   if (!Array.isArray(ids2) || ids2.length < 1 || ids2.length > MANUAL_HAND) throw Error("R\u0119ka startowa ma od 1 do " + MANUAL_HAND + " kart.");
-  const order = [...new Set(deck.main)], left = deck.main.slice();
+  const order2 = [...new Set(deck.main)], left = deck.main.slice();
   for (const id of ids2) {
     const i = left.indexOf(id);
     if (i < 0) throw Error("Main Deck nie ma tylu kopii karty " + (card(id)?.name ?? id) + ".");
     left.splice(i, 1);
   }
-  return ids2.slice().sort((a, b2) => order.indexOf(a) - order.indexOf(b2));
+  return ids2.slice().sort((a, b2) => order2.indexOf(a) - order2.indexOf(b2));
 }
 function checkPicks(picks) {
   if (!Array.isArray(picks) || picks.length > MANUAL_STEPS || picks.some((p2) => !pickOk(p2))) throw Error("Nieprawid\u0142owy zapis decyzji.");
@@ -7294,8 +7294,8 @@ function manualImport(deck, text) {
   }
   const out = record(deck, opening, raw, "m", { kind: "import", ...typeof data.key === "string" ? { from: data.key.slice(0, 120) } : {} }, { title: data.name ?? data.title, remarks: data.remarks });
   if (Array.isArray(data.frames) && !data.labels) {
-    const same = data.frames.length === out.line.frames.length && out.line.frames.every((f, i) => equal(f.moves, data.frames[i].moves));
-    if (!same) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia w silniku dla tej talii.");
+    const same2 = data.frames.length === out.line.frames.length && out.line.frames.every((f, i) => equal(f.moves, data.frames[i].moves));
+    if (!same2) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia w silniku dla tej talii.");
   }
   return out;
 }
@@ -7731,9 +7731,9 @@ function goalNormalize(goal) {
   if (rows.size + conds.length > GOAL_LIMIT) throw Error("Cel ma najwy\u017Cej " + GOAL_LIMIT + " wymaga\u0144.");
   if (!rows.size && !monsters && !conds.length) throw Error("Cel nie ma \u017Cadnego wymagania.");
   const rank = (r) => (r.zone === "any" ? 2 : 0) + (r.face === "any" ? 1 : 0);
-  const order = GOAL_ZONES;
+  const order2 = GOAL_ZONES;
   return {
-    cards: [...rows.values()].sort((a, b2) => rank(a) - rank(b2) || order.indexOf(a.zone) - order.indexOf(b2.zone) || a.id - b2.id || (a.face < b2.face ? -1 : 1)),
+    cards: [...rows.values()].sort((a, b2) => rank(a) - rank(b2) || order2.indexOf(a.zone) - order2.indexOf(b2.zone) || a.id - b2.id || (a.face < b2.face ? -1 : 1)),
     monsters,
     ...conds.length ? { conds: conds.sort((a, b2) => a.id - b2.id) } : {}
   };
@@ -7816,7 +7816,7 @@ function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, sett
     done = before + runs;
     onRun?.(done, limit);
   };
-  const order = (a, b2) => b2.m.met - a.m.met || b2.m.progress - a.m.progress || a.l.steps.length - b2.l.steps.length || b2.l.value - a.l.value || b2.l.score - a.l.score || a.i - b2.i;
+  const order2 = (a, b2) => b2.m.met - a.m.met || b2.m.progress - a.m.progress || a.l.steps.length - b2.l.steps.length || b2.l.value - a.l.value || b2.l.score - a.l.score || a.i - b2.i;
   const rows = [], issues = /* @__PURE__ */ new Set(), stats = [];
   const keep = (found) => {
     for (const l3 of found.lines) rows.push({ l: l3, i: rows.length, m: goalMatch(l3.board, g, card) });
@@ -7830,7 +7830,7 @@ function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, sett
     seen(b2);
     return usual(b2);
   }, onRun: tell, until: () => reachedAt > 0 }));
-  const lead = rows.slice().sort(order)[0];
+  const lead = rows.slice().sort(order2)[0];
   const left = reachedAt ? Math.min(after, limit - before) : limit - before;
   if (left > 0 && !(deadline && Date.now() > deadline)) {
     const stop = reachedAt ? 0 : after;
@@ -7847,7 +7847,7 @@ function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, sett
       until: () => stop > 0 && reachedAt > 0 && done >= reachedAt + stop
     }));
   }
-  rows.sort(order);
+  rows.sort(order2);
   let best = null, tries = 0;
   for (const r of rows) {
     if (tries++ >= 8) break;
@@ -7881,6 +7881,156 @@ function goalPath(deck, opening, goal, { budget = 6, seed, deadline, onRun, sett
     reachedAt,
     stats,
     issues: [...issues]
+  };
+}
+
+// scout-data.js
+function lineActs(line) {
+  const acts = /* @__PURE__ */ new Set();
+  let noted = false;
+  for (const f of line.frames || []) for (const n2 of f.notes || []) {
+    noted = true;
+    if (!n2?.c) continue;
+    if (n2.k === "a" || n2.k === "j" || n2.k === "y" && n2.a !== 0) acts.add(n2.c);
+  }
+  return noted ? [...acts] : [...new Set(line.opening)];
+}
+function scoutModel(lines, { rate = null, chokes = null } = {}) {
+  const out = { v: 1, lines: [], chokes: {} };
+  for (const l3 of Array.isArray(lines) ? lines : []) {
+    if (!Array.isArray(l3?.opening) || !l3.opening.length || l3.opening.length > 6 || l3.battle != null || l3.rival != null) continue;
+    const s = Number(rate ? rate(l3) : l3.score);
+    out.lines.push({ o: l3.opening.slice(), s: Number.isFinite(s) ? s : 0, a: lineActs(l3) });
+  }
+  for (const c of Array.isArray(chokes) ? chokes : []) {
+    if (!c?.id || !(c.tests > 0)) continue;
+    const x2 = out.chokes[c.id] ??= [0, 0];
+    x2[0] += c.misses || 0;
+    x2[1] += c.tests;
+  }
+  return out.lines.length ? out : null;
+}
+function scoutClean(model) {
+  if (!model || typeof model !== "object" || !Array.isArray(model.lines)) return null;
+  const code = (x2) => Number.isSafeInteger(x2) && x2 > 0, out = { v: 1, lines: [], chokes: {} };
+  for (const l3 of model.lines.slice(0, 5e3)) {
+    if (!Array.isArray(l3?.o) || !l3.o.length || l3.o.length > 6 || !l3.o.every(code) || !Array.isArray(l3.a)) continue;
+    out.lines.push({ o: l3.o.slice(), s: Number.isFinite(l3.s) ? l3.s : 0, a: l3.a.filter(code).slice(0, 60) });
+  }
+  for (const [id, x2] of Object.entries(model.chokes && typeof model.chokes === "object" ? model.chokes : {}).slice(0, 500)) {
+    if (!code(Number(id)) || !Array.isArray(x2) || !(x2[1] > 0) || !(x2[0] >= 0)) continue;
+    out.chokes[id] = [Math.min(x2[0], x2[1]), x2[1]];
+  }
+  return out.lines.length ? out : null;
+}
+
+// scout.js
+var REVEALS = /opponent must keep (?:their|his\/her|its) hand revealed|look at your opponent's hand|your opponent (?:reveals|shows|must reveal) (?:their|his\/her) (?:entire )?hand|reveal (?:all cards in )?your opponent's hand/i;
+var DECLARES = /declare 1 card name/i;
+var revealsHand = (text) => REVEALS.test(String(text || ""));
+var declaresName = (text) => DECLARES.test(String(text || ""));
+var BREAK_OPENING = 1;
+var BREAK_STEP = 0.8;
+var CHOKE_MIN = 2;
+var SPENT = 0.25;
+var EPS = 1e-9;
+var SEARCH = /\badd\b[^.]*\bfrom your (?:Main )?Deck\b|from your Deck to your hand|from your (?:hand or )?Deck\b/i;
+var SUMMON2 = /\bSpecial Summon\b/i;
+var FROM_HAND3 = /(?:discard|send|banish|reveal|Special Summon) this card(?: from your hand| in your hand)?|this card (?:in|from) your hand|activate this card from your hand/i;
+var same = (id) => id;
+function fits(hand, opening) {
+  const left = hand.slice();
+  for (const id of opening) {
+    const i = left.indexOf(id);
+    if (i < 0) return false;
+    left.splice(i, 1);
+  }
+  return true;
+}
+var usable = (model) => !!model && Array.isArray(model.lines) && model.lines.length > 0;
+function named(model, canon) {
+  const lines = model.lines.map((l3) => ({ o: l3.o, s: l3.s, a: [...new Set(l3.a.map(canon))], first: new Set(l3.o.map(canon)) }));
+  const chokes = /* @__PURE__ */ new Map();
+  for (const [id, [m2, t]] of Object.entries(model.chokes || {})) {
+    const k = canon(Number(id)), x2 = chokes.get(k) ?? [0, 0];
+    chokes.set(k, [x2[0] + m2, x2[1] + t]);
+  }
+  const count = /* @__PURE__ */ new Map();
+  for (const l3 of lines) for (const id of l3.a) count.set(id, (count.get(id) || 0) + 1);
+  return { lines, chokes, count };
+}
+function choke(known, id) {
+  const c = known.chokes.get(id);
+  return c && c[1] >= CHOKE_MIN ? Math.max(0, Math.min(1, c[0] / c[1])) : 0;
+}
+function breaks(known, line, id) {
+  const at2 = line.a.indexOf(id);
+  if (at2 < 0) return 0;
+  return Math.max(line.first.has(id) ? BREAK_OPENING : BREAK_STEP * (1 - at2 / line.a.length), choke(known, id));
+}
+var copies = (list2, id) => list2.filter((x2) => x2 === id).length;
+function order(a, b2) {
+  return b2.drop - a.drop > EPS ? 1 : a.drop - b2.drop > EPS ? -1 : Number(b2.seen) - Number(a.seen) || b2.lines - a.lines || (b2.choke || 0) - (a.choke || 0) || b2.copies - a.copies || a.code - b2.code;
+}
+function blockPick(model, hand, allowed = () => true, canon = same, { field = [], grave = [], spent = null } = {}) {
+  const open = [...hand || [], ...field];
+  if (!usable(model) || !open.length) return null;
+  const known = named(model, canon), fit = known.lines.filter((l3) => fits(open, l3.o)), seen = open.map(canon), visible3 = /* @__PURE__ */ new Set([...seen, ...grave.map(canon)]);
+  const best = Math.max(0, ...fit.map((l3) => l3.s));
+  if (!(best > 0)) return null;
+  const ranked2 = [.../* @__PURE__ */ new Set([...seen, ...fit.flatMap((l3) => l3.a)])].filter((id) => allowed(id)).map((code) => {
+    const left = Math.max(0, ...fit.map((l3) => l3.s * (1 - breaks(known, l3, code))));
+    return { code, drop: (best - left) * (spent?.has(code) ? SPENT : 1), best, left, lines: known.count.get(code) || 0, seen: visible3.has(code), copies: copies(seen, code), choke: choke(known, code), measured: (known.chokes.get(code)?.[1] ?? 0) >= CHOKE_MIN };
+  }).sort(order);
+  return ranked2[0] && ranked2[0].drop > EPS ? { ...ranked2[0], how: "linie", ranked: ranked2 } : null;
+}
+function blindPick(model, allowed = () => true, canon = same) {
+  if (!usable(model)) return null;
+  const known = named(model, canon), per = /* @__PURE__ */ new Map(), mass = /* @__PURE__ */ new Map();
+  for (const l3 of known.lines) per.set(l3.o.join(), (per.get(l3.o.join()) || 0) + 1);
+  for (const l3 of known.lines) for (const id of l3.a) mass.set(id, (mass.get(id) || 0) + l3.s * breaks(known, l3, id) / per.get(l3.o.join()));
+  const ranked2 = [...mass].filter(([id]) => allowed(id)).map(([code, drop]) => ({ code, drop, lines: known.count.get(code) || 0, seen: false, copies: 0 })).sort(order);
+  return ranked2[0] && ranked2[0].drop > EPS ? { ...ranked2[0], how: "biblioteka", ranked: ranked2 } : null;
+}
+function starterPick(hand, allowed = () => true, lookup2 = () => null, canon = same) {
+  if (!hand?.length) return null;
+  const seen = hand.map(canon);
+  const ranked2 = [...new Set(seen)].filter((id) => allowed(id)).map((code) => {
+    const c = lookup2(code) || {}, t = String(c.text || "");
+    const drop = isHandtrap(c) ? 0 : (SEARCH.test(t) ? 3 : 0) + (SUMMON2.test(t) ? 2 : 0);
+    return { code, drop: drop ? drop + 0.5 * (copies(seen, code) - 1) : 0, lines: 0, seen: true, copies: copies(seen, code) };
+  }).sort(order);
+  return ranked2[0] && ranked2[0].drop > EPS ? { ...ranked2[0], how: "tekst", ranked: ranked2 } : null;
+}
+function replyPick(cards, allowed = () => true, lookup2 = () => null, canon = same) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const x2 of cards || []) {
+    const code = x2?.code ? canon(x2.code) : 0;
+    if (!code || !allowed(code)) continue;
+    const c = lookup2(code);
+    if (!c || !respondsFast(c) || x2.hand && !(isHandtrap(c) || FROM_HAND3.test(String(c.text || "")))) continue;
+    const p2 = replyProfile(c.text), worth2 = p2.negActivation ? 3 : p2.negEffects || p2.removes ? 2.5 : 1.5;
+    const e2 = seen.get(code) ?? { code, worth: worth2, n: 0, seen: false };
+    e2.n++;
+    e2.seen ||= !!x2.hand;
+    seen.set(code, e2);
+  }
+  const ranked2 = [...seen.values()].map((e2) => ({ code: e2.code, drop: e2.worth * (1 + 0.5 * (e2.n - 1)), lines: 0, seen: e2.seen, copies: e2.n })).sort(order);
+  return ranked2[0] ? { ...ranked2[0], how: "odpowied\u017A", ranked: ranked2 } : null;
+}
+function handPeek(types) {
+  let seen = /* @__PURE__ */ new Map();
+  return {
+    feed(m2) {
+      if (m2.type === types.CONFIRM_CARDS && m2.player === 0) {
+        for (const c of m2.cards || []) if (c.controller === 1 && c.location === 2 && c.code) seen.set(c.sequence, c.code);
+      } else if (m2.type === types.MOVE && m2.from?.controller === 1 && m2.from.location === 2 && seen.size) {
+        const at2 = m2.from.sequence;
+        seen = new Map([...seen].filter(([s]) => s !== at2).map(([s, code]) => [s > at2 ? s - 1 : s, code]));
+      } else if (m2.type === types.SHUFFLE_HAND && m2.player === 1) seen.clear();
+    },
+    at: (sequence2) => seen.get(sequence2) ?? 0,
+    size: () => seen.size
   };
 }
 
@@ -8024,7 +8174,7 @@ var AI_ACTIONS = 16;
 var AI_ATTACKS = 12;
 var AI_MS = 4e3;
 var BLIND_ATK = 1500;
-function fits(hand, opening) {
+function fits2(hand, opening) {
   if (!Array.isArray(opening) || opening.length < 1 || opening.length > 6) return false;
   const left = hand.slice();
   for (const id of opening) {
@@ -8036,7 +8186,7 @@ function fits(hand, opening) {
 }
 var finishHint = (l3) => !l3.battle && !l3.rival && (l3.win === true || l3.damage >= 8e3);
 function ranked(hand, library) {
-  return library.filter((l3) => l3?.picks?.length && fits(hand, l3.opening)).sort((a, b2) => Number(finishHint(b2)) - Number(finishHint(a)) || (b2.score ?? 0) - (a.score ?? 0) || b2.opening.length - a.opening.length || Number(isOwn(b2)) - Number(isOwn(a)));
+  return library.filter((l3) => l3?.picks?.length && fits2(hand, l3.opening)).sort((a, b2) => Number(finishHint(b2)) - Number(finishHint(a)) || (b2.score ?? 0) - (a.score ?? 0) || b2.opening.length - a.opening.length || Number(isOwn(b2)) - Number(isOwn(a)));
 }
 function key2(m2, step) {
   const r = step.response;
@@ -8120,8 +8270,8 @@ function developChoice(m2, deck, used = /* @__PURE__ */ new Map(), rivalAtk = 0,
 }
 function attackChoice(m2, own, theirs) {
   const guard = (t) => t.attack == null ? null : t.position & 1 ? t.attack : t.defense;
-  const order = m2.attacks.map((c, index2) => ({ index: index2, c, atk: own.find((o3) => o3.sequence === c.sequence)?.attack ?? 0 })).sort((a, b2) => b2.atk - a.atk || a.index - b2.index);
-  for (const a of order) {
+  const order2 = m2.attacks.map((c, index2) => ({ index: index2, c, atk: own.find((o3) => o3.sequence === c.sequence)?.attack ?? 0 })).sort((a, b2) => b2.atk - a.atk || a.index - b2.index);
+  for (const a of order2) {
     if (a.atk <= 0) continue;
     if (!theirs.length || a.c.can_direct) return { index: a.index, direct: true };
     const beat = theirs.filter((t) => guard(t) == null ? a.atk >= BLIND_ATK : a.atk > guard(t)).sort((x2, y) => (guard(y) ?? -1) - (guard(x2) ?? -1) || x2.sequence - y.sequence)[0];
@@ -8384,6 +8534,7 @@ var IDLE_TYPE = String(z.SELECT_IDLECMD);
 var SIM_CHECKS = 4;
 var SEARCH_DEPTH = 40;
 var SEARCHES = 2;
+var SCOUT_COST = /\b(?:discard|pay|send|banish|tribute|detach|destroy|shuffle|return)\b/i;
 var WARY_WINDOWS = 3;
 var WARY_OFFERS = 2;
 var WARY_BAITS = 2;
@@ -8414,7 +8565,7 @@ var END_QUEUE = 512;
 var NO_LINE = { key: null, opening: [], picks: [] };
 var compiledLines = /* @__PURE__ */ new WeakMap();
 var compiledFor = (deck) => compiledLines.get(deck) ?? compiledLines.set(deck, /* @__PURE__ */ new WeakMap()).get(deck);
-function createBrain({ deck, library, unknown = () => null, baseline = false, strategy = "midrange", level = "normal", fork = null, wary = false, previous = false, now = Date.now, whole = false, notify = null, untimed = false, endPhase = true, reuse = false, learned = null, learn = 1, explore: explore2 = null, shield: shield2 = false }) {
+function createBrain({ deck, library, unknown = () => null, baseline = false, strategy = "midrange", level = "normal", fork = null, wary = false, previous = false, now = Date.now, whole = false, notify = null, untimed = false, endPhase = true, reuse = false, learned = null, learn = 1, explore: explore2 = null, shield: shield2 = false, scan: scan2 = true, scout: scout2 = null }) {
   if (untimed && now === Date.now) now = () => 0;
   if (shield2 && fork) {
     const raw = fork;
@@ -8474,7 +8625,12 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     learnedRounds: 0,
     learnedSwitches: 0,
     guardRates: 0,
-    guardDefense: 0
+    guardDefense: 0,
+    scanFlips: 0,
+    scanActs: 0,
+    scanDeclares: 0,
+    scanSights: 0,
+    scanTurns: 0
   };
   let spent = 0, began = now(), lineRounds = 0, linesOpen = true;
   const elapsed = () => previous ? now() - clock : spent + now() - began;
@@ -8489,8 +8645,28 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   const shown4 = /* @__PURE__ */ new Map(), show = (code) => {
     if (code) shown4.set(code, (shown4.get(code) || 0) + 1);
   };
+  const insight = scan2 && !baseline && !previous;
+  const peeked = handPeek(z), scans = [], actedNow = /* @__PURE__ */ new Set();
+  let sighted = false, sightTurn = 0, flipping = 0, flipTried = 0;
+  const openHand = (v2) => insight ? v2.query(1, 2).map((c, i) => c ? c.isPublic ? c.code : peeked.at(i) : 0).filter(Boolean) : [];
+  const mainName = (id) => card(id)?.alias || id;
+  function nameChoice(value2, ok2) {
+    const hand = openHand(value2);
+    if (own) {
+      const field2 = [...value2.query(1, 4), ...value2.query(1, 8), ...value2.query(1, 32)].filter((c) => c && !(c.position & 10)).concat(value2.query(1, 16).filter(Boolean));
+      return replyPick([...hand.map((code) => ({ code, hand: true })), ...field2.map((c) => ({ code: c.code }))], ok2, card, mainName);
+    }
+    const up = (location) => value2.query(1, location).filter((c) => c && !(c.position & 10)).map((c) => c.code);
+    const field = [...up(4), ...up(8)], grave = value2.query(1, 16).filter(Boolean).map((c) => c.code);
+    if (!hand.length && !field.length) return blindPick(scout2, ok2, mainName);
+    return blockPick(scout2, hand, ok2, mainName, { field, grave, spent: actedNow }) ?? starterPick(hand, ok2, card, mainName);
+  }
   function options(m2, value2) {
     if (m2.type !== z.ANNOUNCE_CARD) return choices(m2, deck);
+    if (insight) {
+      const pick = nameChoice(value2, (id) => !!declareStep(m2, id)), step2 = pick && declareStep(m2, pick.code);
+      if (step2) return [step2];
+    }
     const counts = new Map(shown4);
     for (const location of [2, 4, 8, 16, 32]) for (const c of value2.query(1, location)) if (c && (location === 16 || (location === 2 ? c.isPublic : !(c.position & 10) || c.isPublic))) counts.set(c.code, (counts.get(c.code) || 0) + 2);
     const step = declareGuess(m2, deck, counts);
@@ -8518,11 +8694,14 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
           used.clear();
         }
         aim = strike = focus = bait = null;
+        flipping = 0;
+        actedNow.clear();
         searches = checks = theirActs = 0;
         planned2 = false;
         clock = now();
       }
       lpFeed(lp, m2);
+      if (insight) peeked.feed(m2);
       if (m2.type === z.ATTACK) strike = m2.card.controller === 1 ? { card: m2.card, target: m2.target } : null;
       if (m2.type === z.BATTLE || m2.type === z.ATTACK_DISABLED || m2.type === z.DAMAGE_STEP_START) strike = null;
       if (m2.type === z.NEW_PHASE) {
@@ -8534,6 +8713,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         if (m2.triggering_controller === 1) {
           theirActs++;
           show(m2.code);
+          actedNow.add(mainName(m2.code));
           if (own && phase === 4 && (drafted || personal.length && current)) replan = true;
         } else if (bait) {
           if (bait.code === m2.code) thoughts.push(bait.label);
@@ -8543,6 +8723,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       if (m2.type === z.CHAIN_END) {
         links.length = 0;
         focus = null;
+        flipping = 0;
       }
       if ((m2.type === z.SUMMONING || m2.type === z.SPSUMMONING || m2.type === z.FLIPSUMMONING) && m2.controller === 1) {
         summoned = { code: m2.code };
@@ -8605,7 +8786,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   function adoptAny(m2, value2, legal) {
     const hand = value2.hand(0), b2 = value2.snapshot(), near = /* @__PURE__ */ new Set([...hand, ...b2.monsters, ...b2.spells, ...b2.grave]);
     const keys = legal.map((c) => key2(m2, c));
-    const pool = library.filter((l4) => l4?.picks?.length && Array.isArray(l4.opening) && !tried.has(l4)).map((l4) => ({ l: l4, fit: fits(hand, l4.opening), share: l4.opening.filter((id) => near.has(id)).length / Math.max(1, l4.opening.length) })).filter((x2) => x2.fit || x2.share > 0).sort((a, b3) => Number(b3.fit) - Number(a.fit) || (b3.l.score ?? 0) - (a.l.score ?? 0) || b3.share - a.share || Number(isOwn(b3.l)) - Number(isOwn(a.l))).slice(0, 12);
+    const pool = library.filter((l4) => l4?.picks?.length && Array.isArray(l4.opening) && !tried.has(l4)).map((l4) => ({ l: l4, fit: fits2(hand, l4.opening), share: l4.opening.filter((id) => near.has(id)).length / Math.max(1, l4.opening.length) })).filter((x2) => x2.fit || x2.share > 0).sort((a, b3) => Number(b3.fit) - Number(a.fit) || (b3.l.score ?? 0) - (a.l.score ?? 0) || b3.share - a.share || Number(isOwn(b3.l)) - Number(isOwn(a.l))).slice(0, 12);
     const watch = careful && exposed(value2), hits = [];
     for (const { l: l4 } of pool) {
       if (elapsed() > turnMs) break;
@@ -8621,12 +8802,12 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     const { l: l3, at: at2 } = safe?.h ?? hits[0], p2 = safe?.bait ? safe.steps : safe?.h.p ?? hits[0].p;
     tried.add(l3);
     current = { line: l3, plan: p2, offset: safe?.bait ? 0 : at2, executed: 0, skipped: at2, drift: 0, end: null, turn };
-    mark("line", { key: l3.key, score: l3.score ?? 0, own: isOwn(l3), at: at2, total: p2.length, fit: fits(hand, l3.opening), guarded: !!safe && safe.h !== hits[0] });
+    mark("line", { key: l3.key, score: l3.score ?? 0, own: isOwn(l3), at: at2, total: p2.length, fit: fits2(hand, l3.opening), guarded: !!safe && safe.h !== hits[0] });
     lines.push(current);
     reason = null;
     return true;
   }
-  const candidates = (hand, near) => library.filter((l3) => l3?.picks?.length && Array.isArray(l3.opening) && !tried.has(l3)).map((l3) => ({ l: l3, fit: fits(hand, l3.opening), share: l3.opening.filter((id) => near.has(id)).length / Math.max(1, l3.opening.length) })).filter((x2) => x2.fit || x2.share > 0).sort((a, b2) => Number(!!b2.l.win) - Number(!!a.l.win) || Number(b2.fit) - Number(a.fit) || Number(playerLine(b2.l)) - Number(playerLine(a.l)) || (b2.l.score ?? 0) - (a.l.score ?? 0) || b2.share - a.share || Number(isOwn(b2.l)) - Number(isOwn(a.l)));
+  const candidates = (hand, near) => library.filter((l3) => l3?.picks?.length && Array.isArray(l3.opening) && !tried.has(l3)).map((l3) => ({ l: l3, fit: fits2(hand, l3.opening), share: l3.opening.filter((id) => near.has(id)).length / Math.max(1, l3.opening.length) })).filter((x2) => x2.fit || x2.share > 0).sort((a, b2) => Number(!!b2.l.win) - Number(!!a.l.win) || Number(b2.fit) - Number(a.fit) || Number(playerLine(b2.l)) - Number(playerLine(a.l)) || (b2.l.score ?? 0) - (a.l.score ?? 0) || b2.share - a.share || Number(isOwn(b2.l)) - Number(isOwn(a.l)));
   function bestLine(m2, value2, legal) {
     const start = now(), hand = value2.hand(0), b2 = value2.snapshot(), near = /* @__PURE__ */ new Set([...hand, ...b2.monsters, ...b2.spells, ...b2.grave]);
     const keys = legal.map((c) => key2(m2, c)), base = rate(stateOf(value2));
@@ -8661,8 +8842,8 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats.lineMs += now() - start;
     if (!hits.length) return false;
     learnedOrder(hits, (h2) => h2.value + lineWorth(h2.l), (h2) => h2.value);
-    const first = hits.find((h2) => playerLine(h2.l) && h2.value >= hits[0].value - OWN_EDGE) ?? hits[0], order = [first, ...hits.filter((h2) => h2 !== first)];
-    const safe = careful && exposed(value2) ? guard(value2, order.slice(0, WARY_LINES + 1).map((h2) => ({ steps: h2.p, from: h2.at, h: h2 }))) : null;
+    const first = hits.find((h2) => playerLine(h2.l) && h2.value >= hits[0].value - OWN_EDGE) ?? hits[0], order2 = [first, ...hits.filter((h2) => h2 !== first)];
+    const safe = careful && exposed(value2) ? guard(value2, order2.slice(0, WARY_LINES + 1).map((h2) => ({ steps: h2.p, from: h2.at, h: h2 }))) : null;
     const h = safe?.h ?? first, p2 = safe?.bait ? safe.steps : h.p;
     tried.add(h.l);
     current = { line: h.l, plan: p2, offset: safe?.bait ? 0 : h.at, executed: 0, skipped: h.at, drift: 0, end: null, turn };
@@ -8916,7 +9097,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     if (replan) checkedFinishes.clear();
     for (const l3 of turn === 1 ? [...finishes, ...unmarked] : finishes) {
       if (elapsed() >= buildMs - 600) break;
-      if (checkedFinishes.has(l3) || !fits(hand, l3.opening)) continue;
+      if (checkedFinishes.has(l3) || !fits2(hand, l3.opening)) continue;
       checkedFinishes.add(l3);
       const p2 = plan(l3);
       if (!p2?.win) continue;
@@ -9039,12 +9220,12 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     const wide = left > 300 ? search(value2, { seed: seed?.choices, runs: think.build * PLAN_RUNS, depth: Math.max(PLAN_DEPTH, (seed?.keys.length ?? 0) + 80), ms: left }) : null;
     if (wide?.winning) return winningPlan(wide.winning);
     const found = wide && { ...wide, runs: runs + wide.runs, lines: wide.lines.map((l3) => ({ steps: l3.steps, total: l3.value - PLAN_STEP * l3.steps.length })) };
-    const same = (l3) => seed.keys.every((k, i) => l3.steps[i]?.id === k.id);
+    const same2 = (l3) => seed.keys.every((k, i) => l3.steps[i]?.id === k.id);
     let pick = null;
     for (const l3 of found?.lines ?? []) if (!pick || l3.total > pick.total) pick = l3;
-    if (pick && playerLine(seed?.lead) && !same(pick)) {
+    if (pick && playerLine(seed?.lead) && !same2(pick)) {
       let kept = { steps: seed.keys, total: worth2(seed) };
-      for (const l3 of found.lines) if (same(l3) && l3.total > kept.total) kept = l3;
+      for (const l3 of found.lines) if (same2(l3) && l3.total > kept.total) kept = l3;
       if (kept.total >= pick.total - OWN_EDGE) pick = kept;
     }
     if (seed && (!pick || pick.total < worth2(seed))) pick = { steps: seed.keys, total: worth2(seed) };
@@ -9054,7 +9235,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       const safe = guard(value2, [{ steps }, ...others.map((l3) => ({ steps: l3.steps }))]);
       steps = safe.steps;
     }
-    const from = steps && seed && same({ steps }) ? seed : null;
+    const from = steps && seed && same2({ steps }) ? seed : null;
     const ms = now() - start;
     mark("plan", {
       base,
@@ -9571,6 +9752,10 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       const goal = current.plan.slice(current.offset).find((g) => !g.pass);
       if (goal && !legal.some((c) => key2(m2, c) === goal.id)) replan = true;
     }
+    if (insight && !current?.winning && !tired && phase !== END_PHASE) {
+      const look = flipAsk(m2, legal, value2) ?? (idle2 && phase === 4 || m2.type === z.SELECT_CHAIN && !m2.forced ? scouting(m2, legal, value2) : null);
+      if (look) return look;
+    }
     if (replan && idle2 && phase === 4 && !tired) {
       replan = false;
       buildMs = limit;
@@ -9746,8 +9931,8 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     }).filter((x2) => x2.fits);
     if (!fitting.length) return null;
     const mortal = on2.attack && s.value >= 5;
-    const order = fitting.sort((a, b2) => on2.attack ? Number(b2.profile.negAttack || b2.profile.removes) - Number(a.profile.negAttack || a.profile.removes) : Number(b2.profile.negActivation) - Number(a.profile.negActivation));
-    for (const x2 of order) {
+    const order2 = fitting.sort((a, b2) => on2.attack ? Number(b2.profile.negAttack || b2.profile.removes) - Number(a.profile.negAttack || a.profile.removes) : Number(b2.profile.negActivation) - Number(a.profile.negActivation));
+    for (const x2 of order2) {
       const kind = x2.profile.kind;
       const limit2 = mortal ? 0 : (on2.attack ? w2.guard : kind === "negacja" ? w2.negate : w2.remove) - Math.min(1, 0.5 * (fitting.length - 1));
       if (s.value < limit2) {
@@ -9768,9 +9953,9 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
           const b2 = idlePass && trial(idlePass.response, on2, aimAt);
           if (b2) works = a.stopped || a.lp[0] > b2.lp[0] || a.mine > b2.mine || a.theirs < b2.theirs;
         } else if (a && on2.top) {
-          const same = (list2) => list2.filter((id) => id === on2.top.code).length;
-          const had = same([...value2.query(1, 4), ...value2.query(1, 8)].filter(Boolean).map((c) => c.code));
-          works = a.negated || a.over || same(a.field) < had;
+          const same2 = (list2) => list2.filter((id) => id === on2.top.code).length;
+          const had = same2([...value2.query(1, 4), ...value2.query(1, 8)].filter(Boolean).map((c) => c.code));
+          works = a.negated || a.over || same2(a.field) < had;
         } else if (a && on2.summon && x2.profile.removes) works = a.theirs < before;
         if (!works) {
           stats.useless++;
@@ -9792,13 +9977,67 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     const step = done ?? legal.map((s) => [value2(s), s]).sort((a, b2) => b2[0] - a[0])[0]?.[1];
     return step ? { step, off: true } : null;
   }
+  function reveals(response) {
+    let done = false;
+    const f = fork((ms) => {
+      for (const x2 of ms) if (x2.type === z.CHAIN_END || x2.type === z.NEW_PHASE || x2.type === z.NEW_TURN || x2.type === z.WIN) done = true;
+    });
+    try {
+      let v2 = f.value && f.next(response);
+      for (let n2 = 0; n2 < 40 && v2 && !v2.over && !done; n2++) {
+        const q2 = v2.msg;
+        const r = q2.player === 1 ? autoRival(q2) : reflex(q2, choices(q2, deck), false)?.response;
+        if (!r) break;
+        v2 = f.next(r);
+      }
+      return !!v2 && !v2.over && v2.query(1, 2).some((c) => c?.isPublic);
+    } catch {
+      return false;
+    } finally {
+      f.close();
+    }
+  }
+  function scouting(m2, legal, value2) {
+    if (!insight || !fork || links.length) return null;
+    for (const step of legal) {
+      const r = step.response;
+      if (m2.type === z.SELECT_CHAIN ? r.index == null : m2.type !== z.SELECT_IDLECMD || r.action !== 5) continue;
+      const c = picked(m2, r)[0], d = c && card(c.code);
+      if (!d || c.controller !== 0) continue;
+      const effect = effectText(c.code, c.location, c.description).text, head = effect.split(";")[0];
+      if (SCOUT_COST.test(head.includes(":") ? head.slice(head.indexOf(":") + 1) : head)) continue;
+      if (c.location & 8 && c.position & 10) {
+        if (!revealsHand(d.text) || flipTried === turn || value2.query(1, 2).some((x2) => x2?.isPublic)) continue;
+        flipTried = turn;
+        if (!reveals(r)) continue;
+        flipping = c.code;
+        stats.scanFlips++;
+        return { step, off: true };
+      }
+      if (declaresName(effect) && nameChoice(value2, () => true)) {
+        stats.scanActs++;
+        return { step, off: true };
+      }
+    }
+    return null;
+  }
+  function flipAsk(m2, legal, value2) {
+    if (!insight || m2.type !== z.SELECT_EFFECTYN || !flipping || m2.code !== flipping) return null;
+    const yes = openHand(value2).length > 0 && !!nameChoice(value2, () => true);
+    const step = legal.find((c) => c.response.yes === yes);
+    return step ? { step, off: true } : null;
+  }
   function react(m2, value2) {
     if (current) leave("turn-end");
     const legal = options(m2, value2);
     const open = () => opening(value2);
+    const flip = flipAsk(m2, legal, value2);
+    if (flip) return flip;
     if (m2.type === z.SELECT_CHAIN) {
       const hit = counter(m2, legal, value2);
       if (hit) return hit;
+      const look = scouting(m2, legal, value2);
+      if (look) return look;
       if (!links.length) summoned = null;
       const step = m2.forced ? legal[0] : legal.find((c) => c.response.index === null);
       return step && { step, off: true };
@@ -9851,7 +10090,23 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         potential.set(turn, best);
         mark("hand", { hand, best });
       }
+      if (insight) {
+        const seen = value2.query(1, 2).filter((c) => c?.isPublic).length;
+        if (seen && !sighted) {
+          thoughts.push({ label: "AI widzi Twoj\u0105 odkryt\u0105 r\u0119k\u0119 \u2022 kart: " + seen, scan: true });
+          stats.scanSights++;
+        }
+        if (seen && sightTurn !== turn) {
+          sightTurn = turn;
+          stats.scanTurns++;
+        }
+        sighted = seen > 0;
+      }
       const move = own ? (baseline ? decide : decideNew)(m2, value2) : react(m2, value2);
+      if (m2.type === z.ANNOUNCE_CARD && move?.step?.response?.card) {
+        stats.scanDeclares++;
+        if (scans.length < 400) scans.push({ turn, own, code: move.step.response.card, seen: openHand(value2).length });
+      }
       if (shield2 && move?.step && m2.type === z.SELECT_POSITION) {
         const r = defend(m2, move.step.response);
         if (r !== move.step.response) {
@@ -9913,6 +10168,8 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     replies: () => replies.map((r) => ({ ...r })),
     // Wpisy o zmianie decyzji przez jawne interakcje rywala, od poprzedniego odczytu.
     thoughts: () => thoughts.splice(0),
+    // Deklaracje nazw tej strony: tura, czy własna, zadeklarowany kod (jawny) i ile kart ręki rywala było wtedy jawnych. Tylko pomiary.
+    scans: () => scans.map((x2) => ({ ...x2 })),
     trace: () => trace.slice(),
     potential: (t) => potential.get(t) ?? null,
     // Zapis wyboru linii w pierwszej własnej turze (self-play): ręka, kandydaci z oceną AI, wybór AI i wybór zagrany. Tylko pomiary.
@@ -9920,7 +10177,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     stats: () => ({ ...stats })
   };
 }
-function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1, watch = null, reuse = false, learned = null, learn = 1, explore: explore2 = null, guard = false, own = true, attackTargets = false }) {
+function createTraining({ ai, player, seed, library, turns = 1, first = "ai", rival = null, strategy = "auto", level = "normal", baseline = false, previous = false, wary = true, placed = null, now = Date.now, whole = true, notify = null, untimed = false, endPhase = true, shuffle: version = 1, watch = null, reuse = false, learned = null, learn = 1, explore: explore2 = null, guard = false, own = true, attackTargets = false, scan: scan2 = true, scout: scout2 = null }) {
   if (Array.isArray(library) && own === false) library = library.filter((l3) => !isOwn(l3));
   if (Array.isArray(rival?.library) && rival.own === false) rival = { ...rival, library: rival.library.filter((l3) => !isOwn(l3)) };
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295 || !Array.isArray(library) || !Number.isInteger(turns) || turns < 1 || turns > 200 || !["ai", "player", "random"].includes(first) || strategy !== "auto" && !STRATEGIES[strategy] || !LEVELS[level] || !SHUFFLES.includes(version) || ![1, 2].includes(learn) || ![1, 2].includes(rival?.learn ?? 1)) throw Error("invalid-settings");
@@ -9979,11 +10236,12 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     return wanted && wanted !== "auto" ? { id: wanted, name: STRATEGIES[wanted].name, auto: false, reason: "wyb\xF3r r\u0119czny", found: auto.id } : { id: auto.id, name: auto.name, auto: true, reason: auto.reason, found: auto.id };
   };
   const plan = choose(ai, library, strategy), rivalPlan = rival && choose(player, rival.library ?? [], rival.strategy);
-  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false), baseline, previous, strategy: plan.id, level, fork, wary, now, whole, notify, untimed, endPhase, reuse, learned, learn, explore: explore2 && { ...explore2, seed, stream: 0 }, shield: !!guard });
-  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true), baseline: !!rival.baseline, previous: !!rival.previous, strategy: rivalPlan.id, level: rival.level ?? level, fork: flipFork, wary: rival.wary ?? wary, now, whole: rival.whole ?? whole, untimed, endPhase: rival.endPhase ?? endPhase, reuse, learned: rival.learned ?? null, learn: rival.learn ?? 1, explore: rival.explore && { ...rival.explore, seed, stream: 1 }, shield: !!rival.guard });
+  const brain = createBrain({ deck: ai, library, unknown: (m2) => unknown(m2, false), baseline, previous, strategy: plan.id, level, fork, wary, now, whole, notify, untimed, endPhase, reuse, learned, learn, explore: explore2 && { ...explore2, seed, stream: 0 }, shield: !!guard, scan: scan2, scout: scout2 === false ? null : scout2 ?? (rival ? scoutModel(rival.library ?? []) : null) });
+  const other = rival && createBrain({ deck: player, library: rival.library ?? [], unknown: (m2) => unknown(m2, true), baseline: !!rival.baseline, previous: !!rival.previous, strategy: rivalPlan.id, level: rival.level ?? level, fork: flipFork, wary: rival.wary ?? wary, now, whole: rival.whole ?? whole, untimed, endPhase: rival.endPhase ?? endPhase, reuse, learned: rival.learned ?? null, learn: rival.learn ?? 1, explore: rival.explore && { ...rival.explore, seed, stream: 1 }, shield: !!rival.guard, scan: rival.scan ?? scan2, scout: rival.scout === false ? null : rival.scout ?? scoutModel(library) });
   const drain = () => {
     for (const t of brain.thoughts()) {
       if (t.plan) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, drafted: true, runs: t.runs } });
+      else if (t.scan) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true, scan: true } });
       else if (t.end) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true, ep: true } });
       else log.push({ label: t, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true } });
     }
@@ -10096,7 +10354,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     const n2 = track.decide(m2, step);
     if (QUIET.test(step.label)) return false;
     if (n2?.k === "y" && !n2.a && n2.c && m2.location & 67) return false;
-    log.push({ label: step.label, note: n2, cards: picked(m2, step.response), meta: { line: move.off ? null : move.line, phase, turn, ...move.search ? { search: true } : {} } });
+    const said = m2.type === z.ANNOUNCE_CARD ? step.response.card : 0;
+    log.push({ label: said ? "AI deklaruje \xB7 " + name(said) : step.label, note: n2, cards: picked(m2, step.response), meta: { line: move.off ? null : move.line, phase, turn, ...move.search ? { search: true } : {}, ...said ? { declared: said } : {} } });
     motion.mark(log.length - 1);
     return true;
   }
@@ -10367,6 +10626,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     }),
     // Liczniki AI do pomiarów: tury, czas, przeszukiwania, sprawdzenia reakcji. rival: to samo dla drugiego AI.
     stats: () => ({ ai: brain.stats(), rival: other?.stats() ?? null }),
+    // Deklaracje nazw obu AI (tura, zadeklarowany kod, ile kart ręki rywala było jawnych). Tylko pomiary.
+    scans: () => ({ ai: brain.scans(), rival: other?.scans() ?? null }),
     rivalLines: () => other?.lines() ?? [],
     // Wybór linii w pierwszej własnej turze obu stron (self-play): {ai, rival}, null, gdy strona nie planowała tury z biblioteki.
     picks: () => ({ ai: brain.choice(), rival: other?.choice() ?? null }),
@@ -10405,13 +10666,13 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
 var HAND_PICK_MAX = 6;
 function handOrder(main, ids2, min = 1, max = HAND_PICK_MAX) {
   if (!Array.isArray(ids2) || ids2.length < min || ids2.length > max) throw Error("R\u0119ka ma od " + min + " do " + max + " kart.");
-  const order = [...new Set(main)], left = main.slice();
+  const order2 = [...new Set(main)], left = main.slice();
   for (const id of ids2) {
     const i = left.indexOf(id);
     if (i < 0) throw Error("Main Deck nie ma tylu kopii karty " + id + ".");
     left.splice(i, 1);
   }
-  return ids2.slice().sort((a, b2) => order.indexOf(a) - order.indexOf(b2));
+  return ids2.slice().sort((a, b2) => order2.indexOf(a) - order2.indexOf(b2));
 }
 function handRest(hand, opening) {
   const left = hand.slice();
@@ -10497,7 +10758,7 @@ function analyze(deck, opening, budget, target, reference, dual = false, simulat
     const keys = fieldKeys(l3.board), k = keys.join();
     if (!all2.has(k)) all2.set(k, keys);
   }
-  const usable = ({ best: l3 }) => {
+  const usable2 = ({ best: l3 }) => {
     if (target && ![...l3.board.monsters, ...l3.board.spells].includes(target)) return false;
     if (routes.has(l3)) return !!routes.get(l3);
     try {
@@ -10508,7 +10769,7 @@ function analyze(deck, opening, budget, target, reference, dual = false, simulat
     }
     return !!routes.get(l3);
   };
-  if (!reference) for (const { best: l3, boss } of pickFields(r.lines, card, { usable })) {
+  if (!reference) for (const { best: l3, boss } of pickFields(r.lines, card, { usable: usable2 })) {
     const route = routes.get(l3);
     if (simulate3 && !route.win && !route.battle && !route.rival) route.next = followup(deck, route);
     for (const f of route.frames) for (const id of [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished, ...(f.rival || []).filter(Boolean).map((x2) => x2[0])]) ids2.add(id);
@@ -10529,7 +10790,7 @@ function trainReport(state) {
   const game = training, view = game.view(), log = game.log(), ids2 = /* @__PURE__ */ new Set(), over = state.status === "handed" || state.status === "unsupported";
   for (const side of view ? [view.ai, view.you] : []) for (const id of [...side.m, ...side.s].filter(Boolean).map((c) => c[0]).concat(side.grave, side.banished, side.cards || [], side.x || [], side.xseen || [])) ids2.add(id);
   const noted = (n2) => [n2?.c, ...n2?.ids || [], n2?.e?.[0], n2?.q?.[0]];
-  for (const e2 of log) for (const id of [...noted(e2.note), ...e2.codes || [], e2.against]) ids2.add(id);
+  for (const e2 of log) for (const id of [...noted(e2.note), ...e2.codes || [], e2.against, e2.declared]) ids2.add(id);
   const replies = game.replies();
   for (const r of replies) {
     ids2.add(r.code);
@@ -10648,7 +10909,7 @@ self.onmessage = async ({ data }) => {
         if (!LEVELS[level] || LEVELS[level].cli) throw Error("Nieznany poziom przeszukiwania.");
         const version = data.shuffle ?? SHUFFLE;
         if (!SHUFFLES.includes(version)) throw Error("Nieznana wersja tasowania.");
-        training = createTraining({ attackTargets: true, ai: deck, player, seed: data.seed, library: data.library, turns: TRAIN_TURNS, first, strategy, level, shuffle: version, notify: (m2) => send({ type: "trainPlan", ms: m2.ms, again: !!m2.again, recover: m2.recover }) });
+        training = createTraining({ attackTargets: true, ai: deck, player, seed: data.seed, library: data.library, scout: scoutClean(data.scout), turns: TRAIN_TURNS, first, strategy, level, shuffle: version, notify: (m2) => send({ type: "trainPlan", ms: m2.ms, again: !!m2.again, recover: m2.recover }) });
         return send(trainReport(training.begin()));
       }
       if (!training) throw Error("Zacznij now\u0105 gr\u0119.");

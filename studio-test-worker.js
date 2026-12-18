@@ -202,6 +202,40 @@ const gave=results.at(-1)
 assert.deepEqual([gave.state.status,gave.state.issue,gave.info.end,gave.info.winner],['handed',null,'surrender',0])
 assert.ok(gave.view&&gave.outcome)
 console.log('Trening z AI poddanie OK, tura',gave.info.turn)
+// Wiedza o archetypie talii gracza (scout): strona wysyła model z linii talii gracza (tu wbudowana Branded), worker przepuszcza tylko
+// pola modelu. AI (Toon z biblioteką wbudowaną) zaczyna, odsłania rękę gracza (Mind Scan) i po jego dobraniu deklaruje kartę z jawnej ręki.
+{
+  const {scoutModel}=await import('./scout-data.js')
+  const packed=id=>JSON.parse(read('presets/'+id+'.lines.json')).lines
+  const scout=scoutModel(packed('branded')),toonLines=packed('toon').filter(l=>l.picks?.length).map(l=>({key:l.key,opening:l.opening,picks:l.picks,score:l.score}))
+  assert.ok(scout.lines.length>50&&toonLines.length>50)
+  // Śmieci zamiast modelu nie przerywają gry (AI gra wtedy bez wiedzy o archetypie).
+  await send({type:'train',op:'start',seed:1,player:read('branded.ydk'),library:toonLines,scout:{lines:'x',deck:[1]},first:'ai',level:'fast'})
+  assert.equal(results.at(-1).state.status,'ready')
+  await send({type:'train',op:'start',seed:1,player:read('branded.ydk'),library:toonLines,scout:{...scout,deck:{main:[1,2,3]},hand:[4]},first:'ai',level:'fast'})
+  let turn=results.at(-1)
+  for(let n=0;n<600&&!trainOver(turn);n++){
+    if(turn.state.status==='reaction'){
+      // Tura gracza: gdy gracz dostaje Main Phase, AI miało już swoje okno po dobraniu.
+      if(turn.info.turn===2&&turn.state.prompt==='SELECT_IDLECMD')break
+      const list=turn.state.options
+      await send({type:'train',op:'answer',id:(list.find(o=>o.pass)??list[0]).id,single:false})
+    }else await send({type:'train',op:'step',single:false})
+    turn=results.at(-1)
+  }
+  const mine=turn.log.filter(e=>!e.rival),sight=mine.filter(e=>e.scan),said=mine.filter(e=>e.declared&&e.turn===2)
+  assert.equal(turn.info.turn,2)
+  assert.ok(sight.length>=1&&/^AI widzi Twoją odkrytą rękę • kart: \d$/.test(sight[0].label),'brak wpisu o odkrytej ręce')
+  assert.equal(said.length,1,'AI nie zadeklarowało nazwy po dobraniu gracza')
+  assert.equal(said[0].label,'AI deklaruje · '+turn.cards[said[0].declared]?.name)
+  // Zadeklarowana karta jest w jawnej ręce gracza (albo jest krokiem linii z niej); ręka AI zostaje liczbą, a wpisy nie niosą planu AI.
+  assert.ok(turn.view.you.cards.includes(said[0].declared)||scout.lines.some(l=>l.o.every(id=>turn.view.you.cards.includes(id))&&l.a.includes(said[0].declared)))
+  assert.ok(turn.view.you.open.every(x=>x===true))
+  assert.ok(Number.isInteger(turn.view.ai.hand)&&turn.view.ai.cards.every(c=>c===0))
+  assert.ok(!/ranked|drop|scout/.test(JSON.stringify([sight,said])))
+  await send({type:'train',op:'surrender'})
+  console.log('Trening z AI: wiedza o archetypie OK •',sight[0].label,'•',said[0].label,'(tura 2, faza '+said[0].phase+')')
+}
 // Droga do celu: cel z pola linii solvera, jedno otwarcie i lista otwarć, postęp, linia w formacie biblioteki.
 await send({type:'parse',ydk:read('toon.ydk')})
 await send({type:'job',index:0,scope:'solo',budget:2,deep:true})

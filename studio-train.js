@@ -42,6 +42,15 @@ function trainLibrary(){
    return {key:l.key,opening:l.opening,picks:l.picks,score:trainScores.get(l),...(l.source?{source:l.source}:{}),...(isEndLine(l)?{end:l.end}:{}),...(isWinLine(l)&&!isBattleLine(l)?{win:true}:{})}
  })
 }
+// Wiedza AI o ARCHETYPIE talii gracza (scout-data.js): linie jej biblioteki (zaimportowanej albo wbudowanej) i choke pointy z rankingu
+// linii, gdy talia go ma. To wiedza „jak ta talia gra”, jaką ma człowiek znający meta: model nie zawiera listy talii ani ręki gracza,
+// a AI korzysta z niego tylko razem z kartami, które gra odsłania (np. ręka odkryta przez Mind Scan). Talia z pliku YDK: bez modelu.
+function trainScout(d){
+ if(!d?.lines?.length)return null
+ let chokes=null
+ try{chokes=d.insight?.entries?.length?learnReport(d).chokes:null}catch{}
+ try{return scoutModel(d.lines,{rate:l=>lineRate(l,id=>d.cards[id]),chokes})}catch{return null}
+}
 const trainLine=key=>deck.lines.find(l=>l.key===key)
 function trainName(key){
  const l=trainLine(key)
@@ -131,7 +140,7 @@ function trainStart(seed){
  }
  clearTimeout(trainTimer);trainAuto=false
  trainGame={seed,rival:other?other.title:s.file||'plik YDK',count:trainLibrary().length}
- trainSend({op:'start',seed,player:other?ydk(other.deck):s.text,library:trainLibrary(),first:s.first,strategy:s.strategy,level:s.level},true)
+ trainSend({op:'start',seed,player:other?ydk(other.deck):s.text,library:trainLibrary(),scout:trainScout(other),first:s.first,strategy:s.strategy,level:s.level},true)
 }
 function trainView(){
  if(typeof Worker!=='function'){
@@ -579,10 +588,14 @@ function trainRow(parent,e,i){
  }
  const x=explainStep(e.label,e.note,trainCard),line=el(row,'div',null,'action step'),text=el(line,'span')
  const noted=e.note&&e.note.k!=='x'
- if(e.rival)text.append('Ty • ')
+ // Deklaracja nazwy przez AI jest jawna dla obu stron: wpis mówi wprost, co AI zadeklarowało.
+ const said=!e.rival&&e.declared
+ if(said){text.append('AI deklaruje · ');button(text,nm(said),()=>cardInfo(said),'plain stepcard').title='Pokaż kartę'}
+ else if(e.rival)text.append('Ty • ')
  // Gdy zaczyna gracz, odpowiedzi AI w turze 1 też dostają przedrostek (w turze 1 AI wszystkie wpisy są jego).
  else if(e.turn>=2||trainFirst())text.append('AI • ')
- if(e.rival&&!noted&&e.codes?.length){
+ if(said){}
+ else if(e.rival&&!noted&&e.codes?.length){
    text.append(e.label.split(' · ')[0]+' · ')
    e.codes.forEach((id,n)=>{if(n)text.append(' + ');button(text,nm(id),()=>cardInfo(id),'plain stepcard')})
  }else for(const p of x.parts){
@@ -597,6 +610,8 @@ function trainRow(parent,e,i){
  if(x.why)el(line,'small',x.why,'stepwhy')
  if(e.drafted)el(row,'span','plan tury • '+e.runs+' rozgrywek','chip').title='AI zaplanowało turę przeszukiwaniem od bieżącego stanu na całej ręce, zaczynając od najlepszych linii z biblioteki; liczba to sprawdzone rozgrywki. Plan jest grany od początku do końca; po Twojej odpowiedzi AI liczy go od nowa'
  else if(e.ep)el(row,'span','End Phase','chip').title='AI rozważyło w End Phase swoje efekty opcjonalne w kopiach pojedynku (Ty w nich pasujesz) i wybrało wariant z najlepszą oceną pola po turze, albo odtwarza decyzje End Phase swojej linii do końca tury. Gdy ocena nie rośnie, odmawia'
+ else if(e.scan)el(row,'span','odkryta ręka','chip').title='Efekt karty AI każe Ci grać z odkrytą ręką, więc AI widzi dokładnie te karty, które gra pokazuje jako odkryte. Zakrytych kart, talii ani kart, które dopiero dobierzesz, nadal nie zna'
+ else if(e.declared)el(row,'span','deklaracja','chip').title='AI zadeklarowało nazwę karty. Wybiera ją z kart, które widzi (odkryta ręka, pole, cmentarz), według tego, jak gra Twoja talia: linii z jej biblioteki i choke pointów z analizy, gdy talia je ma'
  else if(e.thought)el(row,'span','jawne karty','chip').title='AI zmieniło decyzję, bo w symulacji założyło, że użyjesz odkrytej karty w najgorszym dla niego momencie. Nie zna Twojej ręki ani zakrytych kart'
  else if(e.system)el(row,'span','domyślna odpowiedź','chip').title='Trening nie obsługuje jeszcze tego pytania silnika, więc odpowiedział najprostszą legalną odpowiedzią'
  else if(e.recap)el(row,'span','podsumowanie tury','chip').title='Liczba interakcji pochodzi z pełnego pola AI, także z kart zakrytych i z ręki; same karty pozostają ukryte. Licznik decyzji mówi, ile kroków planu tury (albo pierwszej linii) AI wykonało. Ostatnia liczba to pole końcowe najlepszej linii z biblioteki pasującej do ręki AI na początku tury'
