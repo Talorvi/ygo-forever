@@ -220,3 +220,70 @@ test('Genesys: tryb w wiadomościach silnika, kluczu wyników i konfiguracji zad
  const link=Object.values(db).find(c=>inPool(c)&&c.type&0x4000000&&!c.alias).code
  assert.deepEqual(edOffField({deck:{...gdeck,extra:[...gdeck.extra,link]},cards:db}),[link])
 })
+
+// ───── Zapowiedzi (Winter Raven z IMPH, w Project Ignis pod kodami zapowiedzi 101403xxx) ─────
+import {parse as parseYdk} from './cards.js'
+import {edPool as zPool,edIndex as zIndex,edSearch as zSearch,edAdd as zAdd,edState as zState,edSave as zSave,edStatus as zStatus,edLax as zLax,edProblems as zProblems} from './deck-editor.js'
+import {dfFormat as zFormat,dfUpcomingNote} from './deck-format.js'
+import {discover as zDiscover} from './discovery.js'
+import {scriptError} from './engine.js'
+const WR_YDK=readFileSync('winter-raven.ydk','utf8'),AITVARAS=101403038,DIABELLZE=101403034,PURIFIRE=101403009
+test('Zapowiedź Winter Raven: w bazie pod oficjalną nazwą OCG, ze skryptem i dopiskiem „tylko OCG” albo datą TCG',()=>{
+ const a=card(AITVARAS)
+ assert.equal(a.name,'Aitvaras, Knight of the Winter Raven')
+ assert.ok(a.ot&0x100)
+ assert.match(a.text,/Winter Raven/)
+ assert.ok(existsSync('data/scripts/pre-release/c'+AITVARAS+'.lua'))
+ assert.equal(a.upcoming.ocgOnly,true);assert.equal(a.upcoming.tcg,null);assert.equal(a.upcoming.code,95294854)
+ assert.equal(dfUpcomingNote(a),'tylko OCG')
+ assert.equal(card(DIABELLZE).upcoming.tcg,'2027-01-28')
+ assert.equal(dfUpcomingNote(card(DIABELLZE)),'premiera TCG 28.01.2027')
+ // karta wydana i zwykła karta TCG nie mają pola zapowiedzi
+ assert.equal(card(84013237).upcoming,undefined)
+})
+test('Zapowiedź w edytorze: ukryta przy filtrze legalności, dodawalna przy „Pozwól na karty nielegalne”, talia oznaczona',()=>{
+ const pool=zPool(db,readFileSync('data/lists/0TCG.lflist.conf','utf8')),index=zIndex(pool)
+ assert.equal(zSearch(index,{name:'Winter Raven',size:500}).ids.includes(AITVARAS),false)
+ const all=zSearch(index,{name:'Winter Raven',legal:false,size:500}).ids
+ assert.ok(all.includes(AITVARAS)&&all.includes(PURIFIRE))
+ assert.equal(pool.kind(AITVARAS),'upcoming')
+ assert.deepEqual(zStatus(pool,AITVARAS),['out','zapowiedź, jeszcze niewydana w TCG (tylko OCG)'])
+ const s=zState({main:[],extra:[],side:[]})
+ let r=zAdd(s,pool,AITVARAS)
+ assert.equal(r.ok,false);assert.match(r.reason,/zapowiedź/)
+ r=zAdd(s,pool,AITVARAS,undefined,undefined,true)
+ assert.deepEqual(r,{ok:true,section:'extra',index:0})
+ // cała talia z pliku: problemy „upcoming” z nazwą karty, zapis tylko z potwierdzeniem, z oznaczeniem nielegalnej
+ const deck=parseYdk(WR_YDK,{lenient:true})
+ assert.deepEqual([deck.main.length,deck.extra.length],[40,8])
+ const st=zState(deck,{title:'Winter Raven'})
+ const problems=zProblems(st.deck,pool)
+ assert.ok(problems.length>0&&problems.every(p=>p.kind==='upcoming'))
+ assert.ok(problems.some(p=>p.text.startsWith('Purifire of the Winter Raven\'s Forest (101403009): zapowiedź')))
+ assert.throws(()=>zSave(null,st,pool,{id:'wr'}),/Zapisz mimo to/)
+ const {entry}=zSave(null,st,pool,{id:'wr',illegal:true})
+ assert.equal(entry.illegal.label,'nielegalna w '+pool.format)
+ assert.equal(zLax(entry),true)
+ // parse: tryb ścisły odrzuca zapowiedzi, lenient (talia nielegalna) przyjmuje; kolejka też w trybie lenient
+ assert.throws(()=>parseYdk(WR_YDK),/Poza pulą TCG \(zapowiedź, jeszcze niewydana\): Purifire of the Winter Raven's Forest \(101403009\)/)
+ assert.equal(queuePlan({kind:'scan',title:'WR',ydk:WR_YDK,budget:2,threads:1,scope:'solo',lenient:true}).kind,'scan')
+})
+test('Zapowiedź w Genesys: punkty z listy pod kodem zapowiedzi albo oficjalnym kodem',()=>{
+ const deck=parseYdk(WR_YDK,{lenient:true})
+ const f=zFormat({format:'genesys',list:{name:'Test',points:{[AITVARAS]:5,95294854:99,63928793:7}},cap:100})
+ const r=dfCheck(deck,db,f)
+ const pts=Object.fromEntries(r.points.cards.map(c=>[c.code,c.total]))
+ assert.equal(pts[AITVARAS],10)
+ assert.equal(pts[DIABELLZE],7)
+ assert.ok(kinds(r).includes('upcoming'))
+ assert.equal(r.points.total,17)
+})
+test('Solver: linia z zapowiedzią Winter Raven, bez błędów skryptów; błąd skryptu z nazwą karty',()=>{
+ const deck=parseYdk(WR_YDK,{lenient:true}),wr=new Set([...deck.main,...deck.extra].filter(id=>card(id).ot&0x100))
+ const r=zDiscover(deck,[PURIFIRE],{budget:3,width:3})
+ assert.deepEqual([...r.issues],[])
+ assert.ok(r.lines.some(l=>Object.values(l.board).flat().some(id=>wr.has(id)&&id!==PURIFIRE)))
+ assert.equal(scriptError('[string "c101403038.lua"]:12: attempt to call a nil value'),
+  'Błąd skryptu karty „Aitvaras, Knight of the Winter Raven” (101403038), zapowiedź: skrypt Project Ignis może być jeszcze niedokończony: [string "c101403038.lua"]:12: attempt to call a nil value')
+ assert.equal(scriptError('inny błąd'),'inny błąd')
+})

@@ -401,6 +401,8 @@ function editorLabel(t,extra){
  if(key==='points')el(t,'span',pool.points(id)+' pkt','edpts')
  else if(key==='genesys')el(t,'span',(x.type&0x4000000?'LINK':'PEND')+' ✕','edmark banned')
  else if(key==='out'&&pool.kind(id)==='unreleased')el(t,'span','NOWSZA','edmark out')
+ // Zapowiedź: plakietka z planowaną premierą TCG albo dopiskiem „tylko OCG”.
+ else if(key==='out'&&pool.kind(id)==='upcoming'){const m=el(t,'span','ZAPOWIEDŹ','edmark upcoming'),note=dfUpcomingNote(x);if(note)el(m,'small',note.replace('premiera ',''))}
  else if(key!=='free')el(t,'span',ED_MARK[key],'edmark '+key)
  const label=pool.name(id)+(x?' · '+typeLine(x):'')+' · '+text+(extra?' · '+extra:'')
  t.title=label;t.setAttribute('aria-label',label)
@@ -711,8 +713,11 @@ function editorCardPanel(){
  const [key,text]=edStatus(pool,id)
  const facts=el(box,'div',null,'flex edfacts')
  const pts=pool.points(id)
- el(facts,'span',pool.genesys?{free:'Genesys • 0 pkt',points:'Genesys • '+pts+' pkt',genesys:'Genesys • zakazany ('+(x.type&0x4000000?'Link':'Pendulum')+')',out:'Poza pulą Genesys'}[key]
+ const upcoming=key==='out'&&pool.kind(id)==='upcoming'
+ el(facts,'span',upcoming?'Zapowiedź'+(dfUpcomingNote(x)?' • '+dfUpcomingNote(x):''):pool.genesys?{free:'Genesys • 0 pkt',points:'Genesys • '+pts+' pkt',genesys:'Genesys • zakazany ('+(x.type&0x4000000?'Link':'Pendulum')+')',out:'Poza pulą Genesys'}[key]
   :{free:'TCG • do 3 kopii',semi:'TCG • limit 2 kopii',limited:'TCG • limit 1 kopii',banned:'TCG • zakazana',out:pool.kind(id)==='unreleased'?'Wydana po okresie listy':'Poza pulą TCG'}[key],'chip edstat '+key).title=text
+ if(upcoming&&x.upcoming?.ocg)el(facts,'span','OCG • '+dfDay(x.upcoming.ocg),'chip')
+ if(upcoming&&pool.genesys&&pts)el(facts,'span','Genesys • '+pts+' pkt','chip')
  const same=pool.same(id),per=ED_SECTIONS.map(sec=>s.deck[sec].filter(c=>pool.same(c)===same).length),n=per[0]+per[1]+per[2]
  el(facts,'span','W talii • '+n+(n?' (Main '+per[0]+' · Extra '+per[1]+' · Side '+per[2]+')':''),'chip')
  if(pts&&n)el(facts,'span','Punkty w talii • '+pts*n,'chip')

@@ -44,6 +44,12 @@ function read(file){
   return scripts.get(file)
 }
 const team={startingDrawCount:0,drawCountPerTurn:1,startingLP:8000}
+// Błąd ze skryptu karty (np. niedokończony skrypt zapowiedzi): nazwa i kod karty przed komunikatem Lua.
+export function scriptError(msg){
+  const id=/\bc(\d+)\.lua\b/.exec(String(msg))?.[1],c=id&&card(Number(id))
+  if(!c)return String(msg)
+  return 'Błąd skryptu karty „'+c.name+'” ('+id+')'+(c.ot&0x100?', zapowiedź: skrypt Project Ignis może być jeszcze niedokończony':'')+': '+msg
+}
 // Zasady pojedynku. Genesys: „oryginalny układ pola, bez Extra Monster Zone i stref Pendulum”, reszta zasad jak w TCG
 // (yugioh-card.com/en/genesys), więc to Master Rule z TCG bez flag PZONE i EMZONE; Extra Deck idzie do głównych stref potworów.
 const TCG_FLAGS=D.MODE_MR5|D.TCG_SEGOC_NONPUBLIC|D.TCG_SEGOC_FIRSTTRIGGER
@@ -143,7 +149,7 @@ function* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages,mode},st,expose
       onMessages?.(messages,snapshot,layout)
       for(const m of messages)if(m.type===M.HINT&&m.hint_type===3)hint=Number(m.hint)
       if(onDraw)for(const m of messages)if(m.type===M.DRAW&&m.player===0)onDraw(m.drawn)
-      if(errors.length) throw Error(errors[0])
+      if(errors.length) throw Error(scriptError(errors[0]))
       if(messages.some(m=>m.type===M.RETRY)) throw Error('RETRY')
       // Tura przeszła na wskazanego gracza: ostatni odczyt pola przed zamknięciem pojedynku.
       if(stopOnTurn!=null&&messages.some(m=>m.type===M.NEW_TURN&&m.player===stopOnTurn)){yield {over:true,snapshot,hand,query,layout};return}

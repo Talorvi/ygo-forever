@@ -2443,7 +2443,10 @@ function tcgIssue(code) {
   const c = card(code);
   if (!c) return "brak w bazie kart";
   if (c.type & 16384) return "\u017Ceton, poza pul\u0105 TCG";
-  if (c.ot & 256) return "zapowied\u017A, jeszcze niewydana w TCG";
+  if (c.ot & 256) {
+    const u2 = c.upcoming, note = u2?.tcg ? "premiera TCG " + u2.tcg.split("-").reverse().join(".") : u2?.ocgOnly ? "tylko OCG" : "";
+    return "zapowied\u017A, jeszcze niewydana w TCG" + (note ? " (" + note + ")" : "");
+  }
   if (!(c.ot & 2)) return "karta tylko z OCG, poza pul\u0105 TCG";
   if ((limits.get(c.alias || c.code) ?? 3) === 0) return "zakazana na li\u015Bcie " + format;
   return null;
@@ -3110,6 +3113,11 @@ function read(file) {
   return Object.hasOwn(globalThis.scripts, file) ? globalThis.scripts[file] : null;
 }
 var team = { startingDrawCount: 0, drawCountPerTurn: 1, startingLP: 8e3 };
+function scriptError(msg) {
+  const id = /\bc(\d+)\.lua\b/.exec(String(msg))?.[1], c = id && card(Number(id));
+  if (!c) return String(msg);
+  return "B\u0142\u0105d skryptu karty \u201E" + c.name + "\u201D (" + id + ")" + (c.ot & 256 ? ", zapowied\u017A: skrypt Project Ignis mo\u017Ce by\u0107 jeszcze niedoko\u0144czony" : "") + ": " + msg;
+}
 var TCG_FLAGS = p.MODE_MR5 | p.TCG_SEGOC_NONPUBLIC | p.TCG_SEGOC_FIRSTTRIGGER;
 var DUEL_FLAGS = { tcg: TCG_FLAGS, genesys: TCG_FLAGS & ~(p.PZONE | p.EMZONE) };
 var ruleset = "tcg";
@@ -3223,7 +3231,7 @@ function* drive(lib2, h, errors, { stopOnTurn, turns, onDraw, onMessages, mode }
       if (onDraw) {
         for (const m2 of messages) if (m2.type === z.DRAW && m2.player === 0) onDraw(m2.drawn);
       }
-      if (errors.length) throw Error(errors[0]);
+      if (errors.length) throw Error(scriptError(errors[0]));
       if (messages.some((m2) => m2.type === z.RETRY)) throw Error("RETRY");
       if (stopOnTurn != null && messages.some((m2) => m2.type === z.NEW_TURN && m2.player === stopOnTurn)) {
         yield { over: true, snapshot, hand, query, layout };

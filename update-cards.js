@@ -67,7 +67,7 @@ try{
   if(!mark.test(notice)&&!place.test(notice))throw Error('NOTICE.txt: brak miejsca na rewizje')
   writeFileSync('NOTICE.txt',(mark.test(notice)?notice.replace(mark,()=>block+'\n'):notice.replace(place,m=>m+block+'\n')).replaceAll('\n',eol))
   console.log('Bazy',dbs.join(' '))
-  console.log('Lista',format,'· wydane w TCG mimo flagi OCG:',Object.keys(released.names).length,'· kody z zapowiedzi:',Object.keys(released.passcodes).length)
+  console.log('Lista',format,'· wydane w TCG mimo flagi OCG:',Object.keys(released.names).length,'· kody z zapowiedzi:',Object.keys(released.passcodes).length,'· opisane zapowiedzi:',Object.keys(released.upcoming).length)
   console.log('Teraz: npm run build:desktop && npm test')
 }finally{
   if(temp)rmSync(temp,{recursive:true,force:true})
@@ -88,13 +88,19 @@ async function tcgReleases(dir,dbs){
     const m=c.misc_info?.[0]
     return m?.formats?.includes('TCG')&&m.tcg_date&&m.tcg_date<=today
   }
-  const byId=new Map(),byName=new Map()
-  for(const c of all.data)if(out(c)){
+  const byId=new Map(),byName=new Map(),anyName=new Map()
+  // beta_name: nazwa z zapowiedzi, pod którą Project Ignis trzyma kartę, gdy oficjalna angielska nazwa jest inna.
+  const beta=c=>c.misc_info?.[0]?.beta_name?.toLowerCase()
+  for(const c of all.data){
+    if(beta(c)&&!anyName.has(beta(c)))anyName.set(beta(c),c)
+    if(!out(c))continue
     byId.set(c.id,c)
     byName.set(c.name.toLowerCase(),c)
   }
+  for(const c of all.data)if(out(c)&&beta(c)&&!byName.has(beta(c)))byName.set(beta(c),c)
+  for(const c of all.data)anyName.set(c.name.toLowerCase(),c)
   if(byId.size<10000)throw Error('Niepełna odpowiedź YGOPRODeck: '+byId.size+' kart TCG')
-  const names={},passcodes={},known=new Set()
+  const names={},passcodes={},upcoming={},known=new Set()
   // Ta sama kolejność co w cards.js: baza główna, potem wydane dodatki, potem zapowiedzi.
   const order=[...dbs].sort((a,b)=>(a!=='cards.cdb')-(b!=='cards.cdb')||a.startsWith('pre')-b.startsWith('pre')||a.localeCompare(b))
   for(const f of order){
@@ -104,10 +110,20 @@ async function tcgReleases(dir,dbs){
       known.add(r.id)
       if(r.ot&0x100){
         const c=byName.get(r.name.toLowerCase())
-        if(c&&c.id!==r.id&&!known.has(c.id))passcodes[c.id]=[r.id,c.name]
+        if(c&&c.id!==r.id&&!known.has(c.id)){passcodes[c.id]=[r.id,c.name];continue}
+        // Zapowiedź jeszcze niewydana w TCG: oficjalna angielska nazwa i tekst (z wydania OCG), planowana data TCG, data OCG
+        // i oficjalny kod. Karta bez oficjalnej nazwy zostaje pod nazwą z bazy Project Ignis.
+        const u=anyName.get(r.name.toLowerCase()),m=u?.misc_info?.[0]
+        if(!u)continue
+        const e={}
+        if(u.name!==r.name){e.name=u.name;if(u.desc)e.text=u.desc}
+        if(m?.tcg_date&&m.tcg_date>today)e.tcg=m.tcg_date
+        if(m?.ocg_date)e.ocg=m.ocg_date
+        if(u.id!==r.id&&u.id<1e8)e.code=u.id
+        if(Object.keys(e).length)upcoming[r.id]=e
       }else if(!(r.ot&2)&&byId.has(r.id))names[r.id]=byId.get(r.id).name
     }
     db.close()
   }
-  return {source:API+'cardinfo.php?misc=yes',version:ver.database_version??ver,updated:ver.last_update??'',generated:today,names,passcodes}
+  return {source:API+'cardinfo.php?misc=yes',version:ver.database_version??ver,updated:ver.last_update??'',generated:today,names,passcodes,upcoming}
 }

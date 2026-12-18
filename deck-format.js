@@ -49,11 +49,22 @@ export function dfFormat(fmt={}){
  return {ready:true,format,genesys,list,cap,until:fmt.until||null,released:fmt.released?dfReleased(fmt.released):null,date:fmt.date||list.date||null,
   name:genesys?list.name+' (limit '+cap+' pkt)':list.name}
 }
+// Dopisek do zapowiedzi (cards.js: c.upcoming): „premiera TCG 28.01.2027”, „tylko OCG” albo pusty.
+export function dfUpcomingNote(c){
+ const u=c?.upcoming
+ return u?.tcg?'premiera TCG '+dfDay(u.tcg):u?.ocgOnly?'tylko OCG':''
+}
+// Powód dla zapowiedzi (ot 0x100): nielegalna przed wydaniem w TCG, do talii tylko z „Pozwól na karty nielegalne”.
+export function dfUpcomingReason(c){
+ const note=dfUpcomingNote(c)
+ return 'zapowiedź, jeszcze niewydana w TCG'+(note?' ('+note+')':'')
+}
 // Czy karta może grać w formacie (bez limitu kopii i sekcji): {kind,reason} albo null. key: kod bazowy (alias).
+// kind upcoming: zapowiedź; w talii nielegalnej liczy się jak zwykła karta (limit kopii, sekcja, punkty Genesys).
 export function dfCardIssue(c,key,f){
  if(!c)return {kind:'unknown',reason:'brak w bazie kart'}
  if(c.type&DF_TOKEN)return {kind:'pool',reason:'żeton, poza pulą TCG'}
- if(c.ot&0x100)return {kind:'pool',reason:'zapowiedź, jeszcze niewydana w TCG'}
+ if(c.ot&0x100)return {kind:'upcoming',reason:dfUpcomingReason(c)}
  if(!(c.ot&2))return {kind:'pool',reason:'karta tylko z OCG, poza pulą TCG'}
  const when=f.released&&f.until&&(f.released.get(key)??f.released.get(c.code))
  if(when&&when>=f.until)return {kind:'unreleased',reason:'wydana w TCG '+when+', po okresie listy '+f.list.name+' (obowiązywała do '+f.until+')'}
@@ -65,8 +76,12 @@ export function dfCardIssue(c,key,f){
 }
 // Najwięcej kopii w Main + Extra + Side: Genesys zawsze 3, TCG według listy.
 export function dfLimit(key,f){return f.genesys?3:f.list.limits.get(key)??3}
-// Punkty Genesys jednej kopii (0, gdy karta nie ma punktów); w TCG null.
-export function dfCardPoints(key,id,f){return f.genesys?f.list.points.get(key)??f.list.points.get(+id)??0:null}
+// Punkty Genesys jednej kopii (0, gdy karta nie ma punktów); w TCG null. c: karta; zapowiedź szuka też pod oficjalnym kodem.
+export function dfCardPoints(key,id,f,c){
+ if(!f.genesys)return null
+ const p=f.list.points
+ return p.get(key)??p.get(+id)??(c?.upcoming?.code?p.get(c.upcoming.code):undefined)??0
+}
 
 // Sprawdza talię {main,extra,side} wobec formatu. db: kod → karta (name, type, ot, alias, code) albo funkcja kod → karta.
 // fmt: {format:'tcg'|'genesys', list, cap, until, released} albo wynik dfFormat
@@ -74,7 +89,7 @@ export function dfCardPoints(key,id,f){return f.genesys?f.list.points.get(key)??
 //   cap: limit punktów Genesys (domyślnie z listy, standardowo 100; dozwolone 0);
 //   until: koniec okresu listy (data następnej, wyłącznie); z released wyklucza karty wydane w TCG od tego dnia.
 // Wynik: {format,name,ok,problems:[{kind,section,code,name,reason,text}],points:{total,cap,cards}|null}.
-// kind: unknown | pool | unreleased | banned | genesys | section | limit | copies | points | size.
+// kind: unknown | pool | upcoming | unreleased | banned | genesys | section | limit | copies | points | size.
 export function dfCheck(deck,db,fmt={}){
  const f=dfFormat(fmt),genesys=f.genesys
  const get=typeof db==='function'?db:id=>db?.[id]||null
@@ -92,10 +107,11 @@ export function dfCheck(deck,db,fmt={}){
   const id=Number(raw),c=get(id)
   if(!c){add('unknown',section,id,'brak w bazie kart (kod '+id+')');continue}
   const key=same(id),issue=dfCardIssue(c,key,f)
-  if(issue){add(issue.kind,section,id,issue.reason);continue}
+  if(issue){add(issue.kind,section,id,issue.reason);if(issue.kind!=='upcoming')continue}
+  if(issue&&genesys&&c.type&(DF_LINK|DF_PENDULUM)){add('genesys',section,id,'potwór '+(c.type&DF_LINK?'Link':'Pendulum')+', zakazany w Genesys');continue}
   if(section!=='side'&&!!(c.type&DF_EXTRA)!==(section==='extra'))add('section',section,id,section==='extra'?'nie należy do Extra Decku':'potwór z Extra Decku leży w Main Decku')
   counts.set(key,(counts.get(key)||0)+1)
-  if(genesys){const p=dfCardPoints(key,id,f);if(p)scored.set(key,p)}
+  if(genesys){const p=dfCardPoints(key,id,f,c);if(p)scored.set(key,p)}
  }
  for(const [key,n] of counts){
   const limit=dfLimit(key,f)

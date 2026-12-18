@@ -4,7 +4,7 @@
 // w Main + Extra + Side, rozmiary 40–60 / 0–15 / 0–15, potwory Fusion / Synchro / Xyz / Link tylko w Extra Decku.
 // Z formatem (edPool z fmt) kontrola idzie przez deck-format.js: lista TCG z wybranej daty albo Genesys (punkty, bez Link i Pendulum).
 // Jedyny import (deck-format.js) studio-build.js wycina, bo w stronie oba moduły są w jednym skrypcie.
-import {dfFormat,dfCardIssue,dfLimit,dfCardPoints,dfCheck,dfLabel} from './deck-format.js'
+import {dfFormat,dfCardIssue,dfLimit,dfCardPoints,dfCheck,dfLabel,dfUpcomingReason} from './deck-format.js'
 export const ED_SECTIONS=['main','extra','side']
 export const ED_SIZE={main:[40,60],extra:[0,15],side:[0,15]}
 export const ED_LABEL={main:'Main Deck',extra:'Extra Deck',side:'Side Deck'}
@@ -36,12 +36,12 @@ export function edPool(db,list,fmt){
   const c=card(id)
   if(!c)return 'brak w bazie kart'
   if(c.type&ED_TOKEN)return 'żeton, poza pulą TCG'
-  if(c.ot&0x100)return 'zapowiedź, jeszcze niewydana w TCG'
+  if(c.ot&0x100)return dfUpcomingReason(c)
   if(!(c.ot&2))return 'karta tylko z OCG, poza pulą TCG'
   if(limit(id)===0)return 'zakazana na liście '+format
   return null
  }
- return {db,format,card,same,limit,issue,kind:id=>{const i=issue(id);return i?i.startsWith('zakazana')?'banned':'pool':null},points:()=>null,name:id=>card(id)?.name||'#'+id}
+ return {db,format,card,same,limit,issue,kind:id=>{const i=issue(id);return i?i.startsWith('zakazana')?'banned':i.startsWith('zapowiedź')?'upcoming':'pool':null},points:()=>null,name:id=>card(id)?.name||'#'+id}
 }
 // Pula według formatu z deck-format.js (dfFormat): TCG z listy z daty albo Genesys. rules: zasady zapisywane z talią.
 function edFormatPool(db,f){
@@ -55,7 +55,7 @@ function edFormatPool(db,f){
  }
  const rules={format:f.format,date:f.date,...(f.genesys?{cap:f.cap}:{})}
  return {db,format:f.name,fmt:f,rules,genesys:f.genesys,cap:f.cap,card,same,limit:id=>dfLimit(same(id),f),issue:id=>look(id)?.reason||null,kind:id=>look(id)?.kind||null,
-  points:id=>dfCardPoints(same(id),id,f),name:id=>card(id)?.name||'#'+id}
+  points:id=>dfCardPoints(same(id),id,f,card(id)),name:id=>card(id)?.name||'#'+id}
 }
 export function edIsExtra(c){return !!(c&&c.type&ED_EXTRA)}
 // Sekcja, do której karta trafia po kliknięciu w wynikach.
@@ -193,7 +193,7 @@ export function edSort(s,pool,section){
 
 // ───── Kontrola TCG ─────
 // Lista problemów talii: {kind,section,code,name,reason,text}. Pusta lista = talia gotowa do analizy.
-// kind: unknown | pool | banned | limit | section | size.
+// kind: unknown | pool | upcoming | banned | limit | section | size.
 // Pula z formatem: lista z deck-format.js (dfCheck), także kind unreleased | genesys | copies | points.
 export function edProblems(deck,pool){
  if(pool.fmt)return dfCheck(deck,pool.card,pool.fmt).problems
@@ -209,8 +209,9 @@ export function edProblems(deck,pool){
  for(const section of ED_SECTIONS)for(const id of deck[section]){
   const c=pool.card(id)
   if(!c){add('unknown',section,id,'brak w bazie kart (kod '+id+')');continue}
-  const issue=pool.issue(id)
-  if(issue){add(issue.startsWith('zakazana')?'banned':'pool',section,id,issue);continue}
+  const issue=pool.issue(id),kind=issue&&pool.kind(id)
+  // Zapowiedź w talii nielegalnej liczy się dalej jak zwykła karta (sekcja, limit kopii).
+  if(issue){add(kind==='banned'||kind==='upcoming'?kind:'pool',section,id,issue);if(kind!=='upcoming')continue}
   if(section!=='side'&&edIsExtra(c)!==(section==='extra'))add('section',section,id,section==='extra'?'nie należy do Extra Decku':'potwór z Extra Decku leży w Main Decku')
   const key=pool.same(id)
   counts.set(key,(counts.get(key)||0)+1)

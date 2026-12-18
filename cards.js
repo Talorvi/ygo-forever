@@ -12,6 +12,7 @@ const queries=sources.map(db=>{
   return q
 })
 // Wydania TCG, których Project Ignis jeszcze nie oznaczył (update-cards.js): nazwy TCG i oficjalne kody kart z zapowiedzi.
+// upcoming: zapowiedzi jeszcze niewydane w TCG (oficjalna nazwa i tekst z OCG, planowana data TCG, data OCG, oficjalny kod).
 const released=existsSync('data/tcg/released.json')?JSON.parse(readFileSync('data/tcg/released.json','utf8')):{names:{},passcodes:{}}
 const cache = new Map()
 export function ids(){
@@ -41,9 +42,12 @@ export function card(code){
   const tcgName=tcgNames.get(code)??passcode?.[1]??released.names[code]
   // 0x100: zapowiedź; karta z zapowiedzi wchodzi do puli TCG tylko pod oficjalnym kodem z listy wydań.
   if(tcgName)ot=(ot|2)&~0x100
-  const data = {strings,text:row.desc??"",name:tcgName??name,code,alias,ot,type,attack:atk,defense:link?0:def,
+  const up=ot&0x100?released.upcoming?.[code]??{}:null
+  const data = {strings,text:up?.text??row.desc??"",name:tcgName??up?.name??name,code,alias,ot,type,attack:atk,defense:link?0:def,
     link_marker:link?def:0,level:level&255,lscale:level>>>24,rscale:(level>>>16)&255,
     attribute,race,setcodes}
+  // Zapowiedź: planowana premiera TCG (jeśli znana), wydanie OCG, „tylko OCG” bez zapowiedzi w TCG i oficjalny kod (punkty Genesys).
+  if(up)data.upcoming={tcg:up.tcg??null,ocg:up.ocg??null,ocgOnly:!up.tcg&&!!(up.ocg||(ot&1&&!(ot&2))),...(up.code?{code:up.code}:{})}
   // Skrypt karty wydanej pod nowym kodem leży jeszcze pod kodem zapowiedzi.
   if(passcode)data.script=passcode[0]
   cache.set(code,data)
@@ -89,7 +93,11 @@ export function tcgIssue(code){
   const c=card(code)
   if(!c)return 'brak w bazie kart'
   if(c.type&0x4000)return 'żeton, poza pulą TCG'
-  if(c.ot&0x100)return 'zapowiedź, jeszcze niewydana w TCG'
+  // Ten sam dopisek co dfUpcomingReason w deck-format.js (pakiet workera nie ma importów cards.js).
+  if(c.ot&0x100){
+    const u=c.upcoming,note=u?.tcg?'premiera TCG '+u.tcg.split('-').reverse().join('.'):u?.ocgOnly?'tylko OCG':''
+    return 'zapowiedź, jeszcze niewydana w TCG'+(note?' ('+note+')':'')
+  }
   if(!(c.ot&2))return 'karta tylko z OCG, poza pulą TCG'
   if((limits.get(c.alias||c.code)??3)===0)return 'zakazana na liście '+format
   return null

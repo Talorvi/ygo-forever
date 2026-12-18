@@ -2,7 +2,7 @@
  "source": "https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes",
  "version": "148.34",
  "updated": "2026-12-13 00:05:44",
- "generated": "2026-12-15",
+ "generated": "2026-12-18",
  "names": {
   "64865": "Cyberse Code Magician",
   "847217": "Orichalcos Sword of Sealing",
@@ -272,5 +272,859 @@
    101402082,
    "Tigress in Silent Repose"
   ]
+ },
+ "upcoming": {
+  "100200292": {
+   "ocg": "2026-09-01",
+   "code": 68798161
+  },
+  "100200293": {
+   "ocg": "2026-09-01",
+   "code": 67676619
+  },
+  "100200294": {
+   "ocg": "2026-09-01",
+   "code": 52558178
+  },
+  "100200297": {
+   "ocg": "2026-09-18",
+   "code": 56779694
+  },
+  "100200298": {
+   "ocg": "2026-10-21",
+   "code": 88421252
+  },
+  "100200299": {
+   "ocg": "2026-11-20",
+   "code": 65276253
+  },
+  "100200300": {
+   "ocg": "2026-12-21"
+  },
+  "100295131": {
+   "ocg": "2027-02-04"
+  },
+  "100350263": {
+   "ocg": "2026-10-01",
+   "code": 64537714
+  },
+  "100457005": {
+   "ocg": "2026-12-28"
+  },
+  "100457006": {
+   "ocg": "2026-12-28"
+  },
+  "100459001": {
+   "ocg": "2026-09-26",
+   "code": 91583378
+  },
+  "100459002": {
+   "ocg": "2026-09-26",
+   "code": 38578076
+  },
+  "100459003": {
+   "ocg": "2026-09-26",
+   "code": 64972181
+  },
+  "100459004": {
+   "ocg": "2026-09-26",
+   "code": 91461780
+  },
+  "100459005": {
+   "ocg": "2026-09-26",
+   "code": 27855495
+  },
+  "100459006": {
+   "ocg": "2026-09-26",
+   "code": 63250533
+  },
+  "100459007": {
+   "ocg": "2026-09-26",
+   "code": 90249148
+  },
+  "100459008": {
+   "ocg": "2026-09-26",
+   "code": 26633847
+  },
+  "100459009": {
+   "ocg": "2026-09-26",
+   "code": 53038955
+  },
+  "100459010": {
+   "ocg": "2026-09-26",
+   "code": 99522650
+  },
+  "100459011": {
+   "ocg": "2026-09-26",
+   "code": 26511269
+  },
+  "100459012": {
+   "ocg": "2026-09-26",
+   "code": 52915304
+  },
+  "100459013": {
+   "ocg": "2026-09-26",
+   "code": 88300002
+  },
+  "100459014": {
+   "ocg": "2026-09-26",
+   "code": 25799717
+  },
+  "100459015": {
+   "ocg": "2026-09-26",
+   "code": 51193716
+  },
+  "100459016": {
+   "code": 88288421
+  },
+  "100459017": {
+   "ocg": "2026-09-26",
+   "code": 24672129
+  },
+  "100459018": {
+   "ocg": "2026-09-26",
+   "code": 50071178
+  },
+  "100459019": {
+   "ocg": "2026-09-26",
+   "code": 87465873
+  },
+  "100459020": {
+   "ocg": "2026-09-26",
+   "code": 13450581
+  },
+  "100459021": {
+   "ocg": "2026-09-26",
+   "code": 50849686
+  },
+  "100459022": {
+   "ocg": "2026-09-26",
+   "code": 86343295
+  },
+  "100459023": {
+   "ocg": "2026-09-26",
+   "code": 12738990
+  },
+  "100459024": {
+   "ocg": "2026-09-26",
+   "code": 49122098
+  },
+  "100459025": {
+   "ocg": "2026-09-26",
+   "code": 85121747
+  },
+  "100460001": {
+   "ocg": "2026-11-21",
+   "code": 65506471
+  },
+  "100460002": {
+   "ocg": "2026-11-21",
+   "code": 92990170
+  },
+  "100460003": {
+   "ocg": "2026-11-21",
+   "code": 28395288
+  },
+  "100460004": {
+   "ocg": "2026-11-21",
+   "code": 5383983
+  },
+  "100460005": {
+   "ocg": "2026-11-21",
+   "code": 31878592
+  },
+  "100460006": {
+   "ocg": "2026-11-21",
+   "code": 68272637
+  },
+  "100460007": {
+   "ocg": "2026-11-21",
+   "code": 4661345
+  },
+  "100460026": {
+   "ocg": "2026-11-21",
+   "code": 30656940
+  },
+  "100460027": {
+   "ocg": "2026-11-21",
+   "code": 67050049
+  },
+  "100460028": {
+   "ocg": "2026-11-21",
+   "code": 93545757
+  },
+  "100460029": {
+   "tcg": "2027-03-18",
+   "ocg": "2026-11-21",
+   "code": 30933452
+  },
+  "100460030": {
+   "ocg": "2026-11-21",
+   "code": 66338401
+  },
+  "100460031": {
+   "ocg": "2026-11-21",
+   "code": 92322106
+  },
+  "100460032": {
+   "ocg": "2026-11-21",
+   "code": 29711214
+  },
+  "100460049": {
+   "ocg": "2026-11-21",
+   "code": 65116919
+  },
+  "100460050": {
+   "ocg": "2026-11-21",
+   "code": 92600528
+  },
+  "100460051": {
+   "ocg": "2026-11-21",
+   "code": 28095622
+  },
+  "100460052": {
+   "ocg": "2026-11-21",
+   "code": 54083371
+  },
+  "100460053": {
+   "ocg": "2026-11-21",
+   "code": 91488070
+  },
+  "100460054": {
+   "ocg": "2026-11-21",
+   "code": 27872075
+  },
+  "100460055": {
+   "ocg": "2026-11-21",
+   "code": 54261783
+  },
+  "100461000": {
+   "ocg": "2027-03-01"
+  },
+  "100461001": {
+   "name": "Buster Blader, the Breaker of Limits",
+   "text": "If this card is in your hand or GY: You can discard 1 Spell; Special Summon this card, and if you do, its name becomes \"Buster Blader\", also banish it when it leaves the field. You can only use this effect of \"Buster Blader, the Breaker of Limits\" once per turn. Gains 500 ATK for each Attack Position monster your opponent controls. When this card destroys a monster by battle: You can discard 1 card; Special Summon that monster to your field."
+  },
+  "100461002": {
+   "tcg": "2027-02-16",
+   "ocg": "2027-02-16"
+  },
+  "100461003": {
+   "tcg": "2027-02-16",
+   "ocg": "2027-02-16"
+  },
+  "100461101": {
+   "tcg": "2027-02-25",
+   "ocg": "2027-02-16"
+  },
+  "100462001": {
+   "ocg": "2026-12-05",
+   "code": 91448779
+  },
+  "100462002": {
+   "ocg": "2026-12-05",
+   "code": 27937428
+  },
+  "100462003": {
+   "ocg": "2026-12-05",
+   "code": 54331123
+  },
+  "100462004": {
+   "ocg": "2026-12-05",
+   "code": 90726122
+  },
+  "100462005": {
+   "ocg": "2026-12-05",
+   "code": 26114830
+  },
+  "100462027": {
+   "ocg": "2026-12-05",
+   "code": 28069066
+  },
+  "100462028": {
+   "ocg": "2026-12-05",
+   "code": 54453775
+  },
+  "100462101": {
+   "ocg": "2026-12-05"
+  },
+  "100463001": {
+   "ocg": "2026-12-19"
+  },
+  "100463002": {
+   "ocg": "2026-12-19"
+  },
+  "100463003": {
+   "ocg": "2026-12-19"
+  },
+  "100463004": {
+   "ocg": "2026-12-19"
+  },
+  "100463005": {
+   "ocg": "2026-12-19"
+  },
+  "100463006": {
+   "ocg": "2026-12-19"
+  },
+  "100463007": {
+   "ocg": "2026-12-19"
+  },
+  "100463008": {
+   "ocg": "2026-12-19"
+  },
+  "100463009": {
+   "ocg": "2026-12-19"
+  },
+  "100464001": {
+   "ocg": "2026-12-19"
+  },
+  "100464002": {
+   "ocg": "2026-12-19"
+  },
+  "100464003": {
+   "ocg": "2026-12-19"
+  },
+  "100464004": {
+   "ocg": "2026-12-19"
+  },
+  "100464005": {
+   "ocg": "2026-12-19"
+  },
+  "100465001": {
+   "ocg": "2026-12-19"
+  },
+  "100465002": {
+   "ocg": "2026-12-19"
+  },
+  "100465003": {
+   "ocg": "2026-12-19"
+  },
+  "100465004": {
+   "ocg": "2026-12-19"
+  },
+  "100465005": {
+   "ocg": "2026-12-19"
+  },
+  "100465006": {
+   "ocg": "2026-12-19"
+  },
+  "100465007": {
+   "ocg": "2026-12-19"
+  },
+  "100465008": {
+   "ocg": "2026-12-19"
+  },
+  "100465009": {
+   "ocg": "2026-12-19"
+  },
+  "100465010": {
+   "ocg": "2026-12-19"
+  },
+  "100465011": {
+   "ocg": "2026-12-19"
+  },
+  "100465012": {
+   "ocg": "2026-12-19"
+  },
+  "100465013": {
+   "ocg": "2026-12-19"
+  },
+  "100465014": {
+   "ocg": "2026-12-19"
+  },
+  "100465015": {
+   "ocg": "2026-12-19"
+  },
+  "100465016": {
+   "ocg": "2026-12-19"
+  },
+  "100465017": {
+   "ocg": "2026-12-19"
+  },
+  "100465018": {
+   "ocg": "2026-12-19"
+  },
+  "100465019": {
+   "ocg": "2026-12-19"
+  },
+  "100465020": {
+   "ocg": "2026-12-19"
+  },
+  "101403001": {
+   "name": "Helpoemer, Chanter of the Sun God",
+   "text": "If this card is in your hand: You can discard 1 other card; Special Summon this card. If this card is Special Summoned: You can add 1 \"Sun God\" card from your Deck to your hand, except \"Helpoemer, Chanter of the Sun God\", then if your opponent's LP are at least 2000 higher than yours, you can discard 1 random card from their hand. During the End Phase, if \"The Immortal Sun God\" was sent to your GY this turn: You can add this card from the GY to your hand. You can only use each effect of \"Helpoemer, Chanter of the Sun God\" once per turn.",
+   "tcg": "2027-01-28",
+   "ocg": "2026-10-31",
+   "code": 82951145
+  },
+  "101403002": {
+   "name": "Makyura, Destructor of the Sun God",
+   "text": "If this card is Normal or Special Summoned, or sent from the hand or field to the GY: You can Set 1 \"Sun God\" Spell/Trap from your hand or Deck, and if you Set a Trap or Quick-Play Spell, it can be activated this turn. During the End Phase, if \"The Immortal Sun God\" was sent to your GY this turn: You can add this card from the GY to your hand. You can only use each effect of \"Makyura, Destructor of the Sun God\" once per turn.",
+   "tcg": "2027-01-28",
+   "ocg": "2026-10-31",
+   "code": 18446859
+  },
+  "101403003": {
+   "name": "Gil Garth, Exterminator of the Sun God",
+   "text": "If this card is in your hand and you control a \"Sun God\" card: You can Special Summon this card. You can Tribute this card, then target 1 other card in either GY; send 1 \"Sun God\" card from your Deck to the GY, and if you do, place the targeted card on the bottom of the Deck. During the End Phase, if \"The Immortal Sun God\" was sent to your GY this turn: You can add this card from your GY to your hand. You can only use each effect of \"Gil Garth, Exterminator of the Sun God\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 45430558
+  },
+  "101403004": {
+   "name": "Viser Des Shock, Tormentor of the Sun God",
+   "text": "Cannot be destroyed by battle. You can only use each of the following effects of \"Viser Des Shock, Tormentor of the Sun God\" once per turn. If a monster(s) is sent to your opponent's GY and you control a \"Sun God\" card, even during the Damage Step: You can Special Summon this card from your hand, and if you do, return 1 other card on the field to the hand/Extra Deck, and if you do that, inflict 800 damage to your opponent. During the End Phase, if \"The Immortal Sun God\" was sent to your GY this turn: You can add this card from your GY to your hand.",
+   "ocg": "2026-10-31",
+   "code": 81839663
+  },
+  "101403005": {
+   "ocg": "2026-10-31",
+   "code": 17223202
+  },
+  "101403006": {
+   "ocg": "2026-10-31",
+   "code": 44618916
+  },
+  "101403007": {
+   "ocg": "2026-10-31",
+   "code": 70612015
+  },
+  "101403008": {
+   "ocg": "2026-10-31",
+   "code": 17101624
+  },
+  "101403009": {
+   "name": "Purifire of the Winter Raven's Forest",
+   "text": "If you control a \"Winter Raven\" card, you can Special Summon this card (from your hand). You can only Special Summon \"Purifire of the Winter Raven's Forest\" once per turn this way. You can only use each of the following effects of \"Purifire of the Winter Raven's Forest\" once per turn. If this card is Normal or Special Summoned: You can add 1 \"Winter Raven\" Spell/Trap or 1 \"Sinful Spoils\" card from your Deck to your hand. You can target 1 \"Winter Raven\" Monster Card or 1 Level 7 or 8 Monster Card in the Spell & Trap Zone; Special Summon it to your field.",
+   "ocg": "2026-10-31",
+   "code": 43596329
+  },
+  "101403010": {
+   "name": "Mart, Knight of the Winter Raven",
+   "text": "You can send 1 other card from your hand or field to the GY; place this card face-up in its owner's Spell & Trap Zone as a Continuous Spell, and if you do, Special Summon up to 2 \"Winter Raven\" monsters with different names from each other from your Deck, except \"Mart, Knight of the Winter Raven\". When a monster declares an attack and this card is a Continuous Spell: You can target 1 \"Winter Raven\" Monster Card in your Spell & Trap Zone; Special Summon it. You can only use each effect of \"Mart, Knight of the Winter Raven\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 79980427
+  },
+  "101403011": {
+   "name": "Anu, Knight of the Winter Raven",
+   "text": "You can reveal this card in your hand; Special Summon 1 \"Winter Raven\" monster from your hand, except \"Anu, Knight of the Winter Raven\". During the Main Phase (Quick Effect): You can target 1 \"Winter Raven\" monster you control; place it face-up in its owner's Spell & Trap Zone as a Continuous Spell, and if you do, Special Summon 1 \"Winter Raven\" monster from your hand or GY, except \"Anu, Knight of the Winter Raven\". You can only use each effect of \"Anu, Knight of the Winter Raven\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 16389132
+  },
+  "101403012": {
+   "name": "Sinful Spoils of the Winter Raven's Forest",
+   "text": "You can Special Summon this card (from your hand) by placing 1 Level 1 FIRE Monster Card from your face-up field or GY on the bottom of the Deck. You can only Special Summon \"Sinful Spoils of the Winter Raven's Forest\" once per turn this way. When your opponent activates a card or effect (Quick Effect): You can return this card from the field to the hand, then target 1 face-up monster on the field or in either GY; place it face-up in its owner's Spell & Trap Zone as a Continuous Spell. You can only use this effect of \"Sinful Spoils of the Winter Raven's Forest\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 42373771
+  },
+  "101403013": {
+   "ocg": "2026-10-31",
+   "code": 79768885
+  },
+  "101403014": {
+   "ocg": "2026-10-31",
+   "code": 5266584
+  },
+  "101403015": {
+   "name": "Primrose the Rikka Fairy Duo",
+   "text": "If a monster(s) is Tributed (except during the Damage Step): You can Special Summon in Defense Position, both this card from your hand and 1 \"Rikka\" monster from your Deck, except \"Primrose the Rikka Fairy Duo\", also you cannot Special Summon for the rest of this turn, except Plant monsters. You can target 1 Plant monster you control; increase or decrease its Level by 2. During your opponent's Main Phase, you can (Quick Effect): Immediately after this effect resolves, Xyz Summon 1 Plant Xyz Monster. You can only use each effect of \"Primrose the Rikka Fairy Duo\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 42651293
+  },
+  "101403016": {
+   "ocg": "2026-10-31",
+   "code": 78646298
+  },
+  "101403017": {
+   "ocg": "2026-10-31",
+   "code": 4040906
+  },
+  "101403018": {
+   "ocg": "2026-10-31",
+   "code": 31439641
+  },
+  "101403019": {
+   "ocg": "2026-10-31",
+   "code": 77823650
+  },
+  "101403020": {
+   "ocg": "2026-10-31",
+   "code": 4328355
+  },
+  "101403021": {
+   "ocg": "2026-10-31",
+   "code": 30316053
+  },
+  "101403022": {
+   "ocg": "2026-10-31",
+   "code": 66701162
+  },
+  "101403023": {
+   "ocg": "2026-10-31",
+   "code": 3106767
+  },
+  "101403024": {
+   "ocg": "2026-10-31",
+   "code": 39590415
+  },
+  "101403025": {
+   "ocg": "2026-10-31",
+   "code": 66589510
+  },
+  "101403026": {
+   "ocg": "2026-10-31",
+   "code": 2083229
+  },
+  "101403027": {
+   "ocg": "2026-10-31",
+   "code": 38478224
+  },
+  "101403028": {
+   "ocg": "2026-10-31",
+   "code": 65866932
+  },
+  "101403029": {
+   "ocg": "2026-10-31",
+   "code": 91251637
+  },
+  "101403030": {
+   "name": "The Winged Dragon of Ra, Sun God of Darkness",
+   "text": "\"The Winged Dragon of Ra\" + 3 \"Sun God\" monsters\r\nUnaffected by other cards' effects. Once per turn, during the Main Phase (Quick Effect): You can discard any number of \"Sun God\" cards, then choose that number of your opponent's used Main Monster Zones; your opponent must send monsters in those zones to the GY. When an attack is declared involving this card: You can pay LP so that you only have 1 left; this card gains ATK/DEF equal to the LP paid and the total ATK of \"Sun God\" monsters in your GY.",
+   "tcg": "2027-01-28",
+   "ocg": "2026-10-31"
+  },
+  "101403031": {
+   "name": "Lava Golem, Steelcage of the Sun God",
+   "text": "1 \"Sun God\" monster you control + 2 face-up monsters on the field\r\nCannot be used as Fusion Material. Must be either Special Summoned (from your Extra Deck, to your opponent's Main Monster Zone, by sending the above cards from either field to the GY, after which you can only Special Summon once more the rest of this turn), or Fusion Summoned. You can only Special Summon \"Lava Golem, Steelcage of the Sun God\" once per turn this way, no matter which method you use. Once per turn, during your Standby Phase: Take 1000 damage.",
+   "tcg": "2027-01-28",
+   "ocg": "2026-10-31",
+   "code": 64740385
+  },
+  "101403032": {
+   "ocg": "2026-10-31",
+   "code": 90139089
+  },
+  "101403033": {
+   "ocg": "2026-10-31",
+   "code": 27533198
+  },
+  "101403034": {
+   "name": "Diabellze, Heiress of the Winter Raven's Forest",
+   "text": "1 Fusion or Synchro Monster + 1 Spellcaster or Illusion monster\r\nThis face-up Fusion Summoned card cannot be used as Fusion Material. Gains 700 ATK/DEF for each Spell/Trap on the field. If this card is Special Summoned: You can place any number of monsters you control face-up in their owners' Spell & Trap Zones as Continuous Spells, then you can return cards from the field to the hand, up to the number of Spells/Traps you control. You can only use this effect of \"Diabellze, Heiress of the Winter Raven's Forest\" once per turn.",
+   "tcg": "2027-01-28",
+   "ocg": "2026-10-31",
+   "code": 63928793
+  },
+  "101403035": {
+   "ocg": "2026-10-31",
+   "code": 90917401
+  },
+  "101403036": {
+   "ocg": "2026-10-31",
+   "code": 26311506
+  },
+  "101403037": {
+   "name": "Zaltys, Knight of the Winter Raven",
+   "text": "1 Illusion Tuner + 1+ non-Tuners\r\nIf this card is Special Summoned: You can target up to 2 Spells/Traps on the field; return them to the hand. If this card is sent to the GY: You can activate this effect based on where it was sent from;\r\n● Field: Set 1 \"Winter Raven\" Trap from your Deck.\r\n● Extra Deck: Add 1 \"Winter Raven\" card from your GY to your hand.\r\nYou can only use each effect of \"Zaltys, Knight of the Winter Raven\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 52806255
+  },
+  "101403038": {
+   "name": "Aitvaras, Knight of the Winter Raven",
+   "text": "1 Illusion Tuner + 1+ non-Tuners\r\nIf this card is Special Summoned: You can target 1 card you control and 1 card your opponent controls; return them to the hand. If this card is sent to the GY: You can activate this effect based on where it was sent from;\r\n● Field: Target 1 card on the field; shuffle it into the Deck.\r\n● Extra Deck: Special Summon 1 \"Winter Raven\" monster from your GY.\r\nYou can only use each effect of \"Aitvaras, Knight of the Winter Raven\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 95294854
+  },
+  "101403039": {
+   "ocg": "2026-10-31",
+   "code": 21299968
+  },
+  "101403040": {
+   "ocg": "2026-10-31",
+   "code": 58683667
+  },
+  "101403041": {
+   "ocg": "2026-10-31"
+  },
+  "101403042": {
+   "name": "Rikka Sacred Queen Strenna",
+   "text": "2 Level 6 Plant monsters\r\nYou can detach 2 materials from this card; Special Summon 1 Plant Xyz Monster from your Extra Deck in Defense Position, except \"Rikka Sacred Queen Strenna\", then if you Special Summoned a \"Rikka\" Xyz Monster, you can attach 1 \"Rikka\" monster from your Deck to it. If a monster(s) is Tributed (except during the Damage Step): You can Set 1 \"Rikka\" Trap from your Deck or GY. You can only use each effect of \"Rikka Sacred Queen Strenna\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 20477370
+  },
+  "101403043": {
+   "ocg": "2026-10-31",
+   "code": 57961015
+  },
+  "101403044": {
+   "ocg": "2026-10-31",
+   "code": 23956724
+  },
+  "101403045": {
+   "ocg": "2026-10-31",
+   "code": 60344723
+  },
+  "101403046": {
+   "ocg": "2026-10-31",
+   "code": 96749437
+  },
+  "101403047": {
+   "ocg": "2026-10-31",
+   "code": 23133136
+  },
+  "101403049": {
+   "ocg": "2026-10-31",
+   "code": 95627840
+  },
+  "101403050": {
+   "ocg": "2026-10-31",
+   "code": 22011594
+  },
+  "101403051": {
+   "ocg": "2026-10-31",
+   "code": 58406693
+  },
+  "101403052": {
+   "ocg": "2026-10-31",
+   "code": 85804398
+  },
+  "101403053": {
+   "ocg": "2026-10-31",
+   "code": 21899906
+  },
+  "101403054": {
+   "ocg": "2026-10-31",
+   "code": 57283005
+  },
+  "101403055": {
+   "ocg": "2026-10-31",
+   "code": 84788710
+  },
+  "101403056": {
+   "ocg": "2026-10-31",
+   "code": 10177359
+  },
+  "101403057": {
+   "ocg": "2026-10-31",
+   "code": 57561463
+  },
+  "101403058": {
+   "ocg": "2026-10-31",
+   "code": 83566162
+  },
+  "101403059": {
+   "name": "Deep Forest of the Winter Raven",
+   "text": "When this card is activated: You can add 1 \"Winter Raven\" monster from your Deck to your hand. \"Winter Raven\" Monster Cards you control cannot be destroyed by card effects. During your End Phase: You can Set 1 \"Winter Raven\" Trap from your Deck or GY. You can only use this effect of \"Deep Forest of the Winter Raven\" once per turn. You can only activate 1 \"Deep Forest of the Winter Raven\" per turn.",
+   "ocg": "2026-10-31",
+   "code": 19954877
+  },
+  "101403060": {
+   "ocg": "2026-10-31",
+   "code": 56349876
+  },
+  "101403061": {
+   "ocg": "2026-10-31",
+   "code": 82833574
+  },
+  "101403062": {
+   "ocg": "2026-10-31",
+   "code": 19832229
+  },
+  "101403063": {
+   "ocg": "2026-10-31",
+   "code": 45227328
+  },
+  "101403064": {
+   "name": "Rikka Moonlit Waters",
+   "text": "When you activate this card, you can also Tribute 1 Plant monster; take 2 \"Rikka\" monsters with the same Level but different names from your Deck, add 1 of them to your hand, and send the other to the GY. If you Tributed a monster at activation, your opponent cannot target \"Rikka\" monsters you control with card effects this turn. For the rest of this turn after this card resolves, you cannot Special Summon from the Extra Deck, except Plant Xyz Monsters. You can only activate 1 \"Rikka Moonlit Waters\" per turn.",
+   "ocg": "2026-10-31",
+   "code": 81611932
+  },
+  "101403065": {
+   "ocg": "2026-10-31",
+   "code": 18016631
+  },
+  "101403066": {
+   "ocg": "2026-10-31",
+   "code": 44504746
+  },
+  "101403067": {
+   "tcg": "2027-01-28",
+   "code": 71599345
+  },
+  "101403068": {
+   "ocg": "2026-10-31",
+   "code": 17993053
+  },
+  "101403069": {
+   "ocg": "2026-10-31",
+   "code": 43382198
+  },
+  "101403070": {
+   "ocg": "2026-10-31",
+   "code": 70777807
+  },
+  "101403071": {
+   "ocg": "2026-10-31",
+   "code": 6771402
+  },
+  "101403072": {
+   "ocg": "2026-10-31",
+   "code": 43266500
+  },
+  "101403073": {
+   "name": "Egyptian God Slime, Protector of the Sun God",
+   "text": "Special Summon this card in Defense Position as an Effect Monster (Aqua/WATER/Level 10/ATK 3000/DEF 3000) with the following effects (this card is also still a Trap).\r\n● If this card is Special Summoned: You can add 1 \"Sun God\" card from your Deck to your hand, then if you added a monster by this effect during your opponent's turn, you can Special Summon it.\r\n● Cannot be destroyed by card effects.\r\nYou can only activate 1 \"Egyptian God Slime, Protector of the Sun God\" per turn.",
+   "ocg": "2026-10-31",
+   "code": 79654215
+  },
+  "101403074": {
+   "ocg": "2026-10-31",
+   "code": 5059914
+  },
+  "101403075": {
+   "ocg": "2026-10-31",
+   "code": 42443968
+  },
+  "101403076": {
+   "ocg": "2026-10-31",
+   "code": 78432667
+  },
+  "101403077": {
+   "name": "Splendor of the Winter Raven Witch",
+   "text": "You can activate 1 of these effects;\r\n● Special Summon 1 \"Winter Raven\" monster from your hand or GY.\r\n● Fusion Summon 1 \"Diabell\" Fusion Monster from your Extra Deck, using up to 1 \"Winter Raven\" monster each from your hand, Extra Deck, and/or field.\r\n● If you control a \"Diabell\" monster: Target 1 face-up card on the field; negate its effects until the end of this turn.\r\nYou can only use this effect of \"Splendor of the Winter Raven Witch\" once per turn.",
+   "ocg": "2026-10-31",
+   "code": 5837376
+  },
+  "101403078": {
+   "name": "Illusion of the Winter Raven Witch",
+   "text": "Fusion Summon 1 Illusion Fusion Monster from your Extra Deck, using monsters from your Extra Deck and/or field, also you cannot activate monster effects in the hand or GY for the rest of this turn after this card resolves, except Illusion monsters'. If the activation of this card in its owner's possession was negated by an opponent's card effect and sent to your GY: You can Set this card, and if you do, return all cards your opponent controls to the hand. You can only activate 1 \"llusion of the Winter Raven Witch\" per turn.",
+   "ocg": "2026-10-31",
+   "code": 31321471
+  },
+  "101403079": {
+   "ocg": "2026-10-31",
+   "code": 78716089
+  },
+  "101403080": {
+   "ocg": "2026-10-31",
+   "code": 4104784
+  },
+  "101403081": {
+   "tcg": "2027-01-28"
+  },
+  "101403130": {
+   "name": "The Winged Dragon of Ra, Sun God of Darkness",
+   "text": "\"The Winged Dragon of Ra\" + 3 \"Sun God\" monsters\r\nUnaffected by other cards' effects. Once per turn, during the Main Phase (Quick Effect): You can discard any number of \"Sun God\" cards, then choose that number of your opponent's used Main Monster Zones; your opponent must send monsters in those zones to the GY. When an attack is declared involving this card: You can pay LP so that you only have 1 left; this card gains ATK/DEF equal to the LP paid and the total ATK of \"Sun God\" monsters in your GY.",
+   "tcg": "2027-01-28",
+   "ocg": "2026-10-31"
+  },
+  "101403134": {
+   "name": "Diabellze, Heiress of the Winter Raven's Forest",
+   "text": "1 Fusion or Synchro Monster + 1 Spellcaster or Illusion monster\r\nThis face-up Fusion Summoned card cannot be used as Fusion Material. Gains 700 ATK/DEF for each Spell/Trap on the field. If this card is Special Summoned: You can place any number of monsters you control face-up in their owners' Spell & Trap Zones as Continuous Spells, then you can return cards from the field to the hand, up to the number of Spells/Traps you control. You can only use this effect of \"Diabellze, Heiress of the Winter Raven's Forest\" once per turn.",
+   "tcg": "2027-01-28",
+   "ocg": "2026-10-31",
+   "code": 63928793
+  },
+  "101404001": {
+   "ocg": "2027-01-23"
+  },
+  "101404002": {
+   "ocg": "2027-01-23"
+  },
+  "101404003": {
+   "ocg": "2027-01-23"
+  },
+  "101404004": {
+   "name": "Saggi the Dark Clown of Sacrifice",
+   "text": "If this card is Normal or Special Summoned: You can add 1 Spell/Trap that mentions \"Endless Darkness\" or 1 \"Dark Sacrifice\" from your Deck to your hand. During your opponent's turn, if you have a banished \"Blue-Eyes\" monster (Quick Effect): You can Tribute this card, then target 1 monster on the field; destroy it. If a Dragon monster(s) you control would be destroyed by card effect, you can banish this card from your hand or field instead. You can only use each effect of \"Saggi the Dark Clown of Sacrifice\" once per turn.",
+   "ocg": "2027-01-23"
+  },
+  "101404010": {
+   "ocg": "2027-01-23"
+  },
+  "101404011": {
+   "ocg": "2027-01-23"
+  },
+  "101404012": {
+   "ocg": "2027-01-23"
+  },
+  "101404013": {
+   "ocg": "2027-01-23"
+  },
+  "101404014": {
+   "ocg": "2027-01-23"
+  },
+  "101404015": {
+   "ocg": "2027-01-23"
+  },
+  "101404016": {
+   "ocg": "2027-01-23"
+  },
+  "101404017": {
+   "ocg": "2027-01-23"
+  },
+  "101404022": {
+   "ocg": "2027-01-23"
+  },
+  "101404024": {
+   "ocg": "2027-01-23"
+  },
+  "101404027": {
+   "ocg": "2027-01-23"
+  },
+  "101404029": {
+   "ocg": "2027-01-23"
+  },
+  "101404031": {
+   "ocg": "2027-01-23"
+  },
+  "101404036": {
+   "ocg": "2027-01-23"
+  },
+  "101404037": {
+   "ocg": "2027-01-23"
+  },
+  "101404038": {
+   "ocg": "2027-01-23"
+  },
+  "101404039": {
+   "ocg": "2027-01-23"
+  },
+  "101404040": {
+   "ocg": "2027-01-23"
+  },
+  "101404049": {
+   "ocg": "2027-01-23"
+  },
+  "101404050": {
+   "ocg": "2027-01-23"
+  },
+  "101404051": {
+   "ocg": "2027-01-23"
+  },
+  "101404054": {
+   "ocg": "2027-01-23"
+  },
+  "101404055": {
+   "ocg": "2027-01-23"
+  },
+  "101404056": {
+   "ocg": "2027-01-23"
+  },
+  "101404057": {
+   "ocg": "2027-01-23"
+  },
+  "101404071": {
+   "ocg": "2027-01-23"
+  },
+  "101404074": {
+   "ocg": "2027-01-23"
+  },
+  "101404075": {
+   "ocg": "2027-01-23"
+  },
+  "101404127": {
+   "ocg": "2027-01-23"
+  }
  }
 }
