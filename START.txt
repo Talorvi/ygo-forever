@@ -1,4 +1,4 @@
-TCG Explorer 1.3.0
+TCG Explorer 1.4.0
 
 Wersja bez instalacji • po rozpakowaniu otwórz studio.html w Chrome lub Edge.
 Pakiety przenośne mają już Node.js. Jeśli używasz kodu źródłowego,
@@ -9,6 +9,11 @@ Jeśli działa starsza wersja, najpierw użyj w niej „Kolejka” → „Zakoń
 W „Treningu z AI” przeciągnij kartę z ręki na planszę. W Battle Phase
 przeciągnij potwora na cel albo licznik LP rywala. Esc anuluje gest.
 Spacja pasuje w opcjonalnym oknie łańcucha.
+
+Nowe w 1.4.0: zakładka „Edytor talii” (budowanie i poprawianie talii
+z kontrolą listy TCG), pary starterów w taliach wbudowanych, a w „Treningu z AI”
+przyciski „Przejrzyj combo” i „Combo z ręki”. AI stawia Twoje combo na pierwszym
+miejscu, po kontrze szuka innego wejścia i wybiera linię, która wygrywa.
 
 1. Rozpakuj cały ZIP. Nie uruchamiaj programu z wnętrza archiwum.
 2. Windows x64 • dwukrotnie kliknij Start.cmd.
