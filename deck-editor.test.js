@@ -1,13 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
+import {Script as PageScript} from 'node:vm'
 import {ids,card,tcgIssue,tcgProblems,format,parse} from './cards.js'
 import {presetManifest,presetLoad} from './presets.js'
-import {unpackLine} from './preset-data.js'
+import {unpackLine,presetMerge} from './preset-data.js'
 import {isOwn} from './manual-data.js'
 import {ED_SECTIONS,ED_SIZE,ED_PAGE,ED_STALE,ED_SUBTYPES,edPool,edHome,edStatus,edState,edDirty,edMarkSaved,edUndo,edRedo,edCopies,edRefusal,edAdd,edRemove,edMove,
   edClear,edReplace,edSort,edProblems,edStats,edYdkRead,edYdkText,edFileName,edSetNames,edInSet,edIndex,edQuery,edSearch,edCards,edCopyTitle,edCopyEntry,
-  edLineNeeds,edLineMissing,edRefit,edRefitText,edSave} from './deck-editor.js'
+  edLineNeeds,edLineMissing,edRefit,edRefitText,edSave,edAdopt} from './deck-editor.js'
 
 // Ta sama baza co w pakiecie strony (studio-build.js): każda karta z cards.js, typ potwora jako tekst.
 const db={}
@@ -220,7 +222,8 @@ test('Edytor: import i eksport YDK w obie strony, nagłówek „#created by” z
  // import do edytora: stara talia zostaje w historii cofania
  const e=forty(),before=JSON.stringify(e.deck)
  assert.equal(edReplace(e,odd.deck,odd.header),true);assert.deepEqual(e.deck,odd.deck);assert.equal(e.header,'#Created by  Ktoś')
- assert.equal(edUndo(e),true);assert.equal(JSON.stringify(e.deck),before)
+ assert.equal(edUndo(e),true);assert.equal(JSON.stringify(e.deck),before);assert.equal(e.header,null)
+ assert.equal(edRedo(e),true);assert.deepEqual(e.deck,odd.deck);assert.equal(e.header,'#Created by  Ktoś')
  assert.equal(edFileName(' Memento: test / 1 '),'Memento test 1.ydk');assert.equal(edFileName(''),'talia.ydk')
 })
 test('Wyszukiwarka: cała baza w indeksie, wyniki stronicowane, bez żetonów i powtórzeń',()=>{
@@ -389,6 +392,8 @@ test('Edytor: zapis nowej talii jako pozycji biblioteki; talia z błędami tylko
  // nagłówek YDK idzie z talią
  const h=edState(forty().deck,{header:'#created by Test',title:'Z nagłówkiem'})
  assert.equal(edSave(null,h,pool,{id:'h'}).entry.header,'#created by Test')
+ // znacznik talii z edytora: taka pozycja nie zostaje pozycją talii wbudowanej, nawet z identyczną listą
+ assert.equal(entry.edited,true)
 })
 test('Moduł edytora wchodzi do strony: bez importów, bez DOM i bez zegara',()=>{
  const src=readFileSync('deck-editor.js','utf8')
@@ -396,4 +401,60 @@ test('Moduł edytora wchodzi do strony: bez importów, bez DOM i bez zegara',()=
  assert.equal(/\b(document|window|localStorage|Date\.now|performance\.now|Math\.random|require)\b/.test(src),false)
  // studio-build.js zamienia tylko „export function” i „export const”
  assert.deepEqual(src.match(/^export (?!function |const )/gm),null)
+})
+test('Analiza zapisanej talii dołącza linie do tej talii: własne combo, zachowane i nieaktualne linie zostają',()=>{
+ const copy=edCopyEntry(presetEntry('memento'),'kopia-a'),look=x=>copy.cards[x]
+ // usuń kartę startową części linii solvera i zapisz: zostają linie zachowane i nieaktualne
+ const gone=copy.lines.find(l=>!isOwn(l)).opening[0]
+ const s=edState(copy.deck,{title:copy.title}),n=s.deck.main.filter(x=>x===gone).length
+ while(s.deck.main.includes(gone))edRemove(s,'main',undefined,gone)
+ const filler=MAINS.find(x=>!s.deck.main.includes(x))
+ for(let i=0;i<n;i++)edAdd(s,pool,filler)
+ const {entry,refit}=edSave(copy,s,pool)
+ assert.ok(refit.stale>0&&refit.kept>0)
+ const kept=entry.lines.slice(),stale=entry.staleLines.slice(),own=kept.filter(isOwn).length
+ // wynik analizy tej samej listy: dwie nowe linie (inne pole) i jedna już znana
+ const fresh=(l,key)=>({...JSON.parse(JSON.stringify(l)),key,frames:JSON.parse(JSON.stringify(l.frames)).map((f,i,a)=>i===a.length-1?{...f,monsters:[],m:f.m.map(()=>null)}:f)})
+ const solver=kept.filter(l=>!isOwn(l))
+ const result={id:'wynik',title:'Wynik',deck:JSON.parse(JSON.stringify(entry.deck)),cards:{[filler]:edCards([filler],pool)[filler]},format,coverage:[{opening:[filler],runs:2,issues:[]}],
+  lines:[JSON.parse(JSON.stringify(solver[0])),fresh(solver[0],'nowa-1'),fresh(solver.find(l=>l.opening.join()!==solver[0].opening.join()),'nowa-2')],budget:2,scope:'solo',threads:1,deep:true,seconds:1.5}
+ const r=edAdopt(entry,result,presetMerge)
+ assert.equal(r.entry,entry);assert.deepEqual(r.adopted,{added:2,skipped:1,openings:1})
+ assert.equal(entry.lines.length,kept.length+2);assert.equal(entry.lines.filter(isOwn).length,own)
+ for(const l of kept)assert.ok(entry.lines.includes(l))
+ assert.deepEqual(entry.staleLines,stale)
+ assert.deepEqual({budget:entry.budget,scope:entry.scope,deep:entry.deep,seconds:entry.seconds},{budget:2,scope:'solo',deep:true,seconds:1.5})
+ assert.equal(entry.id,'kopia-a');assert.equal(entry.title,'Memento (kopia)')
+ // nieaktualne linie nadal wracają, gdy karta wróci
+ const back=edState(entry.deck,{title:entry.title})
+ while(back.deck.main.includes(filler))edRemove(back,'main',undefined,filler)
+ for(let i=0;i<n;i++)assert.equal(edAdd(back,pool,gone).ok,true)
+ assert.equal(edSave(entry,back,pool).refit.restored,stale.length)
+ // inna lista kart albo talia wbudowana: wynik zostaje osobną pozycją
+ const other={...result,deck:{...result.deck,main:result.deck.main.slice().reverse()}}
+ assert.deepEqual(edAdopt(entry,other,presetMerge),{entry:other,adopted:null})
+ assert.deepEqual(edAdopt(null,result,presetMerge),{entry:result,adopted:null})
+ const builtin=presetEntry('memento'),lines=builtin.lines.length
+ assert.deepEqual(edAdopt(builtin,{...result,deck:builtin.deck},presetMerge).adopted,null);assert.equal(builtin.lines.length,lines)
+})
+test('Strona zawiera edytor talii: skrypt kompiluje się, lista TCG i baza kart w stronie dają te same limity i tę samą pulę',()=>{
+ const html=readFileSync('studio.html','utf8')
+ const at=html.lastIndexOf('<script>'),js=html.slice(at+8,html.indexOf('</script>',at))
+ for(const name of ['editorView','editorOpen','editorPreset','editorSave','editorAdopt','editorDrag','edSearch','edProblems','edRefit','edYdkText'])assert.match(js,new RegExp('function '+name+'\\('),name)
+ assert.equal(/^\s*(import|export)\b/m.test(js),false)
+ assert.doesNotThrow(()=>new PageScript(js))
+ assert.match(js,/'Test talii',ED_TAB/);assert.match(html,/<button id="editDeck"/)
+ // lista TCG ze strony
+ const embedded=html.match(/<script id="lflist" type="text\/plain">([^<]*)<\/script>/)[1]
+ const payload=JSON.parse(gunzipSync(Buffer.from(html.match(/<script id="payload" type="application\/octet-stream">([^<]*)<\/script>/)[1],'base64')))
+ const page=edPool(payload.db,embedded)
+ assert.equal(page.format,format)
+ assert.equal(Object.keys(payload.db).length,Object.keys(db).length)
+ for(const id of Object.keys(db)){
+  assert.equal(page.limit(id),pool.limit(id),id)
+  assert.equal(page.issue(id),tcgIssue(Number(id)),id)
+ }
+ // archetypy do filtra są w pakiecie strony
+ assert.ok(edSetNames(payload.scripts['archetype_setcode_constants.lua']).some(s=>s.name==='Memento'))
+ assert.equal(edIndex(page,edSetNames(payload.scripts['archetype_setcode_constants.lua'])).size,index.size)
 })

@@ -8,6 +8,8 @@ W „Treningu z AI” możesz przeciągać karty z ręki na stół, a podczas wa
 
 [Pobierz wydanie przenośne na Windows lub Linux](https://github.com/Talorvi/ygo-forever/releases/tag/v1.3.0) · [Podgląd walki](docs/ui-ux/atak.png)
 
+Po wydaniu 1.3.0 doszedł [edytor talii](#edytor-talii): budowanie i poprawianie talii w aplikacji, z kontrolą TCG na bieżąco. Jest w źródłach i w `studio.html` z tego repozytorium; paczki 1.3.0 go nie mają.
+
 ## Pobieranie z GitHuba
 
 1. [Pobierz projekt ZIP](https://github.com/Talorvi/ygo-forever/archive/refs/heads/main.zip) i rozpakuj cały folder.
@@ -141,6 +143,29 @@ Zagrania na planszy mają krótkie, ciche dźwięki (40–180 ms, niskie i śred
 ### Deklaracja nazwy karty, typu i atrybutu
 
 Gdy efekt każe zadeklarować nazwę karty (na przykład Mind Scan), „Własne combo” i „Trening z AI” zatrzymują się na tym pytaniu. Pole „Nazwa karty z całej bazy” szuka po fragmencie nazwy we wszystkich kartach bazy i pokazuje tylko te, które filtr silnika dopuszcza dla tego efektu (Mind Scan: bez potworów Normalnych i bez kart aktywowanych w tym samym łańcuchu). Strzałki w górę i w dół chodzą po liście, Enter deklaruje, Escape czyści listę. Nad polem są skróty do jawnych kart przeciwnika: odkrytych na polu, z cmentarza, z odkrytych wygnanych, a w treningu także kart AI aktywowanych wcześniej w tej grze. We „Własnym combo” pierwsza opcja to dotychczasowy wybór domyślny solvera. Wybrana nazwa jest w przebiegu jako „Zadeklaruj nazwę · …”. W zapisie linii (picks) ma postać liczby ujemnej, minus kod karty, więc eksport, import i odtwarzacz oddają tę samą nazwę, a starsze linie znaczą to samo co dotąd. AI deklaruje kartę, którą najczęściej widziało u przeciwnika (pole, cmentarz, aktywacje), a gdy nic nie widziało, kartę odpowiadającą z ręki z własnej talii; nie czyta ręki ani zakrytych kart. Solver przy pasującym przeciwniku zostaje przy wyborze domyślnym. Deklaracja typu potwora i atrybutu ma listę dostępnych wartości zamiast odpowiedzi domyślnej.
+
+## Edytor talii
+
+Zakładka „Edytor talii” (grupa TALIA) pozwala zbudować talię od zera albo poprawić talię z biblioteki bez wychodzenia z aplikacji. Działa tak samo w samym `studio.html` i w aplikacji z kolejką: baza kart i lista TCG są w stronie, nic nie jest pobierane z sieci.
+
+Wejścia: zakładka „Edytor talii”, przycisk „Edytuj” obok wyboru talii, „Edytuj talię” i „Nowa talia” w oknie „Zarządzaj”, „Nowa talia w edytorze” w oknie „Importuj YDK” oraz „Edytuj kopię” pod każdym kaflem talii wbudowanej. Ekran startowy edytora pokazuje talie z biblioteki, talie wbudowane i szkice.
+
+- **Wyszukiwarka (po lewej).** Cała baza kart aplikacji: nazwa (fragment, bez wielkości liter, kilka słów w dowolnej kolejności), tekst efektu, rodzaj karty z podtypami, atrybut, typ potwora, poziom / ranga / wartość Link, zakresy ATK i DEF, archetyp oraz sortowanie po nazwie, poziomie, ATK albo DEF. Przełącznik „Tylko legalne w TCG” jest domyślnie włączony; po wyłączeniu widać też karty zakazane, wydane tylko w OCG i zapowiedzi, ze znaczkiem na kafelku. Wyniki są stronicowane po 48. Kafelek pokazuje obrazek z pamięci podręcznej aplikacji, a gdy go nie ma (także w wersji plikowej), nazwę i typ karty.
+- **Talia (pośrodku).** Sekcje Main, Extra i Side z licznikami, liczba potworów, zaklęć i pułapek, krzywa poziomów potworów z Main Decku oraz lista problemów z nazwą karty i powodem. „Sortuj” układa potwory, zaklęcia i pułapki, a w Extra Decku Fusion, Synchro, Xyz i Link.
+- **Karta (po prawej).** Tekst z podziałem PSCT, status na liście TCG (bez ograniczeń, limit 2, limit 1, zakazana, poza pulą) i liczba kopii w talii z podziałem na sekcje.
+- **Sterowanie.** Klik albo Enter dodaje kartę, prawy klik albo Delete usuwa kopię, strzałki przechodzą po kafelkach, Ctrl+Z cofa, Ctrl+Y ponawia. Myszą można przeciągać karty z wyników do sekcji, między sekcjami i w obrębie sekcji; karta z talii upuszczona na wyniki znika z talii. To ten sam mechanizm przeciągania co w „Treningu z AI”. Na ekranie dotykowym przesunięcie palcem przewija listy, więc do przenoszenia służą przyciski w panelu karty („＋ Side”, „→ Side Deck”). Poniżej 1180 px szerokości panele są zakładkami „Szukaj”, „Talia” i „Karta”.
+
+Kontrola jest ta sama co przy imporcie YDK i trzyma się TCG bez wyjątków: pula kart TCG, lista zakazanych i limitowanych (1, 2 albo 3 kopie według aktualnej listy), wspólny limit kopii w Main + Extra + Side, rozmiary Main 40–60, Extra 0–15 i Side 0–15, potwory Fusion, Synchro, Xyz i Link tylko w Extra Decku. Karty, której nie wolno dodać, edytor nie dodaje i podaje powód (na przykład „zakazana na liście 2026.10 TCG” albo „najwyżej 3 kopie”). Problemy mogą przyjść z importu YDK; wtedy są na liście nad talią.
+
+- **Zapis.** „Zapisz” zapisuje talię w bibliotece aplikacji (ta sama biblioteka w wersji plikowej i w aplikacji z kolejką). „Zapisz jako kopię” tworzy nową pozycję, a poprzednia zostaje bez zmian. Talii z problemami nie da się zapisać jako gotowej do analizy; „Zapisz szkic” odkłada ją w edytorze, poza biblioteką. Przy wyjściu z niezapisanymi zmianami aplikacja pyta o potwierdzenie.
+- **YDK.** „Eksportuj YDK” zapisuje plik z nagłówkiem `#created by …`, jeśli talia go miała. „Importuj YDK do edytora” podmienia listę kart w edytorze; „Cofnij” przywraca poprzednią.
+- **Talie wbudowane.** Talia wbudowana i przykładowa Toon Tri-Brigade otwierają się jako kopia („Memento (kopia)”) z własnymi kopiami linii i combo. Oryginał i pliki `presets/*.lines.json` nigdy się nie zmieniają.
+- **Linie po zmianie talii.** Po zapisie edytor sprawdza każdą linię solvera i każde własne combo talii. Linia, która używa karty usuniętej z talii albo większej liczby kopii, niż talia ma, zostaje oznaczona jako „nieaktualna po zmianie talii”: nie bierze udziału w szukaniu, rankingu ani w bibliotece AI, ale nie jest kasowana i wraca, gdy karta wróci. Podsumowanie po zapisie podaje liczby („Zachowano 20 linii, nieaktualnych 19”) i listę braków; liczbę nieaktualnych linii pokazuje też okno „Zarządzaj”.
+- **Analiza.** „Analizuj talię” w edytorze i „Analizuj ponownie” przy talii zapisanej w edytorze dołączają nowe linie i otwarcia do tej samej pozycji biblioteki, więc własne combo oraz linie zachowane i nieaktualne zostają razem. Zapisana talia działa wszędzie jak zaimportowana: analiza, „Własne combo”, „Trening z AI” po obu stronach stołu i test 5 kart.
+
+Ograniczenie: linia jest uznawana za aktualną na podstawie kart, których używa. Zapis decyzji linii powstał dla poprzedniej listy, więc po większej zmianie talii warto uruchomić analizę ponownie.
+
+Logika bez interfejsu jest w `deck-editor.js`, widok w `studio-editor.js`, testy w `deck-editor.test.js` (wchodzą w `npm test`).
 
 ## Talie wbudowane
 

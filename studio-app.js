@@ -555,6 +555,7 @@ function content(){
  if(tab!==OWN_TAB&&tab!==TRAIN_TAB){ownStop();trainReset()}
  if(tab===OWN_TAB){ownView();return}
  if(tab===TRAIN_TAB){trainView();return}
+ if(tab===ED_TAB){editorView();return}
  if(tab==='Kolejka'){desktopHome();return}
  if(tab==='Test talii'){laboratory();return}
  if(tab==='Nauka'){learning();return}
@@ -584,11 +585,12 @@ function draw(){
  $('layout').hidden=old;$('previous').hidden=!old
  $('tabs').replaceChildren()
  // Dwie grupy: praca z wybraną linią i widoki całej talii.
- for(const [group,labels] of [['LINIA',['Odtwarzacz','Drzewo','Trening','Strategia','Próby','Analiza','Quiz Toon']],['TALIA',['Endboardy','Nauka',OWN_TAB,TRAIN_TAB,'Test talii',...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]){
+ for(const [group,labels] of [['LINIA',['Odtwarzacz','Drzewo','Trening','Strategia','Próby','Analiza','Quiz Toon']],['TALIA',['Endboardy','Nauka',OWN_TAB,TRAIN_TAB,'Test talii',ED_TAB,...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]){
  const set=el($('tabs'),'div',null,'navgroup')
  el(set,'span',group,'navlabel')
  for(const label of labels){
   const b=button(set,label,()=>{
+   if(tab===ED_TAB&&label!==ED_TAB&&!editorLeave())return
    stop();tab=label;quiz=null
    if(tab==='Quiz Toon'){
     if(deck!==base){deck=base;decks();toast('Trening handtrapów korzysta z przykładowej talii Toon Tri-Brigade.')}
@@ -630,6 +632,8 @@ function draw(){
  }else if(tab===TRAIN_TAB){
    el(head,'div',deck.format+'   /   '+deck.title+'   /   WERSJA WSTĘPNA','tag')
    el(head,'h1','Trening z AI')
+ }else if(tab===ED_TAB){
+   editorHead(head)
  }else if(line){
    frame=Math.min(frame,line.frames.length-1)
    el(head,'div',deck.format+'   /   '+deck.title+'   /   '+(line.opening.length===1?'SOLO':line.opening.length===2?'PARA':'RĘKA '+line.opening.length+' KART'),'tag')
@@ -661,9 +665,12 @@ function ydk(d){return ['#main',...d.main,'#extra',...d.extra,'!side',...d.side]
 function manage(){
  modal('Biblioteka talii')
  el(c,'p',deck.title+' · '+deck.lines.length+' linii z '+deck.coverage.length+' otwarć')
+ if(deck.staleLines?.length)el(c,'p','Linie nieaktualne po zmianie talii • '+deck.staleLines.length+'. Używają kart, których w talii już nie ma; nie biorą udziału w szukaniu, rankingu ani w bibliotece AI i wrócą, gdy karty wrócą (Edytor talii).','muted')
  const actions=el(c,'div',null,'flex')
  button(actions,'Eksport YDK',()=>download(deck.title+'.ydk',ydk(deck.deck)))
  button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title))
+ button(actions,deck.preset||deck===base?'Edytuj kopię':'Edytuj talię',()=>editorOpen(deck)).title=deck.preset||deck===base?'Talia wbudowana otwiera się w edytorze jako kopia; oryginał się nie zmienia':'Otwiera tę talię w edytorze talii'
+ button(actions,'Nowa talia',()=>editorOpen(null))
  const preset=presetFor(deck)
  if(preset)button(actions,'Przywróć wbudowane linie',()=>presetOpen(preset.id)).title='Dokłada brakujące linie solvera i własne combo talii wbudowanej „'+preset.name+'”. Niczego nie usuwa.'
  if(deck!==base)button(actions,'Usuń z biblioteki',()=>{
@@ -691,6 +698,7 @@ function manage(){
  artImport(c)
 }
 $('manage').onclick=manage
+$('editDeck').onclick=()=>editorOpen(deck)
 $('art').onclick=artDialog
 $('duelArt').onclick=()=>trainArt()
 $('leaveTable').onclick=()=>trainExit(true)
@@ -715,6 +723,7 @@ function importBox(){
  zone.ondragover=e=>e.preventDefault()
  zone.ondrop=e=>{e.preventDefault();e.stopPropagation();readFile(e.dataTransfer.files[0])}
  button(c,'Przetestuj import na przykładowej talii',()=>begin($('sample').textContent,'Utopia • demo'))
+ button(c,'Nowa talia w edytorze',()=>editorOpen(null))
  presetTiles(c)
 }
 $('presetsBtn').onclick=presetBox
@@ -851,6 +860,7 @@ function begin(text,title){
    el(c,'p',result.lines.length+' linii · '+result.coverage.length+' otwarć · '+batch.filter(x=>x.coverage.issues.length).length+' otwarć z ostrzeżeniami.')
    el(c,'p','Pary z możliwą synergią • '+pairCount(result)+' · wątki '+result.threads+' · czas '+result.seconds+' s')
    if(result.simulate)el(c,'p','Potwierdzone symulacje tury 3 • '+result.lines.filter(l=>l.next&&!l.next.issue).length+' / '+result.lines.length)
+   result=editorAdopt(result)
    saveDeck(result)
    button(c,'Otwórz wyniki',()=>{close();chooseDeck(result)},'primary')
  })

@@ -524,3 +524,70 @@ button.on,nav button.on,#list button.on,button:not(.tile,.slot,.thumb):hover:not
 .traincombos h3{margin:0 0 6px;font:normal 19px/1.2 Georgia,serif;color:var(--hi)}
 .traincombos p{margin:5px 0}
 .playing .manualask .traincombo{width:100%;margin:4px 0 10px;text-align:left;background:#293b30;color:#ffdd9b;border-color:#637559}
+/* Edytor talii (studio-editor.js): wyszukiwarka, talia w sekcjach, podgląd karty; poniżej 1180 px panele jako zakładki.
+   Kolory wyłącznie z ról arkusza (--hi, --well, --focus, PSCT --l-cost / --c-hopt dla zakazu i limitu). */
+:root{--shade:#0008}
+#layout:has(.editor){display:block}#layout:has(.editor)>aside{display:none}
+.editor{min-width:0}.edtabs{display:none}
+.edwork{display:grid;grid-template-columns:minmax(300px,25fr) minmax(0,47fr) minmax(280px,24fr);gap:14px;align-items:start}
+.edsearch,.edcard{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto;scrollbar-width:thin}
+.edsearch>input[type=search]{width:100%;margin:8px 0 6px}
+.edfilters{border-block:1px solid var(--line);margin:4px 0 2px}
+.edform{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}
+.edform label{display:block;min-width:0}.edform .wide{grid-column:1/-1}
+.edform :is(input,select){display:block;width:100%;margin-top:4px;font:14px system-ui;letter-spacing:0}
+.edrange{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 4px;margin:0;padding:0;border:0;min-width:0}
+.edrange legend,.edsection h3{font:bold 11px/1.5 ui-monospace,monospace;letter-spacing:1.2px;color:var(--dim);padding:0}
+.edsubs{display:flex;flex-wrap:wrap;gap:4px}.edsubs button,.edwhere button{font-size:12px;padding:5px 9px}
+.eddir{align-self:end}.edform input.miss{border-color:var(--c-hopt)}
+.edwhere{margin:8px 0 0;gap:6px}.edpager{margin:8px 0 0}.edpager button{padding:5px 12px}
+.edsay{min-height:1.5em;margin:6px 0 0;overflow-wrap:anywhere}.edhint{margin-top:10px}
+.edgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;min-width:0;align-content:start}
+.edgrid>p{grid-column:1/-1;margin:4px}
+.edresults{margin-top:8px}
+.edzone{grid-template-columns:repeat(auto-fill,minmax(48px,1fr));min-height:88px;padding:6px;border:1px dashed var(--line);border-radius:4px;background:var(--well);color:var(--fg)}
+.edtile{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.edtile strong{font-size:10px;line-height:1.15}.edtile em{font-size:16px}.edtile i{font-size:8px}
+.edzone .edtile strong{font-size:9px}.edzone .edtile em{font-size:13px}
+.edcopies{position:absolute;top:2px;right:2px;z-index:1;min-width:20px;padding:0 4px;border-radius:9px;background:var(--hi);color:var(--ink);font:800 11px/18px ui-monospace,monospace;text-align:center}
+.edmark{position:absolute;left:0;right:0;top:36%;z-index:1;padding:1px 2px;background:var(--ink);color:var(--c-hopt);font:700 8px/1.5 ui-monospace,monospace;letter-spacing:.4px;text-align:center}
+.edmark.banned,.edmark.out{color:var(--l-cost)}
+.edtile.edbad{box-shadow:inset 0 0 0 2px var(--l-cost)}.edtile.edbad.sel{box-shadow:inset 0 0 0 2px var(--l-cost),0 0 0 2px var(--hi)}
+.edname{display:grid;gap:4px;margin:8px 0}.edname input{width:100%;font-weight:600;font-size:16px}
+.edtools,.edsave{margin:8px 0;gap:6px}.eddirty{margin:0 0 8px}.ednotice{margin:10px 0}
+.edcheck{margin:10px 0;padding:8px 12px;border-left:3px solid var(--hi);border-radius:0 4px 4px 0;background:var(--well);color:var(--fg)}
+.edcheck.bad{border-left-color:var(--l-cost)}.edcheck p{margin:2px 0}
+.edcheck ul{margin:6px 0;padding-left:18px}.edcheck li{margin:3px 0;overflow-wrap:anywhere}
+.edcheck li .plain{padding:0;font-size:inherit;text-align:left;color:var(--l-cost);text-decoration:underline}
+.edstats{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 18px;margin:10px 0}
+.edcurve{display:flex;align-items:flex-end;gap:3px;height:54px}
+.edcurve span{display:grid;grid-template-rows:14px minmax(0,1fr) 14px;justify-items:center;width:17px;height:100%}
+.edcurve i{align-self:end;width:100%;min-height:1px;border-radius:2px 2px 0 0;background:var(--gauge)}.edcurve .zero i{background:var(--line)}
+.edcurve b,.edcurve small{font:600 10px/14px ui-monospace,monospace;color:var(--dim)}.edcurve b{color:var(--fg)}
+.edsection{margin-top:14px}.edsection .row{margin-bottom:6px}
+.editor .chip.err,.edstat.banned,.edstat.out{background:var(--p-cost);color:var(--l-cost)}.edstat.limited,.edstat.semi{color:var(--c-hopt)}
+.edcard h2{margin:4px 0 2px;overflow-wrap:anywhere}.edfacts,.edact{margin:8px 0;gap:6px}
+.edhome h3{margin:18px 0 6px}.edhome>.flex{margin:12px 0}
+.edrow{flex-wrap:nowrap;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.edrow>div:first-child{display:grid;min-width:0;overflow-wrap:anywhere}.edrow strong{color:var(--fg)}.edrow .flex{flex:0 0 auto}
+.presetcell{display:flex;flex-direction:column;min-width:0}.presetcell .preset{flex:1}.presetcell>.plain{align-self:flex-start}
+/* Przeciąganie jak w pojedynku z AI: źródło przygaszone, kopia karty pod kursorem, podświetlone cele */
+.editor .edtile img{-webkit-user-drag:none}.editor .dragfrom{opacity:.35}
+.editor .dragcopy{position:fixed;z-index:90;pointer-events:none;transform:translate(-50%,-68%) rotate(-5deg) scale(1.13);box-shadow:0 12px 24px var(--shade),0 0 0 2px var(--hi)}
+.edzone.dropready{border-color:var(--hi);background:var(--focus);color:var(--fg)}.edzone.dropno{opacity:.45}
+.edzone.dropover,.edsearch.dropover{box-shadow:0 0 0 2px var(--hi)}.edsearch.dropready .edresults{outline:1px dashed var(--l-cost);outline-offset:3px}
+@media(max-width:1179px){
+ .edtabs{display:flex;gap:4px;position:sticky;top:0;z-index:3;padding:6px 0;background:var(--bg);color:var(--fg)}.edtabs button{flex:1}
+ .edwork{grid-template-columns:minmax(0,1fr)}
+ .edwork[data-panel=search] :is(.eddeck,.edcard),.edwork[data-panel=deck] :is(.edsearch,.edcard),.edwork[data-panel=card] :is(.edsearch,.eddeck){display:none}
+ .edsearch,.edcard{position:static;max-height:none;overflow:visible}
+ .editor :is(button,input,select):not(.tile,[type=checkbox]){min-height:44px;min-width:44px}.editor .check{min-height:44px;align-items:center}
+}
+@media(min-width:760px) and (max-width:1179px){
+ .edwork{grid-template-columns:minmax(290px,2fr) minmax(0,3fr)}
+ .edwork .edtabs{grid-column:1;grid-row:1}.edwork .edtabs [data-panel=deck]{display:none}
+ .edwork[data-panel] .eddeck{display:block;grid-column:2;grid-row:1/span 2}
+ .edwork[data-panel=deck] .edsearch{display:block}
+ .edwork :is(.edsearch,.edcard){grid-column:1;grid-row:2}
+}
+@media(max-width:560px){.edrow{flex-wrap:wrap}.edsave button,.edtools button{flex:1 1 auto}}
