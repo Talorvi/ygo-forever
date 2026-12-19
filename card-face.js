@@ -3,16 +3,16 @@
 // ui-design: keep middot-join, emoji-icon — „·” to ton aplikacji, a znaki rodzajów efektów są te same co w legendzie PSCT.
 import {ED_ATTRIBUTES,ED_RACES} from './deck-editor.js'
 export const C2_KEY='tcg15.card2'
-// Przełącznik „Nowy wygląd karty (podgląd)”: domyślnie wyłączony; wariant pola tekstu A (paski i znaczniki W/K/E), B (kolory PSCT
-// i podkreślenie, jak opcja „Kolory PSCT” w Atelier) albo C (tekst jednolity jak na druku);
-// open: ostatni wybór „Pokaż całość” / „Zwiń tekst” (kolejne karty otwierają się tak samo).
+// Przełącznik „Nowy wygląd karty (podgląd)”: domyślnie wyłączony; wariant pola tekstu B (domyślny, jak na koncepcji karty: warunek
+// pogrubiony morskim, koszt kursywą w kolorze rdzy, czynności pogrubione), A (paski i znaczniki W/K/E) albo C (tekst jednolity jak na
+// druku). Zapis bez znacznika v:3 (sprzed stałego układu, domyślnie A) wraca do B; przełącznik zostaje.
 export function c2Prefs(raw){
  let p={}
  try{p=JSON.parse(raw||'{}')||{}}catch{}
- return {on:p.on===true,variant:c2Variant(p.variant),open:p.open===true}
+ return {on:p.on===true,variant:p.v===3?c2Variant(p.variant):'B'}
 }
-const c2Variant=v=>v==='B'||v==='C'?v:'A'
-export const c2PrefsText=p=>JSON.stringify({on:p.on===true,variant:c2Variant(p.variant),open:p.open===true})
+const c2Variant=v=>v==='A'||v==='C'?v:'B'
+export const c2PrefsText=p=>JSON.stringify({v:3,on:p.on===true,variant:c2Variant(p.variant)})
 const C2T={SPELL:2,TRAP:4,NORMAL:0x10,EFFECT:0x20,FUSION:0x40,RITUAL:0x80,SPIRIT:0x200,UNION:0x400,GEMINI:0x800,TUNER:0x1000,SYNCHRO:0x2000,TOKEN:0x4000,
  QUICK:0x10000,CONT:0x20000,EQUIP:0x40000,FIELD:0x80000,COUNTER:0x100000,FLIP:0x200000,TOON:0x400000,XYZ:0x800000,PEND:0x1000000,LINK:0x4000000}
 // Kolor ramki jak na prawdziwej karcie (akcent ramki i paska nazwy, nigdy tło pod tekstem).
@@ -63,7 +63,7 @@ export function c2Face(x,{scale=null,markers=0}={}){
  out.scale=pend&&sc&&Number.isFinite(sc[0])?{l:sc[0],r:Number.isFinite(sc[1])?sc[1]:sc[0]}:null
  return out
 }
-// Limit użyć w krótkiej plakietce: „1× na turę · każdy efekt”; tekst zdania zostaje pod plakietką (bez utraty treści).
+// Limit użyć w skrócie („1× na turę · każdy efekt”): podpowiedź przy linii limitu i plakietka przy numerze w wariancie A.
 export function c2Limit(text){
  const s=String(text??'')
  const count=/\bthrice\b|trzy razy/i.test(s)?3:/\btwice\b|dwa razy/i.test(s)?2:1
@@ -76,14 +76,27 @@ export function c2Limit(text){
   /\bthis effect\b|\bten efekt\b|\btego efektu\b/i.test(s)?'ten efekt':''
  return {count,per,scope,text:count+'× '+per+(scope?' · '+scope:'')}
 }
-// Nazwy w cudzysłowie i liczby jako osobne kawałki tekstu (subtelne wyróżnienie nazw, pogrubione liczby).
+// Słownik kluczowych czynności (pogrubione jak na koncepcji karty): angielski oryginał i polskie tłumaczenia (odmiany z pamięci tłumaczeń:
+// Przyzwij Specjalnie, zniszcz, dobierz, wygnaj, zaneguj, dodaj do ręki, wyślij, odrzuć, odłącz, wtasuj). Imiesłowy („destroyed monster”,
+// „zniszczonego potwora”, „przyzwana specjalnie”) nie są czynnością, więc zostają zwykłym tekstem (w warunku i tak są pogrubione).
+const C2_L=String.raw`\p{L}`
+const C2_ACT=new RegExp('(?<!'+C2_L+')(?:'+[
+ '(?:Special|Normal|Tribute|Fusion|Synchro|Xyz|Link|Ritual|Pendulum|Flip) Summons?','destroys?','draws?(?: [0-9]+ cards?)?','banish(?:es)?','negates?',
+ 'adds?(?=[^.;:]{0,80}? to (?:your|the|its owner\'s|their) hand)','sends?(?=[^.;:]{0,80}? to the (?:GY|Graveyard))','discards?','detach(?:es)?','shuffles?(?=[^.;:]{0,60}? into)',
+ 'przyzw(?!an|on)'+C2_L+'* specjalnie','specjalnie przyzw(?!an|on)'+C2_L+'*','zniszcz(?!on)'+C2_L+'*','dob(?:ierz|ra[ćc]|ierze|rał)'+C2_L+'*(?: [0-9]+ kart'+C2_L+'*)?','wygna(?!n)'+C2_L+'*','wyklucz(?!on)'+C2_L+'*','zaneg(?!owan)'+C2_L+'*',
+ 'doda(?:j|ć|c|je|ł)'+C2_L+'*(?=[^.;:]{0,80}?ręk)','wyśl'+C2_L+'*','wysła(?!n)'+C2_L+'*','odrzu(?:ć|c)'+C2_L+'*','odłącz(?!on)'+C2_L+'*','wtas(?:uj|ow)'+C2_L+'*'
+].join('|')+')(?!'+C2_L+')','giu')
+// Nazwy w cudzysłowie, kluczowe czynności i liczby jako osobne kawałki tekstu (wyróżnienie nazw, pogrubione czynności).
 export function c2Runs(text){
- const out=[]
- for(const part of String(text??'').split(/("[^"\n]+"|„[^”\n]+”)/)){
-   if(!part)continue
-   if(/^["„]/.test(part)&&part.length>2){out.push({t:part,k:'name'});continue}
-   for(const bit of part.split(/(\d+)/))if(bit)out.push({t:bit,k:/^\d+$/.test(bit)?'num':null})
- }
+ const s=String(text??''),marks=[],out=[]
+ for(const m of s.matchAll(/"[^"\n]+"|„[^”\n]+”/g))marks.push([m.index,m.index+m[0].length,'name'])
+ // czynność szukana w całym zdaniu („add 1 "X" … to your hand”), ale nie wewnątrz nazwy w cudzysłowie
+ for(const m of s.matchAll(C2_ACT)){const a=m.index,b=a+m[0].length;if(!marks.some(([x,y])=>a<y&&b>x))marks.push([a,b,'act'])}
+ marks.sort((p,q)=>p[0]-q[0])
+ const plain=t=>{for(const bit of t.split(/(\d+)/))if(bit)out.push({t:bit,k:/^\d+$/.test(bit)?'num':null})}
+ let at=0
+ for(const [a,b,k] of marks){plain(s.slice(at,a));out.push({t:s.slice(a,b),k});at=b}
+ plain(s.slice(at))
  return out
 }
 const C2_LIMIT_CATS=['hopt','sopt']
@@ -100,8 +113,8 @@ function c2KindOf(b,spellTrap,off){
  return null
 }
 // Tekst karty jako sekcje (Pendulum i główna) z numerowanymi efektami. r: wynik parsePsct albo trPsctView; off: kategorie wyłączone w legendzie.
-// Zdania będące samym limitem („You can only use each effect… once per turn”) trafiają do stopki pola jako plakietki; gdy hopt/sopt
-// jest wyłączone w legendzie, zostają zwykłym zdaniem. Zwraca {sections:[{key,items,limits}],speed,legacy}.
+// Zdania będące samym limitem („You can only use each effect… once per turn”) trafiają na dół pola tekstu jako drobna pogrubiona linia
+// z pełnym zdaniem (full); gdy hopt/sopt jest wyłączone w legendzie, zostają zwykłym zdaniem. Zwraca {sections:[{key,items,limits}],speed,legacy}.
 export function c2Text(r,type=0,off=new Set()){
  const spellTrap=!!(type&(C2T.SPELL|C2T.TRAP))
  const blocks=new Map((r?.blocks||[]).map(b=>[b.id,b]))
@@ -169,4 +182,4 @@ export function c2Text(r,type=0,off=new Set()){
  }
  return {sections:sections.filter(s=>s.items.length||s.limits.length),speed:r?.speed||null,legacy:!!r?.legacy}
 }
-// Dopasowanie pola tekstu i ramka: card-atelier.js (atPlace, atFrame).
+// Stały układ, dopasowanie czcionki i ramka: card-atelier.js (AT_BOX, atFitSize, atFrame).

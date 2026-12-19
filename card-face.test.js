@@ -5,7 +5,6 @@ import {card,parse} from './cards.js'
 import {parsePsct} from './psct.js'
 import {createTraining} from './simulator.js'
 import {c2Prefs,c2PrefsText,c2Face,c2Text,c2Limit,c2Runs,C2_KEY} from './card-face.js'
-import {AT_FS,AT_MIN_FS,AT_CLIP,AT_OPEN} from './card-atelier.js'
 
 const page=id=>{const c=card(id);return {...c,race:Number(c.race)}}
 const face=id=>{const c=card(id);return c2Face(page(id),{scale:[c.lscale,c.rscale],markers:c.link_marker})}
@@ -21,17 +20,31 @@ function words(t){
 }
 const source=text=>text.split(/\r?\n/).filter(l=>!/^\s*\[.*\]\s*$/.test(l)&&!/^-{5,}$/.test(l.trim())).join(' ').replace(/[●•]/g,' ').split(/\s+/).filter(Boolean).sort()
 
-test('Nowy wygląd karty: przełącznik domyślnie wyłączony, wariant A, zapis z wariantem (A / B / C) i „Pokaż całość”',()=>{
+test('Nowy wygląd karty: przełącznik domyślnie wyłączony, wariant B (jak na koncepcji), zapis z wariantem (A / B / C), stary zapis wraca do B',()=>{
  assert.equal(C2_KEY,'tcg15.card2')
- assert.deepEqual(c2Prefs(null),{on:false,variant:'A',open:false})
- assert.deepEqual(c2Prefs('{zły json'),{on:false,variant:'A',open:false})
- assert.deepEqual(c2Prefs('{"on":"tak","variant":"Z","open":1}'),{on:false,variant:'A',open:false})
- assert.deepEqual(c2Prefs(c2PrefsText({on:true,variant:'B',open:true})),{on:true,variant:'B',open:true})
- assert.deepEqual(c2Prefs(c2PrefsText({on:true,variant:'C'})),{on:true,variant:'C',open:false})
- assert.deepEqual(c2Prefs('{"on":true,"variant":"D"}'),{on:true,variant:'A',open:false})
- // dopasowanie tekstu (ramka Atelier) nigdy poniżej 15 px; przycięty i rozwinięty tekst ma wygodniejszy rozmiar
- assert.ok(AT_FS.every(fs=>fs>=AT_MIN_FS)&&AT_MIN_FS>=15&&AT_CLIP.fs>=AT_MIN_FS&&AT_OPEN.fs>=AT_MIN_FS)
- assert.ok(AT_FS.every((fs,i)=>!i||fs<=AT_FS[i-1]))
+ assert.deepEqual(c2Prefs(null),{on:false,variant:'B'})
+ assert.deepEqual(c2Prefs('{zły json'),{on:false,variant:'B'})
+ assert.deepEqual(c2Prefs('{"on":"tak","variant":"Z","v":3}'),{on:false,variant:'B'})
+ for(const v of ['A','B','C'])assert.deepEqual(c2Prefs(c2PrefsText({on:true,variant:v})),{on:true,variant:v})
+ assert.deepEqual(c2Prefs('{"v":3,"on":true,"variant":"D"}'),{on:true,variant:'B'})
+ // zapis sprzed stałego układu (domyślnie A, z „Pokaż całość”): przełącznik zostaje, wariant wraca do domyślnego B
+ assert.deepEqual(c2Prefs('{"on":true,"variant":"A","open":true}'),{on:true,variant:'B'})
+ assert.ok(!c2PrefsText({on:true,variant:'A',open:true}).includes('open'))
+})
+
+test('Nowy wygląd karty: słownik kluczowych czynności (pogrubione) po angielsku i po polsku, także przez nazwę w cudzysłowie',()=>{
+ const acts=t=>c2Runs(t).filter(r=>r.k==='act').map(r=>r.t)
+ assert.deepEqual(acts('During your Main Phase: You can destroy 1 "Memento" monster you control, and send any number of "Memento" monsters from your Deck to the GY.'),['destroy','send'])
+ assert.deepEqual(acts('You can Special Summon this card. Draw 1 card. Add 1 "Memento" monster from your Deck to your hand. Banish this card; negate the activation.'),['Special Summon','Draw 1 card','Add','Banish','negate'])
+ assert.deepEqual(acts('Możesz Przyzwać Specjalnie tę kartę. Możesz zniszczyć 1 potwora i wyślij dowolną liczbę. Dodaj 1 potwora „Memento” z Talii do ręki. Wygnaj tę kartę; zaneguj aktywację i dobierz 1 kartę.'),
+  ['Przyzwać Specjalnie','zniszczyć','wyślij','Dodaj','Wygnaj','zaneguj','dobierz 1 kartę'])
+ // „dodaj” bez ręki (np. ATK) i słowa zawierające czynność w środku nie są pogrubione; nazwa w cudzysłowie zostaje nazwą
+ assert.deepEqual(acts('Dodaj 500 ATK. Undestroyable "Destroy Dragon" adds nothing.'),[])
+ // imiesłowy nie są czynnością
+ assert.deepEqual(acts('the destroyed monster was Special Summoned; suma Poziomów zniszczonego potwora, karta przyzwana specjalnie, wygnana'),[])
+ // tekst nie ginie: kawałki składają się z powrotem w ten sam tekst
+ const t='Jeśli ta karta zostanie zniszczona: dodaj 1 „Memento” z Talii do ręki, potem odrzuć 1 kartę.'
+ assert.equal(c2Runs(t).map(r=>r.t).join(''),t)
 })
 
 test('Nowy wygląd karty: potwór z efektem (Mementotlan Tatsunootoshigo) — ramka, atrybut, ★5, typ, ATK / DEF, numerowane efekty i limit w stopce',()=>{
@@ -46,7 +59,7 @@ test('Nowy wygląd karty: potwór z efektem (Mementotlan Tatsunootoshigo) — ra
  assert.match(t.sections[0].limits[0].full,/^You can only use each effect of "Mementotlan Tatsunootoshigo" once per turn\.$/)
  assert.deepEqual(words(t),source(card(81677154).text))
  // nazwy w cudzysłowie i liczby jako osobne kawałki
- assert.deepEqual(c2Runs('destroy 1 "Memento" monster'),[{t:'destroy ',k:null},{t:'1',k:'num'},{t:' ',k:null},{t:'"Memento"',k:'name'},{t:' monster',k:null}])
+ assert.deepEqual(c2Runs('destroy 1 "Memento" monster'),[{t:'destroy',k:'act'},{t:' ',k:null},{t:'1',k:'num'},{t:' ',k:null},{t:'"Memento"',k:'name'},{t:' monster',k:null}])
  // legenda PSCT: wyłączone części i limity działają też w nowym widoku
  const off=view(81677154,new Set(['condition','hopt']))
  assert.ok(effects(off).every(i=>i.rows.every(r=>r.part!=='condition')))

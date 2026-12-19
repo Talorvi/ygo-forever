@@ -680,10 +680,12 @@ dialog.arena-demo::backdrop{background:#010609cb}
 .trwarn{margin:6px 0 8px;padding:8px 10px;border:1px solid #8a5a3c;border-radius:6px;background:#2a1d17;color:#ffcdb5;overflow-wrap:anywhere}.trwarn .plain{padding:0 4px;color:#ffe0c9;text-decoration:underline}
 .trdialog{max-width:640px}.trdialog .labgrid{margin:8px 0}.trdialog input:not([type=checkbox]){width:100%;margin-top:6px}.trsmall{font-size:12px;margin:4px 0 0}.trgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.trcheck input{flex:none;width:auto;margin:0}.trcheck{display:flex;align-items:center;gap:6px;margin:8px 0;font:inherit;letter-spacing:0;color:var(--fg)}.trplan{color:var(--fg)}.trsetup{margin-top:12px}.trsetup summary{cursor:pointer;color:var(--dim)}.trsetup button{margin-top:6px}
 .phone .phonecode{margin:6px 0;overflow-wrap:anywhere;font-family:ui-monospace,monospace}.phone .phonecode strong{color:var(--fg)}.phone .flex{margin-top:10px}
-/* Nowy wygląd karty (podgląd): ramka „Atelier kart” (card-atelier.js) w proporcjach karty MTG 63 × 88 mm. --u to 1/630 szerokości karty
-   (0,1 mm), więc pozycje warstw HTML są w jednostkach rysunku SVG. Warstwy: tło ramki (SVG), ilustracja, ramka (SVG), tekst efektu na
-   papierze pola tekstu. Tekst na jasnym papierze: części W/K/E w barwach opcji „Kolory PSCT” z Atelier (warunek turkus, koszt rdza),
-   kategorie legendy PSCT przyciemnione, żeby miały kontrast na papierze. Kolory ramek są w SVG (paleta modułu).
+/* Nowy wygląd karty (podgląd): ramka „Atelier kart” (card-atelier.js) w proporcjach karty MTG 63 × 88 mm i w stałym układzie AT_BOX:
+   pasek nazwy, ilustracja, pole tekstu i stopka mają to samo położenie i rozmiar dla każdego rodzaju karty (reguły dla .f-*, .pend i .v-*
+   nie zmieniają geometrii). --u to 1/630 szerokości karty (0,1 mm), więc pozycje warstw HTML są w jednostkach rysunku SVG. Warstwy: tło
+   ramki (SVG), ilustracja (object-fit: cover), ramka (SVG), tekst efektu na papierze pola tekstu. Czcionka tekstu (--fs, --pfs) dopasowana
+   w studio-card2.js, wszystkie rozmiary w polu tekstu w em, interlinia proporcjonalna. Wariant B (domyślny, jak na koncepcji): warunek
+   pogrubiony morskim, koszt kursywą w kolorze rdzy, czynności pogrubione, limit drobną pogrubioną linią na dole. Kolory ramek są w SVG.
    ui-design: keep spent-accent — błękity to ramki Ritual i Link oraz atrybut WATER z prawdziwych kart, nie domyślny akcent. */
 .c2switch{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:4px 0 6px}.c2switch .check{margin:0;align-items:center;font-size:13px}.c2switch .check input{width:auto;flex:0 0 auto;margin:0;padding:0}
 .c2variant{display:inline-flex;flex-wrap:wrap;gap:4px}.c2v{padding:4px 10px;font-size:12px;background:var(--well);color:var(--dim)}.c2v[aria-pressed=true]{border-color:var(--hi);color:var(--fg);background:var(--focus)}.c2v[aria-pressed=true]::before{content:'✓ '}
@@ -696,64 +698,71 @@ dialog.arena-demo::backdrop{background:#010609cb}
 .c2at{--u:calc(100cqw / 630);--at-bg:oklch(0.17 0.012 340);--at-art:oklch(0.32 0.05 45);--at-artink:oklch(0.8 0.06 70);
  --c2-ink:oklch(0.22 0.03 50);--c2-mute:oklch(0.42 0.04 55);--c2-rule:oklch(0.7 0.06 60);--c2-chip:oklch(0.95 0.025 80);
  --c2-cond:oklch(0.42 0.07 195);--c2-cost:oklch(0.46 0.13 42);--c2-eff:oklch(0.42 0.09 255);--c2-name:oklch(0.36 0.08 55);--c2-limit:oklch(0.44 0.11 45);
- --c2-numbg:oklch(0.27 0.03 50);--c2-numink:oklch(0.98 0.01 80);--at-badge:oklch(0.2 0.02 340 / .88);--at-badgeink:oklch(0.97 0.01 80);--at-neg:oklch(0.5 0.18 25);--at-up:oklch(0.85 0.13 150);--at-down:oklch(0.82 0.1 25);
+ --c2-numbg:oklch(0.22 0.02 50);--c2-numink:oklch(0.98 0.01 80);--at-badge:oklch(0.2 0.02 340 / .88);--at-badgeink:oklch(0.97 0.01 80);--at-neg:oklch(0.5 0.18 25);--at-up:oklch(0.85 0.13 150);--at-down:oklch(0.82 0.1 25);
  --c-trigger:oklch(0.44 0.12 150);--c-quick:oklch(0.46 0.1 85);--c-continuous:oklch(0.44 0.04 250);--c-summon:oklch(0.45 0.14 300);--c-target:oklch(0.45 0.1 225);
  --c-restrict:oklch(0.48 0.17 15);--c-timing:oklch(0.5 0.14 50);
- aspect-ratio:630/var(--H,880);container-type:inline-size;border-radius:4.7% / 3.4%;overflow:hidden;background:var(--at-bg);color:var(--c2-ink);box-shadow:0 3px 8px oklch(0 0 0 / .4),0 12px 26px oklch(0 0 0 / .45)}
+ aspect-ratio:630/880;container-type:inline-size;border-radius:4.7% / 3.4%;overflow:hidden;background:var(--at-bg);color:var(--c2-ink);box-shadow:0 3px 8px oklch(0 0 0 / .4),0 12px 26px oklch(0 0 0 / .45)}
+.c2.small{cursor:zoom-in}
 .c2-l{position:absolute;inset:0}.c2-l svg{display:block;width:100%;height:100%}.c2-l.top{pointer-events:none}
-.c2-art{position:absolute;left:calc(var(--ax,49) * var(--u));top:calc(68 * var(--u));width:calc(var(--as,532) * var(--u));aspect-ratio:1;overflow:hidden;display:grid;place-items:center;
+/* AT_BOX.art 40, 80, 550 × 486 */
+.c2-art{position:absolute;left:calc(40 * var(--u));top:calc(80 * var(--u));width:calc(550 * var(--u));height:calc(486 * var(--u));overflow:hidden;display:grid;place-items:center;
  background:radial-gradient(ellipse at 50% 40%,var(--at-art),var(--at-bg) 78%);color:var(--at-artink)}
 .c2-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;opacity:0;max-width:none}
-.c2-art img.arena-sheet{inset:auto;left:-15.43%;top:-34.57%;width:130.7%;height:auto;object-fit:fill}
-.c2-art img.arena-sheet.pendulum{left:-7.6%;top:-30.2%;width:115.2%}
+/* pełny obrazek karty: okno ilustracji (kwadrat 321 px w karcie 421 px) na szerokość prostokąta, nadmiar ucięty 30 % u góry i 70 % u dołu */
+.c2-art img.arena-sheet{inset:auto;left:-15.43%;top:-43.07%;width:130.7%;height:auto;object-fit:fill}
+.c2-art img.arena-sheet.pendulum{left:-7.6%;top:-34.2%;width:115.2%}
 .c2-art.loaded img{opacity:1}.c2-art.loaded .c2-mark{visibility:hidden}
-.c2-mark{font:italic 700 calc(var(--as,532) * var(--u) * .3)/1 Georgia,serif;letter-spacing:-.06em;color:var(--at-artink)}
-.c2-live{position:absolute;left:calc((var(--ax,49) + 10) * var(--u));top:calc((56 + var(--as,532)) * var(--u));transform:translateY(-100%);max-width:calc((var(--as,532) - 20) * var(--u));display:flex;flex-wrap:wrap;gap:3px}
+.c2-mark{font:italic 700 calc(146 * var(--u))/1 Georgia,serif;letter-spacing:-.06em;color:var(--at-artink)}
+.c2-live{position:absolute;left:calc(52 * var(--u));top:calc(130 * var(--u));max-width:calc(400 * var(--u));display:flex;flex-wrap:wrap;gap:3px}
 .c2-lv2{padding:1px 6px;border-radius:4px;font:700 12px/1.5 ui-monospace,monospace;background:var(--at-badge);color:var(--at-badgeink)}.c2-lv2.neg{background:var(--at-neg);color:var(--at-badgeink)}
 .c2-lv2.up{background:var(--at-badge);color:var(--at-up)}.c2-lv2.down{background:var(--at-badge);color:var(--at-down)}
-.c2-meta{position:absolute;right:calc(34 * var(--u));top:calc((var(--by,597) + 3) * var(--u));height:calc(26 * var(--u));display:flex;align-items:center;gap:4px}
-.c2-chip{padding:0 7px;border-radius:999px;border:1px solid var(--c2-rule);font:700 11px/1.45 system-ui,sans-serif;white-space:nowrap;background:var(--c2-chip);color:var(--c2-ink)}
+.c2-meta{position:absolute;right:calc(34 * var(--u));top:calc(583 * var(--u));height:calc(26 * var(--u));display:flex;align-items:center;gap:4px}
+.c2-chip{padding:0 7px;border-radius:999px;border:1px solid var(--c2-rule);font:700 calc(15 * var(--u))/1.45 system-ui,sans-serif;white-space:nowrap;background:var(--c2-chip);color:var(--c2-ink)}
 .c2-chip.c2-speed{background:var(--c2-chip);color:var(--c-quick)}
-.c2-px{position:absolute;left:calc(80 * var(--u));right:calc(80 * var(--u));top:calc((var(--by,597) - var(--ph,0) + 5) * var(--u));height:calc((var(--ph,0) - 10) * var(--u));display:flex;flex-direction:column;justify-content:safe center;overflow:hidden;font-size:var(--fs,17px)}
-.c2-tx{position:absolute;left:calc(32 * var(--u));right:calc(32 * var(--u));top:calc((var(--by,597) + 34) * var(--u));height:calc((var(--tb,818) - var(--by,597) - 34) * var(--u));overflow:hidden;font-size:var(--fs,17px)}
-.c2-text,.c2-ptext{padding:0 4px;font:var(--fs,17px)/1.38 "DM Sans",system-ui,sans-serif;color:var(--c2-ink);overflow-wrap:anywhere}
-.c2.clip .c2-tx,.c2.clip .c2-px{-webkit-mask-image:linear-gradient(#000 calc(100% - 1.8em),transparent);mask-image:linear-gradient(#000 calc(100% - 1.8em),transparent)}
+/* AT_BOX.pendText 94, 440, 442 × 120 (na dole ilustracji, w polu skal) */
+.c2-px{position:absolute;left:calc(94 * var(--u));top:calc(440 * var(--u));width:calc(442 * var(--u));height:calc(120 * var(--u));display:flex;flex-direction:column;justify-content:safe center;overflow:hidden}
+/* AT_BOX.text 34, 616, 562 × 204 */
+.c2-tx{position:absolute;left:calc(34 * var(--u));top:calc(616 * var(--u));width:calc(562 * var(--u));height:calc(204 * var(--u));display:flex;flex-direction:column;overflow:hidden}
+.c2-text,.c2-ptext{padding:0 calc(4 * var(--u));font:var(--fs,12px)/1.3 "DM Sans",system-ui,sans-serif;color:var(--c2-ink);overflow-wrap:anywhere}
+.c2-ptext{font-size:var(--pfs,11px);line-height:1.25}
+.c2-limits{margin-top:auto;padding:.3em calc(4 * var(--u)) 0;font:700 calc(var(--fs,12px) * .84)/1.25 "DM Sans",system-ui,sans-serif;color:var(--c2-limit)}.c2-limits:empty{display:none}
+.c2at .c2-limits p,.c2at .c2-ptext .c2-limit{color:var(--c2-limit)}.c2-ptext .c2-limit{margin-top:.2em;font-weight:700;font-size:.86em}
 .c2at p{margin:0;color:var(--c2-ink)}.c2at .muted{color:var(--c2-mute)}
-.c2-block{margin:0 0 .4em}.c2-block:last-child{margin-bottom:0}.c2-block.sub{margin:.2em 0 0 .9em}
-.c2-bh{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:0 0 1px;font:600 12.5px/1.6 "DM Sans",system-ui,sans-serif;color:var(--c2-mute)}
-.c2-n{display:inline-grid;place-items:center;min-width:1.45em;height:1.45em;border-radius:50%;font:700 12.5px/1 "DM Sans",system-ui,sans-serif;background:var(--c2-numbg);color:var(--c2-numink)}
+.c2-block{margin:0 0 .3em}.c2-block:last-child{margin-bottom:0}.c2-block.sub{margin:.15em 0 0 .9em}
+.c2-bh{display:flex;flex-wrap:wrap;align-items:center;gap:.35em;margin:0 0 1px;font:600 .8em/1.5 "DM Sans",system-ui,sans-serif;color:var(--c2-mute)}
+.c2-n{display:inline-grid;place-items:center;min-width:1.25em;height:1.25em;border-radius:50%;font:700 .8em/1 "DM Sans",system-ui,sans-serif;background:var(--c2-numbg);color:var(--c2-numink)}
 .c2-kind{display:inline-flex;align-items:center;gap:3px;color:var(--c2-mute)}.c2-kg{font-size:1.05em}
 .k-trigger .c2-kg{color:var(--c-trigger)}.k-quick .c2-kg{color:var(--c-quick)}.k-continuous .c2-kg{color:var(--c-continuous)}.k-summon .c2-kg,.k-materials .c2-kg{color:var(--c-summon)}.k-ignition .c2-kg,.k-activate .c2-kg{color:var(--c2-eff)}
-.c2-blim{padding:0 6px;border:1px dashed var(--c2-limit);border-radius:4px;font:700 12px/1.5 "DM Sans",system-ui,sans-serif;color:var(--c2-limit)}.c2-blim.hard{border-style:solid}
+.c2-blim{padding:0 .4em;border:1px dashed var(--c2-limit);border-radius:4px;font:700 .9em/1.5 "DM Sans",system-ui,sans-serif;color:var(--c2-limit)}.c2-blim.hard{border-style:solid}
 .c2-dot{color:var(--c2-mute)}
 .c2-row{position:relative;padding:0 0 0 1.4em}
 .v-A .c2-row.r-condition{box-shadow:inset 3px 0 var(--c2-cond)}.v-A .c2-row.r-cost{box-shadow:inset 3px 0 var(--c2-cost)}.v-A .c2-row.r-effect{box-shadow:inset 3px 0 var(--c2-eff)}
-.c2-mk{position:absolute;left:6px;top:.2em;font:800 11px/1.5 ui-monospace,monospace}
+.c2-mk{position:absolute;left:.45em;top:.2em;font:800 .7em/1.5 ui-monospace,monospace}
 .r-condition>.c2-mk{color:var(--c2-cond)}.r-cost>.c2-mk{color:var(--c2-cost)}.r-effect>.c2-mk{color:var(--c2-eff)}
 .v-A .c2-row+.c2-row{margin-top:1px}
-.c2-flow .c2-n,.c2-flow .c2-kind,.c2-flow .c2-blim,.c2-flow .c2-dot{margin-right:5px;vertical-align:1px}.c2-flow .c2-n{display:inline-grid;font-size:12px}
-.v-B .c2-pt.r-condition{color:var(--c2-cond);text-decoration:underline dotted 1.5px var(--c2-cond);text-underline-offset:.2em}
-.v-B .c2-pt.r-cost{color:var(--c2-cost);text-decoration:underline dashed 1.5px var(--c2-cost);text-underline-offset:.2em}
+.c2-flow .c2-n,.c2-flow .c2-dot{margin-right:.3em;vertical-align:.08em}
+/* wariant B: warunek pogrubiony morskim, koszt kursywą w kolorze rdzy (drugi kanał poza kolorem), efekt zwykły */
+.v-B .c2-pt.r-condition{color:var(--c2-cond);font-weight:700}
+.v-B .c2-pt.r-cost{color:var(--c2-cost);font-style:italic}
 .v-B .c2-pt.r-effect,.v-C .c2-pt{color:var(--c2-ink)}
-.c2-q{font-weight:700;color:var(--c2-name)}.c2-num{font-weight:800}
-.c2 .c2c.c-target{text-decoration:underline dotted 1.5px var(--c-target);text-underline-offset:.32em}
-.c2 .c2c.c-conj{font-weight:700;font-style:italic}
-.c2 .c2c.c-restrict{text-decoration:underline solid 1px var(--c-restrict);text-underline-offset:.32em}
-.c2 .c2c.c-timing{text-decoration:underline wavy 1px var(--c-timing);text-underline-offset:.32em}
-.c2 .c2c.c-hopt,.c2 .c2c.c-sopt{text-decoration:underline dotted 1px var(--c2-limit);text-underline-offset:.32em}
-.c2.v-C .c2c{text-decoration:none;font-style:normal}.c2.v-C .c2-q{color:var(--c2-ink);font-weight:inherit}
+.c2-act{font-weight:700}.c2-q{color:var(--c2-name)}.v-A .c2-num{font-weight:800}
+.c2.v-C .c2-act{font-weight:inherit}.c2.v-C .c2-q{color:var(--c2-ink)}
+/* kategorie legendy PSCT (cel, łączniki, ograniczenia, moment, limity w zdaniu) wyróżnione w wariancie A; karta (B) i druk (C) jak na koncepcji */
+.v-A .c2c.c-target{text-decoration:underline dotted 1.5px var(--c-target);text-underline-offset:.32em}
+.v-A .c2c.c-conj{font-weight:700;font-style:italic}
+.v-A .c2c.c-restrict{text-decoration:underline solid 1px var(--c-restrict);text-underline-offset:.32em}
+.v-A .c2c.c-timing{text-decoration:underline wavy 1px var(--c-timing);text-underline-offset:.32em}
+.v-A .c2c.c-hopt,.v-A .c2c.c-sopt{text-decoration:underline dotted 1px var(--c2-limit);text-underline-offset:.32em}
 .c2-label{font-weight:700}
-.c2-flavor{font-style:italic;color:var(--c2-mute)}.c2at .c2-flavor{color:var(--c2-mute)}.c2-note,.c2-aside{font-size:13px;color:var(--c2-mute)}.c2at .c2-note,.c2at .c2-aside{color:var(--c2-mute)}.c2-plain+.c2-plain{margin-top:.35em}
-.c2-limits{display:flex;flex-wrap:wrap;gap:4px;margin-top:.35em;padding-top:.35em;border-top:1px solid var(--c2-rule)}
-/* .c2at przed .c2-lim: globalne tło przycisków (button:not(...)) ma wyższą wagę niż sama klasa */
-.c2at .c2-lim{padding:1px 9px;border:1px solid var(--c2-limit);border-radius:999px;font:700 12.5px/1.45 "DM Sans",system-ui,sans-serif;background:var(--c2-chip);color:var(--c2-limit)}
-.c2at .c2-lim.soft{border-style:dashed}.c2at .c2-lim:hover:not(:disabled),.c2at .c2-lim[aria-expanded=true]{border-color:var(--c2-ink);background:var(--c2-chip);color:var(--c2-ink)}
-.c2at .c2-limfull{flex-basis:100%;margin:2px 0 0;font-size:14px;color:var(--c2-mute)}
+.c2-flavor{font-style:italic;color:var(--c2-mute)}.c2at .c2-flavor{color:var(--c2-mute)}.c2-note,.c2-aside{font-size:.85em;color:var(--c2-mute)}.c2at .c2-note,.c2at .c2-aside{color:var(--c2-mute)}.c2-plain+.c2-plain{margin-top:.35em}
+/* podpowiedź w .c2-meta (prawy koniec linii typu); .c2at przed klasą, bo globalne tło przycisków ma wyższą wagę */
+.c2at .c2-hint{height:100%;min-height:0;padding:0 6px;border:1px solid var(--c2-rule);border-radius:999px;font:600 10px/1 system-ui,sans-serif;white-space:nowrap;background:var(--c2-chip);color:var(--c2-ink)}
+.c2at .c2-hint:hover:not(:disabled){background:var(--c2-ink);color:var(--c2-chip)}.c2at .c2-hint[hidden]{display:none}
 .c2-src{margin:5px 0 0;text-align:center;font:600 12px/1.4 system-ui,sans-serif;color:var(--dim)}.c2-src:empty{display:none}.c2-src.official{color:var(--l-condition)}
 .c2-block.used{outline:2px solid var(--c2-eff);outline-offset:2px;border-radius:3px}
-.c2more{display:block;margin:6px auto 0;padding:7px 16px;font-size:14px;background:var(--well);color:var(--fg)}
-.c2 .sr,.c2-kw.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.c2 .sr,.c2-kind.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .c2zoombtn,.c2flip{padding:4px 6px}
-.c2zoom{max-width:min(96vw,640px)}.c2zoom .c2{width:min(100%,560px)}.c2zoom>.row{margin-bottom:6px}
+/* powiększenie: pełny ekran, karta o szerokości --zw (studio-card2.js), ten sam układ; okno może się przesuwać, tekst na karcie nie */
+.c2zoom{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:8px 12px 16px;border:0;border-radius:0;box-sizing:border-box;overflow:auto}
+.c2zoom>.row{position:sticky;top:-8px;z-index:2;margin:-8px 0 6px;padding:8px 0 6px;background:var(--pane);color:var(--fg)}.c2zoom .c2{width:var(--zw,560px);max-width:none}
 @media(min-width:1151px){.split:has(.c2wrap){grid-template-columns:minmax(0,1fr) clamp(300px,30vw,440px)}}
-@media(max-width:700px){.c2zoombtn{display:none}}

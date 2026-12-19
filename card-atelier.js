@@ -1,10 +1,11 @@
 // Ramka nowego wyglądu karty (podgląd) z modułu „Atelier kart” (źródła od właściciela projektu, Atelier-kart-zrodla.zip, 19.12.2026:
 // src/frames.js i src/renderer.js), przeniesiona do czystego JS bez DOM i bez node:*. Skład SVG w jednostkach 0,1 mm karty 63 × 88 mm:
 // ramka z miedzianym obramowaniem w kolorze rodzaju karty, pasek nazwy (Liberation Serif, powiększone inicjały), klejnot atrybutu,
-// gwiazdki / ranga, ikony zaklęć i pułapek, strzałki Link, ornamenty przy kwadratowej ilustracji, pole Pendulum ze skalami, papierowe
-// pole tekstu z „[ TYP ]” i linią ATK / DEF. Zmiany względem źródła: tekst efektu nie jest składany w SVG (pole tekstu i Pendulum to HTML
-// z PSCT aplikacji, studio-card2.js), karta może rosnąć w dół („Pokaż całość”), identyfikatory SVG mają przedrostek karty, a gwiazdka
-// poziomu i znaki ZIEMIA / Zaklęcie są rysowane wektorowo zamiast wycinków ze skanów kart (grafik kart nie ma w repozytorium).
+// gwiazdki / ranga, ikony zaklęć i pułapek, strzałki Link, ornamenty przy ilustracji, pole Pendulum ze skalami, papierowe pole tekstu
+// z „[ TYP ]” i linią ATK / DEF. Zmiany względem źródła: stały układ (AT_BOX: ilustracja, pole tekstu i stopka w tym samym miejscu dla
+// każdego rodzaju karty; Pendulum na dole ilustracji), tekst efektu nie jest składany w SVG (pole tekstu i Pendulum to HTML z PSCT
+// aplikacji, studio-card2.js, czcionka dopasowana do pola), identyfikatory SVG mają przedrostek karty, a gwiazdka poziomu i znaki
+// ZIEMIA / Zaklęcie są rysowane wektorowo zamiast wycinków ze skanów kart (grafik kart nie ma w repozytorium).
 // Znaki atrybutów: ścieżki z Noto Serif CJK (SIL OFL 1.1); metryki: Liberation Serif Bold 2.1.5 (SIL OFL 1.1), third-party/atelier.
 // ui-design: keep literal-color — barwy ramek, miedzi, papieru i klejnotów to paleta modułu Atelier (farby SVG), nie kolory interfejsu.
 export const AT_W=630,AT_H=880
@@ -21,7 +22,6 @@ const AT_METRIC={"chars":" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRST
 const AT_WIDTH=new Map(Array.from(AT_METRIC.chars,(c,i)=>[c,AT_METRIC.w[i]/1000]))
 const AT_DEFS="<linearGradient id=\"copper\" x2=\"1\" y2=\".35\"><stop stop-color=\"#6b311f\"/><stop offset=\".14\" stop-color=\"#ffc38e\"/><stop offset=\".26\" stop-color=\"#fff5c3\"/><stop offset=\".44\" stop-color=\"#a34e28\"/><stop offset=\".55\" stop-color=\"#f8a365\"/><stop offset=\".76\" stop-color=\"#ffe4aa\"/><stop offset=\"1\" stop-color=\"#843215\"/></linearGradient><linearGradient id=\"metal\" x2=\".28\" y2=\"1\"><stop stop-color=\"#191625\"/><stop offset=\".08\" stop-color=\"#625d6b\"/><stop offset=\".31\" stop-color=\"#292936\"/><stop offset=\".6\" stop-color=\"#6f7184\"/><stop offset=\".93\" stop-color=\"#211927\"/><stop offset=\"1\" stop-color=\"#18131f\"/></linearGradient><linearGradient id=\"foil\" x2=\".055\" y2=\"1\"><stop stop-color=\"#e38f51\"/><stop offset=\".25\" stop-color=\"#ffdea1\"/><stop offset=\".48\" stop-color=\"#fff6d7\"/><stop offset=\".66\" stop-color=\"#ffda94\"/><stop offset=\".92\" stop-color=\"#e49755\"/><stop offset=\"1\" stop-color=\"#ffda94\"/></linearGradient><linearGradient id=\"paper\" x2=\".28\" y2=\"1\"><stop stop-color=\"#fff3df\"/><stop offset=\".3\" stop-color=\"#fff9ef\"/><stop offset=\"1\" stop-color=\"#f9e3ce\"/></linearGradient><linearGradient id=\"paperB\" x2=\".18\" y2=\"1\"><stop stop-color=\"#ffebce\"/><stop offset=\".2\" stop-color=\"#fff9ec\"/><stop offset=\".82\" stop-color=\"#fff8ee\"/><stop offset=\"1\" stop-color=\"#fbe8d5\"/></linearGradient><linearGradient id=\"ember\" x2=\".15\" y2=\"1\"><stop stop-color=\"#21171d\"/><stop offset=\".35\" stop-color=\"#4f271f\"/><stop offset=\"1\" stop-color=\"#241717\"/></linearGradient><linearGradient id=\"flare\"><stop stop-color=\"#ffffff\" stop-opacity=\".04\"/><stop offset=\".26\" stop-color=\"#fff3bb\" stop-opacity=\".38\"/><stop offset=\".61\" stop-color=\"#fff\" stop-opacity=\".04\"/><stop offset=\"1\" stop-color=\"#ad4011\" stop-opacity=\".12\"/></linearGradient><linearGradient id=\"starsBg\"><stop stop-color=\"#191323\" stop-opacity=\"0\"/><stop offset=\".36\" stop-color=\"#0d081c\" stop-opacity=\".48\"/><stop offset=\"1\" stop-color=\"#271322\" stop-opacity=\".75\"/></linearGradient><linearGradient id=\"holo\" x2=\"1\" y2=\"1\"><stop stop-color=\"#855722\"/><stop offset=\".3\" stop-color=\"#fdce7a\"/><stop offset=\".44\" stop-color=\"#fffac4\"/><stop offset=\".6\" stop-color=\"#f0ac49\"/><stop offset=\".92\" stop-color=\"#ffc671\"/></linearGradient>"
 const AT_SIDES="<g><path d=\"M18 72H44V213L34 223V254L26 262V387L34 395V426L44 436V586H18Z\" fill=\"url(#ember)\" stroke=\"url(#copper)\" stroke-width=\"1.8\"/><path d=\"M49 73V172L43 178V210L27 226V242L19 250M49 582V478L43 472V440L27 424V408L19 400\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"2.0\"/><path d=\"M49 72V572\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"2.5\"/><path d=\"M22 104L38 120V198L23 213ZM22 543V436L38 451V527Z\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"1.6\"/><path d=\"M25 121L34 131V195L25 203ZM25 523V447L34 458V514Z\" fill=\"#8a4224\" stroke=\"none\" stroke-width=\"1\"/><path d=\"M37 256L43 295V353L37 393L31 353V295Z\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"1.8\"/><path d=\"M37 301L43 324L37 347L31 324Z\" fill=\"url(#copper)\" stroke=\"none\" stroke-width=\"1\"/></g><g transform=\"translate(630 0) scale(-1 1)\"><path d=\"M18 72H44V213L34 223V254L26 262V387L34 395V426L44 436V586H18Z\" fill=\"url(#ember)\" stroke=\"url(#copper)\" stroke-width=\"1.8\"/><path d=\"M49 73V172L43 178V210L27 226V242L19 250M49 582V478L43 472V440L27 424V408L19 400\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"2.0\"/><path d=\"M49 72V572\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"2.5\"/><path d=\"M22 104L38 120V198L23 213ZM22 543V436L38 451V527Z\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"1.6\"/><path d=\"M25 121L34 131V195L25 203ZM25 523V447L34 458V514Z\" fill=\"#8a4224\" stroke=\"none\" stroke-width=\"1\"/><path d=\"M37 256L43 295V353L37 393L31 353V295Z\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"1.8\"/><path d=\"M37 301L43 324L37 347L31 324Z\" fill=\"url(#copper)\" stroke=\"none\" stroke-width=\"1\"/></g>"
-const AT_BOTTOM="<g><path d=\"M18 497L24 509V548L94 594H20Z\" fill=\"#3f1e15\" stroke=\"url(#copper)\" stroke-width=\"2\"/><path d=\"M18 524L33 552 54 576 82 592H58L18 567Z\" fill=\"url(#copper)\" stroke=\"none\" stroke-width=\"1\"/><path d=\"M24 560L72 589H34L24 578Z\" fill=\"#592616\" stroke=\"#f7ba72\" stroke-width=\"1\"/><path d=\"M31 570L51 584H39Z\" fill=\"#ffcb88\" stroke=\"none\" stroke-width=\"1\"/></g><g transform=\"translate(630 0) scale(-1 1)\"><path d=\"M18 497L24 509V548L94 594H20Z\" fill=\"#3f1e15\" stroke=\"url(#copper)\" stroke-width=\"2\"/><path d=\"M18 524L33 552 54 576 82 592H58L18 567Z\" fill=\"url(#copper)\" stroke=\"none\" stroke-width=\"1\"/><path d=\"M24 560L72 589H34L24 578Z\" fill=\"#592616\" stroke=\"#f7ba72\" stroke-width=\"1\"/><path d=\"M31 570L51 584H39Z\" fill=\"#ffcb88\" stroke=\"none\" stroke-width=\"1\"/></g>"
 const AT_SERIF="'Liberation Serif','Times New Roman',serif"
 const AT_CJK="'Noto Serif CJK JP','Yu Mincho','MS Mincho','Noto Sans CJK JP',serif"
 // Strzałki Link: bit link_marker → numer z klawiatury numerycznej (układ źródła: 7 8 9 / 4 6 / 1 2 3).
@@ -39,35 +39,31 @@ export function atKind(f,type=0){
  if(group==='trap')icon=type&0x100000?'counter':type&0x20000?'continuous':null
  return {base,group,monster:group==='monster',pend:!!f?.pend&&group==='monster',rank:base==='xyz',link:base==='link',icon}
 }
-// Dopasowanie na ekranie: tekst efektu w px (nie mniej niż 15 px), ilustracja kwadratowa w jednostkach karty (630 = szerokość).
-// Kolejne rozmiary tekstu; pierwszy, przy którym ilustracja ma co najmniej AT_MIN_ART, wygrywa. Gdy żaden: tekst przycięty
-// (AT_CLIP) z „Pokaż całość”; po rozwinięciu (AT_OPEN) karta rośnie w dół zamiast przewijać pole w środku.
-export const AT_FS=[17,16,15.5,15]
-export const AT_MIN_FS=15
-export const AT_MIN_ART=300
-export const AT_CLIP={art:300,pendArt:260,fs:16,ph:190}
-export const AT_OPEN={art:460,pendArt:400,fs:17}
-// Geometria (jednostki karty): text i ptext to wysokości treści pola tekstu i pola Pendulum. Bez art: największa ilustracja
-// (do 532, jak w źródle) przy karcie 630 × 880; fit mówi, czy ilustracja ma co najmniej AT_MIN_ART. Z art: ilustracja zadana,
-// a grow pozwala karcie urosnąć (H > 880), żeby zmieścić cały tekst.
-export function atPlace({monster,pend,text,ptext=0,art=null,grow=false}){
- const foot=monster?58:30
- const ph=pend?Math.max(78,Math.ceil(ptext+24)):0
- if(art==null){
-   const boxY0=Math.min(597,Math.floor(AT_H-foot-text-36))
-   const a=Math.min(532,boxY0-65-ph)
-   const size=Math.max(a,120)
-   return {art:size,boxY:65+size+ph,ph,H:AT_H,foot,fit:a>=AT_MIN_ART}
- }
- const boxY=65+art+ph,need=Math.ceil(boxY+36+text+foot)
- return {art,boxY,ph,H:grow?Math.max(AT_H,need):AT_H,foot,fit:need<=AT_H||grow}
+// Stały układ karty (jednostki 0,1 mm, karta 630 × 880), ten sam dla każdego rodzaju: pasek nazwy, ilustracja (Pendulum: pole skal
+// i efektu na dole tego samego prostokąta), papier pola tekstu z linią „[ TYP ]”, obszar tekstu efektu i stopka (ATK / DEF albo pusta).
+export const AT_BOX={name:{x:18,y:18,w:594,h:55},art:{x:40,y:80,w:550,h:486},pend:{x:40,y:434,w:550,h:132},pendText:{x:94,y:440,w:442,h:120},
+ paper:{x:24,y:580,w:582,h:279},text:{x:34,y:616,w:562,h:204},foot:{x:34,y:826,w:562,h:30}}
+// Dopasowanie czcionki: największy rozmiar (krok AT_FIT_STEP px) od min do max, przy którym fits(rozmiar) jest prawdą; wyszukiwanie binarne
+// (fits rośnie razem z mniejszą czcionką). Bez sztywnej dolnej granicy: gdy nic się nie mieści, zwraca min. Rozmiar startowy w jednostkach
+// karty (AT_TEXT_MAX × szerokość / 630), więc ta sama karta większa ma proporcjonalnie większy tekst i ten sam układ.
+export const AT_TEXT_MAX=24,AT_PEND_MAX=21,AT_FIT_STEP=.25,AT_FIT_MIN=1
+// Poniżej tego rozmiaru (px) karta pokazuje „Stuknij, aby powiększyć”.
+export const AT_READ_PX=9
+export function atFitSize(fits,max,min=AT_FIT_MIN,step=AT_FIT_STEP){
+ let lo=0,hi=Math.floor((max-min)/step+1e-9)
+ if(hi<0)return min
+ if(fits(min+hi*step))return min+hi*step
+ // niezmiennik: lo nieznane albo mieści się, hi się nie mieści
+ if(!fits(min))return min
+ while(hi-lo>1){const mid=(lo+hi)>>1;if(fits(min+mid*step))lo=mid;else hi=mid}
+ return min+lo*step
 }
 // SVG ramki: base (tło pod ilustracją) i top (wszystko nad ilustracją, jak w kolejności rysowania źródła). Ilustracja i tekst to HTML
-// między warstwami. s: {uid,k,name,attr,attrLabel,level,arrows,scale,atk,def,link,category,metaW,live,art,boxY,ph,H}.
+// między warstwami, w prostokątach AT_BOX. s: {uid,k,name,attr,attrLabel,level,arrows,scale,atk,def,link,category,metaW,live}.
 export function atFrame(s){
  const k=s.k,type=k.monster?k.base:k.group
  const [dark,mid,edge,white]=AT_PALETTE[type]
- const H=s.H||AT_H,artSize=s.art,center=68+artSize/2,ax=(AT_W-artSize)/2,baseY=68+artSize,boxY=s.boxY
+ const H=AT_H,A=AT_BOX.art,P=AT_BOX.pend,boxY=AT_BOX.paper.y,right=A.x+A.w,bottom=A.y+A.h,center=A.y+A.h/2
  const escSpace=v=>atEsc(v).replaceAll(' ','&#160;')
  let out=''
  const g=v=>{out+=v}
@@ -85,19 +81,15 @@ export function atFrame(s){
  const rim='url(#copper)',frame='url(#frame)',foil='url(#foil)',pen=k.pend?'url(#twoTone)':frame
  // warstwa pod ilustracją
  rect(0,0,AT_W,H,'#130f14');rect(10,10,610,H-20,pen,rim,3);rect(16,16,598,H-32,dark,rim,1.5);rect(18,18,594,H-36,pen)
- rect(ax,68,artSize,artSize,'#130f14')
+ rect(A.x,A.y,A.w,A.h,'#130f14')
  const base=out
  out=''
  // warstwa nad ilustracją
- rect(ax,68,artSize,artSize,'none',rim,1.7)
- const offset=(ax-49)/2
- if(offset>2)for(const side of [0,1]){
-  g('<g'+(side?' transform="translate(630 0) scale(-1 1)"':'')+'>')
-  path('M53 88L'+atNum(ax-6)+' 133V'+atNum(artSize+8)+'L53 '+atNum(artSize+47)+'Z',dark,rim,1.2)
-  if(offset>13)path('M'+atNum(49+offset)+' '+atNum(center-88)+'l'+atNum(offset-10)+' 88 -'+atNum(offset-10)+' 88 -'+atNum(offset-10)+' -88Z',frame,rim,2)
-  g('</g>')
- }
- g('<g transform="translate(0 72) scale(1 '+atSc((artSize-4)/528)+') translate(0 -72)">'+AT_SIDES.replaceAll('#8a4224',mid)+'</g>')
+ rect(A.x,A.y,A.w,A.h,'none',rim,1.7)
+ // ornamenty Atelier zwężone do pasów między krawędzią ramki a ilustracją (18…40), wysokość ilustracji
+ const side=AT_SIDES.slice(3,AT_SIDES.indexOf('</g>')).replaceAll('#8a4224',mid),sx=atSc((A.x-18)/31),sy=atSc(A.h/514)
+ g('<g transform="translate(18 '+A.y+') scale('+sx+' '+sy+') translate(-18 -72)">'+side+'</g>')
+ g('<g transform="translate(612 '+A.y+') scale(-'+sx+' '+sy+') translate(-18 -72)">'+side+'</g>')
  rect(18,18,594,55,frame);path('M18 72H525L539 79H590L605 72H612','none',rim,2.4)
  const name=String(s.name||'').trim()||'Bez nazwy'
  const title=(str,y,z)=>{
@@ -127,12 +119,12 @@ export function atFrame(s){
  }
  const n=Math.min(13,Math.max(0,Math.round(s.level||0)))
  if(k.monster&&!k.link&&n){
-  const d=Math.min(33,(artSize-12)/n-3.8),space=d+3.8
-  const left=k.rank?ax+6:AT_W-ax-5-space*n
-  const start=k.rank?ax:Math.max(ax,left-34),end=k.rank?left+space*n+25:AT_W-ax
-  g('<g opacity=".42">');path('M'+atNum(start)+' 74H'+atNum(end)+'V'+atNum(83+d)+'H'+atNum(start+12)+'Z','#191121');g('</g>')
+  const d=Math.min(33,(A.w-12)/n-3.8),space=d+3.8
+  const left=k.rank?A.x+6:right-5-space*n
+  const start=k.rank?A.x:Math.max(A.x,left-34),end=k.rank?left+space*n+25:right
+  g('<g opacity=".42">');path('M'+atNum(start)+' '+atNum(A.y+6)+'H'+atNum(end)+'V'+atNum(A.y+15+d)+'H'+atNum(start+12)+'Z','#191121');g('</g>')
   for(let i=0;i<n;i++){
-   const x=left+d/2+i*space,y=79+d/2,v=[]
+   const x=left+d/2+i*space,y=A.y+11+d/2,v=[]
    circ(x,y,d/2+.5,k.rank?'#16121a':'#7f240e',rim,1.5)
    for(let j=0;j<10;j++){const a=Math.PI*j/5,r=d*(j%2?.21:.44);v.push(atNum(x+r*Math.sin(a))+' '+atNum(y-r*Math.cos(a)))}
    // gwiazdka poziomu: źródło wycina ją ze skanu karty; tutaj wektor w barwach gwiazdki z karty
@@ -141,27 +133,26 @@ export function atFrame(s){
  }
  if(!k.monster&&k.icon){
   const ico={quick:'M5-18L-12 2H-2L-6 18 12-4H3Z',equip:'M-4-15H4V-5H14V3H4V16H-4V3H-14V-5H-4Z',field:'M0-15L4-5 15 0 4 5 0 15-4 5-15 0-4-5Z',counter:'M-15-3L-2-15V-8Q18-8 12 14Q8 0-2 2V9Z',rite:'M-14 3Q-14 12 0 12Q14 12 14 3Q14-5 0-17Q-14-5-14 3Z'}[k.icon]
-  g('<g transform="translate('+atNum(Math.min(550,AT_W-ax-30))+' 104)">');circ(0,0,22,'#17151e',rim,2)
+  g('<g transform="translate('+atNum(right-36)+' '+atNum(A.y+36)+')">');circ(0,0,22,'#17151e',rim,2)
   if(ico)path(ico,'#fff3d3');else path('M0 0C-18-25-18 25 0 0C18-25 18 25 0 0','none','#fff3d3',4)
   g('</g>')
  }
- g('<g transform="translate(0 '+atNum(baseY-600)+')">'+AT_BOTTOM.replaceAll('#3f1e15',dark).replaceAll('#592616',mid)+'</g>')
  if(k.link){
   const on=new Set(s.arrows||[])
-  for(const [idx,x,y,angle] of [[7,ax+10,86,-45],[8,315,84,0],[9,620-ax,86,45],[4,ax,center,-90],[6,630-ax,center,90],[1,ax+10,baseY-21,-135],[2,315,baseY-22,180],[3,620-ax,baseY-21,135]]){
+  for(const [idx,x,y,angle] of [[7,A.x+10,A.y+18,-45],[8,315,A.y+16,0],[9,right-10,A.y+18,45],[4,A.x,center,-90],[6,right,center,90],[1,A.x+10,bottom-21,-135],[2,315,bottom-22,180],[3,right-10,bottom-21,135]]){
    g('<g transform="translate('+atNum(x)+' '+atNum(y)+') rotate('+angle+')">')
    path('M0-19L27 17H-27Z','#0c1421','#b2bfcc',2.4);path('M0-13L20 13H-20Z',on.has(idx)?'#ff301e':'#2d4258',on.has(idx)?'#ffbe61':'#506985',1.3)
    g('</g>')
   }
  }
+ // Pendulum: pole skal i efektu na dole ilustracji (ten sam prostokąt co u innych kart), skala niebieska z lewej, czerwona z prawej
  if(k.pend){
-  const y=boxY-s.ph
-  rect(23,y,584,s.ph,'#dcf7ee',rim,3)
+  rect(P.x,P.y,P.w,P.h,'#dcf7ee',rim,3)
   for(let i=0;i<2;i++){
-   const x=i?579:51,v=i?s.scale?.r:s.scale?.l
-   rect(x-25,y+2,50,s.ph-4,'#afe1d5','#678f8a')
-   g('<g transform="translate('+x+' '+atNum(y+s.ph/2-14)+')">');path('M0-15L16 9H-16Z',i?'#c22c34':'#185ebf','#fff',1.5);g('</g>')
-   text(x,y+s.ph/2+26,v==null?'?':String(v),28,'#162a29',43,'middle')
+   const x=i?P.x+P.w-26:P.x+26,v=i?s.scale?.r:s.scale?.l
+   rect(x-24,P.y+3,48,P.h-6,'#afe1d5','#678f8a')
+   g('<g transform="translate('+x+' '+atNum(P.y+P.h/2-14)+')">');path('M0-15L16 9H-16Z',i?'#c22c34':'#185ebf','#fff',1.5);g('</g>')
+   text(x,P.y+P.h/2+26,v==null?'?':String(v),28,'#162a29',43,'middle')
   }
  }
  rect(20,boxY-4,590,H-13-boxY,dark,rim,2)
