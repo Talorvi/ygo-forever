@@ -1,0 +1,34 @@
+{
+ "note": "Przykłady few-shot dla promptu PL: prawdziwe karty z bazy (spoza talii Toon), tłumaczenia zaproponowane przez asystenta, do przejrzenia przez użytkownika.",
+ "review": true,
+ "examples": [
+  {
+   "code": 97268402,
+   "name": "Effect Veiler",
+   "kind": "Szybki Efekt z kosztem i celem",
+   "input": {"text": "During your opponent's Main Phase (Quick Effect): You can send this card from your hand to the GY, then target 1 Effect Monster your opponent controls; negate the effects of that face-up monster your opponent controls, until the end of this turn."},
+   "output": {"text": "Podczas Fazy Głównej przeciwnika (Szybki Efekt): Możesz wysłać tę kartę ze swojej Ręki na Cmentarz, następnie wybrać jako cel 1 Potwora z Efektem, którego kontroluje przeciwnik; zaneguj efekty tego odkrytego potwora, którego kontroluje przeciwnik, do końca tej tury."}
+  },
+  {
+   "code": 50720316,
+   "name": "Elemental HERO Shadow Mist",
+   "kind": "Efekty wyzwalane „If …: You can …” i ograniczenie „You can only use 1 … effect per turn”",
+   "input": {"text": "If this card is Special Summoned: You can add 1 \"Change\" Quick-Play Spell Card from your Deck to your hand. If this card is sent to the GY: You can add 1 \"HERO\" monster from your Deck to your hand, except \"Elemental HERO Shadow Mist\". You can only use 1 \"Elemental HERO Shadow Mist\" effect per turn, and only once that turn."},
+   "output": {"text": "Jeśli ta karta zostanie Przyzwana Specjalnie: Możesz dodać 1 Zaklęcie Szybkie \"Change\" ze swojej Talii do swojej Ręki. Jeśli ta karta zostanie wysłana na Cmentarz: Możesz dodać 1 potwora \"HERO\" ze swojej Talii do swojej Ręki, z wyjątkiem \"Elemental HERO Shadow Mist\". Możesz użyć tylko 1 efektu \"Elemental HERO Shadow Mist\" na turę i tylko raz w tej turze."}
+  },
+  {
+   "code": 65681983,
+   "name": "Crossout Designator",
+   "kind": "Zaklęcie z kosztem przed średnikiem, „and if you do” i „You can only activate 1 … per turn”",
+   "input": {"text": "Declare 1 card name; banish 1 of that declared card from your Main Deck, and if you do, negate its effects, as well as the activated effects and effects on the field of cards with the same original name, until the end of this turn. You can only activate 1 \"Crossout Designator\" per turn."},
+   "output": {"text": "Zadeklaruj 1 nazwę karty; wygnaj 1 kartę o zadeklarowanej nazwie ze swojej Talii Głównej, a jeśli to zrobisz, zaneguj jej efekty, a także aktywowane efekty i efekty na Polu kart o tej samej oryginalnej nazwie, do końca tej tury. Możesz aktywować tylko 1 \"Crossout Designator\" na turę."}
+  },
+  {
+   "code": 16178681,
+   "name": "Odd-Eyes Pendulum Dragon",
+   "kind": "Pendulum: Efekt Pendulum i Efekt Potwora osobno",
+   "input": {"pendulum": "You can reduce the battle damage you take from an attack involving a Pendulum Monster you control to 0. During your End Phase: You can destroy this card, and if you do, add 1 Pendulum Monster with 1500 or less ATK from your Deck to your hand. You can only use each Pendulum Effect of \"Odd-Eyes Pendulum Dragon\" once per turn.", "text": "If this card battles an opponent's monster, any battle damage this card inflicts to your opponent is doubled."},
+   "output": {"pendulum": "Możesz zmniejszyć do 0 Obrażenia Bojowe, które otrzymujesz z ataku z udziałem kontrolowanego przez ciebie Potwora Pendulum. Podczas swojej Fazy Końcowej: Możesz zniszczyć tę kartę, a jeśli to zrobisz, dodaj 1 Potwora Pendulum z 1500 lub mniej ATK ze swojej Talii do swojej Ręki. Możesz użyć każdego Efektu Pendulum \"Odd-Eyes Pendulum Dragon\" tylko raz na turę.", "text": "Jeśli ta karta walczy z potworem przeciwnika, wszystkie Obrażenia Bojowe, które ta karta zadaje przeciwnikowi, są podwojone."}
+  }
+ ]
+}
