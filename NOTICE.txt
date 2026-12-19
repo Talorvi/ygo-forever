@@ -25,6 +25,13 @@ Forbidden & Limited list: 2026.10 TCG (data/lists/0TCG.lflist.conf)
 TCG release dates and English names for cards that the Project Ignis data still marks as OCG-only or pre-release:
 YGOPRODeck API https://db.ygoprodeck.com/api/v7/ database version 148.34 (2026-12-13 00:05:44), stored in data/tcg/released.json.
 
+Card frame of the new card look preview ("Nowy wygląd karty (podgląd)"): adapted to plain JavaScript in card-atelier.js from the
+"Atelier kart" source files supplied by the project owner on 2026-12-19; the card scans included in that archive are not used.
+Fonts embedded in studio.html, unmodified: DM Sans 4.004 Regular and Bold (Copyright 2014 The DM Sans Project Authors) and
+Liberation Serif Bold 2.1.5 (Digitized data copyright (c) 2010 Google Corporation, Copyright (c) 2012 Red Hat, Inc., Reserved Font
+Name Liberation), SIL Open Font License 1.1; attribute glyph outlines from Noto Serif CJK (Copyright 2010-2012 Google Corporation,
+SIL Open Font License 1.1). License texts: third-party/atelier/FONT-LICENSES.txt, also at the end of the licence text in studio.html.
+
 edo9300's YGOPro script engine
 ------------------------------
 

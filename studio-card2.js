@@ -1,19 +1,25 @@
-// Nowy wygląd karty (podgląd za przełącznikiem w panelu karty): karta w proporcjach 63 × 88 mm z paskiem nazwy, ilustracją, polem
-// tekstu (wariant A: każda część efektu w osobnej linii z paskiem i znacznikiem W/K/E, wariant B: tekst ciągły z kolorem i podkreśleniem)
-// i stopką ATK / DEF. Model z card-face.js; PSCT, tłumaczenie, legenda i obrazki te same co w obecnym panelu (studio-view.js,
-// studio-translate.js, studio-arena.js). Panel dostaje tylko kody kart jawnych, więc zakryta karta rywala nie trafia tu wcale.
+// Nowy wygląd karty (podgląd za przełącznikiem w panelu karty): ramka z modułu „Atelier kart” (card-atelier.js, SVG 63 × 88 mm) w warstwach:
+// tło ramki, ilustracja (HTML, te same obrazki co arena), ramka z paskiem nazwy, atrybutem, gwiazdkami, ornamentami i polem tekstu, a na
+// papierze pola tekst efektu z PSCT aplikacji (HTML: bloki, części W/K/E, cel, łączniki, plakietki limitów, legenda). Warianty pola tekstu:
+// A paski (każda część w osobnej linii ze znacznikiem W/K/E), B kolory PSCT (tekst ciągły, warunek i koszt kolorem jak w Atelier),
+// C jak druk (tekst jednolity, opcja „Kolory PSCT” wyłączona w Atelier). Model z card-face.js; PSCT, tłumaczenie, legenda i obrazki te same
+// co w obecnym panelu (studio-view.js, studio-translate.js, studio-arena.js). Panel dostaje tylko kody kart jawnych, więc zakryta karta
+// rywala nie trafia tu wcale.
 // ui-design: keep emoji-icon — znaki rodzajów efektów (↯ ⚡ ∞) są te same co w legendzie PSCT i zawsze mają słowo albo etykietę.
 // ui-design: keep middot-join — „·” i „•” to dotychczasowy ton aplikacji (jak w studio-view.js).
 let c2Pref=c2Prefs((()=>{try{return localStorage.getItem(C2_KEY)}catch{return null}})())
-let c2ScaleMap=null
+let c2ScaleMap=null,c2Uid=0
 const C2_MARK={condition:['W','Warunek'],cost:['K','Koszt'],effect:['E','Efekt']}
+const C2_VARIANTS=[['A','A · paski','Każda część efektu w osobnej linii z kolorowym paskiem i znacznikiem W/K/E'],
+ ['B','B · kolory PSCT','Tekst ciągły jak na karcie; warunek i koszt kolorem (jak opcja „Kolory PSCT” w Atelier) i rodzajem podkreślenia'],
+ ['C','C · jak druk','Tekst jednolity jak na wydrukowanej karcie; zostają numery efektów i plakietki limitów']]
 function c2Save(){try{localStorage.setItem(C2_KEY,c2PrefsText(c2Pref))}catch{toast('Ustawienie wyglądu karty tylko w tej sesji')}}
 // Skala Pendulum z bazy (zapis talii jej nie ma): kod → skala albo [lewa, prawa].
 function c2Scale(id){
  if(!c2ScaleMap){try{c2ScaleMap=JSON.parse(document.getElementById('scales')?.textContent||'{}')}catch{c2ScaleMap={}}}
  return c2ScaleMap[id]??null
 }
-// Przełącznik „Nowy wygląd karty (podgląd)” i wybór wariantu A/B; przerysowuje ten sam panel z tym samym stanem z silnika.
+// Przełącznik „Nowy wygląd karty (podgląd)” i wybór wariantu pola tekstu; przerysowuje ten sam panel z tym samym stanem z silnika.
 function card2Switch(parent,id,roomy,used){
  const note=statNote,live=statLive
  const again=focus=>{
@@ -29,8 +35,7 @@ function card2Switch(parent,id,roomy,used){
  if(!c2Pref.on)return
  const group=el(row,'div',null,'c2variant')
  group.setAttribute('role','group');group.setAttribute('aria-label','Wariant pola tekstu')
- for(const [v,label,tip] of [['A','A · paski','Każda część efektu w osobnej linii z kolorowym paskiem i znacznikiem W/K/E'],
-   ['B','B · kolor','Tekst ciągły jak na karcie; warunek i koszt wyróżnione kolorem i rodzajem podkreślenia']]){
+ for(const [v,label,tip] of C2_VARIANTS){
    const b=button(group,label,()=>{c2Pref={...c2Pref,variant:v};c2Save();again('.c2v[aria-pressed=true]')},'c2v')
    b.setAttribute('aria-pressed',String(c2Pref.variant===v));b.title=tip
  }
@@ -42,6 +47,7 @@ function card2Panel(parent,id,roomy,used){
  if(statNote)el(parent,'p',statNote,'statnote')
  const wrap=el(parent,'div',null,'trbox c2wrap')
  wrap.c2open=c2Pref.open
+ wrap.c2live=statLive
  wrap.trRender=()=>c2Draw(wrap,id,x,used)
  wrap.trRender()
  const side=el(parent,'div',null,'c2side')
@@ -71,13 +77,14 @@ function c2Draw(wrap,id,x,used){
  const after=el(wrap,'div',null,'c2after')
  if(f.hidden){el(after,'p','Brak opisu w bazie.','muted');return}
  if(!wrap.classList.contains('zoom')){
-   const zoom=button(after,'Powiększ kartę',()=>c2Zoom(id,x,used),'plain c2zoombtn')
+   const zoom=button(after,'Powiększ kartę',()=>c2Zoom(id,x,used,wrap.c2live),'plain c2zoombtn')
    zoom.title='Większa karta z całym tekstem'
  }
  const original=()=>c2Fill(view,x,used,null)
  if(!tr||!trPref.on){original();return}
  if(!trAsk([id],trAllowed()).length){el(after,'p','Tłumaczenie tej karty nie jest dostępne w tym widoku.','muted');original();return}
  view.text.replaceChildren();el(view.text,'p','Wczytywanie tłumaczenia…','muted')
+ c2Fit(view)
  const lang=trPref.lang
  trFetch(id,lang).then(item=>{
    if(!wrap.isConnected||lang!==trPref.lang)return
@@ -112,57 +119,47 @@ function c2Translated(wrap,view,x,used,item,after,lang){
  view.src.classList.toggle('official',!!item.official)
  flip('Pokaż oryginał')
 }
+// Karta: warstwy SVG z card-atelier.js (rysowane w c2Fit, bo zależą od wysokości tekstu) i HTML na nich.
 function c2Card(wrap,id,x,f){
- const card=el(wrap,'article',null,'c2 v-'+c2Pref.variant+(f.hidden?' back':' f-'+f.frame+(f.pend?' pend':''))+(wrap.c2open?' open':''))
+ const card=el(wrap,'article',null,'c2 v-'+c2Pref.variant+(f.hidden?' back':' c2at f-'+f.frame+(f.pend?' pend':''))+(wrap.c2open?' open':''))
  if(f.hidden){
    card.setAttribute('aria-label',f.label)
    el(el(card,'div',null,'c2-back'),'span',f.label)
    return {card}
  }
  card.setAttribute('aria-label','Karta '+f.name)
- const inner=el(card,'div',null,'c2-in')
- const head=el(inner,'div',null,'c2-head')
- const name=el(head,'h2',f.name,'c2-name')
- if(f.attr){
-   const a=el(head,'span',f.attr.glyph,'c2-attr a-'+f.attr.key.toLowerCase())
-   a.setAttribute('role','img');a.setAttribute('aria-label',(f.stat?'Atrybut ':'')+f.attr.label);a.title=a.getAttribute('aria-label')
- }
- if(f.stat){const s=el(head,'span',f.stat.text,'c2-lv k-'+f.stat.kind);s.setAttribute('aria-label',f.stat.label);s.title=f.stat.label}
- const pic=el(inner,'div',null,'c2-art')
+ const k=atKind(f,x.type||0)
+ const live=wrap.c2live?.st||null
+ const base=el(card,'div',null,'c2-l')
+ base.setAttribute('aria-hidden','true')
+ const pic=el(card,'div',null,'c2-art')
  el(pic,'em',initials(id),'c2-mark').setAttribute('aria-hidden','true')
  arenaImage(pic,id,x)
- const type=el(inner,'p',null,'c2-type')
- el(type,'span',(f.stat&&f.attr?f.attr.label+' · ':'')+f.type,'c2-chip')
+ const top=el(card,'div',null,'c2-l top')
+ top.setAttribute('aria-hidden','true')
+ // Nazwa, typ i statystyki są w rysunku SVG (aria-hidden); czytnik ekranu dostaje je jako tekst.
+ const name=el(card,'h2',f.name,'sr')
+ const stats=f.foot?[f.foot.link!=null?'LINK-'+f.foot.link:null,...[['ATK',f.foot.atk,live?.atk],['DEF',f.foot.def,live?.def]].filter(s=>s[1]!=null).map(([k2,v,now])=>
+   now&&now[0]!=null&&now[1]!=null&&now[0]!==now[1]?k2+' '+now[0]+' (oryginalnie '+now[1]+')':k2+' '+v)].filter(Boolean):[]
+ el(card,'p',[f.attr?.label,f.stat&&!f.foot?.link?f.stat.label:null,f.type,f.scale?'Skala '+f.scale.l+' / '+f.scale.r:null,...stats].filter(Boolean).join(' · '),'sr')
+ // stan z silnika na ilustracji: NEG, liczniki, materiały, wyposażenie, zmieniony poziom (te same części co pasek nad kartą na planszy)
+ if(wrap.c2live?.st){
+   const parts=boardStatParts(wrap.c2live.st,wrap.c2live.pos,nm).filter(p=>p.cls.startsWith('mk')||p.cls==='lv'&&p.dir!=null)
+   if(parts.length){
+     const row=el(card,'div',null,'c2-live')
+     for(const p of parts){const s=el(row,'span',p.t,'c2-lv2'+(p.cls.includes('neg')?' neg':'')+(p.dir>0?' up':p.dir<0?' down':''));s.title=p.tip}
+   }
+ }
+ const meta=el(card,'div',null,'c2-meta')
  let pend=null
  if(f.pend){
-   const box=el(inner,'div',null,'c2-pend')
-   const scale=(side,n,word)=>{const s=el(box,'b',null,'c2-scale '+side);el(s,'small',word);s.append(n==null?'?':String(n));s.title='Skala Pendulum '+(side==='l'?'lewa':'prawa')+' '+(n??'?')}
-   scale('l',f.scale?.l,'◂')
+   const box=el(card,'div',null,'c2-px')
    pend=el(box,'div',null,'c2-ptext')
    pend.setAttribute('aria-label','Efekt Pendulum')
-   scale('r',f.scale?.r,'▸')
  }
- const text=el(inner,'div',null,'c2-text')
- const src=el(inner,'p',null,'c2-src')
- if(f.foot){
-   const foot=el(inner,'div',null,'c2-foot')
-   if(f.foot.arrows){
-     const grid=el(foot,'span',null,'c2-arrows')
-     const on=f.foot.arrows.filter(a=>a.on)
-     grid.setAttribute('role','img');grid.setAttribute('aria-label','Strzałki Link: '+(on.map(a=>a.where).join(', ')||'brak'))
-     for(const a of f.foot.arrows)el(grid,'i',a.glyph,a.on?'on':'')
-     el(foot,'b','LINK-'+f.foot.link,'c2-link')
-   }
-   const st=statLive?.st
-   for(const [k,v,now] of [['ATK',f.foot.atk,st?.atk],['DEF',f.foot.def,st?.def]]){
-     if(v==null)continue
-     const s=el(foot,'span',null,'c2-st')
-     el(s,'small',k)
-     const changed=now&&now[0]!=null&&now[1]!=null&&now[0]!==now[1]
-     const b=el(s,'b',changed?(now[0]>now[1]?'▲':'▼')+now[0]:v,changed?now[0]>now[1]?'up':'down':'')
-     if(changed){el(s,'s',String(now[1]));b.title=k+' na polu '+now[0]+', oryginalnie '+now[1]}
-   }
- }
+ const box=el(card,'div',null,'c2-tx')
+ const text=el(box,'div',null,'c2-text')
+ const src=el(wrap,'p',null,'c2-src')
  const more=button(wrap,wrap.c2open?'Zwiń tekst':'Pokaż całość',()=>{
    wrap.c2open=!wrap.c2open
    if(!wrap.classList.contains('zoom')){c2Pref={...c2Pref,open:wrap.c2open};c2Save()}
@@ -174,7 +171,7 @@ function c2Card(wrap,id,x,f){
  },'c2more')
  more.setAttribute('aria-expanded',String(!!wrap.c2open))
  more.hidden=!wrap.c2open
- const view={card,name,text,pend,src,more,type}
+ const view={card,name,text,pend,src,more,type:meta,base,top,f,k,live,uid:'c2a'+(++c2Uid)}
  card.c2View=view
  c2Watch?.observe(card)
  return view
@@ -209,7 +206,6 @@ function c2Fill(view,x,used,data){
      }
    }
  }
- if(view.pend&&!view.pend.childNodes.length)view.pend.parentNode.hidden=true
  c2Fit(view)
 }
 function c2Item(host,item,used){
@@ -224,7 +220,7 @@ function c2Item(host,item,used){
      el(k,'span',kind[0],'c2-kg').setAttribute('aria-hidden','true')
      const w=el(k,'span',kind[1],'c2-kw')
      k.title=kind[1]
-     if(c2Pref.variant==='B')w.className='c2-kw sr'
+     if(c2Pref.variant!=='A')w.className='c2-kw sr'
    }
    if(item.limit)el(parent,'span',item.limit.count+'× '+item.limit.per,'c2-blim'+(item.limit.hard?' hard':'')).title=(item.limit.hard?'Twarde':'Miękkie')+' raz na turę'
    if(item.id===used)el(parent,'span','UŻYTY W TYM KROKU','psct-used')
@@ -257,32 +253,35 @@ function c2Segs(host,segs){
    for(const r of s.runs){if(!r.k)h.append(r.t);else el(h,r.k==='num'?'b':'span',r.t,r.k==='num'?'c2-num':'c2-q')}
  }
 }
-// Dopasowanie: najpierw mniejsza ilustracja, potem mniejszy tekst (do 15 px); gdy dalej się nie mieści, pole jest przycięte
-// i pojawia się „Pokaż całość” (karta rośnie w dół). Przewijanie w środku karty na telefonie łapie przewijanie strony, więc go nie ma.
+// Dopasowanie: wysokość tekstu przy kolejnych rozmiarach (AT_FS, najmniej 15 px) wyznacza ilustrację i pole tekstu jak w Atelier
+// (atPlace); gdy ilustracja byłaby mniejsza niż AT_MIN_ART, pole jest przycięte i pojawia się „Pokaż całość” (karta rośnie w dół).
+// Przewijanie w środku karty na telefonie łapie przewijanie strony, więc go nie ma. Ramka SVG jest rysowana po wyliczeniu geometrii.
 function c2Fit(view){
- const {card,name}=view
- if(!card?.isConnected)return
- const one=n=>{const lh=parseFloat(getComputedStyle(n).lineHeight)||n.clientHeight;return n.scrollHeight<=lh*1.5}
- const two=n=>{const lh=parseFloat(getComputedStyle(n).lineHeight)||n.clientHeight;return n.scrollHeight<=lh*2.5}
- let done=false
- for(const fs of C2_NAME_FS.slice(0,3)){name.style.fontSize=fs+'px';if(one(name)){done=true;break}}
- if(!done)for(const fs of C2_NAME_FS){name.style.fontSize=fs+'px';if(two(name))break}
- const boxes=[view.text,view.pend].filter(b=>b&&!b.parentNode.hidden)
- const over=()=>boxes.some(b=>b.scrollHeight>b.clientHeight+1)
- if(card.classList.contains('open')){
-   card.style.setProperty('--art',C2_STEPS[0].art);card.style.setProperty('--fs',C2_STEPS[0].fs+'px')
-   card.classList.remove('clip');view.more.hidden=false
-   return
+ const {card,text,pend,k}=view
+ if(!card?.isConnected||!text||!k)return
+ const width=card.getBoundingClientRect().width
+ if(!width)return
+ const u=width/AT_W
+ const fsAt=fs=>{card.style.setProperty('--fs',fs+'px');return {text:text.offsetHeight/u,ptext:pend?pend.offsetHeight/u:0}}
+ const metaW=view.type.childNodes.length?view.type.offsetWidth/u+10:0
+ const open=card.classList.contains('open')
+ let place=null
+ if(open){const m=fsAt(AT_OPEN.fs);place=atPlace({monster:k.monster,pend:k.pend,...m,art:k.pend?AT_OPEN.pendArt:AT_OPEN.art,grow:true})}
+ else{
+   for(const fs of AT_FS){const p=atPlace({monster:k.monster,pend:k.pend,...fsAt(fs)});if(p.fit){place=p;break}}
+   if(!place){const m=fsAt(AT_CLIP.fs);place=atPlace({monster:k.monster,pend:k.pend,text:m.text,ptext:Math.min(m.ptext,AT_CLIP.ph),art:k.pend?AT_CLIP.pendArt:AT_CLIP.art})}
  }
- card.classList.remove('clip')
- let fit=false
- for(const s of C2_STEPS){
-   card.style.setProperty('--art',s.art);card.style.setProperty('--fs',s.fs+'px')
-   if(!over()){fit=true;break}
- }
- if(!fit){card.style.setProperty('--art',C2_CLIP.art);card.style.setProperty('--fs',C2_CLIP.fs+'px')}
- card.classList.toggle('clip',!fit)
- view.more.hidden=fit
+ const set=(n,v)=>card.style.setProperty(n,String(Math.round(v*100)/100))
+ set('--H',place.H);set('--ax',(AT_W-place.art)/2);set('--as',place.art);set('--by',place.boxY);set('--ph',place.ph);set('--tb',place.H-place.foot-4)
+ const f=view.f
+ const svg=atFrame({uid:view.uid,k,name:f.name,attr:f.attr?.key,attrLabel:f.attr?.key,level:f.stat?.n,arrows:(f.foot?.arrows||[]).filter(a=>a.on).map(a=>AT_NUMPAD[a.bit]),
+   scale:f.scale,atk:f.foot?.atk,def:f.foot?.def,link:f.foot?.link,category:f.type,metaW,live:view.live,...place})
+ view.base.innerHTML=svg.base
+ view.top.innerHTML=svg.top
+ card.classList.toggle('clip',!open&&!place.fit)
+ view.more.hidden=!open&&place.fit
+ // fonty z danych strony wczytują się asynchronicznie; po wczytaniu wysokość tekstu może się zmienić
+ if(document.fonts&&document.fonts.status!=='loaded'&&!view.fontWait){view.fontWait=true;document.fonts.ready.then(()=>c2Fit(view))}
 }
 // Szerokość panelu zmienia się (obrót telefonu, okno): dopasowanie od nowa tylko przy zmianie szerokości karty.
 const c2Watch=typeof ResizeObserver==='function'?new ResizeObserver(list=>{
@@ -293,8 +292,8 @@ const c2Watch=typeof ResizeObserver==='function'?new ResizeObserver(list=>{
    if(w&&w!==card.c2Width){card.c2Width=w;c2Fit(card.c2View)}
  }
 }):null
-// Powiększenie (komputer): ta sama karta szerzej, z całym tekstem.
-function c2Zoom(id,x,used){
+// Powiększenie (komputer): ta sama karta szerzej, z całym tekstem i tym samym stanem z silnika.
+function c2Zoom(id,x,used,live){
  const d=el(document.body,'dialog',null,'c2zoom')
  d.setAttribute('aria-label','Karta '+(x?.name||id))
  const top=el(d,'div',null,'row')
@@ -302,6 +301,7 @@ function c2Zoom(id,x,used){
  button(top,'Zamknij ✕',()=>d.close(),'plain')
  const wrap=el(d,'div',null,'trbox c2wrap zoom')
  wrap.c2open=true
+ wrap.c2live=live
  wrap.trRender=()=>c2Draw(wrap,id,x,used)
  d.onclose=()=>d.remove()
  d.onclick=e=>{if(e.target===d)d.close()}

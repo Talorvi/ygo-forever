@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 import {card,parse} from './cards.js'
 import {parsePsct} from './psct.js'
 import {createTraining} from './simulator.js'
-import {c2Prefs,c2PrefsText,c2Face,c2Text,c2Limit,c2Runs,C2_STEPS,C2_CLIP,C2_MIN_FS,C2_KEY} from './card-face.js'
+import {c2Prefs,c2PrefsText,c2Face,c2Text,c2Limit,c2Runs,C2_KEY} from './card-face.js'
+import {AT_FS,AT_MIN_FS,AT_CLIP,AT_OPEN} from './card-atelier.js'
 
 const page=id=>{const c=card(id);return {...c,race:Number(c.race)}}
 const face=id=>{const c=card(id);return c2Face(page(id),{scale:[c.lscale,c.rscale],markers:c.link_marker})}
@@ -20,15 +21,17 @@ function words(t){
 }
 const source=text=>text.split(/\r?\n/).filter(l=>!/^\s*\[.*\]\s*$/.test(l)&&!/^-{5,}$/.test(l.trim())).join(' ').replace(/[●•]/g,' ').split(/\s+/).filter(Boolean).sort()
 
-test('Nowy wygląd karty: przełącznik domyślnie wyłączony, wariant A, zapis z wariantem i „Pokaż całość”',()=>{
+test('Nowy wygląd karty: przełącznik domyślnie wyłączony, wariant A, zapis z wariantem (A / B / C) i „Pokaż całość”',()=>{
  assert.equal(C2_KEY,'tcg15.card2')
  assert.deepEqual(c2Prefs(null),{on:false,variant:'A',open:false})
  assert.deepEqual(c2Prefs('{zły json'),{on:false,variant:'A',open:false})
- assert.deepEqual(c2Prefs('{"on":"tak","variant":"C","open":1}'),{on:false,variant:'A',open:false})
+ assert.deepEqual(c2Prefs('{"on":"tak","variant":"Z","open":1}'),{on:false,variant:'A',open:false})
  assert.deepEqual(c2Prefs(c2PrefsText({on:true,variant:'B',open:true})),{on:true,variant:'B',open:true})
- // dopasowanie tekstu nigdy poniżej 15 px; przycięty tekst ma wygodniejszy rozmiar
- assert.ok(C2_STEPS.every(s=>s.fs>=C2_MIN_FS)&&C2_MIN_FS>=15&&C2_CLIP.fs>=C2_MIN_FS)
- assert.ok(C2_STEPS.every((s,i)=>!i||s.art<=C2_STEPS[i-1].art&&s.fs<=C2_STEPS[i-1].fs))
+ assert.deepEqual(c2Prefs(c2PrefsText({on:true,variant:'C'})),{on:true,variant:'C',open:false})
+ assert.deepEqual(c2Prefs('{"on":true,"variant":"D"}'),{on:true,variant:'A',open:false})
+ // dopasowanie tekstu (ramka Atelier) nigdy poniżej 15 px; przycięty i rozwinięty tekst ma wygodniejszy rozmiar
+ assert.ok(AT_FS.every(fs=>fs>=AT_MIN_FS)&&AT_MIN_FS>=15&&AT_CLIP.fs>=AT_MIN_FS&&AT_OPEN.fs>=AT_MIN_FS)
+ assert.ok(AT_FS.every((fs,i)=>!i||fs<=AT_FS[i-1]))
 })
 
 test('Nowy wygląd karty: potwór z efektem (Mementotlan Tatsunootoshigo) — ramka, atrybut, ★5, typ, ATK / DEF, numerowane efekty i limit w stopce',()=>{

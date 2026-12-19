@@ -3,14 +3,16 @@
 // ui-design: keep middot-join, emoji-icon — „·” to ton aplikacji, a znaki rodzajów efektów są te same co w legendzie PSCT.
 import {ED_ATTRIBUTES,ED_RACES} from './deck-editor.js'
 export const C2_KEY='tcg15.card2'
-// Przełącznik „Nowy wygląd karty (podgląd)”: domyślnie wyłączony; wariant pola tekstu A (paski i znaczniki W/K/E) albo B (kolor i podkreślenie);
+// Przełącznik „Nowy wygląd karty (podgląd)”: domyślnie wyłączony; wariant pola tekstu A (paski i znaczniki W/K/E), B (kolory PSCT
+// i podkreślenie, jak opcja „Kolory PSCT” w Atelier) albo C (tekst jednolity jak na druku);
 // open: ostatni wybór „Pokaż całość” / „Zwiń tekst” (kolejne karty otwierają się tak samo).
 export function c2Prefs(raw){
  let p={}
  try{p=JSON.parse(raw||'{}')||{}}catch{}
- return {on:p.on===true,variant:p.variant==='B'?'B':'A',open:p.open===true}
+ return {on:p.on===true,variant:c2Variant(p.variant),open:p.open===true}
 }
-export const c2PrefsText=p=>JSON.stringify({on:p.on===true,variant:p.variant==='B'?'B':'A',open:p.open===true})
+const c2Variant=v=>v==='B'||v==='C'?v:'A'
+export const c2PrefsText=p=>JSON.stringify({on:p.on===true,variant:c2Variant(p.variant),open:p.open===true})
 const C2T={SPELL:2,TRAP:4,NORMAL:0x10,EFFECT:0x20,FUSION:0x40,RITUAL:0x80,SPIRIT:0x200,UNION:0x400,GEMINI:0x800,TUNER:0x1000,SYNCHRO:0x2000,TOKEN:0x4000,
  QUICK:0x10000,CONT:0x20000,EQUIP:0x40000,FIELD:0x80000,COUNTER:0x100000,FLIP:0x200000,TOON:0x400000,XYZ:0x800000,PEND:0x1000000,LINK:0x4000000}
 // Kolor ramki jak na prawdziwej karcie (akcent ramki i paska nazwy, nigdy tło pod tekstem).
@@ -167,11 +169,4 @@ export function c2Text(r,type=0,off=new Set()){
  }
  return {sections:sections.filter(s=>s.items.length||s.limits.length),speed:r?.speed||null,legacy:!!r?.legacy}
 }
-// Dopasowanie pola tekstu: kolejne kroki (wysokość ilustracji w % wysokości karty, rozmiar tekstu w px); najmniejszy tekst to 15 px.
-// Gdy nawet ostatni krok się nie mieści, pole zostaje przycięte z przyciskiem „Pokaż całość” (karta rośnie w dół, bez przewijania w środku).
-export const C2_STEPS=[{art:44,fs:17},{art:38,fs:17},{art:38,fs:16},{art:32,fs:16},{art:28,fs:15.5},{art:24,fs:15}]
-export const C2_MIN_FS=15
-// Tekst i tak przycięty: wygodniejszy rozmiar i większa ilustracja, resztę pokazuje „Pokaż całość”.
-export const C2_CLIP={art:34,fs:16}
-// Rozmiar nazwy: od największego, aż zmieści się w dwóch liniach.
-export const C2_NAME_FS=[21,19,17.5,16,15,14,13]
+// Dopasowanie pola tekstu i ramka: card-atelier.js (atPlace, atFrame).
