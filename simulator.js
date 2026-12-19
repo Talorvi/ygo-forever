@@ -1,6 +1,6 @@
 import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} from 'ocgcore-wasm'
 import {duelSteps,run,twin} from './engine.js'
-import {choices,searchChoices,equal,optionAtEnd,placeAbout,choicesCut} from './decisions.js'
+import {choices,searchChoices,equal,optionAtEnd,placeAbout,choicesCut,cardSetAnswer} from './decisions.js'
 import {pickSpec} from './card-pick.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
 import {scoutModel,blockPick,blindPick,starterPick,replyPick,handPeek,revealsHand,declaresName} from './scout.js'
@@ -1962,7 +1962,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   // Właściciel karty z bieżącego stanu silnika; zakryta karta AI bez zapytania (gracz widzi tylko jej położenie).
   const ownerOf=c=>c.controller===0&&concealed(c)||!last?.query?undefined:sideOwners(last.query)(c)
   const chain=[],track=stepTracker(0,ownerOf),mine=stepTracker(1,ownerOf),motion=motionRecorder(M),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
-  let ended=false,waiting=null,asked=null,serial=0,phase=null,started=false,resume=null,issue=null,last=null,final=null
+  let ended=false,waiting=null,asked=null,wrapAsked=null,serial=0,phase=null,started=false,resume=null,issue=null,last=null,final=null
   let fault=null,turn=0,active=null,winner=null,built=null,gave=false,played=false,recap=0,solving=0
   // Karty AI, które gracz widział w tej grze przy aktywacji (kod → ile razy): skróty przy deklaracji nazwy.
   const aiShown=new Map()
@@ -2178,7 +2178,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     const shown=[M.SELECT_OPTION,M.SELECT_YESNO,M.SELECT_EFFECTYN].includes(m.type)?seenBy(m):null
     // Wybór kilku kart przez zaznaczanie (card-pick.js): zakryta karta AI tylko ze stroną i strefą; zatwierdzony zestaw to jedna z tych opcji.
     const multi=pickSpec(M[m.type],m,1,x=>x.controller===0&&concealed(x),owners,choicesCut({...m,player:0},legal))
-    waiting=legal.map(c=>{
+    const wrap=c=>{
       const cards=picked(m,c.response),hidden=cards.some(x=>x.controller===0&&concealed(x))
       const sides=sided?cards.map(x=>sideCard(x,1,x.controller===0&&concealed(x)?undefined:owners(x))):[]
       const extra=sideSuffix(sides,cards.map(x=>x.controller===0&&concealed(x)?'zakryta karta':name(x.code)))
@@ -2193,8 +2193,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
         codes:hidden?[]:cards.map(x=>x.code),...(!hidden&&cards[0]?{code:cards[0].code}:{}),...(at?{at}:{}),...sideFields(sides),
         ...(paths?.size?{paths,targets:[...paths.keys()]}:{}),
         ...(m.type===M.SELECT_CHAIN&&cards[0]?{effect:String(cards[0].description)}:{})}
-    })
-    asked=m
+    }
+    waiting=legal.map(wrap)
+    asked=m;wrapAsked=multi?wrap:null
     return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
       options:waiting.map(({response,raw,hidden,paths,...o})=>o),...(multi?{multi}:{})}
   }
@@ -2216,7 +2217,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       const c=declareStep(m,id)
       return {id:++serial,response:c.response,raw:c.label,hidden:false,pass:false,note:mine.preview({...m,player:0},c),label:c.label,codes:[id],code:id}
     })
-    asked=m
+    asked=m;wrapAsked=null
     return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
       options:waiting.map(({response,raw,hidden,...o})=>o),declare:{opcodes:m.opcodes.map(String)}}
   }
@@ -2226,6 +2227,30 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     const problem=brain.open(value,!swap)
     if(problem)return finish(problem,value)
     other?.open(flipView(value),swap)
+  }
+  // Czy silnik przyjmie odpowiedź na bieżące pytanie: próba na kopii pojedynku. Odrzucenie (RETRY) albo błąd kopii nie dotyka gry.
+  function accepts(response){
+    let copy
+    try{
+      copy=fork()
+      if(copy.value?.msg?.type!==asked.type)return false
+      copy.next(response)
+      return true
+    }catch{return false}finally{copy?.close()}
+  }
+  function reply(option,single,aim){
+    waiting=null
+    const top=chain.at(-1),m=asked
+    if(m.type===M.SELECT_CHAIN&&!option.pass&&active===0){
+      const at=brain.cursor()
+      stops.push({turn,code:option.code,against:top?.player===0?top.code:null,step:log.length,line:at.line,executed:at.executed})
+    }
+    const n=mine.decide({...m,player:0},{label:option.raw,response:option.response})
+    if(!option.pass&&!QUIET.test(option.raw)){
+      log.push({label:option.label,note:option.hidden||option.note===null?null:n,cards:[],meta:{rival:true,codes:option.codes,phase,turn}})
+      motion.mark(log.length-1)
+    }
+    return advance(option.response,single,aim)
   }
   function advance(response,single,aim=null){
     let paused=false
@@ -2314,18 +2339,20 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       if(!option)throw Error('invalid-answer')
       if(target!==undefined&&!option.paths?.has(target))throw Error('Nie można zaatakować tego celu.')
       const aim=target===undefined?null:{target,steps:[...option.paths.get(target)]}
-      waiting=null
-      const top=chain.at(-1),m=asked
-      if(m.type===M.SELECT_CHAIN&&!option.pass&&active===0){
-        const at=brain.cursor()
-        stops.push({turn,code:option.code,against:top?.player===0?top.code:null,step:log.length,line:at.line,executed:at.executed})
-      }
-      const n=mine.decide({...m,player:0},{label:option.raw,response:option.response})
-      if(!option.pass&&!QUIET.test(option.raw)){
-        log.push({label:option.label,note:option.hidden||option.note===null?null:n,cards:[],meta:{rival:true,codes:option.codes,phase,turn}})
-        motion.mark(log.length-1)
-      }
-      return advance(option.response,single,aim)
+      return reply(option,single,aim)
+    },
+    // Zestaw kart zaznaczony przez gracza (indeksy kart pytania), także spoza listy opcji przy uciętej liście (choicesCut).
+    // Zestaw z listy idzie jako ta opcja; inny dostaje odpowiedź z indeksów, którą silnik najpierw sprawdza na kopii pojedynku.
+    // Odrzucony: błąd z komunikatem, a pytanie czeka dalej (gracz wybiera ponownie).
+    answerSet(indicies,single=false){
+      const m=asked,step=waiting&&wrapAsked&&m?cardSetAnswer({...m,player:0},indicies):null
+      if(!step)throw Error('Nieprawidłowy wybór kart. Zaznacz karty ponownie.')
+      const sig=step.response.indicies.join(','),listed=waiting.find(o=>o.set&&o.set.join(',')===sig)
+      if(listed)return reply(listed,single,null)
+      if(!accepts(step.response))throw Error('Silnik nie przyjął tego zestawu kart. Zaznacz inny zestaw i zatwierdź ponownie.')
+      const option=wrapAsked(step)
+      waiting.push(option)
+      return reply(option,single,null)
     },
     // Nazwa wybrana przez gracza w wyszukiwarce; silnik dostaje ją tylko wtedy, gdy przechodzi przez jego filtr.
     declare(code,single=false){

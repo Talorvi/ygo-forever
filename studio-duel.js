@@ -78,7 +78,7 @@ function duelDialog(work,g,options,answer,drop=null){
  const choices=options.filter(o=>!o.pass)
  // Wybór kilku kart: zaznaczanie z licznikiem zamiast listy gotowych zestawów; „Zatwierdź” wysyła jedną z tych samych opcji.
  if(s.multi&&!drop&&options===s.options){
-   pickBox(dialog,s,s.multi,options,{confirm:o=>choose(o)})
+   pickBox(dialog,s,s.multi,options,{confirm:(o,set)=>choose(o||{set}),free:pickFree(s.multi),freeText:TRAIN_FREE})
    const foot=el(dialog,'div',null,'decisionfoot')
    el(foot,'small','Esc · wróć do planszy bez wybierania')
    dialog.showModal()

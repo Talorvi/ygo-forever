@@ -299,10 +299,10 @@ function sideList(parent,list,render){
 // Wybór kilku kart (card-pick.js): klik zaznacza albo odznacza kartę, licznik mówi, ile wybrano (przy sumie także sumę),
 // a „Zatwierdź” działa tylko przy zestawie, który jest opcją silnika. Zatwierdzenie wysyła tę opcję (ten sam indeks / id co dotąd).
 // key: obiekt pytania (zaznaczenie przetrwa przerysowanie i jest wspólne dla panelu i okna); confirm(option,set); free(set): zestaw
-// spoza listy, który strona zapisze inaczej; change(has): po każdej zmianie (ramki kart na planszy). Zwraca toggle(i) i has(i).
+// spoza listy, który strona zapisze inaczej (freeText: co się wtedy stanie); change(has): po każdej zmianie (ramki kart na planszy). Zwraca toggle(i) i has(i).
 const pickChosen=new WeakMap(),pickViews=new WeakMap()
 const PICK_HINT={card:'Kliknij karty, aby je zaznaczyć lub odznaczyć, potem zatwierdź wybór.',tribute:'Zaznacz potwory do poświęcenia, potem zatwierdź.',sum:'Zaznacz karty, których wartości dają wymaganą sumę, potem zatwierdź.'}
-function pickBox(parent,key,spec,options,{confirm,free,change}={}){
+function pickBox(parent,key,spec,options,{confirm,free,freeText,change}={}){
  if(!pickChosen.has(key)){pickChosen.set(key,new Set());pickViews.set(key,new Set())}
  const chosen=pickChosen.get(key),views=pickViews.get(key)
  const box=el(parent,'div',null,'cardpick')
@@ -330,7 +330,7 @@ function pickBox(parent,key,spec,options,{confirm,free,change}={}){
  const sync=()=>{
    const r=check()
    count.textContent=r.text
-   why.textContent=r.ok?(r.option?'Odpowiedź dla silnika • '+r.option.label+(r.same?' (ta sama karta z tej samej strefy co zaznaczona)':''):'Zestawu nie ma wśród 48 gotowych opcji: zapisze się jako wybór tych kart.'):r.why
+   why.textContent=r.ok?(r.option?'Odpowiedź dla silnika • '+r.option.label+(r.same?' (ta sama karta z tej samej strefy co zaznaczona)':''):freeText||'Zestawu nie ma wśród 48 gotowych opcji: zapisze się jako wybór tych kart.'):r.why
    why.classList.toggle('err',!r.ok&&r.n>0)
    ok.disabled=!r.ok;clear.disabled=!r.n
    for(const [i,b] of buttons){b.setAttribute('aria-pressed',String(chosen.has(i)));b.classList.toggle('picked',chosen.has(i))}

@@ -18,6 +18,7 @@ import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,battlePlan,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,looseKey} from './sim-ai.js'
 import {card} from './cards.js'
 import {boardEffects} from './board-effects.js'
+import {pickFree,pickCheck} from './card-pick.js'
 
 const ai=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),player=parse(readFileSync('toon.ydk','utf8'))
 const opening=[87209160],ash=14558127
@@ -1355,5 +1356,36 @@ test('Podgląd stosu: Evil Box wskazuje karty z cmentarzy obu stron przyciskiem 
     game.answer(id(KITT,false))
     assert.ok(game.log().some(e=>e.rival&&e.label==='Wybierz · Tri-Brigade Kitt · z cmentarza rywala'))
     assert.equal(game.fault(),null)
+  }finally{game.close()}
+})
+test('Trening z AI: zestaw kart spoza 48 gotowych opcji (Pot of Prosperity, 6 z 15) trafia do silnika, a odrzucony daje komunikat bez przerwania gry',()=>{
+  const POT=84211599
+  const game=createTraining({ai:player,player,seed:7,library:[],turns:1,first:'player',placed:[{code:POT,player:1,location:2,sequence:0,position:1}],untimed:true})
+  try{
+    game.begin()
+    let state=game.step()
+    for(let n=0;n<6&&!state.multi;n++)state=game.answer((state.options.find(o=>o.label==='Aktywuj · Pot of Prosperity')||state.options.find(o=>o.label==='Liczba · 6')||state.options[0]).id)
+    const spec=state.multi,set=[9,10,11,12,13,14]
+    assert.equal(state.prompt,'SELECT_CARD')
+    assert.deepEqual([spec.min,spec.max,spec.cut,spec.cards.length,state.options.length],[6,6,true,15,48])
+    assert.ok(!state.options.some(o=>o.set.join()===set.join()))
+    // Strona: zestaw spoza listy da się zatwierdzić (pickFree), za mało kart nie; bez pickFree jak dotąd zablokowany.
+    const free=pickFree(spec)
+    assert.deepEqual([pickCheck(spec,state.options,set,free).ok,pickCheck(spec,state.options,set,free).option],[true,null])
+    assert.equal(pickCheck(spec,state.options,set.slice(1),free).ok,false)
+    assert.equal(pickCheck(spec,state.options,set,null).ok,false)
+    // 5 kart: silnik odrzuca odpowiedź na kopii pojedynku; zły zapis indeksów odrzuca worker. Pytanie czeka dalej, przebieg bez zmian.
+    const before=game.log().length,extra=game.view().you.x.length
+    assert.throws(()=>game.answerSet(set.slice(1)),/Silnik nie przyjął tego zestawu kart/)
+    assert.throws(()=>game.answerSet([9,9,10,11,12,13]),/Nieprawidłowy wybór kart/)
+    assert.throws(()=>game.answerSet([9,10,11,12,13,15]),/Nieprawidłowy wybór kart/)
+    assert.equal(game.log().length,before)
+    assert.equal(game.view().you.x.length,extra)
+    state=game.answerSet(set)
+    assert.ok(game.log().some(e=>e.rival&&e.label==='Wybierz · '+set.map(i=>card(spec.cards[i].code).name).join(' + ')))
+    assert.equal(game.view().you.x.length,extra-6)
+    assert.equal(game.fault(),null)
+    assert.equal(state.status,'reaction')
+    assert.throws(()=>game.answerSet(set),/Nieprawidłowy wybór kart/)
   }finally{game.close()}
 })

@@ -28,6 +28,25 @@ export function pickSpec(type,m,me,hide,owners,cut){
  if(kind==='sum')return {kind,min:m.select_max?0:m.min,max:m.select_max?cards.length:m.max,amount:m.amount,atLeast:!!m.select_max,cut:!!cut,cards,must}
  return {kind,min:m.min,max:m.max,cut:!!cut,cards}
 }
+// Trening z AI przy uciętej liście (spec.cut): czy zestaw spoza listy spełnia warunki pytania (liczba kart, daniny, suma).
+// Silnik i tak sprawdza go przed wysłaniem; przy zakrytej karcie rywala (bez wartości) decyduje tylko silnik. null bez uciętej listy.
+export function pickFree(spec){
+ if(!spec?.cut)return null
+ return set=>{
+   if(set.length<spec.min||set.length>spec.max)return false
+   if(spec.kind==='card')return true
+   const vals=[...(spec.must||[]),...set.map(i=>spec.cards[i]?.value)]
+   if(!vals.every(Boolean))return true
+   if(spec.kind==='tribute')return vals.reduce((s,v)=>s+v[0],0)>=spec.amount
+   if(spec.atLeast){
+     const low=vals.map(v=>Math.min(...v))
+     return vals.reduce((s,v)=>s+Math.max(...v),0)>=spec.amount&&low.reduce((s,x)=>s+x,0)-Math.min(...low)<spec.amount
+   }
+   let sums=new Set([0])
+   for(const v of vals){const next=new Set();for(const s of sums)for(const x of v)if(s+x<=spec.amount)next.add(s+x);sums=next}
+   return sums.has(spec.amount)
+ }
+}
 const pickCount=n=>n===1?'kartę':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'karty':'kart'
 const pickSig=list=>list.slice().sort((a,b)=>a-b).join(',')
 // Stan zaznaczenia: licznik, suma, opcja z listy (option) albo powód blokady (why). free(set): zestaw spoza listy, który strona
@@ -56,7 +75,7 @@ export function pickCheck(spec,options,chosen,free){
    else if(n>spec.max)why='Za dużo kart: najwyżej '+spec.max+'. Odznacz '+(n-spec.max)+' '+pickCount(n-spec.max)+'.'
    else if(spec.kind==='tribute'&&lo!=null&&hi<spec.amount)why='Za mało danin: wymagane '+spec.amount+'.'
    else if(spec.kind==='sum'&&lo!=null&&(spec.atLeast?hi<spec.amount:lo>spec.amount||hi<spec.amount))why='Suma musi '+(spec.atLeast?'wynosić co najmniej ':'wynosić dokładnie ')+spec.amount+'.'
-   else if(spec.cut)why='Tego zestawu nie ma na liście silnika: przy tylu kartach aplikacja wylicza tylko pierwsze 48 zestawów. Wybierz inny zestaw.'
+   else if(spec.cut&&!free)why='Tego zestawu nie ma na liście silnika: przy tylu kartach aplikacja wylicza tylko pierwsze 48 zestawów. Wybierz inny zestaw.'
    else why=spec.kind==='sum'&&spec.atLeast?'Silnik nie przyjmie tego zestawu: bez którejś karty suma też byłaby wystarczająca.':'Silnik nie przyjmie tego zestawu.'
  }
  return {set,n,option,same,ok,lo,hi,text,why}

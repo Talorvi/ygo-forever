@@ -158,6 +158,7 @@ self.onmessage=async({data})=>{
     if(!training)throw Error('Zacznij nową grę.')
     if(data.op==='surrender')return send(trainReport(training.surrender()))
     if(data.op==='declare')return send(trainReport(training.declare(Number(data.code),data.single===true)))
+    if(data.op==='answerSet')return send(trainReport(training.answerSet(data.indicies,data.single===true)))
     return send(trainReport(data.op==='answer'?training.answer(data.id,data.single===true,data.attackTarget):training.step(data.single===true)))
   }
   if(data.type==='variants'){

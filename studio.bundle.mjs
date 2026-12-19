@@ -4216,6 +4216,14 @@ function cardSetStep(m2, indicies) {
   if (list2.length !== indicies.length || list2.length < m2.min || list2.length > m2.max || list2.some((i) => !Number.isInteger(i) || i < 0 || i >= Math.min(m2.selects.length, CARD_SET_MAX))) return null;
   return { label: "Wybierz \xB7 " + (list2.map((i) => name(m2.selects[i].code)).join(" + ") || "pomi\u0144"), response: { type: Z.SELECT_CARD, indicies: list2 } };
 }
+function cardSetAnswer(m2, indicies) {
+  if (![z.SELECT_CARD, z.SELECT_TRIBUTE, z.SELECT_SUM].includes(m2.type) || !Array.isArray(indicies) || !indicies.length) return null;
+  const list2 = [...new Set(indicies)].sort((a, b2) => a - b2);
+  if (list2.length !== indicies.length || list2.some((i) => !Number.isInteger(i) || i < 0 || i >= m2.selects.length)) return null;
+  const cards = list2.map((i) => m2.selects[i]), names2 = cards.map((c) => name(c.code)).join(" + ");
+  const label2 = m2.type === z.SELECT_TRIBUTE ? "Po\u015Bwi\u0119\u0107 \xB7 " + names2 : m2.type === z.SELECT_SUM ? "Wybierz \xB7 " + names2 + " (suma " + sumTotal(m2, cards) + ")" : "Wybierz \xB7 " + names2;
+  return { label: label2, response: { type: Z[z[m2.type]], indicies: list2 } };
+}
 var cardSetPick = (indicies) => -indicies.reduce((mask, i) => mask + 2 ** i, 0);
 var maskIndices = (mask) => {
   const out = [];
@@ -10336,7 +10344,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   const starter = firstTurn(first, seed), swap = starter === "player";
   const ownerOf = (c) => c.controller === 0 && concealed(c) || !last?.query ? void 0 : sideOwners(last.query)(c);
   const chain = [], track = stepTracker(0, ownerOf), mine = stepTracker(1, ownerOf), motion = motionRecorder(z), log = [], stops = [], unhandled = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], history = [];
-  let ended = false, waiting = null, asked = null, serial = 0, phase = null, started = false, resume = null, issue = null, last = null, final = null;
+  let ended = false, waiting = null, asked = null, wrapAsked = null, serial = 0, phase = null, started = false, resume = null, issue = null, last = null, final = null;
   let fault = null, turn = 0, active = null, winner = null, built = null, gave = false, played = false, recap = 0, solving = 0;
   const aiShown = /* @__PURE__ */ new Map();
   const aiPublic = /* @__PURE__ */ new Set();
@@ -10556,7 +10564,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     const sided = sidePrompt(z[m2.type]), owners = sideOwners(last.query);
     const shown4 = [z.SELECT_OPTION, z.SELECT_YESNO, z.SELECT_EFFECTYN].includes(m2.type) ? seenBy(m2) : null;
     const multi = pickSpec(z[m2.type], m2, 1, (x2) => x2.controller === 0 && concealed(x2), owners, choicesCut({ ...m2, player: 0 }, legal));
-    waiting = legal.map((c) => {
+    const wrap = (c) => {
       const cards = picked(m2, c.response), hidden = cards.some((x2) => x2.controller === 0 && concealed(x2));
       const sides = sided ? cards.map((x2) => sideCard(x2, 1, x2.controller === 0 && concealed(x2) ? void 0 : owners(x2))) : [];
       const extra = sideSuffix(sides, cards.map((x2) => x2.controller === 0 && concealed(x2) ? "zakryta karta" : name(x2.code)));
@@ -10582,8 +10590,10 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         ...paths?.size ? { paths, targets: [...paths.keys()] } : {},
         ...m2.type === z.SELECT_CHAIN && cards[0] ? { effect: String(cards[0].description) } : {}
       };
-    });
+    };
+    waiting = legal.map(wrap);
     asked = m2;
+    wrapAsked = multi ? wrap : null;
     return {
       status: "reaction",
       phase,
@@ -10608,6 +10618,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       return { id: ++serial, response: c.response, raw: c.label, hidden: false, pass: false, note: mine.preview({ ...m2, player: 0 }, c), label: c.label, codes: [id], code: id };
     });
     asked = m2;
+    wrapAsked = null;
     return {
       status: "reaction",
       phase,
@@ -10623,6 +10634,33 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     const problem = brain.open(value2, !swap);
     if (problem) return finish(problem, value2);
     other?.open(flipView(value2), swap);
+  }
+  function accepts(response) {
+    let copy;
+    try {
+      copy = fork();
+      if (copy.value?.msg?.type !== asked.type) return false;
+      copy.next(response);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      copy?.close();
+    }
+  }
+  function reply(option, single, aim) {
+    waiting = null;
+    const top = chain.at(-1), m2 = asked;
+    if (m2.type === z.SELECT_CHAIN && !option.pass && active === 0) {
+      const at2 = brain.cursor();
+      stops.push({ turn, code: option.code, against: top?.player === 0 ? top.code : null, step: log.length, line: at2.line, executed: at2.executed });
+    }
+    const n2 = mine.decide({ ...m2, player: 0 }, { label: option.raw, response: option.response });
+    if (!option.pass && !QUIET.test(option.raw)) {
+      log.push({ label: option.label, note: option.hidden || option.note === null ? null : n2, cards: [], meta: { rival: true, codes: option.codes, phase, turn } });
+      motion.mark(log.length - 1);
+    }
+    return advance(option.response, single, aim);
   }
   function advance(response, single, aim = null) {
     let paused = false;
@@ -10673,10 +10711,10 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
             response = mirror(move2.step.response);
             continue;
           }
-          const reply = ask(m2, hand);
-          if (!reply) return finish(z[m2.type] ?? "player-prompt", last);
-          if (reply.status) return reply;
-          response = reply;
+          const reply2 = ask(m2, hand);
+          if (!reply2) return finish(z[m2.type] ?? "player-prompt", last);
+          if (reply2.status) return reply2;
+          response = reply2;
           continue;
         }
         if (m2.player !== 0) return finish("unknown-player", last);
@@ -10721,18 +10759,20 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       if (!option) throw Error("invalid-answer");
       if (target !== void 0 && !option.paths?.has(target)) throw Error("Nie mo\u017Cna zaatakowa\u0107 tego celu.");
       const aim = target === void 0 ? null : { target, steps: [...option.paths.get(target)] };
-      waiting = null;
-      const top = chain.at(-1), m2 = asked;
-      if (m2.type === z.SELECT_CHAIN && !option.pass && active === 0) {
-        const at2 = brain.cursor();
-        stops.push({ turn, code: option.code, against: top?.player === 0 ? top.code : null, step: log.length, line: at2.line, executed: at2.executed });
-      }
-      const n2 = mine.decide({ ...m2, player: 0 }, { label: option.raw, response: option.response });
-      if (!option.pass && !QUIET.test(option.raw)) {
-        log.push({ label: option.label, note: option.hidden || option.note === null ? null : n2, cards: [], meta: { rival: true, codes: option.codes, phase, turn } });
-        motion.mark(log.length - 1);
-      }
-      return advance(option.response, single, aim);
+      return reply(option, single, aim);
+    },
+    // Zestaw kart zaznaczony przez gracza (indeksy kart pytania), także spoza listy opcji przy uciętej liście (choicesCut).
+    // Zestaw z listy idzie jako ta opcja; inny dostaje odpowiedź z indeksów, którą silnik najpierw sprawdza na kopii pojedynku.
+    // Odrzucony: błąd z komunikatem, a pytanie czeka dalej (gracz wybiera ponownie).
+    answerSet(indicies, single = false) {
+      const m2 = asked, step = waiting && wrapAsked && m2 ? cardSetAnswer({ ...m2, player: 0 }, indicies) : null;
+      if (!step) throw Error("Nieprawid\u0142owy wyb\xF3r kart. Zaznacz karty ponownie.");
+      const sig = step.response.indicies.join(","), listed = waiting.find((o3) => o3.set && o3.set.join(",") === sig);
+      if (listed) return reply(listed, single, null);
+      if (!accepts(step.response)) throw Error("Silnik nie przyj\u0105\u0142 tego zestawu kart. Zaznacz inny zestaw i zatwierd\u017A ponownie.");
+      const option = wrapAsked(step);
+      waiting.push(option);
+      return reply(option, single, null);
     },
     // Nazwa wybrana przez gracza w wyszukiwarce; silnik dostaje ją tylko wtedy, gdy przechodzi przez jego filtr.
     declare(code, single = false) {
@@ -11083,6 +11123,7 @@ self.onmessage = async ({ data }) => {
       if (!training) throw Error("Zacznij now\u0105 gr\u0119.");
       if (data.op === "surrender") return send(trainReport(training.surrender()));
       if (data.op === "declare") return send(trainReport(training.declare(Number(data.code), data.single === true)));
+      if (data.op === "answerSet") return send(trainReport(training.answerSet(data.indicies, data.single === true)));
       return send(trainReport(data.op === "answer" ? training.answer(data.id, data.single === true, data.attackTarget) : training.step(data.single === true)));
     }
     if (data.type === "variants") {

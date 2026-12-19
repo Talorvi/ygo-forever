@@ -67,6 +67,16 @@ export function cardSetStep(m,indicies){
   if(list.length!==indicies.length||list.length<m.min||list.length>m.max||list.some(i=>!Number.isInteger(i)||i<0||i>=Math.min(m.selects.length,CARD_SET_MAX)))return null
   return {label:'Wybierz · '+(list.map(i=>name(m.selects[i].code)).join(' + ')||'pomiń'),response:{type:R.SELECT_CARD,indicies:list}}
 }
+// Trening z AI: zestaw kart zaznaczony przez gracza spoza listy choices() (ucięta lista). Odpowiedź z indeksów kart i etykieta
+// jak w choices(); null przy złym zapisie indeksów. Liczbę kart, sumę i daniny sprawdza silnik (simulator.js answerSet: próba na kopii).
+export function cardSetAnswer(m,indicies){
+  if(![M.SELECT_CARD,M.SELECT_TRIBUTE,M.SELECT_SUM].includes(m.type)||!Array.isArray(indicies)||!indicies.length)return null
+  const list=[...new Set(indicies)].sort((a,b)=>a-b)
+  if(list.length!==indicies.length||list.some(i=>!Number.isInteger(i)||i<0||i>=m.selects.length))return null
+  const cards=list.map(i=>m.selects[i]),names=cards.map(c=>name(c.code)).join(' + ')
+  const label=m.type===M.SELECT_TRIBUTE?'Poświęć · '+names:m.type===M.SELECT_SUM?'Wybierz · '+names+' (suma '+sumTotal(m,cards)+')':'Wybierz · '+names
+  return {label,response:{type:R[M[m.type]],indicies:list}}
+}
 export const cardSetPick=indicies=>-indicies.reduce((mask,i)=>mask+2**i,0)
 const maskIndices=mask=>{const out=[];for(let i=0;i<CARD_SET_MAX;i++)if(Math.floor(mask/2**i)%2)out.push(i);return mask<2**CARD_SET_MAX?out:null}
 // Opcja z zapisu linii: indeks z choices() albo minus: przy deklaracji nazwy kod karty (declare.js), przy wyborze kart maska.

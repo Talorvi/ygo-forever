@@ -8,6 +8,8 @@ const TRAIN_END={complete:'ukończona','turn-end':'tura skończyła się przed k
 const TRAIN_ISSUE={'invalid-line':'Zapis wybranej linii nie odtwarza się na tej talii.',opening:'Silnik nie rozdał AI pięciu kart.','duel-ended':'Pojedynek skończył się przed końcem tury.',
  'step-limit':'Tura przekroczyła limit decyzji.',engine:'Silnik zgłosił błąd w trakcie tury.','unknown-player':'Silnik zapytał nieznanego gracza.'}
 const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle Phase',16:'Battle Phase',32:'Battle Phase • Damage Step',64:'Battle Phase • Damage Step',128:'Battle Phase',256:'Main Phase 2',512:'End Phase'}
+// Zestaw spoza uciętej listy gotowych opcji: worker buduje odpowiedź z indeksów kart, a silnik sprawdza ją na kopii pojedynku.
+const TRAIN_FREE='Zestawu nie ma wśród gotowych opcji: silnik dostanie zaznaczone karty i sprawdzi wybór.'
 const TRAIN_ASK={SELECT_IDLECMD:'Co zagrywasz?',SELECT_BATTLECMD:'Atakuj albo przejdź dalej',SELECT_CHAIN:'Możesz aktywować efekt albo spasować',SELECT_POSITION:'Wybierz pozycję karty',SELECT_PLACE:'Wybierz strefę na polu',SELECT_YESNO:'Odpowiedz na pytanie silnika',SELECT_SUM:'Wybierz karty o wymaganej sumie',SELECT_EFFECTYN:'Czy użyć efektu?',ANNOUNCE_CARD:'Zadeklaruj nazwę karty',ANNOUNCE_RACE:'Zadeklaruj typ potwora',ANNOUNCE_ATTRIB:'Zadeklaruj atrybut',ANNOUNCE_NUMBER:'Zadeklaruj liczbę'}
 const TRAIN_ZONE={1:'talia',2:'ręka',4:'strefa potworów',8:'strefa S/T',16:'cmentarz',32:'wygnane',64:'Extra Deck'}
 const trainScores=new WeakMap()
@@ -637,7 +639,8 @@ function trainTable(){
    v.querySelector('.dueldecision')?.close()
    v.querySelector('.duel')?.stopDrag?.()
    trainFocus=null;v.querySelector('.duelmenu')?.remove()
-   trainSend({op:'answer',id:o.id,single:!trainAuto&&g.single,attackTarget},true,place)
+   const single=!trainAuto&&g.single
+   trainSend(o.id==null&&o.set?{op:'answerSet',indicies:o.set,single}:{op:'answer',id:o.id,single,attackTarget},true,place)
  }
  const work=el(stage,'div',null,'manualwork trainlock')
  const left=el(work,'div',null,'boardcol')
@@ -669,7 +672,7 @@ function trainTable(){
    // Akcja przy karcie w podglądzie stosu: ta sama opcja i ta sama ścieżka answer(id) co klik na liście; przy wyborze kilku kart
    // zaznaczanie z tym samym licznikiem i „Zatwierdź” (wspólny stan z panelem).
    const act=ask0?{run:o=>answer(o),text:optText,title:o=>o.note?explainStep(o.label,o.note,trainCard,150).detail.join('\n'):'',
-     ...(multi?{pick:{toggle:i=>picker?.toggle(i),box:(parent,change)=>pickBox(parent,s,multi,s.options,{confirm:o=>{close();answer(o)},change})}}:{})}:null
+     ...(multi?{pick:{toggle:i=>picker?.toggle(i),box:(parent,change)=>pickBox(parent,s,multi,s.options,{confirm:(o,set)=>{close();answer(o||{set})},free:pickFree(multi),freeText:TRAIN_FREE,change})}}:{})}:null
    const field=trainBoard(left,g.view,g.info.lp,spots,on,act)
    if(ask0&&duelCommand(s))duelDrag(field,work,g,spots,answer)
    let previewTimer
@@ -729,8 +732,8 @@ function trainTable(){
    fill=focus=>{
      opts.replaceChildren()
      if(multi){
-       // Zatwierdzony zestaw to jedna z opcji silnika: idzie tą samą ścieżką answer(id) co kliknięcie gotowego zestawu.
-       picker=pickBox(opts,s,multi,s.options,{confirm:o=>answer(o),
+       // Zestaw z listy idzie tą samą ścieżką answer(id) co kliknięcie gotowego zestawu; zestaw spoza uciętej listy jako indeksy kart.
+       picker=pickBox(opts,s,multi,s.options,{confirm:(o,set)=>answer(o||{set}),free:pickFree(multi),freeText:TRAIN_FREE,
          change:has=>{for(const t of left.querySelectorAll('.pick'))t.classList.toggle('focus',has(spots.get(t.dataset.spot)?.[0]?.pick))}})
        if(focus)opts.querySelector('.pickopt')?.focus({preventScroll:true})
        return
