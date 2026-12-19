@@ -682,6 +682,7 @@ dialog.arena-demo::backdrop{background:#010609cb}
 .trwarn{margin:6px 0 8px;padding:8px 10px;border:1px solid #8a5a3c;border-radius:6px;background:#2a1d17;color:#ffcdb5;overflow-wrap:anywhere}.trwarn .plain{padding:0 4px;color:#ffe0c9;text-decoration:underline}
 .trdialog{max-width:640px}.trdialog .labgrid{margin:8px 0}.trdialog input:not([type=checkbox]){width:100%;margin-top:6px}.trsmall{font-size:12px;margin:4px 0 0}.trgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.trcheck input{flex:none;width:auto;margin:0}.trcheck{display:flex;align-items:center;gap:6px;margin:8px 0;font:inherit;letter-spacing:0;color:var(--fg)}.trplan{color:var(--fg)}.trsetup{margin-top:12px}.trsetup summary{cursor:pointer;color:var(--dim)}.trsetup button{margin-top:6px}
 .phone .phonecode{margin:6px 0;overflow-wrap:anywhere;font-family:ui-monospace,monospace}.phone .phonecode strong{color:var(--fg)}.phone .flex{margin-top:10px}
+.phone .phonehead{margin:16px 0 6px}.phone .phonelist{list-style:none;margin:0;padding:0}.phone .phonelist li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line)}.phone .phonelist li div{min-width:0;overflow-wrap:anywhere}.phone .phonelist strong{color:var(--fg)}
 /* Nowy wygląd karty (podgląd): ramka „Atelier kart” (card-atelier.js) w proporcjach karty MTG 63 × 88 mm i w stałym układzie AT_BOX:
    pasek nazwy, ilustracja, pole tekstu i stopka mają to samo położenie i rozmiar dla każdego rodzaju karty (reguły dla .f-*, .pend i .v-*
    nie zmieniają geometrii). --u to 1/630 szerokości karty (0,1 mm), więc pozycje warstw HTML są w jednostkach rysunku SVG. Warstwy: tło
@@ -3274,7 +3275,7 @@ async function phonePanel(box){
    el(box,'div','SIEĆ LOKALNA · BEZ HTTPS','tag')
    el(box,'h2','Dostęp z telefonu')
    if(!info.url){el(box,'p','Brak adresu w sieci prywatnej. Połącz komputer z siecią Wi-Fi lub Ethernet i uruchom aplikację ponownie.','err');return}
-   el(box,'p','Otwórz na telefonie w tej samej sieci adres poniżej. Kod działa raz i wygasa po 30 minutach. Używaj tylko w zaufanej sieci.')
+   el(box,'p','Otwórz na telefonie w tej samej sieci adres poniżej. Kod działa raz i wygasa po 30 minutach. Sparowane urządzenie ma dostęp przez 24 godziny. Używaj tylko w zaufanej sieci.')
    const active=info.state==='active'
    const row=el(box,'p',null,'phonecode')
    el(row,'span','Adres • ')
@@ -3287,12 +3288,25 @@ async function phonePanel(box){
    const bar=el(box,'div',null,'flex')
    if(active)button(bar,shown?'Ukryj kod':'Pokaż kod',()=>{shown=!shown;draw()},'primary')
    button(bar,'Nowy kod',()=>act('lan-renew',true),active?'':'primary')
-   if(info.devices)button(bar,'Odłącz urządzenia ('+info.devices+')',()=>{if(confirm('Odłączyć sparowane urządzenia? Każde będzie potrzebować nowego kodu.'))act('lan-revoke')},'plain')
    button(bar,'Odśwież',()=>act('lan'),'plain')
    if(info.addresses.length>1)el(box,'p','Inne adresy tego komputera • '+info.addresses.slice(1).join(', '),'muted')
+   // Sparowane urządzenia: sesja 24 h od sparowania, przetrwa restart aplikacji.
+   const paired=info.paired||[]
+   el(box,'h3','Sparowane urządzenia ('+paired.length+')','phonehead')
+   if(!paired.length){el(box,'p','Brak. Po sparowaniu urządzenie ma dostęp przez 24 godziny, także po ponownym uruchomieniu aplikacji.','muted');return}
+   const list=el(box,'ul',null,'phonelist')
+   const when=t=>new Date(t).toLocaleString('pl-PL',{day:'numeric',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+   for(const d of paired){
+     const li=el(list,'li')
+     const text=el(li,'div')
+     el(text,'strong',d.device)
+     el(text,'span',(d.ip?' · '+d.ip:'')+' · wygasa '+when(d.expires),'muted')
+     button(li,'Odłącz',()=>{if(confirm('Odłączyć urządzenie „'+d.device+'”? Będzie potrzebować nowego kodu.'))act('lan-revoke',false,{id:d.id})},'plain').setAttribute('aria-label','Odłącz '+d.device)
+   }
+   button(el(box,'div',null,'flex'),'Odłącz wszystkie',()=>{if(confirm('Odłączyć wszystkie sparowane urządzenia? Każde będzie potrzebować nowego kodu.'))act('lan-revoke')},'plain')
  }
- async function act(action,show){
-   try{info=await desktopAPI(action);if(show)shown=true;draw()}catch(e){toast('Dostęp z telefonu • '+e.message)}
+ async function act(action,show,args){
+   try{info=await desktopAPI(action,args);if(show)shown=true;draw()}catch(e){toast('Dostęp z telefonu • '+e.message)}
  }
  draw()
 }

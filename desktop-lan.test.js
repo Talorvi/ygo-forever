@@ -1,12 +1,12 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync} from 'node:fs'
+import {mkdtempSync,readFileSync,writeFileSync,statSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir,networkInterfaces} from 'node:os'
 import {createServer,request} from 'node:http'
 import net from 'node:net'
 import {spawn} from 'node:child_process'
-import {LanAccess,privateIPv4,lanAddresses,PAIR_TTL,COOKIE} from './desktop-lan.js'
+import {LanAccess,privateIPv4,lanAddresses,deviceName,tokenHash,PAIR_TTL,SESSION_TTL,SESSIONS_FILE,COOKIE} from './desktop-lan.js'
 
 test('Adresy prywatne RFC 1918 i kolejność adresów komputera',()=>{
  for(const ip of ['10.0.0.1','172.16.0.1','172.31.255.255','192.168.31.236','::ffff:192.168.1.2'])assert.ok(privateIPv4(ip),ip)
@@ -150,7 +150,7 @@ test('Proces z --lan: parowanie kodem, ciasteczko sesji, API tylko po sparowaniu
    const ok=await get(port,'/?pair='+code,{host})
    assert.equal(ok.status,200)
    const set=ok.headers['set-cookie'][0]
-   assert.match(set,/^tcg_lan=[0-9a-f]{64}; HttpOnly; SameSite=Strict; Path=\//)
+   assert.match(set,/^tcg_lan=[0-9a-f]{64}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=86400$/)
    assert.match(ok.text,/http-equiv="refresh" content="0;url=\/"/)
    const cookie=set.split(';')[0]
    const app=await get(port,'/',{host,headers:{Cookie:cookie}})
@@ -170,4 +170,122 @@ test('Proces z --lan: parowanie kodem, ciasteczko sesji, API tylko po sparowaniu
    assert.equal(JSON.parse((await localApi({action:'lan-revoke'})).text).devices,0)
    assert.equal((await remoteApi({action:'list'},cookie)).status,401)
  }finally{await stop(child)}
+})
+
+const PHONE='Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+const IPHONE='Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
+
+test('Opis urządzenia z User-Agent',()=>{
+ assert.equal(deviceName(PHONE),'Android · Chrome')
+ assert.equal(deviceName(IPHONE),'iPhone · Safari')
+ assert.equal(deviceName('Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36'),'Android · Samsung Internet')
+ assert.equal(deviceName('curl/8.5.0'),'curl/8.5.0')
+ assert.equal(deviceName(''),'Nieznane urządzenie')
+})
+
+test('Sesja 24 h z zegarem wstrzykiwanym: plik ze skrótem, restart, wygaśnięcie bez przedłużania, odłączanie, bez --lan brak dostępu',()=>{
+ let now=Date.UTC(2026,11,19,12)
+ const file=join(mkdtempSync(join(tmpdir(),'tcg-lan-s-')),SESSIONS_FILE)
+ const make=(enabled=true)=>new LanAccess({port:43651,enabled,now:()=>now,addresses:()=>['192.168.31.236'],file})
+ assert.equal(SESSION_TTL,86400000)
+ const first=make()
+ assert.ok(!existsSync(file))
+ const sid=first.redeem(first.info().code,{ua:PHONE,ip:'::ffff:192.168.31.50'})
+ assert.equal(first.cookie(sid),COOKIE+'='+sid+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400')
+ // W pliku tylko skrót tokenu, czas utworzenia i wygaśnięcia, opis urządzenia i IP.
+ const text=readFileSync(file,'utf8')
+ assert.ok(!text.includes(sid))
+ const [saved]=JSON.parse(text).sessions
+ assert.deepEqual(Object.keys(saved).sort(),['created','device','expires','hash','id','ip'])
+ assert.equal(saved.hash,tokenHash(sid))
+ assert.deepEqual([saved.created,saved.expires,saved.device,saved.ip],[now,now+SESSION_TTL,'Android · Chrome','192.168.31.50'])
+ if(process.platform!=='win32')assert.equal(statSync(file).mode&0o777,0o600)
+ // Restart: nowa instancja z tym samym plikiem przyjmuje sesję; aktywność nie przesuwa wygaśnięcia.
+ now+=SESSION_TTL-1
+ const second=make()
+ assert.ok(second.session(COOKIE+'='+sid))
+ assert.ok(second.session(COOKIE+'='+sid))
+ assert.equal(second.info().paired[0].expires,saved.expires)
+ assert.equal(JSON.parse(readFileSync(file,'utf8')).sessions[0].expires,saved.expires)
+ // Bez trybu --lan sesja nie daje dostępu, a plik zostaje nietknięty.
+ const off=make(false)
+ assert.ok(!off.session(COOKIE+'='+sid))
+ assert.deepEqual(off.info(),{enabled:false})
+ assert.equal(readFileSync(file,'utf8'),text)
+ // Po 24 h: odrzucona i usunięta z pliku.
+ now+=1
+ assert.ok(!second.session(COOKIE+'='+sid))
+ assert.deepEqual(JSON.parse(readFileSync(file,'utf8')).sessions,[])
+ // Wygasłe wpisy znikają też przy wczytaniu po restarcie.
+ const third=make()
+ const old=third.redeem(third.info().code,{ua:IPHONE,ip:'192.168.31.51'})
+ now+=SESSION_TTL
+ const fourth=make()
+ assert.deepEqual(fourth.paired(),[])
+ assert.deepEqual(JSON.parse(readFileSync(file,'utf8')).sessions,[])
+ assert.ok(!fourth.session(COOKIE+'='+old))
+ // Odłącz jedno urządzenie, potem wszystkie; obowiązuje także po restarcie.
+ const a=fourth.redeem(fourth.info().code,{ua:PHONE,ip:'192.168.31.50'})
+ now+=1000
+ const b=fourth.redeem(fourth.renew(),{ua:IPHONE,ip:'192.168.31.51'})
+ const list=fourth.info().paired
+ assert.deepEqual(list.map(d=>d.device),['Android · Chrome','iPhone · Safari'])
+ assert.ok(list.every(d=>/^[0-9a-f]{16}$/.test(d.id)&&!('hash' in d)))
+ fourth.revoke(list[0].id)
+ assert.ok(!fourth.session(COOKIE+'='+a))
+ assert.ok(fourth.session(COOKIE+'='+b))
+ const fifth=make()
+ assert.ok(!fifth.session(COOKIE+'='+a))
+ assert.ok(fifth.session(COOKIE+'='+b))
+ fifth.revoke()
+ assert.ok(!fifth.session(COOKIE+'='+b))
+ assert.ok(!make().session(COOKIE+'='+b))
+ // Uszkodzony plik nie zatrzymuje aplikacji.
+ writeFileSync(file,'{nie json')
+ assert.deepEqual(make().paired(),[])
+})
+
+test('Proces z --lan: sesja z ciasteczkiem 24 h przetrwa restart, bez --lan nie daje dostępu, „Odłącz” ją unieważnia',async()=>{
+ const lanHost='192.168.77.7',home=mkdtempSync(join(tmpdir(),'tcg-lan-r-')),env={TCG_TEST_LAN_ADDRESS:lanHost,TCG_HOME:home}
+ const file=join(home,SESSIONS_FILE)
+ const local=async port=>{
+   const key=/window\.tcgToken="([0-9a-f]+)"/.exec((await get(port,'/',{host:'127.0.0.1:'+port})).text)[1]
+   return async body=>JSON.parse((await get(port,'/api',{host:'127.0.0.1:'+port,method:'POST',headers:{'X-TCG':key,'Content-Type':'application/json',Origin:'http://127.0.0.1:'+port},body:JSON.stringify(body)})).text)
+ }
+ let run=await start(['--lan'],env),cookie
+ try{
+   const code=/\?pair=([a-z2-9]{8})/.exec(run.log())[1]
+   const ok=await get(run.port,'/?pair='+code,{host:lanHost+':'+run.port,headers:{'User-Agent':IPHONE}})
+   const set=ok.headers['set-cookie'][0]
+   assert.match(set,/; HttpOnly; SameSite=Strict; Path=\/; Max-Age=86400$/)
+   cookie=set.split(';')[0]
+ }finally{await stop(run.child)}
+ const sid=cookie.split('=')[1],text=readFileSync(file,'utf8')
+ assert.ok(!text.includes(sid))
+ assert.equal(JSON.parse(text).sessions[0].hash,tokenHash(sid))
+ // Restart bez --lan: brak dostępu z sieci, plik bez zmian.
+ run=await start([],env)
+ try{
+   assert.equal((await get(run.port,'/',{host:lanHost+':'+run.port,headers:{Cookie:cookie}})).status,403)
+   assert.deepEqual(await (await local(run.port))({action:'lan'}),{enabled:false})
+ }finally{await stop(run.child)}
+ assert.equal(readFileSync(file,'utf8'),text)
+ // Restart z --lan: ta sama sesja działa bez kodu; „Odłącz” z panelu ją kończy.
+ run=await start(['--lan'],env)
+ try{
+   const host=lanHost+':'+run.port
+   const app=await get(run.port,'/',{host,headers:{Cookie:cookie}})
+   assert.equal(app.status,200)
+   assert.match(app.text,/window\.tcgToken="[0-9a-f]+";/)
+   const api=await local(run.port)
+   const info=await api({action:'lan'})
+   assert.equal(info.devices,1)
+   assert.equal(info.paired[0].device,'iPhone · Safari')
+   assert.equal(info.paired[0].expires-info.paired[0].created,SESSION_TTL)
+   assert.equal((await api({action:'lan-revoke',id:info.paired[0].id})).devices,0)
+   const after=await get(run.port,'/',{host,headers:{Cookie:cookie}})
+   assert.match(after.text,/name="pair"/)
+   assert.doesNotMatch(after.text,/tcgToken/)
+   assert.deepEqual(JSON.parse(readFileSync(file,'utf8')).sessions,[])
+ }finally{await stop(run.child)}
 })

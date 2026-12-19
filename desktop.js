@@ -12,7 +12,7 @@ const {ImageStore,imageSource}=await import('./desktop-images.js')
 const {reporter}=await import('./desktop-progress.js')
 const {card,ids}=await import('./cards.js')
 const {TranslateService}=await import('./desktop-translate.js')
-const {LanAccess,pairPage,pairedPage}=await import('./desktop-lan.js')
+const {LanAccess,pairPage,pairedPage,SESSIONS_FILE}=await import('./desktop-lan.js')
 const token=randomBytes(32).toString('hex')
 const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')
 const port=Number(process.env.TCG_PORT||43651)
@@ -22,7 +22,7 @@ const page=html.replace('/*DESKTOP*/','window.tcgToken="'+token+'";window.tcgLoc
 const remotePage=html.replace('/*DESKTOP*/','window.tcgToken="'+token+'";')
 const noWindow=process.argv.includes('--no-window')
 // Sieć lokalna: domyślnie wyłączona. TCG_TEST_LAN_ADDRESS (tylko adres prywatny) dodaje adres do prób bez prawdziwej sieci.
-const lan=new LanAccess({port,enabled:process.argv.includes('--lan')||process.env.TCG_LAN==='1',extra:[process.env.TCG_TEST_LAN_ADDRESS].filter(Boolean)})
+const lan=new LanAccess({port,enabled:process.argv.includes('--lan')||process.env.TCG_LAN==='1',extra:[process.env.TCG_TEST_LAN_ADDRESS].filter(Boolean),file:join(data,SESSIONS_FILE)})
 const lanLog=()=>{
  const info=lan.info()
  console.log(info.url?'Dostęp z telefonu (sieć lokalna, bez HTTPS) • '+info.pair+'\nKod jednorazowy, ważny 30 min. Nowy kod • panel „Dostęp z telefonu” w zakładce Kolejka.':'Dostęp z telefonu • brak adresu w sieci prywatnej')
@@ -75,9 +75,9 @@ const server=http.createServer(async(req,res)=>{
  if(where==='lan'){
    const url=new URL(req.url,'http://x')
    if(req.method==='GET'&&url.pathname==='/'&&url.searchParams.has('pair')){
-     const id=lan.redeem(url.searchParams.get('pair'))
+     const id=lan.redeem(url.searchParams.get('pair'),{ua:req.headers['user-agent'],ip:req.socket.remoteAddress})
      if(!id)return html(403,pairPage(lan.state()==='active'?'Nieprawidłowy kod.':'Kod wygasł lub został już użyty. Wygeneruj nowy w panelu „Dostęp z telefonu” na komputerze.'))
-     console.log('Dostęp z telefonu • sparowano urządzenie '+req.socket.remoteAddress)
+     console.log('Dostęp z telefonu • sparowano urządzenie '+req.socket.remoteAddress+' na 24 h')
      return html(200,pairedPage(),{'Set-Cookie':lan.cookie(id)})
    }
    if(!lan.session(req.headers.cookie)){
@@ -130,7 +130,7 @@ const server=http.createServer(async(req,res)=>{
      case 'lan-renew':
        if(lan.enabled){lan.renew();lanLog()}
        return send(200,lan.info())
-     case 'lan-revoke':lan.revoke();return send(200,lan.info())
+     case 'lan-revoke':lan.revoke(typeof input.id==='string'?input.id:null);return send(200,lan.info())
      case 'quit':
        send(200,{ok:true});shutdown();return
      default:return send(400,{error:'Nieznana operacja'})

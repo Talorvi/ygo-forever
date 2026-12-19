@@ -15,7 +15,7 @@ async function phonePanel(box){
    el(box,'div','SIEĆ LOKALNA · BEZ HTTPS','tag')
    el(box,'h2','Dostęp z telefonu')
    if(!info.url){el(box,'p','Brak adresu w sieci prywatnej. Połącz komputer z siecią Wi-Fi lub Ethernet i uruchom aplikację ponownie.','err');return}
-   el(box,'p','Otwórz na telefonie w tej samej sieci adres poniżej. Kod działa raz i wygasa po 30 minutach. Używaj tylko w zaufanej sieci.')
+   el(box,'p','Otwórz na telefonie w tej samej sieci adres poniżej. Kod działa raz i wygasa po 30 minutach. Sparowane urządzenie ma dostęp przez 24 godziny. Używaj tylko w zaufanej sieci.')
    const active=info.state==='active'
    const row=el(box,'p',null,'phonecode')
    el(row,'span','Adres • ')
@@ -28,12 +28,25 @@ async function phonePanel(box){
    const bar=el(box,'div',null,'flex')
    if(active)button(bar,shown?'Ukryj kod':'Pokaż kod',()=>{shown=!shown;draw()},'primary')
    button(bar,'Nowy kod',()=>act('lan-renew',true),active?'':'primary')
-   if(info.devices)button(bar,'Odłącz urządzenia ('+info.devices+')',()=>{if(confirm('Odłączyć sparowane urządzenia? Każde będzie potrzebować nowego kodu.'))act('lan-revoke')},'plain')
    button(bar,'Odśwież',()=>act('lan'),'plain')
    if(info.addresses.length>1)el(box,'p','Inne adresy tego komputera • '+info.addresses.slice(1).join(', '),'muted')
+   // Sparowane urządzenia: sesja 24 h od sparowania, przetrwa restart aplikacji.
+   const paired=info.paired||[]
+   el(box,'h3','Sparowane urządzenia ('+paired.length+')','phonehead')
+   if(!paired.length){el(box,'p','Brak. Po sparowaniu urządzenie ma dostęp przez 24 godziny, także po ponownym uruchomieniu aplikacji.','muted');return}
+   const list=el(box,'ul',null,'phonelist')
+   const when=t=>new Date(t).toLocaleString('pl-PL',{day:'numeric',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+   for(const d of paired){
+     const li=el(list,'li')
+     const text=el(li,'div')
+     el(text,'strong',d.device)
+     el(text,'span',(d.ip?' · '+d.ip:'')+' · wygasa '+when(d.expires),'muted')
+     button(li,'Odłącz',()=>{if(confirm('Odłączyć urządzenie „'+d.device+'”? Będzie potrzebować nowego kodu.'))act('lan-revoke',false,{id:d.id})},'plain').setAttribute('aria-label','Odłącz '+d.device)
+   }
+   button(el(box,'div',null,'flex'),'Odłącz wszystkie',()=>{if(confirm('Odłączyć wszystkie sparowane urządzenia? Każde będzie potrzebować nowego kodu.'))act('lan-revoke')},'plain')
  }
- async function act(action,show){
-   try{info=await desktopAPI(action);if(show)shown=true;draw()}catch(e){toast('Dostęp z telefonu • '+e.message)}
+ async function act(action,show,args){
+   try{info=await desktopAPI(action,args);if(show)shown=true;draw()}catch(e){toast('Dostęp z telefonu • '+e.message)}
  }
  draw()
 }

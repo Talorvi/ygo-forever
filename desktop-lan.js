@@ -1,8 +1,19 @@
-import {randomBytes,randomInt,timingSafeEqual} from 'node:crypto'
+import {randomBytes,randomInt,timingSafeEqual,createHash} from 'node:crypto'
+import {readFileSync,writeFileSync,renameSync,mkdirSync,chmodSync} from 'node:fs'
+import {dirname} from 'node:path'
 import {networkInterfaces} from 'node:os'
 // Tryb sieci lokalnej (--lan / TCG_LAN=1): telefon w tej samej sieci wchodzi przez adres prywatny komputera po sparowaniu kodem.
-export const PAIR_TTL=30*60*1000,SESSION_TTL=30*24*3600*1000,COOKIE='tcg_lan'
+// Sesja trwa 24 h od sparowania (bez przedłużania przy aktywności) i przetrwa restart: plik w folderze danych trzyma tylko skrót SHA-256 tokenu.
+export const PAIR_TTL=30*60*1000,SESSION_TTL=24*3600*1000,COOKIE='tcg_lan',SESSIONS_FILE='lan-sessions.json'
 const ALPHABET='abcdefghjkmnpqrstuvwxyz23456789',MAX_TRIES=10,MAX_SESSIONS=20
+export const tokenHash=token=>createHash('sha256').update(String(token)).digest('hex')
+// Krótki opis urządzenia do listy w panelu: system i przeglądarka z User-Agent.
+export function deviceName(ua){
+ ua=String(ua||'')
+ const os=/iPhone/.test(ua)?'iPhone':/iPad/.test(ua)?'iPad':/Android/.test(ua)?'Android':/Windows/.test(ua)?'Windows':/Macintosh|Mac OS X/.test(ua)?'macOS':/Linux/.test(ua)?'Linux':''
+ const browser=/SamsungBrowser/.test(ua)?'Samsung Internet':/EdgA?\/|EdgiOS/.test(ua)?'Edge':/OPR\//.test(ua)?'Opera':/Firefox|FxiOS/.test(ua)?'Firefox':/Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':''
+ return [os,browser].filter(Boolean).join(' · ')||ua.replace(/[^\x20-\x7e]/g,'').slice(0,60)||'Nieznane urządzenie'
+}
 const v4=ip=>{
  const m=/^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/i.exec(ip||'')
  return m&&m.slice(1).every(x=>+x<256)?m.slice(1).map(Number):null
@@ -25,10 +36,38 @@ export function cookies(header=''){
  return out
 }
 export class LanAccess{
- constructor({port,enabled=false,now=Date.now,addresses=lanAddresses,extra=[]}){
-   Object.assign(this,{port,enabled,now,addresses,extra:extra.filter(privateIPv4)})
+ // file • plik sesji; bez trybu --lan nie jest czytany ani zmieniany, więc sesje nie dają wtedy dostępu.
+ constructor({port,enabled=false,now=Date.now,addresses=lanAddresses,extra=[],file=null}){
+   Object.assign(this,{port,enabled,now,addresses,extra:extra.filter(privateIPv4),file})
    this.sessions=new Map()
-   if(enabled)this.renew()
+   if(enabled){this.load();this.renew()}
+ }
+ load(){
+   if(!this.file)return
+   let list
+   try{list=JSON.parse(readFileSync(this.file,'utf8')).sessions}catch{list=[]}
+   for(const s of Array.isArray(list)?list:[]){
+     if(!/^[0-9a-f]{64}$/.test(s?.hash)||!Number.isFinite(s.created)||!Number.isFinite(s.expires))continue
+     this.sessions.set(s.hash,{id:/^[0-9a-f]{16}$/.test(s.id)?s.id:randomBytes(8).toString('hex'),created:s.created,expires:s.expires,
+       device:String(s.device||'').slice(0,60),ip:String(s.ip||'').slice(0,45)})
+   }
+   this.prune()
+ }
+ // Zapis atomowy z uprawnieniami 600; błąd zapisu nie przerywa pracy (sesja działa wtedy do restartu).
+ save(){
+   if(!this.file)return
+   try{
+     mkdirSync(dirname(this.file),{recursive:true,mode:0o700})
+     const tmp=this.file+'.tmp'
+     writeFileSync(tmp,JSON.stringify({version:1,sessions:[...this.sessions].map(([hash,s])=>({hash,...s}))},null,1)+'\n',{mode:0o600})
+     chmodSync(tmp,0o600)
+     renameSync(tmp,this.file)
+   }catch(e){console.error('Dostęp z telefonu • nie zapisano sesji • '+e.message)}
+ }
+ prune(){
+   const t=this.now(),before=this.sessions.size
+   for(const [h,s] of this.sessions)if(t>=s.expires)this.sessions.delete(h)
+   if(this.sessions.size!==before)this.save()
  }
  hosts(){return [...new Set([...this.addresses(),...this.extra])]}
  url(){const ip=this.hosts()[0];return ip?'http://'+ip+':'+this.port:null}
@@ -45,28 +84,42 @@ export class LanAccess{
    return this.hosts().some(ip=>host===ip+':'+this.port)?'lan':null
  }
  session(cookieHeader){
-   const id=cookies(cookieHeader)[COOKIE],at=id&&this.sessions.get(id)
-   if(!at)return false
-   if(this.now()-at>SESSION_TTL){this.sessions.delete(id);return false}
+   if(!this.enabled)return false
+   const sid=cookies(cookieHeader)[COOKIE]
+   if(!/^[0-9a-f]{64}$/.test(sid||''))return false
+   const h=tokenHash(sid),s=this.sessions.get(h)
+   if(!s)return false
+   if(this.now()>=s.expires){this.sessions.delete(h);this.save();return false}
    return true
  }
  // Kod jest jednorazowy, ważny PAIR_TTL i blokuje się po MAX_TRIES błędnych próbach; nowy kod tylko z okna lokalnego.
- redeem(code){
+ redeem(code,{ua,ip}={}){
    if(this.state()!=='active')return null
    const a=Buffer.from(String(code||'').toLowerCase()),b=Buffer.from(this.code)
    if(a.length!==b.length||!timingSafeEqual(a,b)){this.tries++;return null}
    this.used=true
-   const id=randomBytes(32).toString('hex')
-   this.sessions.set(id,this.now())
+   const sid=randomBytes(32).toString('hex'),t=this.now()
+   for(const [h,s] of this.sessions)if(t>=s.expires)this.sessions.delete(h)
+   this.sessions.set(tokenHash(sid),{id:randomBytes(8).toString('hex'),created:t,expires:t+SESSION_TTL,device:deviceName(ua),ip:String(ip||'').replace(/^::ffff:/i,'').slice(0,45)})
    while(this.sessions.size>MAX_SESSIONS)this.sessions.delete(this.sessions.keys().next().value)
-   return id
+   this.save()
+   return sid
  }
- revoke(){this.sessions.clear()}
- cookie(id){return COOKIE+'='+id+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+SESSION_TTL/1000}
+ // Bez id • wszystkie urządzenia.
+ revoke(id){
+   if(id==null)this.sessions.clear()
+   else for(const [h,s] of this.sessions)if(s.id===id)this.sessions.delete(h)
+   this.save()
+ }
+ paired(){
+   this.prune()
+   return [...this.sessions.values()].map(({id,device,ip,created,expires})=>({id,device,ip,created,expires})).sort((a,b)=>a.created-b.created)
+ }
+ cookie(sid){return COOKIE+'='+sid+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+SESSION_TTL/1000}
  info(){
    if(!this.enabled)return {enabled:false}
-   const url=this.url()
-   return {enabled:true,url,pair:url&&url+'/?pair='+this.code,code:this.code,until:this.until,state:this.state(),addresses:this.hosts(),devices:this.sessions.size}
+   const url=this.url(),paired=this.paired()
+   return {enabled:true,url,pair:url&&url+'/?pair='+this.code,code:this.code,until:this.until,state:this.state(),addresses:this.hosts(),devices:paired.length,paired,ttl:SESSION_TTL}
  }
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
