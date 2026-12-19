@@ -29,6 +29,23 @@ function Dialog({title,close,children}){
  useEffect(()=>{const d=ref.current;d.showModal();return ()=>d.close()},[])
  return <dialog ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===ref.current)close()}}><div className="pad"><div className="spread"><h2>{title}</h2><button aria-label="Zamknij" className="plain" onClick={close}><X/></button></div>{children}</div></dialog>
 }
+function CardDescription({code,card,count}){
+ const [item,setItem]=useState(null),[original,showOriginal]=useState(false),[message,notify]=useState('')
+ async function load(e){
+  if(!e.currentTarget.open)return
+  try{
+   const r=await fetch('/api/translations',{method:'POST',headers:{'Content-Type':'application/json','x-arena':'1'},body:JSON.stringify({op:'card',lang:'pl',code:Number(code)})})
+   if(!r.ok)throw Error()
+   const result=await r.json()
+   setItem(result.item);notify('')
+  }catch{notify('Nie udało się odświeżyć tłumaczenia.')}
+ }
+ return <details onToggle={load}><summary>{count} × {card?.[0]||code}</summary>
+ {item&&<button className="plain" onClick={()=>showOriginal(!original)}>{original?'Pokaż tłumaczenie':'Pokaż oryginał'}</button>}
+ {item&&!original&&<small>ChatGPT · PL {item.review?'· do sprawdzenia':''}</small>}
+ {message&&<small>{message}</small>}
+ <p style={{whiteSpace:'pre-line'}}>{item&&!original?item.text:card?.[5]}</p></details>
+}
 function Decklist({d,cards,edit,open,remove,busy}){
  const sections=d.list.split(/#main|#extra|!side/).slice(1)
  return <><div className="row tools"><button className="gold" onClick={edit}>{d.style?<Copy/>:<Pencil/>}{d.style?'Edytuj kopię':'Edytuj'}</button><a className="btn" href={'data:text/plain;charset=utf-8,'+encodeURIComponent(d.list)} download={d.name+'.ydk'}><Download/>YDK</a>
@@ -37,7 +54,7 @@ function Decklist({d,cards,edit,open,remove,busy}){
  {d.studioOnly===1&&<p className="note">Do pokojów potrzebujesz talii zgodnej z zasadami TCG. Tę listę możesz edytować i testować w Studio.</p>}
  {sections.map((s,i)=>{const ids=s.trim().split(/\s+/).filter(Boolean)
  return <section key={i}><h3>{['Main','Extra','Side'][i]} · {ids.length}</h3>
- {[...new Set(ids)].map(id=><details key={id}><summary>{ids.filter(n=>n===id).length} × {cards[id]?.[0]||id}</summary><p>{cards[id]?.[5]}</p></details>)}</section>})}</>
+ {[...new Set(ids)].map(id=><CardDescription key={id} code={id} count={ids.filter(n=>n===id).length} card={cards[id]}/>)}</section>})}</>
 }
 function YdkImport({onSave,busy}){
  const [name,setName]=useState(''),[list,setList]=useState('')

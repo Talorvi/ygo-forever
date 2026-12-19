@@ -9,3 +9,7 @@ export const rooms=sqliteTable("rooms",{
 export const drafts=sqliteTable("drafts",{
  owner:text("owner").primaryKey(), data:text("data").notNull(), changed:integer("changed").notNull()
 });
+export const translations=sqliteTable("translations",{
+ id:text("id").primaryKey(), lang:text("lang").notNull(), code:integer("code").notNull(),
+ source:text("source").notNull(), updated:integer("updated").notNull(), payload:text("payload").notNull()
+},t=>[index("translation_lang").on(t.lang,t.updated)]);

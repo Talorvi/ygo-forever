@@ -17,6 +17,16 @@ Wybierz talię i otwórz „Obrazki kart”. „Pobierz obrazki talii” zapisuj
 
 Jeżeli masz już grafiki z wersji desktopowej, możesz wskazać katalog `images` z podfolderami `small`, `full` i `cropped`. Aplikacja odczyta z niego karty z bieżącego zestawu i zachowa je lokalnie.
 
+### Tłumaczenia z MCP
+
+Studio i Atelier domyślnie pokazują polski opis, gdy jest dostępny. W panelu karty można przełączyć język na oryginał. „Zarządzaj” → „Tłumaczenia MCP” pozwala wybrać język, sprawdzić pokrycie bieżącej talii i odświeżyć bibliotekę. Galeria pokazuje polski tekst po rozwinięciu karty. Zmiany w otwartym Studio są sprawdzane co minutę i po powrocie do karty przeglądarki.
+
+Biblioteka tłumaczeń jest wspólna dla osób z dostępem do prywatnej witryny. Synchronizacja działa w jedną stronę. Komputer przekazuje najnowszy zapis ChatGPT dla pary karta–język, bez danych talii, historii czatu, ustawień i wpisów Ollamy. Serwer odrzuca nieaktualne wersje względem nazwy i tekstu karty. Zachowuje podział PSCT i ostrzeżenia „do sprawdzenia”. Usunięcie pliku na komputerze nie usuwa udostępnionego tłumaczenia.
+
+Moduł Windows jest w `sync/`. Wersja zainstalowana w `%LOCALAPPDATA%\TCG-Explorer\TranslationSync` zawiera program Node.js 24 i pomocniczy plik `SyncCredential.exe` budowany z `SyncCredential.cs`. Klucze są przechowywane wyłącznie w Menedżerze poświadczeń Windows. Dostęp usługi Sites jest ograniczony do skonfigurowanej domeny HTTPS. Zapis wymaga dodatkowego klucza, którego skrót administrator ustawia w sekrecie `TCG_TRANSLATION_HASH`. Program `node sync.mjs --configure` przyjmuje konfigurację przez ukryte wejście terminala. Nie umieszczaj kluczy w repozytorium lub poleceniach. Plik `settings.json` zawiera wyłącznie ścieżkę do katalogu tłumaczeń.
+
+Zadanie „TCG Explorer - MCP translations” sprawdza zmiany co minutę przy zalogowanym użytkowniku Windows i działającym WSL. Bez zmian pomija wysyłkę i raz na godzinę porównuje stan zdalny. `status.json` zawiera liczniki ostatniej kontroli. W razie problemu kolejne uruchomienie ponowi próbę. Aby zatrzymać synchronizację, wyłącz zadanie w Harmonogramie zadań Windows.
+
 ### Rozgrywka
 
 Pojedynek prowadzi przeglądarka, w której utworzono pokój. Proces Web Worker na komputerze gospodarza uruchamia silnik OCGCore WASM. Obie przeglądarki korzystają ze zwykłego HTTPS do tej samej witryny. Nie ma połączeń przychodzących do domowej sieci. W czasie gry pozostaw otwartą kartę z planszą. Gdy przeglądarka ją uśpi, spotkanie czeka na gospodarza. Wejdź ponownie w „Wznów grę” z tego samego konta. Komputer odtworzy stan z zapisanego rozdania i kolejnych decyzji. Pokój wygasa po 30 minutach oczekiwania, po 6 godzinach bez ruchu lub 5 minut po zakończeniu. Wygasłe rekordy są usuwane przy tworzeniu kolejnego pokoju.
