@@ -12,7 +12,7 @@
     "desktop": "node desktop.js",
     "update:cards": "node update-cards.js",
     "translate": "node translate.js",
-    "test:desktop": "node --test --test-isolation=none desktop.test.js desktop-recovery.test.js desktop-insight.test.js desktop-images.test.js desktop-progress.test.js desktop-translate.test.js",
+    "test:desktop": "node --test --test-isolation=none desktop.test.js desktop-recovery.test.js desktop-insight.test.js desktop-images.test.js desktop-progress.test.js desktop-translate.test.js desktop-lan.test.js",
     "build:desktop": "node build05.js && node studio-build.js",
     "build:presets": "node build-presets.js"
   },

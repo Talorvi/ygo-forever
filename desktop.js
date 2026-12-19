@@ -12,12 +12,21 @@ const {ImageStore,imageSource}=await import('./desktop-images.js')
 const {reporter}=await import('./desktop-progress.js')
 const {card,ids}=await import('./cards.js')
 const {TranslateService}=await import('./desktop-translate.js')
+const {LanAccess,pairPage,pairedPage}=await import('./desktop-lan.js')
 const token=randomBytes(32).toString('hex')
 const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')
 const port=Number(process.env.TCG_PORT||43651)
 const host='127.0.0.1:'+port,origin='http://'+host
-const page=readFileSync('studio.html','utf8').replace('/*DESKTOP*/','window.tcgToken="'+token+'";')
+const html=readFileSync('studio.html','utf8')
+const page=html.replace('/*DESKTOP*/','window.tcgToken="'+token+'";window.tcgLocal=true;')
+const remotePage=html.replace('/*DESKTOP*/','window.tcgToken="'+token+'";')
 const noWindow=process.argv.includes('--no-window')
+// Sieć lokalna: domyślnie wyłączona. TCG_TEST_LAN_ADDRESS (tylko adres prywatny) dodaje adres do prób bez prawdziwej sieci.
+const lan=new LanAccess({port,enabled:process.argv.includes('--lan')||process.env.TCG_LAN==='1',extra:[process.env.TCG_TEST_LAN_ADDRESS].filter(Boolean)})
+const lanLog=()=>{
+ const info=lan.info()
+ console.log(info.url?'Dostęp z telefonu (sieć lokalna, bez HTTPS) • '+info.pair+'\nKod jednorazowy, ważny 30 min. Nowy kod • panel „Dostęp z telefonu” w zakładce Kolejka.':'Dostęp z telefonu • brak adresu w sieci prywatnej')
+}
 let queue,report
 // Obrazki kart: tylko z dysku użytkownika. Pobieranie startuje wyłącznie z akcji images-start i images-all.
 // Zapowiedzi (kody 9-cyfrowe) też mają obrazki w źródle; gdy brak, próbujemy jeszcze oficjalnego kodu karty.
@@ -55,16 +64,29 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Cross-Origin-Resource-Policy','same-origin')
  res.setHeader('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'none'; object-src 'none'; connect-src 'self' blob: data:; img-src 'self' blob: data:; worker-src 'self' blob:")
- if(req.headers.host!==host)return send(403,{error:'Host'})
- if(req.method==='GET'&&req.url==='/status')return send(200,{app:'TCG-Explorer-1'})
+ const where=lan.classify(req.headers.host,req.socket.remoteAddress)
+ if(!where)return send(403,{error:'Host'})
+ const html=(code,body,head={})=>{res.writeHead(code,{'Content-Type':'text/html; charset=utf-8',...head});res.end(body)}
  if(req.method==='GET'&&req.url==='/favicon.ico'){
    res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'private, max-age=86400'})
    return res.end(ICON)
  }
- if(req.method==='GET'&&req.url==='/'&&queue){
-   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
-   return res.end(page)
+ // Urządzenie z sieci bez sesji: tylko strona parowania, bez danych i bez API.
+ if(where==='lan'){
+   const url=new URL(req.url,'http://x')
+   if(req.method==='GET'&&url.pathname==='/'&&url.searchParams.has('pair')){
+     const id=lan.redeem(url.searchParams.get('pair'))
+     if(!id)return html(403,pairPage(lan.state()==='active'?'Nieprawidłowy kod.':'Kod wygasł lub został już użyty. Wygeneruj nowy w panelu „Dostęp z telefonu” na komputerze.'))
+     console.log('Dostęp z telefonu • sparowano urządzenie '+req.socket.remoteAddress)
+     return html(200,pairedPage(),{'Set-Cookie':lan.cookie(id)})
+   }
+   if(!lan.session(req.headers.cookie)){
+     if(req.method==='GET'&&url.pathname==='/')return html(200,pairPage())
+     return send(401,{error:'Urządzenie niesparowane'})
+   }
  }
+ if(req.method==='GET'&&req.url==='/status')return send(200,{app:'TCG-Explorer-1'})
+ if(req.method==='GET'&&req.url==='/'&&queue)return html(200,where==='local'?page:remotePage)
  const art=req.method==='GET'&&queue&&/^\/img\/(small|full|cropped)\/(\d{1,9})\.jpg$/.exec(req.url.split('?')[0])
  if(art){
    const file=images.file(art[1],Number(art[2]))
@@ -72,7 +94,7 @@ const server=http.createServer(async(req,res)=>{
    res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'private, max-age=86400'})
    return createReadStream(file).pipe(res)
  }
- if(!queue||req.method!=='POST'||req.url!=='/api'||req.headers.origin!==origin||
+ if(!queue||req.method!=='POST'||req.url!=='/api'||req.headers.origin!==(where==='local'?origin:'http://'+req.headers.host)||
     req.headers['x-tcg']!==token||req.headers['content-type']!=='application/json')return send(403,{error:'Brak dostępu'})
  try{
    let body=''
@@ -82,6 +104,8 @@ const server=http.createServer(async(req,res)=>{
      if(body.length>80000)return send(413,{error:'Zbyt duże żądanie'})
    }
    const input=JSON.parse(body)
+   // Zarządzanie parowaniem i zamknięcie procesu tylko z okna na tym komputerze.
+   if(where!=='local'&&['quit','lan','lan-renew','lan-revoke'].includes(input.action))return send(403,{error:'Tylko na komputerze z aplikacją'})
    switch(input.action){
      case 'list':return send(200,{jobs:queue.list(),machine:machine(),data})
      case 'add':return send(200,{id:queue.add(input)})
@@ -102,6 +126,11 @@ const server=http.createServer(async(req,res)=>{
      case 'translate-status':return send(200,{status:translations.status()})
      case 'translate-cancel':translations.cancel();return send(200,{status:translations.status()})
      case 'translate-get':return send(200,translations.get({codes:input.codes,lang:input.lang}))
+     case 'lan':return send(200,lan.info())
+     case 'lan-renew':
+       if(lan.enabled){lan.renew();lanLog()}
+       return send(200,lan.info())
+     case 'lan-revoke':lan.revoke();return send(200,lan.info())
      case 'quit':
        send(200,{ok:true});shutdown();return
      default:return send(400,{error:'Nieznana operacja'})
@@ -125,10 +154,11 @@ server.on('error',async e=>{
  }
  console.error('Nie można uruchomić aplikacji na '+origin+' • '+e.message);process.exitCode=1
 })
-server.listen(port,'127.0.0.1',()=>{
+server.listen(port,lan.enabled?'0.0.0.0':'127.0.0.1',()=>{
  mkdirSync(data,{recursive:true,mode:0o700})
  queue=new Queue(join(data,'jobs-v1.sqlite'))
  console.log('TCG Explorer • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
+ if(lan.enabled)lanLog()
  // Gdy log idzie do pliku, linia postępu pojawia się co TCG_PROGRESS_SECONDS (domyślnie 30).
  report=reporter(queue,process.stdout,{every:Math.max(1,Number(process.env.TCG_PROGRESS_SECONDS)||30)*1000})
  openApp()

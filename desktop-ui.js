@@ -5,6 +5,38 @@ async function desktopAPI(action,args={}){
  if(data.error)throw Error(data.error)
  return data
 }
+// Panel „Dostęp z telefonu”: tylko w oknie na tym komputerze i tylko w trybie --lan. Kod ukryty, dopóki użytkownik go nie odsłoni.
+async function phonePanel(box){
+ let info,shown=false
+ try{info=await desktopAPI('lan')}catch{box.remove();return}
+ if(!info.enabled){box.remove();return}
+ const draw=()=>{
+   box.replaceChildren()
+   el(box,'div','SIEĆ LOKALNA · BEZ HTTPS','tag')
+   el(box,'h2','Dostęp z telefonu')
+   if(!info.url){el(box,'p','Brak adresu w sieci prywatnej. Połącz komputer z siecią Wi-Fi lub Ethernet i uruchom aplikację ponownie.','err');return}
+   el(box,'p','Otwórz na telefonie w tej samej sieci adres poniżej. Kod działa raz i wygasa po 30 minutach. Używaj tylko w zaufanej sieci.')
+   const active=info.state==='active'
+   const row=el(box,'p',null,'phonecode')
+   el(row,'span','Adres • ')
+   if(active&&shown){const a=el(row,'a',info.pair);a.href=info.pair;a.target='_blank';a.rel='noreferrer'}
+   else el(row,'strong',info.url+'/?pair=••••••••')
+   const code=el(box,'p',null,'phonecode')
+   el(code,'span','Kod • ')
+   el(code,'strong',active?(shown?info.code:'••••••••'):({used:'wykorzystany',expired:'wygasł',blocked:'zablokowany po błędnych próbach'})[info.state])
+   if(active)el(code,'span',' · ważny do '+new Date(info.until).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'}),'muted')
+   const bar=el(box,'div',null,'flex')
+   if(active)button(bar,shown?'Ukryj kod':'Pokaż kod',()=>{shown=!shown;draw()},'primary')
+   button(bar,'Nowy kod',()=>act('lan-renew',true),active?'':'primary')
+   if(info.devices)button(bar,'Odłącz urządzenia ('+info.devices+')',()=>{if(confirm('Odłączyć sparowane urządzenia? Każde będzie potrzebować nowego kodu.'))act('lan-revoke')},'plain')
+   button(bar,'Odśwież',()=>act('lan'),'plain')
+   if(info.addresses.length>1)el(box,'p','Inne adresy tego komputera • '+info.addresses.slice(1).join(', '),'muted')
+ }
+ async function act(action,show){
+   try{info=await desktopAPI(action);if(show)shown=true;draw()}catch(e){toast('Dostęp z telefonu • '+e.message)}
+ }
+ draw()
+}
 // Druga linia karty: to, czego nie pokazuje sam pasek postępu.
 function jobStats(job){
  const opt=job.kind==='opt'
@@ -17,6 +49,7 @@ async function desktopHome(){
  el(top,'h2','Analizy w tle')
  el(top,'p','Zamknięcie okna aplikacji nie zatrzymuje obliczeń. Pozostaw uruchomiony proces w konsoli. Każda zakończona próba trafia do bazy na dysku.')
  const bar=el(top,'div',null,'flex')
+ if(window.tcgLocal)phonePanel(el(v,'section',null,'box inspect phone'))
  const root=el(v,'section',null,'box inspect')
  const foot=el(v,'p','','muted')
  let lock=false,shape=null
@@ -35,7 +68,7 @@ async function desktopHome(){
        button(bar,'Ranking linii',()=>jobForm('insight',machine),'primary')
        button(bar,'Przeszukaj otwarcia',()=>jobForm('scan',machine))
        button(bar,'Optymalizuj proporcje',()=>jobForm('opt',machine))
-       button(bar,'Zakończ proces',async()=>{
+       if(window.tcgLocal)button(bar,'Zakończ proces',async()=>{
          if(!confirm('Zatrzymać obliczenia i zamknąć proces? Po ponownym uruchomieniu zadania z kolejki będą kontynuowane.'))return
          try{
            await desktopAPI('quit')

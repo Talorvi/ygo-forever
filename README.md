@@ -32,6 +32,35 @@ Zamknięcie okna interfejsu nie zatrzymuje obliczeń. Pozostaw działającą kon
 
 Przy przejściu ze starszej wersji wybierz w poprzedniej aplikacji „Kolejka” → „Zakończ proces”. Wersje 1.x korzystają z tego samego katalogu i pliku `jobs-v1.sqlite`. Wersje 1.3.0, 1.4.0 i 1.5.0 nie zmieniają schematu bazy, a wcześniejsze zadania i wyniki pozostają dostępne. Aplikacja sprzed wersji 1.2 nie zna zadania „Ranking linii”. Niedokończone zadanie tego typu oznaczy jako błąd, a gotowego nie otworzy.
 
+## Dostęp z telefonu w tej samej sieci
+
+Domyślnie aplikacja przyjmuje połączenia tylko z tego komputera (`127.0.0.1`). Tryb sieci lokalnej pozwala otworzyć ją na telefonie lub tablecie podłączonym do tej samej sieci Wi-Fi.
+
+**Włączenie.** Uruchom `node desktop.js --lan` (także z `--no-window`) albo ustaw zmienną `TCG_LAN=1` przed `Start.cmd` / `Start.sh` (Windows: `set TCG_LAN=1` w tej samej konsoli, Linux: `TCG_LAN=1 sh Start.sh`). Proces nasłuchuje wtedy na wszystkich adresach (`0.0.0.0`) na tym samym porcie, ale przyjmuje tylko połączenia z sieci prywatnych i tylko z nagłówkiem Host równym prywatnemu adresowi IPv4 tego komputera (10.x, 172.16–31.x, 192.168.x). Inne nazwy, np. podstawione przez DNS rebinding, dostają błąd 403. Okno na komputerze (`http://127.0.0.1:43651`) działa jak dotąd.
+
+**Parowanie.** Po starcie konsola wypisuje adres w postaci `http://<IP>:43651/?pair=<kod>`. Ten sam adres i kod pokazuje panel „Dostęp z telefonu” w zakładce Kolejka w oknie na komputerze. Kod jest domyślnie ukryty; odsłania go przycisk „Pokaż kod”. Wpisz adres w przeglądarce telefonu albo otwórz `http://<IP>:43651` i wpisz sam kod. Kod działa raz, wygasa po 30 minutach i blokuje się po 10 błędnych próbach. Nowy kod daje przycisk „Nowy kod” (wypisuje go też konsola). Po sparowaniu telefon dostaje ciasteczko sesji (HttpOnly, SameSite=Strict) ważne do 30 dni lub do ponownego uruchomienia procesu. „Odłącz urządzenia” unieważnia wszystkie sesje. Urządzenie bez sesji widzi tylko stronę z prośbą o kod, bez danych, obrazków i API. Z telefonu nie da się zamknąć procesu ani zarządzać parowaniem. Talie i ustawienia zapisane w przeglądarce są osobne dla każdego urządzenia. Kolejka zadań i obrazki kart są wspólne. Panel nie rysuje kodu QR, bo wymagałoby to własnego kodera QR.
+
+**Zapora Windows.** Jeżeli telefon nie może się połączyć, a zapora jest włączona, otwórz w PowerShell uruchomionym jako administrator tylko port 43651 i tylko dla profilu prywatnego (sieć Wi-Fi musi mieć w Windows profil „Prywatna”):
+
+```powershell
+New-NetFirewallRule -DisplayName "TCG Explorer (sieć lokalna)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 43651 -Profile Private
+```
+
+Gdy aplikacja działa w WSL w trybie sieci mirrored, ruch przechodzi także przez zaporę Hyper-V dla WSL. Wtedy dodaj również:
+
+```powershell
+New-NetFirewallHyperVRule -Name "TCG-Explorer-LAN" -DisplayName "TCG Explorer (WSL, sieć lokalna)" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Action Allow -Protocol TCP -LocalPorts 43651 -Profiles Private
+```
+
+Usunięcie reguł:
+
+```powershell
+Remove-NetFirewallRule -DisplayName "TCG Explorer (sieć lokalna)"
+Remove-NetFirewallHyperVRule -Name "TCG-Explorer-LAN"
+```
+
+**Bezpieczeństwo.** Połączenie w sieci lokalnej nie jest szyfrowane, bo aplikacja nie używa HTTPS. Włączaj ten tryb tylko w zaufanej sieci domowej, nigdy w publicznym Wi-Fi. Wyłącz go, gdy nie jest potrzebny: uruchom proces ponownie bez `--lan` i bez `TCG_LAN=1`. Adresy prywatne obejmują też sieci VPN komputera (np. ZeroTier). Bez kodu urządzenia z tych sieci zobaczą tylko stronę parowania.
+
 ## Widok: plansza z obrazkami, tekst kart PSCT i endboardy
 
 Interfejs jest ułożony wokół trzech rzeczy: planszy z kartami, panelu wybranej karty i panelu linii z endboardami. Zakładki dzielą się na dwie grupy. „LINIA” to praca z wybraną linią: Odtwarzacz, Drzewo, Trening, Strategia, Próby, Analiza, Quiz Toon. „TALIA” to widoki całej talii: Endboardy, Nauka, Test talii, Kolejka i Raport 0.5. Żadna wcześniejsza funkcja nie zniknęła. Przy wąskim oknie panele układają się jeden pod drugim.
@@ -415,7 +444,7 @@ Te same 200 par kontrolnych powtórzono przy większym budżecie. Wyniki rozesz�
 
 ## Budowanie wersji desktopowej
 
-W archiwum źródłowym po `npm ci --ignore-scripts` uruchom `npm run build:desktop`, następnie `npm run desktop`. Wymagany jest Node.js 24 z modułem node:sqlite. Komenda `node desktop.js --no-window` uruchamia sam proces. Testy to `npm test` (silnik, ranking, parser PSCT, endboardy, szacowanie czasu), `npm run test:worker`, `npm run test:desktop` (kolejka, postęp w API i pamięć obrazków, bez sieci) i opcjonalnie `python3 desktop-browser.py` z pakietem Playwright i Chromium. Eksperyment odtworzysz przez `node desktop-example.js` i `node desktop-check.js`, a ranking Toon przez `node insight-example.js`. Kompilacja daje te same pliki także z kopii roboczej z końcami wierszy CRLF.
+W archiwum źródłowym po `npm ci --ignore-scripts` uruchom `npm run build:desktop`, następnie `npm run desktop`. Wymagany jest Node.js 24 z modułem node:sqlite. Komenda `node desktop.js --no-window` uruchamia sam proces. Testy to `npm test` (silnik, ranking, parser PSCT, endboardy, szacowanie czasu), `npm run test:worker`, `npm run test:desktop` (kolejka, postęp w API, pamięć obrazków i parowanie w trybie sieci lokalnej, bez sieci) i opcjonalnie `python3 desktop-browser.py` z pakietem Playwright i Chromium. Eksperyment odtworzysz przez `node desktop-example.js` i `node desktop-check.js`, a ranking Toon przez `node insight-example.js`. Kompilacja daje te same pliki także z kopii roboczej z końcami wierszy CRLF.
 
 Aby utworzyć obie paczki po kompilacji, w oddzielnym katalogu pobierz `npm pack node-win-x64@24.22.3 --ignore-scripts` oraz `npm pack node-linux-x64@24.22.3 --ignore-scripts`. Następnie w katalogu źródeł wykonaj `python3 desktop-pack.py KATALOG_Z_TGZ KATALOG_WYNIKOWY`. Skrypt weryfikuje skróty archiwów. Licencje Node.js i jego zależności zawarto w LICENSE-Node.txt. Kod źródłowy Node.js jest dostępny na https://github.com/nodejs/node/tree/v24.22.3.
 
