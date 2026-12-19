@@ -409,3 +409,47 @@ test('Zaznaczanie kart: zakryta karta rywala ma w danych wyboru tylko stronę i 
  const r=pickCheck(spec,[{label:'Wybierz · …',set:[0,1]}],[0,1])
  assert.deepEqual([r.ok,r.text],[true,'Wybrano 2 z 1–2 · suma ? z wymaganych 8'])
 })
+// Akcje w podglądzie stosu (pile-act.js): przycisk przy karcie to ta sama opcja z listy decyzji (ten sam indeks w picks i ta sama odpowiedź).
+import {pileCards,pileVerb,notePlace} from './pile-act.js'
+const pilePlace=o=>o.cards.length===1?[0,o.cards[0][1],o.cards[0][2],o.cards[0][0]]:null
+const pileType=id=>card(id).type
+test('Podgląd stosu: Almiraj w Extra Decku ma akcję „Przywołaj (Link)” z tym samym indeksem i tą samą odpowiedzią co opcja z listy',()=>{
+ const KITT=56196385,ALMIRAJ=60303245
+ const start=manualState(toon,[KITT])
+ const s=manualState(toon,[KITT],[start.prompt.options.find(o=>o.label==='Normal Summon · Tri-Brigade Kitt').index])
+ const cards=pileCards(s.frame.x,s.prompt.options,pilePlace,0,64,pileType)
+ // Każda karta Extra Decku jest w podglądzie; przycisk ma tylko ta z legalnym przywołaniem.
+ assert.deepEqual(cards.map(x=>x.id),s.frame.x)
+ const live=cards.filter(x=>x.acts.length)
+ assert.deepEqual(live.map(x=>[x.id,x.seq,x.acts.map(a=>a.verb)]),[[ALMIRAJ,s.frame.x.indexOf(ALMIRAJ),['Przywołaj (Link)']]])
+ const listed=s.prompt.options.find(o=>o.label==='Special Summon · Salamangreat Almiraj')
+ assert.equal(live[0].acts[0].option,listed)
+ // Wykonanie akcji = picks += indeks tej opcji: ten sam krok i to samo pole co wybór z listy; numeracja opcji bez zmian.
+ const after=manualState(toon,[KITT],[...s.picks,live[0].acts[0].option.index])
+ // Dalsze wybory wymuszone (materiał) dopisują się same, jak po kliknięciu na liście.
+ assert.deepEqual(after.picks.slice(0,s.picks.length+1),[...s.picks,listed.index])
+ assert.equal(after.trail[s.picks.length].label,'Special Summon · Salamangreat Almiraj')
+ assert.ok(after.frame.m.some(x=>x?.[0]===ALMIRAJ))
+ assert.deepEqual(s.prompt.options.map(o=>o.index),s.prompt.options.map((o,i)=>i))
+ // Karta bez legalnej opcji (inny stos, ta sama decyzja): bez przycisku.
+ assert.deepEqual(pileCards(s.frame.grave,s.prompt.options,pilePlace,0,16,pileType).filter(x=>x.acts.length),[])
+})
+test('Podgląd stosu: Kitt na cmentarzu po Foolish Burial ma „Aktywuj efekt” i „Nie aktywuj” jak lista, także w treningu linii',()=>{
+ const KITT=56196385,FOOLISH=81439173
+ let s=manualState(toon,[FOOLISH])
+ s=manualState(toon,[FOOLISH],[s.prompt.options.find(o=>o.label==='Aktywuj · Foolish Burial').index])
+ s=manualState(toon,[FOOLISH],[...s.picks,s.prompt.options.find(o=>o.label==='Wybierz · Tri-Brigade Kitt').index])
+ assert.deepEqual(s.prompt.options.map(o=>o.label),['Tri-Brigade Kitt · Tak','Tri-Brigade Kitt · Nie'])
+ const cards=pileCards(s.frame.grave,s.prompt.options,pilePlace,0,16,pileType)
+ assert.deepEqual(cards.map(x=>[x.id,x.acts.map(a=>[a.verb,a.option.index])]),s.frame.grave.map(id=>[id,id===KITT?[['Aktywuj efekt',0],['Nie aktywuj',1]]:[]]))
+ assert.ok(cards.find(x=>x.id===FOOLISH).acts.length===0)
+ const yes=cards.find(x=>x.id===KITT).acts[0].option
+ assert.equal(yes,s.prompt.options[0])
+ const viaPile=manualState(toon,[FOOLISH],[...s.picks,yes.index]),viaList=manualState(toon,[FOOLISH],[...s.picks,0])
+ assert.deepEqual([viaPile.picks,viaPile.trail.map(t=>t.label),viaPile.frame],[viaList.picks,viaList.trail.map(t=>t.label),viaList.frame])
+ // Trening linii: zapis ma tylko kod i strefę karty (notatka), więc akcję dostaje karta o tym kodzie w tym stosie.
+ const quiz=s.prompt.options.map(o=>({label:o.label,note:o.note}))
+ assert.deepEqual(pileCards(s.frame.grave,quiz,o=>notePlace(o.note),0,16,pileType).map(x=>x.acts.map(a=>a.option.label)),s.frame.grave.map(id=>id===KITT?['Tri-Brigade Kitt · Tak','Tri-Brigade Kitt · Nie']:[]))
+ assert.equal(notePlace({k:'s',ids:[KITT],z:16,sd:[1]}),null)
+ assert.deepEqual(['Special Summon · X','Aktywuj · X','Dołącz do łańcucha · X','Wybierz · X · z cmentarza rywala'].map(l=>pileVerb(l)),['Przywołaj specjalnie','Aktywuj efekt','Aktywuj efekt','Wybierz'])
+})

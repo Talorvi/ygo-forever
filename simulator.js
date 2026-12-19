@@ -2184,7 +2184,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       const extra=sideSuffix(sides,cards.map(x=>x.controller===0&&concealed(x)?'zakryta karta':name(x.code)))
       const isPass=m.type===M.SELECT_CHAIN&&c.response.index===null
       const paths=attackTargets&&m.type===M.SELECT_BATTLECMD&&c.response.action===1?attackPaths(c.response):null
-      const at=c.place?[c.place.player,c.place.location,c.place.sequence]:cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:null
+      // Pytanie o efekt (SELECT_EFFECTYN) dostaje miejsce swojej karty, gdy gracz ją widzi (przycisk przy karcie, także w podglądzie stosu).
+      const own=m.type===M.SELECT_EFFECTYN&&m.location&&!(m.controller===0&&concealed(m))?[m.controller,m.location,m.sequence]:null
+      const at=c.place?[c.place.player,c.place.location,c.place.sequence]:cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:own
       const note=hidden||direct||c.place?null:mine.preview({...m,player:0},c)
       return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,...(multi?{set:c.response.indicies}:{}),note:shown?stepPublic(note,shown):note,...(c.place?{zone:true}:{}),
         label:hidden?c.label.split(' · ')[0]+' · zakryta karta rywala'+extra.replace(/^ · rywala: .*?(?= · |$)/,''):isPass?'Pas':direct?'Atak bezpośredni • '+(c.response.yes?'tak':'nie, wybierz cel'):c.label+extra,

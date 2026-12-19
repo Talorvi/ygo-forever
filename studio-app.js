@@ -135,28 +135,59 @@ $('query').oninput=showList
 $('sort').onclick=()=>{sort=(sort+1)%3;$('sort').textContent=['Sortuj ↓','Najkrótsze ↑','Tura 3 ↓'][sort];showList()}
 // Podgląd stosu (cmentarz, wygnane, Extra Deck): miniatury z nazwami, klik pokazuje panel karty z PSCT pod listą.
 // marks: Map indeks karty → opis legalnej opcji z silnika (np. „można teraz przywołać”); note: zdanie nad listą.
-function pile(title,ids,{marks,note,empty}={}){
+// acts: Map indeks karty → akcje z listy decyzji [{text,about,title,run,off}] (klik zamyka podgląd i wysyła tę samą odpowiedź)
+// albo [{pick}] przy wyborze kilku kart: wtedy klik zaznacza / odznacza, a podgląd zostaje otwarty z tym samym wyborem (pick.box).
+function pile(title,ids,{marks,note,empty,acts,pick}={}){
  modal(title+' · '+ids.length)
  if(note)el(c,'p',note,'muted')
  if(!ids.length)el(c,'p',empty||'Strefa jest pusta.')
- const list=el(c,'div',null,'pilelist'),pane=el(c,'div',null,'pilepane')
+ const list=el(c,'div',null,'pilelist'),pane=el(c,'div',null,'pilepane'),toggles=[]
  ids.forEach((id,i)=>{
-   const can=marks?.get(i)
-   const b=button(list,'',()=>{
-     for(const x of list.children)x.setAttribute('aria-pressed',x===b)
+   const can=marks?.get(i),act=acts?.get(i)||[]
+   const box=act.length?el(list,'div',null,'pileitem'):list
+   const b=button(box,'',()=>{
+     for(const x of list.querySelectorAll('.pilecard'))x.setAttribute('aria-pressed',x===b)
      cardPanel(pane,id,true)
      pane.scrollIntoView({block:'nearest'})
    },'pilecard'+(can?' can':''))
    b.setAttribute('aria-pressed','false')
    thumb(b,id);el(b,'span',nm(id))
    if(can)el(b,'small','✓ '+can)
+   if(!act.length)return
+   const row=el(box,'div',null,'pileacts')
+   row.setAttribute('role','group');row.setAttribute('aria-label','Akcje · '+nm(id))
+   for(const a of act){
+     if(a.pick!=null){
+       const t=button(row,'Zaznacz',()=>pick.toggle(a.pick),'pileact')
+       t.setAttribute('aria-pressed','false');t.title='Zaznacz albo odznacz tę kartę w wyborze kart';toggles.push([t,a.pick])
+       continue
+     }
+     const t=button(row,'',()=>{close();a.run()},'pileact')
+     el(t,'strong',a.text)
+     if(a.about)el(t,'small',a.about)
+     t.title=a.title||a.about||a.text
+     t.disabled=!!a.off
+   }
  })
+ // Wybór kilku kart: licznik i „Zatwierdź” jak w panelu decyzji (wspólne zaznaczenie), przyciski kart podglądu idą za nim.
+ if(pick)pick.box(el(c,'div',null,'pilepick'),has=>{for(const [t,i] of toggles){const on=has(i);t.textContent=on?'Odznacz':'Zaznacz';t.setAttribute('aria-pressed',String(on));t.classList.toggle('picked',on)}})
+}
+// Akcje podglądu stosu z kart pileCards (pile-act.js): run(o) to ta sama ścieżka co klik opcji na liście decyzji,
+// text(o) ten sam opis co na liście. Zwraca {marks, acts} dla pile().
+function pileOptions(cards,{run,text,title,off}){
+ const marks=new Map(),acts=new Map()
+ cards.forEach((x,i)=>{
+   if(!x.acts.length)return
+   marks.set(i,pileCan(x.acts.map(a=>a.option.raw||a.option.label)))
+   acts.set(i,x.acts.map(a=>a.option.pick!=null?{pick:a.option.pick}:{text:a.verb,about:text(a.option),title:title?.(a.option),off:off?.(a.option),run:()=>run(a.option)}))
+ })
+ return {marks,acts}
 }
 // Opis legalnej opcji dla karty w stosie z etykiet opcji silnika: przywołanie nazywamy wprost.
 const pileCan=labels=>labels.some(t=>/Summon/.test(t))?'można teraz przywołać':'legalna opcja teraz'
 // mark(node,strefa,numer): wywoływane dla każdej karty na polu i w ręce (tryb „Własne combo”).
 // stats: bieżące statystyki kart z silnika ({m,s} z boardStats); bez nich (zapis etapu linii) potwory mają wartości z bazy kart.
-// can(strefa): Map indeks → opis legalnej opcji dla kart stosu (Extra Deck, cmentarz, wygnane), do zaznaczenia w podglądzie.
+// can(strefa,karty): {marks, acts, pick} dla kart stosu (Extra Deck, cmentarz, wygnane) — zaznaczenie i akcje w podglądzie (pile).
 function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
  const area=el(parent,'section',null,'board')
  const top=el(area,'div',null,'row')
@@ -200,8 +231,10 @@ function field(parent,f,at=frame,total=line.frames.length-1,mark,stats,can){
    if(data&&mark)mark(n,loc,seq)
  }
  function stack(col,row,short,title,ids,n=ids.length){
-   const loc={OUT:32,GY:16,DECK:1,EXTRA:64}[short],marks=can?.(loc)
-   const b=button(grid,short+'\n'+n,()=>pile(title,ids,{marks,note:marks?.size?'Zaznaczone karty mają teraz legalną opcję w silniku. Wybierz ją z listy decyzji.':null}),'slot pile'+(marks?.size?' live':''))
+   // Talia (DECK) nie ma podglądu ani akcji.
+   const loc={OUT:32,GY:16,DECK:1,EXTRA:64}[short],live=short==='DECK'?null:can?.(loc,ids),marks=live?.marks
+   // Akcje liczone przy otwarciu podglądu: ich stan (np. opcja quizu już odrzucona) jest z chwili kliknięcia.
+   const b=button(grid,short+'\n'+n,()=>{const now=can?.(loc,ids)||live;pile(title,ids,{...now,note:now?.pick?'Zaznacz karty tutaj albo na liście obok, potem zatwierdź wybór.':now?.acts?.size?'Akcja przy karcie działa tak samo jak wybór tej opcji z listy decyzji.':now?.marks?.size?'Zaznaczone karty mają teraz legalną opcję w silniku. Wybierz ją z listy decyzji.':null})},'slot pile'+(marks?.size?' live':''))
    b.style.gridColumn=col;b.style.gridRow=row
    b.title=title+' • '+n+(marks?.size?' • z legalną opcją: '+marks.size:'')+(short==='DECK'?'':' • kliknij, aby zobaczyć karty');b.setAttribute('aria-label',b.title)
    b.dataset.zone='0:'+loc;b.dataset.pre=short+'\n'
@@ -341,14 +374,6 @@ function practice(){
  frame=q.i
  fillNotes([line])
  const f=line.frames[frame],split=el(v,'div',null,'split')
- field(el(split,'div'),f)
- const pane=el(split,'div',null,'box')
- el(pane,'span','DECYZJA '+(quiz.index+1)+' / '+quiz.questions.length+(f.phase==='end'?' · END PHASE':''),'tag')
- el(pane,'h2','Co dalej w tej linii?')
- el(pane,'p','Plansza pokazuje początek etapu. Uwzględnij wykonane w nim decyzje.')
- noteStatus(pane,line)
- f.moves.slice(0,q.at).forEach((s,j)=>stepRow(pane,s,f.notes?.[j]))
- const actions=el(pane,'div'),msg=el(pane,'p')
  // Opis nagranego wyboru bez danych znanych dopiero po decyzji (ruch kart, ogniwo), żeby nie wyróżniał się wśród opcji.
  const bare=n=>{
    if(!n)return n
@@ -356,6 +381,21 @@ function practice(){
    if(rest.k==='y'&&rest.g)delete rest.d
    return rest
  }
+ // Opcje quizu z kartą w stosie mają w podglądzie stosu przycisk, który działa jak kliknięcie tej samej odpowiedzi poniżej
+ // (zapis linii nie ma numeru karty w strefie, więc akcję dostaje każda kopia z tym kodem).
+ const answers=new Map()
+ field(el(split,'div'),f,undefined,undefined,undefined,undefined,(loc,ids)=>{
+   const opts=q.options.map((label,at)=>({label,at,note:at?q.notes?.[at-1]:bare(f.notes?.[q.at])}))
+   return pileOptions(pileCards(ids,opts,o=>notePlace(o.note),0,loc,id=>cardOf(id)?.type||0),{
+     run:o=>answers.get(o.at)?.click(),text:o=>answers.get(o.at)?.textContent||o.label,off:o=>answers.get(o.at)?.disabled??true})
+ })
+ const pane=el(split,'div',null,'box')
+ el(pane,'span','DECYZJA '+(quiz.index+1)+' / '+quiz.questions.length+(f.phase==='end'?' · END PHASE':''),'tag')
+ el(pane,'h2','Co dalej w tej linii?')
+ el(pane,'p','Plansza pokazuje początek etapu. Uwzględnij wykonane w nim decyzje.')
+ noteStatus(pane,line)
+ f.moves.slice(0,q.at).forEach((s,j)=>stepRow(pane,s,f.notes?.[j]))
+ const actions=el(pane,'div'),msg=el(pane,'p')
  for(const option of shuffle(q.options)){
    const at=q.options.indexOf(option),info=stepInfo(option,at?q.notes?.[at-1]:bare(f.notes?.[q.at]),110)
    const b=button(actions,info.text,()=>{
@@ -371,6 +411,7 @@ function practice(){
      msg.textContent='Silnik oferował ten wybór, ale nagrana linia prowadzi inną drogą. Spróbuj ponownie.'
     }
    },'answer')
+   answers.set(at,b)
    if(info.detail.length)b.title=info.detail.join('\n')
  }
 }

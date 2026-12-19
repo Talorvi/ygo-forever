@@ -1320,3 +1320,40 @@ test('Strona kart: zakryta karta AI ma w opcji tylko stronę i strefę, a przej�
   const seen=JSON.stringify([r.pick,entry,groups,r.pick.options.map(sideTag)])
   assert.ok(!seen.includes(String(MIND))&&!seen.includes(card(MIND).name))
 })
+// Podgląd stosu w Treningu z AI (pile-act.js): akcje z tych samych opcji (ten sam id odpowiedzi), zakryte wygnane karty AI bez akcji i bez kodu.
+import {pileCards} from './pile-act.js'
+test('Podgląd stosu: Evil Box wskazuje karty z cmentarzy obu stron przyciskiem przy karcie, a zakryta wygnana karta AI nie wycieka',()=>{
+  const BOX=8915275,KITT=56196385,FRAK=87209160,SECRET=55144522
+  const placed=[{code:BOX,player:1,location:4,sequence:0,position:1},
+    {code:KITT,player:1,location:16,sequence:0,position:1},{code:ash,player:1,location:16,sequence:1,position:1},
+    {code:KITT,player:0,location:16,sequence:0,position:1},{code:FRAK,player:0,location:16,sequence:1,position:1},
+    {code:SECRET,player:0,location:32,sequence:0,position:8}]
+  const game=createTraining({ai:player,player,seed:7,library:[],turns:1,first:'ai',placed,untimed:true})
+  try{
+    game.begin()
+    let state=game.step(),used=false,seen=null
+    for(let n=0;n<80&&state.status==='reaction'&&!seen;n++){
+      const act=!used&&state.prompt==='SELECT_CHAIN'&&state.options.find(o=>o.code===BOX)
+      if(act)used=true
+      if(used&&!act&&state.prompt==='SELECT_CARD'){seen={state,view:game.view()};break}
+      state=game.answer((act||state.options.find(o=>o.pass)||state.options[0]).id)
+    }
+    assert.ok(seen)
+    const {view}=seen,options=seen.state.options,place=o=>o.at&&[...o.at,o.code]
+    const verbs=(ids,side,loc,list=options)=>pileCards(ids,list,place,side,loc,id=>card(id).type).map(x=>[x.id,x.acts.map(a=>[a.verb,a.option.id])])
+    const id=(code,mine)=>options.find(o=>o.code===code&&o.mine===mine).id
+    assert.deepEqual(verbs(view.ai.grave,0,16),[[KITT,[['Wybierz',id(KITT,false)]]],[FRAK,[['Wybierz',id(FRAK,false)]]]])
+    assert.deepEqual(verbs(view.you.grave,1,16),[[KITT,[['Wybierz',id(KITT,true)]]],[ash,[['Wybierz',id(ash,true)]]]])
+    // Zakryta wygnana karta AI: w widoku 0, w podglądzie jej nie ma, więc nie dostaje przycisku nawet przy opcji wskazującej jej strefę.
+    assert.deepEqual(view.ai.banished,[0])
+    const hidden={id:-1,pass:false,note:null,label:'Wybierz · zakryta karta rywala · z wygnanych rywala',codes:[],at:[0,32,0],mine:false,sides:[{mine:false,location:32,sequence:0,place:'Wygnane'}]}
+    assert.deepEqual(verbs(view.ai.banished,0,32,[...options,hidden]),[])
+    // Talia i ręka AI nie mają podglądu: w widoku są tylko liczby.
+    assert.deepEqual([typeof view.ai.deck,typeof view.ai.hand],['number','number'])
+    assert.ok(!JSON.stringify([seen.state,view,verbs(view.ai.banished,0,32,[...options,hidden]),verbs(view.ai.grave,0,16)]).includes(String(SECRET)))
+    // Klik przycisku przy Kitcie AI = game.answer(id) tej samej opcji: ten sam wpis w przebiegu co wybór z listy.
+    game.answer(id(KITT,false))
+    assert.ok(game.log().some(e=>e.rival&&e.label==='Wybierz · Tri-Brigade Kitt · z cmentarza rywala'))
+    assert.equal(game.fault(),null)
+  }finally{game.close()}
+})

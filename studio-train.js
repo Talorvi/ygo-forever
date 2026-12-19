@@ -431,7 +431,8 @@ function trainHome(){
 // Extra Monster Zone (boardColumn i boardShared z board-motion.js). Zakryte karty AI przychodzą z silnika bez kodu (0).
 // spots: opcje gracza według miejsca karty. Kotwice stref dla warstwy animacji: strona (0 AI, 1 gracz):strefa[:numer];
 // wspólna EMZ ma kotwicę właściciela (wolna: gracza) i alias drugiej strony, bo obie strony nazywają ją własną sekwencją.
-function trainBoard(parent,view,lp,spots,onSpot){
+// act: {run,text,title,pick} dla akcji w podglądzie stosu (pileOptions); bez act podgląd tylko zaznacza karty z opcją.
+function trainBoard(parent,view,lp,spots,onSpot,act){
  const area=el(parent,'section',null,'board duel'),sides=[view.ai,view.you]
  area.setAttribute('aria-label','Stół pojedynku')
  const head=(p,text)=>{
@@ -510,15 +511,17 @@ function trainBoard(parent,view,lp,spots,onSpot){
    // Statystyki tylko dla odkrytej karty: zakryta karta AI nie ma ich w danych, a własnej zakrytej nie pokazujemy.
    if(data?.[0])statStrip(n,(loc===4?sides[p].st?.m:sides[p].st?.s)?.[seq],data[1])
  }
- // Karty stosu gracza z legalną opcją silnika (spots: strona:strefa:numer), do zaznaczenia w podglądzie.
- const live=(p,loc)=>{
-   const marks=new Map()
-   for(const [key,list] of spots||[]){const [q,l,i]=key.split(':').map(Number);if(q===p&&l===loc)marks.set(i,pileCan(list.map(o=>o.raw||o.label)))}
-   return marks
+ // Karty stosu z legalną opcją silnika (spots: strona:strefa:numer, kod karty), z akcjami w podglądzie (act: ta sama odpowiedź
+ // co na liście opcji). Zakryta karta AI (0) nie trafia do podglądu, więc nie dostaje ani akcji, ani zaznaczenia.
+ const live=(p,loc,ids)=>{
+   const opts=[...spots||[]].flatMap(([key,list])=>list.map(o=>({o,raw:o.raw,label:o.label,at:[...key.split(':').map(Number),o.code]})))
+   const cards=pileCards(ids,opts,x=>x.at,p,loc,id=>cardOf(id)?.type||0).map(x=>({...x,acts:x.acts.map(a=>({...a,option:a.option.o}))}))
+   return {cards,...act?pileOptions(cards,act):{marks:pileOptions(cards,{run:()=>{},text:()=>''}).marks},...act?.pick?{pick:act.pick}:{}}
  }
+ const note=x=>x.pick?'Zaznacz karty tutaj albo na liście obok, potem zatwierdź wybór.':x.acts?.size?'Akcja przy karcie działa tak samo jak wybór tej opcji z listy obok.':null
  const stack=(p,col,row,short,title,ids)=>{
-   const known=ids.filter(Boolean),loc=short==='GY'?16:32,marks=known.length===ids.length?live(p,loc):new Map()
-   const b=button(grid,short+'\n'+ids.length,()=>pile(title+(known.length<ids.length?' • zakryte '+(ids.length-known.length):''),known,{marks,note:marks.size?'Zaznaczone karty mają teraz legalną opcję w silniku. Wybierz ją z listy opcji.':null}),'slot pile'+(marks.size?' live':''))
+   const loc=short==='GY'?16:32,x=live(p,loc,ids),known=x.cards.map(c=>c.id),marks=x.marks
+   const b=button(grid,short+'\n'+ids.length,()=>pile(title+(known.length<ids.length?' • zakryte '+(ids.length-known.length):''),known,{...x,note:note(x)}),'slot pile'+(marks.size?' live':''))
    b.title=title+' • '+ids.length+' • kliknij, aby zobaczyć karty';b.setAttribute('aria-label',b.title)
    b.style.gridColumn=col;b.style.gridRow=row
    b.dataset.zone=p+':'+loc;b.dataset.pre=short+'\n'
@@ -526,8 +529,8 @@ function trainBoard(parent,view,lp,spots,onSpot){
  // Extra Deck: własny jest jawny dla gracza (karty z legalnym przywołaniem zaznaczone); Extra Deck AI jest niejawny,
  // więc podgląd pokazuje liczbę kart i tylko te karty, które AI już ujawniło w tej grze (view.ai.xseen).
  const extra=(p,col,row)=>{
-   const n=sides[p].extra,marks=p?live(1,64):new Map(),seen=sides[0].xseen||[]
-   const b=button(grid,'EXTRA\n'+n,()=>p?pile('Extra Deck • Twój',sides[1].x||[],{marks,note:marks.size?'Zaznaczone karty silnik pozwala teraz przywołać. Wybierz przywołanie z listy opcji.':'Silnik nie pozwala teraz przywołać żadnej z tych kart.',empty:'Extra Deck jest pusty.'})
+   const n=sides[p].extra,x=p?live(1,64,sides[1].x||[]):{marks:new Map()},marks=x.marks,seen=sides[0].xseen||[]
+   const b=button(grid,'EXTRA\n'+n,()=>p?pile('Extra Deck • Twój',sides[1].x||[],{...x,note:note(x)||(marks.size?'Zaznaczone karty silnik pozwala teraz przywołać. Wybierz przywołanie z listy opcji.':'Silnik nie pozwala teraz przywołać żadnej z tych kart.'),empty:'Extra Deck jest pusty.'})
      :pile('Extra Deck • AI • kart '+n+' • ujawnione',seen,{note:'Extra Deck AI jest niejawny: widzisz liczbę kart ('+n+') i tylko te karty, które AI już pokazało w tej grze (przywołane, na cmentarzu albo wygnane).',empty:'AI nie ujawniło jeszcze żadnej karty z Extra Decku.'}),'slot pile'+(marks.size?' live':''))
    b.title=(p?'Extra Deck • Twój • '+n+(marks.size?' • do przywołania teraz: '+marks.size:''):'Extra Deck • AI • '+n+' • ujawnione: '+seen.length)+' • kliknij, aby zobaczyć karty';b.setAttribute('aria-label',b.title)
    b.style.gridColumn=col;b.style.gridRow=row
@@ -649,6 +652,8 @@ function trainTable(){
  }
  if(multi||trainFocus&&!spots.has(trainFocus))trainFocus=null
  let fill=null
+ // Opis opcji na liście i przy akcji w podglądzie stosu (ten sam tekst).
+ const optText=o=>o.pass?'Pas • nie reaguj':o.label.startsWith('Set potwora')?o.label:(o.note?.k==='y'?(o.note.a?'Tak • ':'Nie • '):'')+((o.note?explainStep(o.label,o.note,trainCard,150).text:null)||o.label)
  trainBar(left,g)
  if(g.view){
    const on=(key,anchor)=>{
@@ -661,7 +666,11 @@ function trainTable(){
      trainFocus=trainFocus===key?null:key;fill?.()
      if(trainFocus&&anchor)trainMenu(anchor,zone,answer,()=>{trainFocus=null;fill?.()})
    }
-   const field=trainBoard(left,g.view,g.info.lp,spots,on)
+   // Akcja przy karcie w podglądzie stosu: ta sama opcja i ta sama ścieżka answer(id) co klik na liście; przy wyborze kilku kart
+   // zaznaczanie z tym samym licznikiem i „Zatwierdź” (wspólny stan z panelem).
+   const act=ask0?{run:o=>answer(o),text:optText,title:o=>o.note?explainStep(o.label,o.note,trainCard,150).detail.join('\n'):'',
+     ...(multi?{pick:{toggle:i=>picker?.toggle(i),box:(parent,change)=>pickBox(parent,s,multi,s.options,{confirm:o=>{close();answer(o)},change})}}:{})}:null
+   const field=trainBoard(left,g.view,g.info.lp,spots,on,act)
    if(ask0&&duelCommand(s))duelDrag(field,work,g,spots,answer)
    let previewTimer
    field.onpointerover=e=>{
@@ -716,7 +725,7 @@ function trainTable(){
    }
    if(own&&s.prompt==='SELECT_IDLECMD'&&g.comboHand)trainCombos(ask,library.get(trainSetup.rival),g.comboHand)
    const opts=el(ask,'div',null,'manualopts')
-   const texts=s.options.map(o=>o.pass?'Pas • nie reaguj':o.label.startsWith('Set potwora')?o.label:(o.note?.k==='y'?(o.note.a?'Tak • ':'Nie • '):'')+((o.note?explainStep(o.label,o.note,trainCard,150).text:null)||o.label))
+   const texts=s.options.map(optText)
    fill=focus=>{
      opts.replaceChildren()
      if(multi){

@@ -316,6 +316,8 @@ function ownEditor(){
    byCard.get(spot(c)).push(o)
  }
  let fill,picker=null
+ const texts=s.prompt.options.map(o=>o.label==='Pas'?'Pas • nie dołączaj kolejnego efektu':stepInfo(o.label,o.note,150).text)
+ const choose=o=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index])
  // Plansza prowadzonej linii po kroku przejścia: End Phase, a po ostatniej decyzji pole po End Phase.
  // Linia FTK: po ostatniej decyzji pole w chwili zwycięstwa.
  field(left,s.win?{...s.frame,label:'WYGRANA W TURZE 1'}:s.end!=null?{...s.frame,label:s.over?'PO END PHASE · TURA RYWALA':'END PHASE'}:s.frame,s.stages,s.stages,(node,loc,seq)=>{
@@ -327,11 +329,16 @@ function ownEditor(){
    node.setAttribute('aria-label',node.title)
    const show=node.onclick
    node.onclick=multi?e=>{show(e);picker?.toggle(list[0].pick)}:e=>{show(e);ownFocus=ownFocus===key?null:key;fill(true)}
- },s.stats,loc=>{
-   // Karty stosu z legalną opcją silnika (np. Special Summon z Extra Decku).
-   const marks=new Map()
-   for(const [key,list] of byCard){const [l,i]=key.split(':').map(Number);if(l===loc)marks.set(i,pileCan(list.map(o=>o.label)))}
-   return marks
+ },s.stats,(loc,ids)=>{
+   // Karty stosu z legalną opcją silnika (np. Special Summon z Extra Decku): przycisk przy karcie to ta sama opcja co na liście
+   // (picks += jej indeks); przy wyborze kilku kart zaznacza / odznacza kartę w tym samym wyborze.
+   const opts=multi?multi.cards.filter(c=>c.at[0]===0).map(c=>({label:'Wybierz',pick:c.i,at:c.at,code:c.code}))
+     :s.prompt.options.filter(o=>o.cards.length===1)
+   const place=multi?o=>[0,o.at[1],o.at[2],o.code]:o=>[0,o.cards[0][1],o.cards[0][2],o.cards[0][0]]
+   const live=pileOptions(pileCards(ids,opts,place,0,loc,id=>cardOf(id)?.type||0),{run:choose,text:o=>texts[s.prompt.options.indexOf(o)],
+     title:o=>stepInfo(o.label,o.note,150).detail.join('\n')})
+   return multi?{...live,pick:{toggle:i=>picker?.toggle(i),box:(parent,change)=>pickBox(parent,s.prompt,multi,s.prompt.options,{
+     confirm:(o,set)=>{close();o?choose(o):go([...s.picks,-set.reduce((mask,i)=>mask+2**i,0)])},free:s.prompt.cardSet?()=>true:null,change})}}:live
  })
  motionControl(left)
  el(left,'p',multi&&left.querySelector('.tile.pick')?'Karty z żółtą ramką można zaznaczyć także tutaj: kliknięcie zaznacza albo odznacza kartę w wyborze obok.':left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
@@ -346,8 +353,6 @@ function ownEditor(){
  if(why)el(ask,'p','W ramach • '+why)
  el(ask,'p','Pole teraz • ocena '+learnNumber(s.value)+' · interakcje '+s.interactions+' · decyzje '+s.picks.length,'muted ownstatus').setAttribute('role','status')
  const opts=el(ask,'div',null,'manualopts')
- const texts=s.prompt.options.map(o=>o.label==='Pas'?'Pas • nie dołączaj kolejnego efektu':stepInfo(o.label,o.note,150).text)
- const choose=o=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index])
  fill=focus=>{
    opts.replaceChildren()
    if(multi){

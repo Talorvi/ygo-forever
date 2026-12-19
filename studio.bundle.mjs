@@ -10562,7 +10562,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       const extra = sideSuffix(sides, cards.map((x2) => x2.controller === 0 && concealed(x2) ? "zakryta karta" : name(x2.code)));
       const isPass = m2.type === z.SELECT_CHAIN && c.response.index === null;
       const paths = attackTargets && m2.type === z.SELECT_BATTLECMD && c.response.action === 1 ? attackPaths(c.response) : null;
-      const at2 = c.place ? [c.place.player, c.place.location, c.place.sequence] : cards.length === 1 ? [cards[0].controller, cards[0].location, cards[0].sequence] : null;
+      const own2 = m2.type === z.SELECT_EFFECTYN && m2.location && !(m2.controller === 0 && concealed(m2)) ? [m2.controller, m2.location, m2.sequence] : null;
+      const at2 = c.place ? [c.place.player, c.place.location, c.place.sequence] : cards.length === 1 ? [cards[0].controller, cards[0].location, cards[0].sequence] : own2;
       const note2 = hidden || direct || c.place ? null : mine.preview({ ...m2, player: 0 }, c);
       return {
         id: ++serial,

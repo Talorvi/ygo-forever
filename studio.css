@@ -136,6 +136,11 @@ aside .row #deckinfo{flex:1;min-width:0}
 .pilecard .thumb{width:34px;grid-row:1/span 2}.pilecard small{grid-column:2;color:var(--c-hopt);font-size:11px}
 .pilecard.can{border-color:var(--c-hopt)}.pilecard[aria-pressed=true]{border-color:var(--hi);background:var(--focus);color:var(--fg)}
 .pilepane:not(:empty){margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.slot.pile.live{border-color:var(--c-hopt)}
+/* Akcje przy kartach w podglądzie stosu: te same opcje co na liście decyzji. */
+.pileitem{display:grid;gap:4px;align-content:start;min-width:0}.pileacts{display:grid;gap:4px;min-width:0}
+.pileact{display:grid;gap:1px;text-align:left;padding:5px 8px;font-size:12px;border-color:var(--c-hopt);overflow-wrap:anywhere}.pileact strong{color:var(--c-hopt);font-size:12px}.pileact small{color:var(--dim);font-size:11px}
+.pileact[aria-pressed=true]{border-color:var(--hi);background:var(--focus)}.pileact[aria-pressed=true]::before{content:'✓ '}
+.pilepick:not(:empty){margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
 /* Jawna ręka: karty AI odkryte według silnika obok rewersów, znacznik „widziana”, komunikat o odkrytej ręce gracza */
 .foecards .tile.foeopen{width:clamp(40px,11%,62px);flex:none}.foecards.open .slot.foecard{width:clamp(40px,11%,62px)}
 .foeopen .seen{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:1px 0;text-align:center;background:var(--c-hopt);color:var(--ink);font:700 8px/1.3 ui-monospace,monospace}
