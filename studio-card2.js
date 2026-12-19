@@ -55,7 +55,7 @@ function card2Panel(parent,id,roomy,used){
  if(window.tcgToken&&!photos.has(id)&&(!art.full.has(id)||!art.cropped.has(id)&&!art.illustrations.has(id))){
    const note=el(side,'p',art.full.has(id)?'Ilustracja to fragment pełnego obrazka karty.':art.small.has(id)?'Ilustracja z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
    button(side,art.full.has(id)?'Pobierz ilustrację':'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera obrazek karty i ilustrację z YGOPRODeck na ten komputer'
- }else if(!cardImage(id,true)&&!art.illustrations.has(id)){
+ }else if(!cardImage(id,true)&&!art.illustrations.has(id)&&!dirHas(id,['art'])){
    if(tab===TRAIN_TAB)button(side,'Wczytaj grafiki z dysku',trainArt,'plain')
    else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
  }

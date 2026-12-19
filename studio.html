@@ -7075,7 +7075,9 @@ function arenaImage(frame,id,card){
  const sources=[]
  const add=(url,whole=false)=>{if(url)sources.push({url,whole})}
  add(art.illustrations.get(id))
+ add(dirImage(id,['art']))
  add(photos.get(id),true)
+ add(dirImage(id,['full','small']),true)
  if(art.cropped.has(id))add('/img/cropped/'+id+'.jpg')
  if(art.full.has(id))add('/img/full/'+id+'.jpg',true)
  if(art.small.has(id))add('/img/small/'+id+'.jpg',true)
@@ -8049,6 +8051,102 @@ function notePlace(note){
  return null
 }
 
+// Katalog z obrazkami kart wskazany w przeglądarce: indeks kod → File albo uchwyt pliku, bez czytania i kopiowania treści.
+// Moduł nie zna DOM ani zegara: przerwę między partiami i tworzenie URL-i podaje wywołujący. Wklejany do studio.html.
+// Warianty: full (cała karta), art (ilustracja bez ramki, arena i nowy wygląd karty), small (miniatura).
+const IMGDIR_FOLDERS={full:'full',cropped:'art',cards_cropped:'art',small:'small',cards_small:'small'}
+const IMGDIR_NAME=/^(\d{1,9})(\.art)?\.(png|jpe?g|webp)$/i
+
+// Ścieżka względna z nazwą wskazanego katalogu ("images/cropped/1.jpg") → {id,kind,depth,folder} albo null.
+// Najbliższy folder o znanej nazwie wyznacza wariant; plik .art to zawsze ilustracja; poza znanymi folderami – cała karta.
+function imgdirClassify(path){
+ const parts=String(path).split(/[\\/]+/).filter(Boolean),name=parts.pop()
+ const m=IMGDIR_NAME.exec(name||'')
+ if(!m||Number(m[1])<1)return null
+ const id=Number(m[1]),depth=parts.length
+ let folder=null
+ for(let i=parts.length-1;i>=0&&!folder;i--)if(Object.hasOwn(IMGDIR_FOLDERS,parts[i].toLowerCase()))folder=parts[i].toLowerCase()
+ return {id,kind:m[2]?'art':folder?IMGDIR_FOLDERS[folder]:'full',depth,folder}
+}
+// entries: (asynchroniczny) ciąg {path, src}; src to File albo FileSystemFileHandle.
+// Co `batch` plików: progress(liczba) i await pause(), żeby strona nie zamarzła.
+async function imgdirIndex(entries,{name='',batch=500,pause=()=>Promise.resolve(),progress=()=>{},signal}={}){
+ const kinds={full:new Map(),art:new Map(),small:new Map()},where=new Map(),clashed=new Set(),folders=new Set()
+ let files=0,skipped=0,flat=0
+ for await (const e of entries){
+   if(signal?.aborted)throw signal.reason??Error('Przerwano')
+   files++
+   const c=imgdirClassify(e.path)
+   if(!c)skipped++
+   else{
+     const key=c.kind+':'+c.id,old=where.get(key)
+     if(c.folder)folders.add(c.folder);else flat++
+     // płytszy plik wygrywa; dwa na tej samej głębokości w różnych miejscach to nazwa niejednoznaczna
+     if(!old||c.depth<old){where.set(key,c.depth);clashed.delete(key);kinds[c.kind].set(c.id,e.src)}
+     else if(c.depth===old)clashed.add(key)
+   }
+   if(files%batch===0){progress(files);await pause()}
+ }
+ for(const key of clashed){const [kind,id]=key.split(':');kinds[kind].delete(Number(id))}
+ progress(files)
+ const root=String(name).toLowerCase()
+ const layout=Object.hasOwn(IMGDIR_FOLDERS,root)&&folders.size===1&&!flat?'sub':folders.size&&flat?'mixed':folders.size?'app':'flat'
+ return {name,kinds,files,skipped,clash:clashed.size,broken:0,layout}
+}
+// Uchwyty (showDirectoryPicker) → File: getFile() nie czyta treści, a daje synchroniczne URL-e. Partiami, z postępem.
+async function imgdirResolve(index,{batch=400,pause=()=>Promise.resolve(),progress=()=>{},signal}={}){
+ const todo=[]
+ for(const map of Object.values(index.kinds))for(const [id,src] of map)if(typeof src?.getFile==='function')todo.push([map,id,src])
+ for(let i=0;i<todo.length;i+=batch){
+   if(signal?.aborted)throw signal.reason??Error('Przerwano')
+   await Promise.all(todo.slice(i,i+batch).map(async([map,id,h])=>{
+     try{map.set(id,await h.getFile())}catch{map.delete(id);index.broken++}
+   }))
+   progress(Math.min(i+batch,todo.length),todo.length)
+   await pause()
+ }
+ return index
+}
+// Pierwszy dostępny plik dla karty w podanej kolejności wariantów.
+function imgdirPick(index,id,order){
+ if(!index)return null
+ for(const kind of order){const f=index.kinds[kind]?.get(id);if(f)return f}
+ return null
+}
+function imgdirStats(index){
+ const k=index.kinds,cards=new Set([...k.full.keys(),...k.art.keys(),...k.small.keys()])
+ return {cards:cards.size,full:k.full.size,art:k.art.size,small:k.small.size,files:index.files,skipped:index.skipped,clash:index.clash,broken:index.broken,layout:index.layout}
+}
+// Object URL tworzony dopiero przy pierwszym użyciu; najdawniej używane powyżej limitu są zwalniane (LRU).
+function imgdirUrls({limit=1000,create,revoke}){
+ const live=new Map()
+ return {
+   get(file){
+     let url=live.get(file)
+     if(url){live.delete(file);live.set(file,url);return url}
+     url=create(file);live.set(file,url)
+     for(const [f,u] of live){if(live.size<=limit)break;live.delete(f);revoke(u)}
+     return url
+   },
+   clear(){for(const u of live.values())revoke(u);live.clear()},
+   get size(){return live.size}
+ }
+}
+// Jak wybrać katalog: 'handle' (showDirectoryPicker, da się zapamiętać), 'input' (webkitdirectory, do zamknięcia strony)
+// albo null – telefony i tablety zwykle nie wybierają katalogów, nawet gdy atrybut istnieje.
+function imgdirSupport({userAgent='',mobile,touch=0,picker=false,directory=false}={}){
+ const phone=mobile??(/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)||/Macintosh/.test(userAgent)&&touch>1)
+ if(phone)return null
+ return picker?'handle':directory?'input':null
+}
+// Rekurencyjny spis katalogu z uchwytu (bez ukrytych folderów, do 8 poziomów).
+async function* imgdirWalk(dir,path=dir.name,depth=8){
+ for await (const [name,h] of dir.entries()){
+   if(h.kind==='file')yield {path:path+'/'+name,src:h}
+   else if(h.kind==='directory'&&depth>0&&!name.startsWith('.'))yield* imgdirWalk(h,path+'/'+name,depth-1)
+ }
+}
+
 // Widok: obrazki kart, panel karty z PSCT, endboardy. Korzysta z el/button/select ze studio-app.js.
 // ui-design: keep middot-join, emoji-icon, arrow-link — „·” i „•” to dotychczasowy ton aplikacji, a znaki kategorii PSCT odróżniają je nie tylko kolorem.
 const art={small:new Set(),full:new Set(),cropped:new Set(),illustrations:new Map(),dir:'',source:null}
@@ -8070,6 +8168,8 @@ async function artRefresh(){
 }
 function cardImage(id,full){
  if(photos.has(id))return photos.get(id)
+ const own=dirImage(id,full?['full','small']:['small','full'])
+ if(own)return own
  if(full&&art.full.has(id))return '/img/full/'+id+'.jpg'
  return art.small.has(id)?'/img/small/'+id+'.jpg':null
 }
@@ -8078,7 +8178,7 @@ function artIds(){return [...new Set([...deck.deck.main,...deck.deck.extra,...de
 function artButton(){
  const b=$('art')
  if(!window.tcgToken){b.textContent='Obrazki kart';return}
- const missing=artIds().filter(id=>!art.small.has(id)&&!photos.has(id)).length
+ const missing=artIds().filter(id=>!art.small.has(id)&&!photos.has(id)&&!dirHas(id,['small','full'])).length
  b.textContent=missing?'Pobierz obrazki talii':'Obrazki kart ✓'
 }
 function artImport(parent){
@@ -8097,6 +8197,96 @@ function artImport(parent){
    }
    close();draw();toast('Wczytane grafiki: '+n)
  }
+ imgdirSection(parent)
+}
+// ───── Katalog z grafikami (studio-imgdir.js): indeks kod → plik, URL-e leniwie i z limitem ─────
+let imgdir=null,imgdirJob=null,imgdirView=null
+const imgdirUrl=imgdirUrls({limit:1000,create:f=>URL.createObjectURL(f),revoke:u=>URL.revokeObjectURL(u)})
+const imgdirIdle=()=>new Promise(f=>setTimeout(f))
+function dirImage(id,order){const f=imgdirPick(imgdir,id,order);return f?imgdirUrl.get(f):null}
+function dirHas(id,order){return !!imgdirPick(imgdir,id,order)}
+// Zapamiętany uchwyt katalogu (tylko showDirectoryPicker): baza IndexedDB z jednym wpisem.
+function imgdirDb(mode,act){
+ return new Promise((ok,fail)=>{
+   const q=indexedDB.open('tcg-imgdir',1)
+   q.onupgradeneeded=()=>q.result.createObjectStore('dir')
+   q.onerror=()=>fail(q.error)
+   q.onsuccess=()=>{
+     const db=q.result,t=db.transaction('dir',mode),r=act(t.objectStore('dir'))
+     t.oncomplete=()=>{db.close();ok(r.result)}
+     t.onerror=t.onabort=()=>{db.close();fail(t.error)}
+   }
+ })
+}
+function imgdirSummary(x){
+ const s=imgdirStats(x),layout={app:'format aplikacji',sub:'jeden podfolder',flat:'płaski folder',mixed:'układ mieszany'}[s.layout]
+ return 'Katalog „'+x.name+'” ('+layout+') • karty '+artCount(s.cards)+' · całe '+artCount(s.full)+' · ilustracje '+artCount(s.art)+' · miniatury '+artCount(s.small)+
+   ' · pominięte '+artFiles(s.skipped)+' z nazwą spoza formatu'+(s.clash?' · niejednoznaczne '+artCount(s.clash):'')+(s.broken?' · nieczytelne '+artCount(s.broken):'')
+}
+async function imgdirLoad(entries,name,handle){
+ const job=imgdirJob=new AbortController(),say=(t,cls='muted')=>imgdirView?.say(t,cls)
+ imgdirView?.render()
+ try{
+   const next=await imgdirIndex(entries,{name,pause:imgdirIdle,signal:job.signal,progress:n=>say('Zindeksowano '+artFiles(n)+'…')})
+   await imgdirResolve(next,{pause:imgdirIdle,signal:job.signal,progress:(n,t)=>say('Zindeksowano '+artFiles(next.files)+' · otwieram '+artCount(n)+' z '+artCount(t)+'…')})
+   imgdirUrl.clear();imgdir=next
+   if(handle)await imgdirDb('readwrite',s=>s.put(handle,'dir')).catch(()=>{})
+   say(imgdirSummary(next))
+   draw();toast('Katalog z grafikami: '+artCount(imgdirStats(next).cards)+' kart')
+ }catch(e){
+   say(job.signal.aborted?'Przerwano indeksowanie. Poprzedni katalog działa bez zmian.':'Nie udało się odczytać katalogu: '+e.message,job.signal.aborted?'muted':'err')
+ }finally{if(imgdirJob===job)imgdirJob=null;imgdirView?.render()}
+}
+function imgdirSection(parent){
+ const app=!!window.tcgToken
+ const how=imgdirSupport({userAgent:navigator.userAgent,mobile:navigator.userAgentData?.mobile,touch:navigator.maxTouchPoints,
+   picker:typeof window.showDirectoryPicker==='function',directory:'webkitdirectory' in HTMLInputElement.prototype})
+ // W aplikacji z kolejką folder danych działa sam, więc wybór katalogu jest zwinięty.
+ const box=el(parent,app?'details':'div',null,'imgdir')
+ if(app){el(box,'summary','Cały katalog z grafikami');box.open=!!(imgdir||imgdirJob)}
+ if(!how){
+   el(box,'p','Ta przeglądarka nie pozwala wskazać katalogu (zwykle telefon lub tablet). Wybierz pojedyncze pliki powyżej'+(app?'. Obrazki zapisane przez aplikację na komputerze widać tu i tak.':'.'),'muted')
+   return
+ }
+ el(box,'p',(app?'Obrazki z folderu '+(art.dir||'danych aplikacji')+' aplikacja pokazuje sama. Inny katalog wskaż tylko wtedy, gdy grafiki leżą gdzie indziej: ':'Możesz też wskazać cały katalog: ')+
+   'folder images z danych aplikacji (np. %LOCALAPPDATA%\\TCG-Explorer\\images albo \\\\wsl.localhost\\Ubuntu-22.04\\home\\<użytkownik>\\.local\\share\\TCG-Explorer\\images), jeden z jego podfolderów cropped, full lub small albo folder z plikami 87209160.png i 87209160.art.png. Strona tylko czyta pliki z dysku: nic nie pobiera z sieci i niczego nie kopiuje do pamięci przeglądarki.')
+ el(box,'p',how==='handle'?'Przeglądarka zapyta o dostęp do plików i zapamięta katalog: po odświeżeniu strony wystarczy „Użyj zapamiętanego katalogu”.'
+   :'W tej przeglądarce katalog działa do zamknięcia strony. Pytanie o „przesłanie” plików to zgoda na odczyt: pliki nie opuszczają komputera.','muted')
+ const input=el(box,'input');input.type='file';input.webkitdirectory=true;input.multiple=true;input.hidden=true
+ input.setAttribute('aria-label','Katalog z grafikami kart')
+ input.onchange=()=>{
+   const files=[...input.files];input.value=''
+   if(files.length)imgdirLoad((function*(){for(const f of files)yield {path:f.webkitRelativePath||f.name,src:f}})(),(files[0].webkitRelativePath||'').split('/')[0]||'katalog',null)
+ }
+ const actions=el(box,'div',null,'flex')
+ const status=el(box,'p',imgdir?imgdirSummary(imgdir):'','muted');status.setAttribute('role','status')
+ const view=imgdirView={say(t,cls){status.textContent=t;status.className=cls},render}
+ async function remembered(h){
+   try{
+     if(await h.queryPermission({mode:'read'})!=='granted'&&await h.requestPermission({mode:'read'})!=='granted'){view.say('Brak zgody na odczyt katalogu.','err');return}
+   }catch(e){view.say('Nie można otworzyć katalogu: '+e.message,'err');return}
+   imgdirLoad(imgdirWalk(h),h.name,h)
+ }
+ async function render(){
+   const saved=how==='handle'&&!imgdirJob?await imgdirDb('readonly',s=>s.get('dir')).catch(()=>null):null
+   if(imgdirView!==view)return
+   actions.replaceChildren()
+   if(imgdirJob){button(actions,'Przerwij',()=>imgdirJob?.abort());return}
+   button(actions,'Wybierz katalog',async()=>{
+     if(how==='input'){input.click();return}
+     let h
+     try{h=await window.showDirectoryPicker({id:'tcg-images',mode:'read'})}
+     catch(e){if(e.name!=='AbortError')view.say(e.message,'err');return}
+     imgdirLoad(imgdirWalk(h),h.name,h)
+   },imgdir?'plain':'primary')
+   if(saved&&!imgdir)button(actions,'Użyj zapamiętanego katalogu „'+saved.name+'”',()=>remembered(saved),'primary')
+   if(saved||imgdir)button(actions,'Zapomnij katalog',async()=>{
+     await imgdirDb('readwrite',s=>s.delete('dir')).catch(()=>{})
+     imgdirUrl.clear();imgdir=null
+     view.say('Katalog zapomniany.');render();draw()
+   },'plain')
+ }
+ render()
 }
 async function artWatch(update){
  for(;;){
@@ -9330,7 +9520,7 @@ function card2Panel(parent,id,roomy,used){
  if(window.tcgToken&&!photos.has(id)&&(!art.full.has(id)||!art.cropped.has(id)&&!art.illustrations.has(id))){
    const note=el(side,'p',art.full.has(id)?'Ilustracja to fragment pełnego obrazka karty.':art.small.has(id)?'Ilustracja z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
    button(side,art.full.has(id)?'Pobierz ilustrację':'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera obrazek karty i ilustrację z YGOPRODeck na ten komputer'
- }else if(!cardImage(id,true)&&!art.illustrations.has(id)){
+ }else if(!cardImage(id,true)&&!art.illustrations.has(id)&&!dirHas(id,['art'])){
    if(tab===TRAIN_TAB)button(side,'Wczytaj grafiki z dysku',trainArt,'plain')
    else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
  }

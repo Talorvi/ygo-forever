@@ -19,6 +19,8 @@ async function artRefresh(){
 }
 function cardImage(id,full){
  if(photos.has(id))return photos.get(id)
+ const own=dirImage(id,full?['full','small']:['small','full'])
+ if(own)return own
  if(full&&art.full.has(id))return '/img/full/'+id+'.jpg'
  return art.small.has(id)?'/img/small/'+id+'.jpg':null
 }
@@ -27,7 +29,7 @@ function artIds(){return [...new Set([...deck.deck.main,...deck.deck.extra,...de
 function artButton(){
  const b=$('art')
  if(!window.tcgToken){b.textContent='Obrazki kart';return}
- const missing=artIds().filter(id=>!art.small.has(id)&&!photos.has(id)).length
+ const missing=artIds().filter(id=>!art.small.has(id)&&!photos.has(id)&&!dirHas(id,['small','full'])).length
  b.textContent=missing?'Pobierz obrazki talii':'Obrazki kart ✓'
 }
 function artImport(parent){
@@ -46,6 +48,96 @@ function artImport(parent){
    }
    close();draw();toast('Wczytane grafiki: '+n)
  }
+ imgdirSection(parent)
+}
+// ───── Katalog z grafikami (studio-imgdir.js): indeks kod → plik, URL-e leniwie i z limitem ─────
+let imgdir=null,imgdirJob=null,imgdirView=null
+const imgdirUrl=imgdirUrls({limit:1000,create:f=>URL.createObjectURL(f),revoke:u=>URL.revokeObjectURL(u)})
+const imgdirIdle=()=>new Promise(f=>setTimeout(f))
+function dirImage(id,order){const f=imgdirPick(imgdir,id,order);return f?imgdirUrl.get(f):null}
+function dirHas(id,order){return !!imgdirPick(imgdir,id,order)}
+// Zapamiętany uchwyt katalogu (tylko showDirectoryPicker): baza IndexedDB z jednym wpisem.
+function imgdirDb(mode,act){
+ return new Promise((ok,fail)=>{
+   const q=indexedDB.open('tcg-imgdir',1)
+   q.onupgradeneeded=()=>q.result.createObjectStore('dir')
+   q.onerror=()=>fail(q.error)
+   q.onsuccess=()=>{
+     const db=q.result,t=db.transaction('dir',mode),r=act(t.objectStore('dir'))
+     t.oncomplete=()=>{db.close();ok(r.result)}
+     t.onerror=t.onabort=()=>{db.close();fail(t.error)}
+   }
+ })
+}
+function imgdirSummary(x){
+ const s=imgdirStats(x),layout={app:'format aplikacji',sub:'jeden podfolder',flat:'płaski folder',mixed:'układ mieszany'}[s.layout]
+ return 'Katalog „'+x.name+'” ('+layout+') • karty '+artCount(s.cards)+' · całe '+artCount(s.full)+' · ilustracje '+artCount(s.art)+' · miniatury '+artCount(s.small)+
+   ' · pominięte '+artFiles(s.skipped)+' z nazwą spoza formatu'+(s.clash?' · niejednoznaczne '+artCount(s.clash):'')+(s.broken?' · nieczytelne '+artCount(s.broken):'')
+}
+async function imgdirLoad(entries,name,handle){
+ const job=imgdirJob=new AbortController(),say=(t,cls='muted')=>imgdirView?.say(t,cls)
+ imgdirView?.render()
+ try{
+   const next=await imgdirIndex(entries,{name,pause:imgdirIdle,signal:job.signal,progress:n=>say('Zindeksowano '+artFiles(n)+'…')})
+   await imgdirResolve(next,{pause:imgdirIdle,signal:job.signal,progress:(n,t)=>say('Zindeksowano '+artFiles(next.files)+' · otwieram '+artCount(n)+' z '+artCount(t)+'…')})
+   imgdirUrl.clear();imgdir=next
+   if(handle)await imgdirDb('readwrite',s=>s.put(handle,'dir')).catch(()=>{})
+   say(imgdirSummary(next))
+   draw();toast('Katalog z grafikami: '+artCount(imgdirStats(next).cards)+' kart')
+ }catch(e){
+   say(job.signal.aborted?'Przerwano indeksowanie. Poprzedni katalog działa bez zmian.':'Nie udało się odczytać katalogu: '+e.message,job.signal.aborted?'muted':'err')
+ }finally{if(imgdirJob===job)imgdirJob=null;imgdirView?.render()}
+}
+function imgdirSection(parent){
+ const app=!!window.tcgToken
+ const how=imgdirSupport({userAgent:navigator.userAgent,mobile:navigator.userAgentData?.mobile,touch:navigator.maxTouchPoints,
+   picker:typeof window.showDirectoryPicker==='function',directory:'webkitdirectory' in HTMLInputElement.prototype})
+ // W aplikacji z kolejką folder danych działa sam, więc wybór katalogu jest zwinięty.
+ const box=el(parent,app?'details':'div',null,'imgdir')
+ if(app){el(box,'summary','Cały katalog z grafikami');box.open=!!(imgdir||imgdirJob)}
+ if(!how){
+   el(box,'p','Ta przeglądarka nie pozwala wskazać katalogu (zwykle telefon lub tablet). Wybierz pojedyncze pliki powyżej'+(app?'. Obrazki zapisane przez aplikację na komputerze widać tu i tak.':'.'),'muted')
+   return
+ }
+ el(box,'p',(app?'Obrazki z folderu '+(art.dir||'danych aplikacji')+' aplikacja pokazuje sama. Inny katalog wskaż tylko wtedy, gdy grafiki leżą gdzie indziej: ':'Możesz też wskazać cały katalog: ')+
+   'folder images z danych aplikacji (np. %LOCALAPPDATA%\\TCG-Explorer\\images albo \\\\wsl.localhost\\Ubuntu-22.04\\home\\<użytkownik>\\.local\\share\\TCG-Explorer\\images), jeden z jego podfolderów cropped, full lub small albo folder z plikami 87209160.png i 87209160.art.png. Strona tylko czyta pliki z dysku: nic nie pobiera z sieci i niczego nie kopiuje do pamięci przeglądarki.')
+ el(box,'p',how==='handle'?'Przeglądarka zapyta o dostęp do plików i zapamięta katalog: po odświeżeniu strony wystarczy „Użyj zapamiętanego katalogu”.'
+   :'W tej przeglądarce katalog działa do zamknięcia strony. Pytanie o „przesłanie” plików to zgoda na odczyt: pliki nie opuszczają komputera.','muted')
+ const input=el(box,'input');input.type='file';input.webkitdirectory=true;input.multiple=true;input.hidden=true
+ input.setAttribute('aria-label','Katalog z grafikami kart')
+ input.onchange=()=>{
+   const files=[...input.files];input.value=''
+   if(files.length)imgdirLoad((function*(){for(const f of files)yield {path:f.webkitRelativePath||f.name,src:f}})(),(files[0].webkitRelativePath||'').split('/')[0]||'katalog',null)
+ }
+ const actions=el(box,'div',null,'flex')
+ const status=el(box,'p',imgdir?imgdirSummary(imgdir):'','muted');status.setAttribute('role','status')
+ const view=imgdirView={say(t,cls){status.textContent=t;status.className=cls},render}
+ async function remembered(h){
+   try{
+     if(await h.queryPermission({mode:'read'})!=='granted'&&await h.requestPermission({mode:'read'})!=='granted'){view.say('Brak zgody na odczyt katalogu.','err');return}
+   }catch(e){view.say('Nie można otworzyć katalogu: '+e.message,'err');return}
+   imgdirLoad(imgdirWalk(h),h.name,h)
+ }
+ async function render(){
+   const saved=how==='handle'&&!imgdirJob?await imgdirDb('readonly',s=>s.get('dir')).catch(()=>null):null
+   if(imgdirView!==view)return
+   actions.replaceChildren()
+   if(imgdirJob){button(actions,'Przerwij',()=>imgdirJob?.abort());return}
+   button(actions,'Wybierz katalog',async()=>{
+     if(how==='input'){input.click();return}
+     let h
+     try{h=await window.showDirectoryPicker({id:'tcg-images',mode:'read'})}
+     catch(e){if(e.name!=='AbortError')view.say(e.message,'err');return}
+     imgdirLoad(imgdirWalk(h),h.name,h)
+   },imgdir?'plain':'primary')
+   if(saved&&!imgdir)button(actions,'Użyj zapamiętanego katalogu „'+saved.name+'”',()=>remembered(saved),'primary')
+   if(saved||imgdir)button(actions,'Zapomnij katalog',async()=>{
+     await imgdirDb('readwrite',s=>s.delete('dir')).catch(()=>{})
+     imgdirUrl.clear();imgdir=null
+     view.say('Katalog zapomniany.');render();draw()
+   },'plain')
+ }
+ render()
 }
 async function artWatch(update){
  for(;;){

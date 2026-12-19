@@ -70,7 +70,9 @@ function arenaImage(frame,id,card){
  const sources=[]
  const add=(url,whole=false)=>{if(url)sources.push({url,whole})}
  add(art.illustrations.get(id))
+ add(dirImage(id,['art']))
  add(photos.get(id),true)
+ add(dirImage(id,['full','small']),true)
  if(art.cropped.has(id))add('/img/cropped/'+id+'.jpg')
  if(art.full.has(id))add('/img/full/'+id+'.jpg',true)
  if(art.small.has(id))add('/img/small/'+id+'.jpg',true)
