@@ -110,7 +110,7 @@ test('Widok PSCT tłumaczenia: struktura z pamięci przechodzi walidację, stary
  assert.ok(pl('target').includes(TR_PSCT_PL.cats.target.toLowerCase()))
  assert.ok(pl('Counter Trap Cards').startsWith(TR_PSCT_PL.speed.counter.slice(0,-1)))
  // panel: tłumaczenie ze strukturą rysuje ten sam renderer PSCT co oryginał (gotowa struktura i etykiety), legenda też po polsku
- const ui=readFileSync('studio-translate.js','utf8'),view=readFileSync('studio-view.js','utf8')
+ const ui=readFileSync('studio-translate.js','utf8').replaceAll('\r\n','\n'),view=readFileSync('studio-view.js','utf8')
  assert.match(ui,/const data=translated&&trPsctView\(item\)\n if\(data\)translated\(cols,data,item\.lang\|\|lang\)\n else trLines\(cols,item\.text\)/)
  assert.match(view,/r=box\.psctData\|\|parsePsct\(/)
  assert.match(view,/trCardText\(parent,id,x,p=>psctText\(p,x,used\),\(p,data,lang\)=>psctText\(p,x,used,data,trPsctLabels\(lang\)\)\)/)

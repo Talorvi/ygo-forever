@@ -191,7 +191,7 @@ test('Dopasowanie czcionki: wyszukiwanie binarne bez sztywnej dolnej granicy; na
 })
 
 test('Bez „Pokaż całość”: karta nie rośnie i nie przewija tekstu; drobny tekst daje „Stuknij, aby powiększyć” i powiększenie tej samej karty',()=>{
- const ui=readFileSync('studio-card2.js','utf8'),at=readFileSync('card-atelier.js','utf8'),css=readFileSync('studio.css','utf8'),html=readFileSync('studio.html','utf8')
+ const ui=readFileSync('studio-card2.js','utf8').replaceAll('\r\n','\n'),at=readFileSync('card-atelier.js','utf8'),css=readFileSync('studio.css','utf8'),html=readFileSync('studio.html','utf8')
  for(const [name,s] of [['studio-card2.js',ui],['card-atelier.js',at],['studio.css',css.slice(css.indexOf('/* Nowy wygląd karty'))]]){
    assert.ok(!/Pokaż całość|Zwiń tekst|c2more|c2open|--H\b|atPlace|AT_OPEN|AT_CLIP/.test(s),name)
  }

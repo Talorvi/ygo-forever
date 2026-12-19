@@ -1,0 +1,52 @@
+<!doctype html><html lang="pl"><head><link rel="icon" href="/favicon.svg"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TCG Explorer • Studio</title><style>body{background:#0e151d;color:#eef6ff;font:18px system-ui;text-align:center;padding:15vh 16px}a{color:#efc484}</style></head>
+<body><p id="state">Wczytuję Studio i bazę kart…</p><a href="/">Wróć na arenę</a><script>
+(async()=>{
+ const account=await fetch('/api/arena',{method:'POST',headers:{'Content-Type':'application/json','x-arena':'1'},body:'{"op":"home"}'}).then(r=>r.json())
+ if(!account.scope)throw Error('Zaloguj się ponownie.')
+ const live=location.hash==='#online'&&parent!==window
+ const r=await fetch(live?'/table.bin':'/studio.bin')
+ if(!r.ok)throw Error('Nie można otworzyć Studio.')
+ const source=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text()
+ const pre="window.arenaScope='"+account.scope+"';const tcgStorage={getItem:k=>localStorage.getItem('"+account.scope+":'+k),setItem:(k,v)=>localStorage.setItem('"+account.scope+":'+k,v),removeItem:k=>localStorage.removeItem('"+account.scope+":'+k)};window.tcgStorage=tcgStorage;"
+ let app=source.replaceAll("indexedDB.open('tcg","indexedDB.open('"+account.scope+"-tcg").replaceAll('localStorage','tcgStorage').replace('<script>','<script>'+pre)
+ let integration=''
+ if(!live){
+  const module=await fetch('/account.js')
+  if(!module.ok)throw Error('Nie można połączyć Studio z galerią.')
+  integration=await module.text()
+  const change=(marker,result)=>{
+   if(!app.includes(marker))throw Error('Wersje Studio i galerii są różne. Odśwież stronę.')
+   app=app.replace(marker,()=>result)
+  }
+  change('<div class="brand">','<div id="accountStatus" role="status">Wczytuję talie…</div><div hidden style="display:none" class="brand">')
+  change('req.onsuccess=()=>{\n  db=req.result','req.onerror=()=>window.finishLocal()\n req.onsuccess=()=>{\n  db=req.result')
+  change('get.onsuccess=async()=>{\n    const saved=get.result','get.onerror=()=>window.finishLocal()\n  get.onsuccess=async()=>{\n    const saved=get.result')
+  change('if(tab===TRAIN_TAB&&!trainGame&&!trainLoading)content()','if(tab===TRAIN_TAB&&!trainGame&&!trainLoading)content()\n    window.finishLocal()')
+  change("if(deck!==base)button(actions,'Usuń z biblioteki'", "if(!deck.preset&&!deck.cloud&&deck!==base)button(actions,'Usuń z biblioteki'")
+  change("button(actions,'Eksport YDK'", "accountActions(actions);button(actions,'Eksport YDK'")
+  change('function editorDraftsWrite(list){','function editorDraftsWrite(list){\n accountDrafts(list)')
+  change('const {preset,...rest}=JSON.parse(JSON.stringify(entry))','const {preset,cloud,...rest}=JSON.parse(JSON.stringify(entry))')
+  change('function ownStore(l,cards){\n let d=deck','function ownStore(l,cards){\n let d=deck.preset?edCopyEntry(deck,editorId(),editorTitles()):deck')
+  change("toast('Przykładowa talia jest tylko do odczytu.", "toast('Talia wbudowana jest tylko do odczytu.")
+  change('function begin(text,title,from){','function begin(text,title,from){\n editor.accountCopy=null;editor.analyse=from&&!from.preset&&from!==base?from.id:null')
+  change('const target=editor.analyse?library.get(editor.analyse):deck?.edited?deck:null','const target=editor.accountCopy||(editor.analyse?library.get(editor.analyse):deck?.edited?deck:null);editor.accountCopy=null')
+  for(const node of ['bar','box'])change("button("+node+",'Pobierz wszystkie obrazki',artAll).title='Pobiera obrazki wszystkich kart z bazy aplikacji z YGOPRODeck i zapisuje je na tym komputerze (tylko w aplikacji z kolejką)'",node==='box'?"el(box,'p','Pobierz obrazki talii albo wybranej karty.')":"accountEditorArt("+node+")")
+  change('if(window.tcgToken&&!photos.has(id)&&!art.full.has(id)){','if(!art.full.has(id)){')
+  app=app.replaceAll('if(window.tcgToken&&!photos.has(id)&&(!art.full.has(id)||!art.cropped.has(id)&&!art.illustrations.has(id))){','if(!photos.has(id)||!art.illustrations.has(id)){')
+  app=app.replaceAll('e=>{e.target.disabled=true;artOne(id,note)}','()=>artDialog({duelIds:[id],one:true})')
+  app=app.replaceAll("art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.'","photos.has(id)?'Obrazek w pamięci przeglądarki.':'Brak obrazka tej karty na urządzeniu.'")
+  app=app.replaceAll("art.small.has(id)?'Ilustracja z małego obrazka.':'Brak obrazka tej karty na dysku.'","photos.has(id)?'Grafika w pamięci przeglądarki.':'Brak ilustracji na tym urządzeniu.'")
+  change('const tools=el(box,\'div\',null,\'flex edtools\')',"const tools=el(box,'div',null,'flex edtools');accountEditorArt(tools)")
+  change('result=editorAdopt(result)',"result=editorAdopt(result);result.edited=true")
+  change("if(location.hash==='#trening')tab=TRAIN_TAB","")
+  change('<script>','<script>window.localReady=new Promise(r=>window.finishLocal=r);')
+ }
+ const artScript=await fetch('/pictures.js').then(r=>r.text())
+ const a=app.indexOf(" if(!window.tcgToken){",app.indexOf('async function artDialog('))
+ const b=app.indexOf(' const info=await artRefresh()',a)
+ if(a<0||b<a)throw Error('Nie można wczytać obsługi obrazków.')
+ const page=app.slice(0,a)+' return browserArt(options)\n'+app.slice(b)
+ const last=page.lastIndexOf('<'+'/script>')
+ document.open();document.write(page.slice(0,last)+'\n'+artScript+'\n'+integration+'\n'+page.slice(last));document.close()
+})().catch(err=>document.getElementById('state').textContent=err.message)
+</script></body></html>
