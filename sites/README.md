@@ -11,6 +11,14 @@ Prywatny test dla dwóch osób. Zaloguj się do ChatGPT i otwórz stronę. Tylko
 
 ## Gdzie działa silnik
 
+### Obrazki kart
+
+Wybierz talię i otwórz „Obrazki kart”. „Pobierz obrazki talii” zapisuje pliki na tym urządzeniu, a „Zapisz ZIP” eksportuje już dostępne grafiki z bieżącego zestawu. Każda karta ma w archiwum najlepszą pobraną wersję oraz opcjonalną ilustrację z końcówką `.art.jpg`. Gdy pobieranie się przerwie, wybierz „Wznów pobieranie”. Pliki zapisane w przeglądarce zostaną pominięte. „Sprawdź połączenie” sprawdza początek próbnego pliku JPEG na serwerze.
+
+Jeżeli masz już grafiki z wersji desktopowej, możesz wskazać katalog `images` z podfolderami `small`, `full` i `cropped`. Aplikacja odczyta z niego karty z bieżącego zestawu i zachowa je lokalnie.
+
+### Rozgrywka
+
 Pojedynek prowadzi przeglądarka, w której utworzono pokój. Proces Web Worker na komputerze gospodarza uruchamia silnik OCGCore WASM. Obie przeglądarki korzystają ze zwykłego HTTPS do tej samej witryny. Nie ma połączeń przychodzących do domowej sieci. W czasie gry pozostaw otwartą kartę z planszą. Gdy przeglądarka ją uśpi, spotkanie czeka na gospodarza. Wejdź ponownie w „Wznów grę” z tego samego konta. Komputer odtworzy stan z zapisanego rozdania i kolejnych decyzji. Pokój wygasa po 30 minutach oczekiwania, po 6 godzinach bez ruchu lub 5 minut po zakończeniu. Wygasłe rekordy są usuwane przy tworzeniu kolejnego pokoju.
 
 Sites sprawdza konto i miejsce gracza, numer stanu oraz indeks opcji. Gotowce pochodzą z wbudowanego katalogu. D1 przechowuje listy gracza oraz stan pokojów, w tym kopie obu talii, ziarna tasowania i decyzje. Gość otrzymuje swój widok, bez ukrytych kart przeciwnika. Komputer gospodarza zna obie talie i może zmienić przebieg gry. Graj z osobami zaufanymi. To wersja towarzyska. Do gry rankingowej potrzebny jest niezależny serwer rozstrzygający ruchy.

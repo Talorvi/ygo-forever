@@ -168,6 +168,7 @@ export default function Arena(){
    const code=location.hash.slice(1)
    if(code==='talie')setMine(true)
    if(code==='studio')open('resume')
+   if(code==='obrazki')open('art',presets[0])
    if(code&&v.rooms.some(r=>r.code===code)){const r=await post({op:'read',code});if(ok)apply(r)}
   }).catch(e=>ok&&fail(e.message))
   fetch('/cards.bin').then(r=>new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()).then(c=>ok&&setCards(c)).catch(()=>ok&&fail('Odśwież stronę, aby wczytać nazwy kart.'))
@@ -219,7 +220,7 @@ export default function Arena(){
  const available=(mine?home.decks:playable).filter(x=>x.name.toLowerCase().includes(search.toLowerCase()))
  const err=error&&<div role="alert">{error} {!home.scope&&<button onClick={()=>location.reload()}>Odśwież</button>}</div>
  return <>{(!room||room.stage==='wait')&&header}
- {mounted&&<div className="workspace" hidden={!inside||!!room}><iframe title="TCG Explorer Studio" ref={studio} src="/studio.html#konto"/></div>}
+ {mounted&&<div className="workspace" hidden={!inside||!!room}><iframe title="TCG Explorer Studio" ref={studio} src={typeof window!=='undefined'&&location.search==='?grafiki'?'/studio.html?check#konto':'/studio.html#konto'}/></div>}
  {room?<Game onFail={fail} r={room} action={action} exit={exit} error={error} busy={busy} cards={cards} retry={()=>{fail('');if(room.job)drive(room);else location.reload()}}/>:inside?null:<main>
  {!modal&&err}
  {!mine&&<div className="hero"><div className="sky" aria-hidden="true"><div className="ring"/><Back side={1}/><Back side={2}/><Back/></div>
