@@ -308,12 +308,14 @@ function ownEditor(){
  const work=el(stage,'div',null,'manualwork ownlock')
  const left=el(work,'div',null,'boardcol')
  const spot=c=>c[1]+':'+c[2]
- const byCard=new Map()
- for(const o of s.prompt.options)for(const c of o.cards){
+ const byCard=new Map(),multi=s.prompt.multi
+ // Wybór kilku kart: własna karta na planszy zaznacza się i odznacza tak jak na liście (pick: indeks karty w pytaniu).
+ if(multi)for(const c of multi.cards){if(c.at[0]===0)byCard.set(c.at[1]+':'+c.at[2],[{label:'Wybierz',pick:c.i}])}
+ else for(const o of s.prompt.options)for(const c of o.cards){
    if(!byCard.has(spot(c)))byCard.set(spot(c),[])
    byCard.get(spot(c)).push(o)
  }
- let fill
+ let fill,picker=null
  // Plansza prowadzonej linii po kroku przejścia: End Phase, a po ostatniej decyzji pole po End Phase.
  // Linia FTK: po ostatniej decyzji pole w chwili zwycięstwa.
  field(left,s.win?{...s.frame,label:'WYGRANA W TURZE 1'}:s.end!=null?{...s.frame,label:s.over?'PO END PHASE · TURA RYWALA':'END PHASE'}:s.frame,s.stages,s.stages,(node,loc,seq)=>{
@@ -321,10 +323,10 @@ function ownEditor(){
    if(!list)return
    node.classList.add('pick')
    node.dataset.spot=key
-   node.title+=' · kliknij, aby zobaczyć opcje tej karty ('+list.length+')'
+   node.title+=multi?' · kliknij, aby zaznaczyć lub odznaczyć':' · kliknij, aby zobaczyć opcje tej karty ('+list.length+')'
    node.setAttribute('aria-label',node.title)
    const show=node.onclick
-   node.onclick=e=>{show(e);ownFocus=ownFocus===key?null:key;fill(true)}
+   node.onclick=multi?e=>{show(e);picker?.toggle(list[0].pick)}:e=>{show(e);ownFocus=ownFocus===key?null:key;fill(true)}
  },s.stats,loc=>{
    // Karty stosu z legalną opcją silnika (np. Special Summon z Extra Decku).
    const marks=new Map()
@@ -332,10 +334,10 @@ function ownEditor(){
    return marks
  })
  motionControl(left)
- el(left,'p',left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
+ el(left,'p',multi&&left.querySelector('.tile.pick')?'Karty z żółtą ramką można zaznaczyć także tutaj: kliknięcie zaznacza albo odznacza kartę w wyborze obok.':left.querySelector('.tile.pick')?'Karty z żółtą ramką mają teraz legalną opcję. Kliknięcie karty pokazuje jej tekst i zawęża listę opcji do tej karty. Skróty GY, OUT i EXTRA otwierają zawartość strefy.':'Kliknij kartę, aby zobaczyć jej tekst. Skróty GY, OUT i EXTRA otwierają zawartość strefy.','muted')
  const ask=el(work,'section',null,'box manualask')
  el(ask,'span',s.over?s.prompt.title.toUpperCase():'DECYZJA '+(s.picks.length+1)+'  ·  '+s.prompt.title.toUpperCase(),'tag')
- el(ask,'h2',s.win?'Wygrana w turze 1 • LP rywala 0':s.over?'Tura zakończona • pole po End Phase':s.prompt.idle?'Co zagrywasz?':s.prompt.declare?'Zadeklaruj nazwę karty':s.end!=null?'End Phase • wybierz jedną z opcji':'Wybierz jedną z opcji')
+ el(ask,'h2',s.win?'Wygrana w turze 1 • LP rywala 0':s.over?'Tura zakończona • pole po End Phase':s.prompt.idle?'Co zagrywasz?':s.prompt.declare?'Zadeklaruj nazwę karty':s.prompt.multi?'Zaznacz karty i zatwierdź':s.end!=null?'End Phase • wybierz jedną z opcji':'Wybierz jedną z opcji')
  if(ownGuide){
    el(ask,'strong',ownGuide.step)
    el(ask,'p',ownGuide.stop.why==='many'?'Pasuje kilka opcji. Wybierz ręcznie.':ownGuide.stop.why==='end'?'Koniec tekstu. Zakończ linię lub graj dalej.':'Brak jednoznacznego dopasowania. Wybierz ręcznie.')
@@ -345,8 +347,17 @@ function ownEditor(){
  el(ask,'p','Pole teraz • ocena '+learnNumber(s.value)+' · interakcje '+s.interactions+' · decyzje '+s.picks.length,'muted ownstatus').setAttribute('role','status')
  const opts=el(ask,'div',null,'manualopts')
  const texts=s.prompt.options.map(o=>o.label==='Pas'?'Pas • nie dołączaj kolejnego efektu':stepInfo(o.label,o.note,150).text)
+ const choose=o=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index])
  fill=focus=>{
    opts.replaceChildren()
+   if(multi){
+     // Zestaw z listy to ten sam indeks w picks co dotąd; zestaw spoza uciętej listy zapisuje się maską (jak wcześniej wybór kart po kolei).
+     picker=pickBox(opts,s.prompt,multi,s.prompt.options,{
+       confirm:(o,set)=>o?choose(o):go([...s.picks,-set.reduce((mask,i)=>mask+2**i,0)]),
+       free:s.prompt.cardSet?()=>true:null,
+       change:has=>{for(const t of left.querySelectorAll('.tile.pick'))t.classList.toggle('focus',has(byCard.get(t.dataset.spot)?.[0]?.pick))}})
+     return
+   }
    const all=s.prompt.options,list=ownFocus?all.filter(o=>o.cards.some(c=>spot(c)===ownFocus)):all
    for(const t of left.querySelectorAll('.tile.pick'))t.classList.toggle('focus',t.dataset.spot===ownFocus)
    if(ownFocus){
@@ -356,7 +367,7 @@ function ownEditor(){
    }
    sideList(opts,list,(box,o)=>{
      const i=all.indexOf(o),x=stepInfo(o.label,o.note,150)
-     const b=button(box,'',()=>ownGuide?ownStep([],s.opening,{text:ownGuide.text,progress:{...ownGuide.progress,pick:o.index}}):go([...s.picks,o.index]),'manualopt')
+     const b=button(box,'',()=>choose(o),'manualopt')
      const ids=o.cards.length?o.cards.map(c=>c[0]):o.note?.ids||(o.note?.c?[o.note.c]:[])
      if(ids.length)thumbs(b,ids.slice(0,4))
      // Dwie kopie tej samej karty dają ten sam opis, więc dopisujemy miejsce karty.
@@ -384,7 +395,7 @@ function ownEditor(){
    }
    declareBox(ask,d.opcodes,pick)
  }
- if(s.prompt.cardSet)cardSetBox(ask,s.prompt.cardSet,list=>go([...s.picks,-list.reduce((mask,i)=>mask+2**i,0)]))
+ if(s.prompt.cardSet&&!multi)cardSetBox(ask,s.prompt.cardSet,list=>go([...s.picks,-list.reduce((mask,i)=>mask+2**i,0)]))
  if(s.issue)el(ask,'p',s.issue,'err')
  else if(s.win)el(ask,'p','LP rywala spadły do 0 (obrażenia '+s.damage+'): pojedynek jest wygrany. Zakończ linię, aby zapisać ją jako linię FTK, albo cofnij decyzję.')
  else if(s.over)el(ask,'p','End Phase jest rozegrana, zaczyna się tura rywala. Zakończ linię, aby zapisać ją z etapem End Phase, albo cofnij decyzję.')

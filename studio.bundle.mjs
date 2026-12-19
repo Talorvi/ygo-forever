@@ -4208,6 +4208,7 @@ var groupCount = (n2, lo, hi) => {
   }
   return all2;
 };
+var choicesCut = (m2, options) => m2.type === z.SELECT_CARD ? groupCount(m2.selects.length, m2.min, m2.max) > SUM_OPTIONS : m2.type === z.SELECT_TRIBUTE ? options.length >= 48 : !!options.cut;
 var cardSetCut = (m2) => m2.type === z.SELECT_CARD && !m2.player && m2.selects.length <= CARD_SET_MAX && groupCount(m2.selects.length, m2.min, m2.max) > SUM_OPTIONS;
 function cardSetStep(m2, indicies) {
   if (m2.type !== z.SELECT_CARD || m2.player || !Array.isArray(indicies)) return null;
@@ -6801,6 +6802,30 @@ function sideSuffix(sides, names2 = []) {
   return (foe.length ? " \xB7 rywala: " + foe.join(", ") : "") + own.map((x2) => " \xB7 " + x2).join("");
 }
 
+// card-pick.js
+var PICK_KINDS = { SELECT_CARD: "card", SELECT_TRIBUTE: "tribute", SELECT_SUM: "sum" };
+function pickKind(type, m2) {
+  const kind = PICK_KINDS[type];
+  if (!kind || !m2?.selects?.length) return null;
+  return kind === "sum" || m2.max > 1 && m2.selects.length > 1 ? kind : null;
+}
+var pickValues = (kind, c) => kind === "sum" ? [c.amount & 65535, c.amount >>> 16].filter((v2, i) => v2 || !i) : [c.release_param ?? 1];
+function pickSpec(type, m2, me3, hide, owners, cut) {
+  const kind = pickKind(type, m2);
+  if (!kind) return null;
+  const first = /* @__PURE__ */ new Map();
+  const cards = m2.selects.map((c, i) => {
+    const hidden = !!hide(c), side = sideCard(c, me3, hidden ? void 0 : owners?.(c));
+    const key3 = hidden ? "h" + i : [c.code, c.controller, c.location, c.amount].join("/");
+    if (!first.has(key3)) first.set(key3, i);
+    return { i, code: hidden ? 0 : c.code, at: [c.controller, c.location, c.sequence], mine: side.mine, sides: [side], ...hidden || kind === "card" ? {} : { value: pickValues(kind, c) }, ...kind === "sum" ? { twin: first.get(key3) } : {} };
+  });
+  const must = kind === "sum" ? (m2.selects_must || []).map((c) => hide(c) ? null : pickValues(kind, c)) : [];
+  if (kind === "tribute") return { kind, min: 1, max: m2.max, amount: m2.min, cut: !!cut, cards };
+  if (kind === "sum") return { kind, min: m2.select_max ? 0 : m2.min, max: m2.select_max ? cards.length : m2.max, amount: m2.amount, atLeast: !!m2.select_max, cut: !!cut, cards, must };
+  return { kind, min: m2.min, max: m2.max, cut: !!cut, cards };
+}
+
 // board-motion.js
 function boardFlags() {
   return 9129971;
@@ -7179,8 +7204,9 @@ function optionSides(m2, c, owners) {
   const base = placeAbout(m2, c)?.join(" \xB7 ") ?? c.label;
   if (!sidePrompt(z[m2.type]) || m2.player) return { label: base };
   const list2 = pickedCards(m2, c.response), sides = list2.map((x2) => sideCard(x2, 0, owners(x2)));
-  return { label: base + sideSuffix(sides, list2.map((x2) => x2.controller !== 0 && (x2.location & 65 || x2.location & 2 && !(x2.position & 5) || x2.location & 44 && x2.position & 10) ? "zakryta karta" : name(x2.code))), ...sideFields(sides) };
+  return { label: base + sideSuffix(sides, list2.map((x2) => hiddenFoe(x2) ? "zakryta karta" : name(x2.code))), ...sideFields(sides) };
 }
+var hiddenFoe = (x2) => x2.controller !== 0 && !!(x2.location & 65 || x2.location & 2 && !(x2.position & 5) || x2.location & 44 && x2.position & 10);
 function pickedCards(m2, r) {
   if (m2.type === z.SELECT_CHAIN) return [m2.selects[r.index]].filter(Boolean);
   if (m2.type === z.SELECT_CARD || m2.type === z.SELECT_TRIBUTE || m2.type === z.SELECT_SUM) return (r.indicies || []).map((i) => m2.selects[i]).filter(Boolean);
@@ -7239,6 +7265,7 @@ function manualState(deck, hand, picks = [], end = null) {
     stats = boardStats([{ m: query(0, 4, boardFlags()), s: query(0, 8, boardFlags()) }], card)[0];
     if (!options.length && !idle2) issue = "Silnik pyta o decyzj\u0119, kt\xF3rej aplikacja nie obs\u0142uguje (" + (z[m2.type] ?? m2.type) + "). Cofnij ostatni wyb\xF3r.";
     else if (n2 >= MANUAL_STEPS) issue = "Limit " + MANUAL_STEPS + " decyzji w jednej linii.";
+    const multi = issue || m2.player ? null : pickSpec(z[m2.type], m2, 0, hiddenFoe, ask, choicesCut(m2, options));
     prompt = {
       type: m2.type,
       idle: idle2,
@@ -7250,7 +7277,9 @@ function manualState(deck, hand, picks = [], end = null) {
       ...declare && !issue ? { declare: { opcodes: m2.opcodes.map(String), seen: declareSeen(m2, seenCounts(snapshot(1))) } } : {},
       // Lista zestawów kart obcięta do SUM_OPTIONS: karty do wyboru po kolei (zapis: cardSetPick z decisions.js).
       ...!issue && cardSetCut(m2) ? { cardSet: { min: m2.min, max: m2.max, cards: m2.selects.map((c) => [c.code, c.location, c.sequence, c.controller]) } } : {},
-      options: issue ? [] : options.map((c, index3) => ({ index: index3, ...optionSides(m2, c, ask), note: track.preview(m2, c), cards: optionCards(m2, c.response) }))
+      // Wybór kilku kart przez zaznaczanie (card-pick.js): karty ze stroną i miejscem, a każda opcja z indeksami swoich kart (set).
+      ...multi ? { multi } : {},
+      options: issue ? [] : options.map((c, index3) => ({ index: index3, ...optionSides(m2, c, ask), note: track.preview(m2, c), cards: optionCards(m2, c.response), ...multi ? { set: c.response.indicies } : {} }))
     };
   }, { onMessages: (ms, snapshot) => {
     track.feed(ms);
@@ -10526,6 +10555,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     const direct = m2.type === z.SELECT_YESNO && Number(m2.description) === 31;
     const sided = sidePrompt(z[m2.type]), owners = sideOwners(last.query);
     const shown4 = [z.SELECT_OPTION, z.SELECT_YESNO, z.SELECT_EFFECTYN].includes(m2.type) ? seenBy(m2) : null;
+    const multi = pickSpec(z[m2.type], m2, 1, (x2) => x2.controller === 0 && concealed(x2), owners, choicesCut({ ...m2, player: 0 }, legal));
     waiting = legal.map((c) => {
       const cards = picked(m2, c.response), hidden = cards.some((x2) => x2.controller === 0 && concealed(x2));
       const sides = sided ? cards.map((x2) => sideCard(x2, 1, x2.controller === 0 && concealed(x2) ? void 0 : owners(x2))) : [];
@@ -10540,6 +10570,7 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         raw: c.label,
         hidden,
         pass: isPass,
+        ...multi ? { set: c.response.indicies } : {},
         note: shown4 ? stepPublic(note2, shown4) : note2,
         ...c.place ? { zone: true } : {},
         label: hidden ? c.label.split(" \xB7 ")[0] + " \xB7 zakryta karta rywala" + extra.replace(/^ · rywala: .*?(?= · |$)/, "") : isPass ? "Pas" : direct ? "Atak bezpo\u015Bredni \u2022 " + (c.response.yes ? "tak" : "nie, wybierz cel") : c.label + extra,
@@ -10558,7 +10589,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       prompt: z[m2.type],
       hand: hand(1),
       chain: chain.map((c) => ({ ...c })),
-      options: waiting.map(({ response, raw, hidden, paths, ...o3 }) => o3)
+      options: waiting.map(({ response, raw, hidden, paths, ...o3 }) => o3),
+      ...multi ? { multi } : {}
     };
   }
   function seenBy(m2) {

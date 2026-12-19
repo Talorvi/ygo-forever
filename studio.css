@@ -660,3 +660,12 @@ dialog.arena-demo::backdrop{background:#010609cb}
 @keyframes arena-title{0%,10%{transform:translateY(12%);opacity:0}29%,100%{transform:translateY(0);opacity:1}}
 .arena-demo .arena-show{animation:none}
 @media(prefers-reduced-motion:reduce){.arena-show,.arena-show *,.arena-show::before,.arena-show::after{animation:none!important}.arena-ray{display:none}}
+/* Wybór kilku kart (pickBox): przyciski kart jak pola wyboru, licznik i „Zatwierdź” pod listą. */
+.cardpick{display:grid;gap:7px;min-width:0}.cardpick p{margin:0}
+.pickcount{font-size:14px;color:var(--fg)}
+.picklist{display:grid;gap:6px;max-height:40dvh;overflow:auto;scrollbar-width:thin;padding:3px;min-width:0}
+.pickopt::before{content:'';flex:none;width:18px;height:18px;box-sizing:border-box;border:1.5px solid var(--dim);border-radius:4px;font:700 13px/15px sans-serif;text-align:center}
+.pickopt[aria-pressed=true]::before{content:'✓';background:var(--hi);border-color:var(--hi);color:#1d1c14}
+.pickopt[aria-pressed=true],.playing .pickopt[aria-pressed=true]{background:var(--focus)!important;color:var(--fg)}
+.pickbar{gap:8px}.pickbar button{min-height:40px}.pickwhy{font-size:13px}
+.manualopts:has(>.cardpick),.playing .manualopts:has(>.cardpick){max-height:none;overflow:visible}

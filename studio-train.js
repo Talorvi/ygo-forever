@@ -638,19 +638,23 @@ function trainTable(){
  }
  const work=el(stage,'div',null,'manualwork trainlock')
  const left=el(work,'div',null,'boardcol')
- const spots=new Map(),ask0=!g.over&&s.status==='reaction'
- if(ask0)for(const o of s.options)if(o.at){
+ const spots=new Map(),ask0=!g.over&&s.status==='reaction',multi=ask0&&s.multi
+ let picker=null
+ // Wybór kilku kart: każda karta z pytania na planszy zaznacza się i odznacza (pick: indeks karty), zakryta karta AI tylko po strefie.
+ if(multi)for(const c of multi.cards)spots.set(c.at.join(':'),[{label:'Wybierz',raw:'Wybierz',pick:c.i}])
+ else if(ask0)for(const o of s.options)if(o.at){
    const key=o.at.join(':')
    if(!spots.has(key))spots.set(key,[])
    spots.get(key).push(o)
  }
- if(trainFocus&&!spots.has(trainFocus))trainFocus=null
+ if(multi||trainFocus&&!spots.has(trainFocus))trainFocus=null
  let fill=null
  trainBar(left,g)
  if(g.view){
    const on=(key,anchor)=>{
      if(trainBusy)return
      work.querySelector('.duelmenu')?.remove()
+     if(multi){const c=spots.get(key)?.[0];if(c)picker?.toggle(c.pick);return}
      // Wolna strefa to jedna gotowa odpowiedź, więc kliknięcie od razu ją wysyła.
      const zone=spots.get(key)
      if(zone?.length===1&&zone[0].zone){answer(zone[0]);return}
@@ -671,6 +675,7 @@ function trainTable(){
    }
    if(ask0&&s.prompt==='SELECT_PLACE')el(left,'p','Strefy z żółtą ramką są wolne. Kliknij strefę albo wybierz ją z listy.','muted')
    else if(field.querySelector('.aimable'))el(left,'p','Przeciągnij potwora na podświetloną kartę lub LP rywala · Esc anuluje','muted')
+   else if(multi)el(left,'p','Karty z żółtą ramką możesz zaznaczać i odznaczać także na planszy, potem zatwierdź wybór.','muted')
    else if(spots.size)el(left,'p',duelCommand(s)?'Przeciągnij kartę z ręki lub wybierz ją klawiszem 1–9 · Esc anuluje':'Wybierz kartę'+(duelPass(s)?' · Spacja pasuje':''),'muted')
  }
  const ask=el(work,'section',null,'box manualask')
@@ -693,7 +698,7 @@ function trainTable(){
  }
  if(g.over)trainSummary(ask)
  else if(s.status==='reaction'){
-   el(ask,'h2',s.declare?TRAIN_ASK.ANNOUNCE_CARD:own?TRAIN_ASK[s.prompt]||'Wybierz jedną z opcji':'Twoje okno reakcji')
+   el(ask,'h2',s.declare?TRAIN_ASK.ANNOUNCE_CARD:multi&&s.prompt!=='SELECT_SUM'?'Zaznacz karty i zatwierdź':own?TRAIN_ASK[s.prompt]||'Wybierz jedną z opcji':'Twoje okno reakcji')
    if(s.chain.length){
      const chain=el(ask,'div',null,'duelchain')
      s.chain.forEach((card,i)=>{
@@ -714,6 +719,13 @@ function trainTable(){
    const texts=s.options.map(o=>o.pass?'Pas • nie reaguj':o.label.startsWith('Set potwora')?o.label:(o.note?.k==='y'?(o.note.a?'Tak • ':'Nie • '):'')+((o.note?explainStep(o.label,o.note,trainCard,150).text:null)||o.label))
    fill=focus=>{
      opts.replaceChildren()
+     if(multi){
+       // Zatwierdzony zestaw to jedna z opcji silnika: idzie tą samą ścieżką answer(id) co kliknięcie gotowego zestawu.
+       picker=pickBox(opts,s,multi,s.options,{confirm:o=>answer(o),
+         change:has=>{for(const t of left.querySelectorAll('.pick'))t.classList.toggle('focus',has(spots.get(t.dataset.spot)?.[0]?.pick))}})
+       if(focus)opts.querySelector('.pickopt')?.focus({preventScroll:true})
+       return
+     }
      const list=trainFocus?spots.get(trainFocus):s.options.filter(o=>!direct.includes(o))
      for(const t of left.querySelectorAll('.pick'))t.classList.toggle('focus',t.dataset.spot===trainFocus)
      if(trainFocus){

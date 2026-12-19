@@ -1,6 +1,7 @@
 import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} from 'ocgcore-wasm'
 import {duelSteps,run,twin} from './engine.js'
-import {choices,searchChoices,equal,optionAtEnd,placeAbout} from './decisions.js'
+import {choices,searchChoices,equal,optionAtEnd,placeAbout,choicesCut} from './decisions.js'
+import {pickSpec} from './card-pick.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
 import {scoutModel,blockPick,blindPick,starterPick,replyPick,handPeek,revealsHand,declaresName} from './scout.js'
 import {key as matchKey} from './match.js'
@@ -2175,6 +2176,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     const sided=sidePrompt(M[m.type]),owners=sideOwners(last.query)
     // Opcje i pytania efektu: opis tylko z kart, które gracz widzi; inaczej sama opcja i tekst systemowy.
     const shown=[M.SELECT_OPTION,M.SELECT_YESNO,M.SELECT_EFFECTYN].includes(m.type)?seenBy(m):null
+    // Wybór kilku kart przez zaznaczanie (card-pick.js): zakryta karta AI tylko ze stroną i strefą; zatwierdzony zestaw to jedna z tych opcji.
+    const multi=pickSpec(M[m.type],m,1,x=>x.controller===0&&concealed(x),owners,choicesCut({...m,player:0},legal))
     waiting=legal.map(c=>{
       const cards=picked(m,c.response),hidden=cards.some(x=>x.controller===0&&concealed(x))
       const sides=sided?cards.map(x=>sideCard(x,1,x.controller===0&&concealed(x)?undefined:owners(x))):[]
@@ -2183,7 +2186,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       const paths=attackTargets&&m.type===M.SELECT_BATTLECMD&&c.response.action===1?attackPaths(c.response):null
       const at=c.place?[c.place.player,c.place.location,c.place.sequence]:cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:null
       const note=hidden||direct||c.place?null:mine.preview({...m,player:0},c)
-      return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,note:shown?stepPublic(note,shown):note,...(c.place?{zone:true}:{}),
+      return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,...(multi?{set:c.response.indicies}:{}),note:shown?stepPublic(note,shown):note,...(c.place?{zone:true}:{}),
         label:hidden?c.label.split(' · ')[0]+' · zakryta karta rywala'+extra.replace(/^ · rywala: .*?(?= · |$)/,''):isPass?'Pas':direct?'Atak bezpośredni • '+(c.response.yes?'tak':'nie, wybierz cel'):c.label+extra,
         codes:hidden?[]:cards.map(x=>x.code),...(!hidden&&cards[0]?{code:cards[0].code}:{}),...(at?{at}:{}),...sideFields(sides),
         ...(paths?.size?{paths,targets:[...paths.keys()]}:{}),
@@ -2191,7 +2194,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     })
     asked=m
     return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
-      options:waiting.map(({response,raw,hidden,paths,...o})=>o)}
+      options:waiting.map(({response,raw,hidden,paths,...o})=>o),...(multi?{multi}:{})}
   }
   // Kody kart jawnych dla gracza: ogniwa łańcucha, jawne karty AI, wszystkie jego karty poza talią. Pytanie o efekt zakrytej
   // karty AI (SELECT_EFFECTYN) ukrywa jej kod nawet wtedy, gdy ta sama nazwa jest już jawna gdzie indziej.

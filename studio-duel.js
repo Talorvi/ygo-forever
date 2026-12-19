@@ -65,7 +65,7 @@ function duelDialog(work,g,options,answer,drop=null){
  el(top,'span',drop?'Z ręki · '+drop.label:'Tura '+g.info.turn+'  /  '+(TRAIN_PHASE[g.info.phase]||'Pojedynek'),'tag')
  button(top,drop?'Anuluj  ×':'Pokaż stół  ×',closeDialog,'plain').title='Esc'
  const heading=drop?nm(drop.id):s.prompt==='SELECT_CHAIN'?(pass?'Odpowiadasz na zagranie?':'Wybierz obowiązkową reakcję'):
-   TRAIN_ASK[s.prompt]||({SELECT_CARD:'Wybierz kartę',SELECT_TRIBUTE:'Wybierz daninę',SELECT_OPTION:'Wybierz efekt',SELECT_UNSELECT_CARD:'Wybierz kartę lub zakończ wybór'})[s.prompt]||'Wybierz opcję'
+   s.multi&&s.prompt!=='SELECT_SUM'?'Zaznacz karty i zatwierdź':TRAIN_ASK[s.prompt]||({SELECT_CARD:'Wybierz kartę',SELECT_TRIBUTE:'Wybierz daninę',SELECT_OPTION:'Wybierz efekt',SELECT_UNSELECT_CARD:'Wybierz kartę lub zakończ wybór'})[s.prompt]||'Wybierz opcję'
  el(dialog,'h2',heading).id='duelquestion'
  if(s.chain.length){
    const chain=el(dialog,'div',null,'decisionchain')
@@ -76,6 +76,15 @@ function duelDialog(work,g,options,answer,drop=null){
    }
  }
  const choices=options.filter(o=>!o.pass)
+ // Wybór kilku kart: zaznaczanie z licznikiem zamiast listy gotowych zestawów; „Zatwierdź” wysyła jedną z tych samych opcji.
+ if(s.multi&&!drop&&options===s.options){
+   pickBox(dialog,s,s.multi,options,{confirm:o=>choose(o)})
+   const foot=el(dialog,'div',null,'decisionfoot')
+   el(foot,'small','Esc · wróć do planszy bez wybierania')
+   dialog.showModal()
+   top.querySelector('button').focus({preventScroll:true})
+   return
+ }
  const effects=choices.map(duelEffect)
  const common=effects.length>1&&effects[0]&&effects.every(t=>t===effects[0])
  if(common)el(dialog,'p',effects[0],'decisioncommon')

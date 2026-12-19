@@ -58,6 +58,8 @@ function sumChoices(m,make){
 export const CARD_SET_MAX=48
 const groupCount=(n,lo,hi)=>{let all=0;for(let k=lo;k<=Math.min(hi,n);k++){let c=1;for(let i=0;i<k;i++)c=c*(n-i)/(i+1);all+=Math.round(c)}return all}
 // Czy lista choices() dla SELECT_CARD gracza pomija część zestawów (wtedy „Własne combo” pozwala wybrać karty po kolei).
+// Czy choices() pomija część legalnych zestawów kart (SELECT_CARD ponad SUM_OPTIONS kombinacji, SELECT_TRIBUTE ucięte na 48, SELECT_SUM z cut).
+export const choicesCut=(m,options)=>m.type===M.SELECT_CARD?groupCount(m.selects.length,m.min,m.max)>SUM_OPTIONS:m.type===M.SELECT_TRIBUTE?options.length>=48:!!options.cut
 export const cardSetCut=m=>m.type===M.SELECT_CARD&&!m.player&&m.selects.length<=CARD_SET_MAX&&groupCount(m.selects.length,m.min,m.max)>SUM_OPTIONS
 export function cardSetStep(m,indicies){
   if(m.type!==M.SELECT_CARD||m.player||!Array.isArray(indicies))return null

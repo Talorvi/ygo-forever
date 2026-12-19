@@ -329,3 +329,83 @@ test('Własne combo: linia prowadzona ręcznie zapisuje się, gdy strona nie pod
  assert.deepEqual([line.source,line.title,line.remarks,line.tags],[{kind:'manual'},undefined,undefined,['manual']])
  assert.equal(line.key,manualLine(toon,[RABBIT],state.picks).line.key)
 })
+// Wybór kilku kart przez zaznaczanie (card-pick.js): zaznaczony zestaw to istniejąca opcja choices() z tym samym indeksem i odpowiedzią.
+import {OcgMessageType as PM,OcgResponseType as PR} from 'ocgcore-wasm'
+import {choices as pickChoices,choicesCut,optionAt as pickAt,cardSetPick} from './decisions.js'
+import {pickKind,pickSpec,pickCheck} from './card-pick.js'
+const pickOptions=(m,deck)=>pickChoices(m,deck).map((c,index)=>({index,label:c.label,set:c.response.indicies}))
+const pickCard=(code,sequence,extra={})=>({code,controller:0,location:16,sequence,position:1,...extra})
+test('Zaznaczanie kart: wybór 2 z 3 (zwrot do talii) daje ten sam indeks i tę samą odpowiedź co dotychczasowa opcja',()=>{
+ const [a,b,c]=[...new Set(toon.main)]
+ const m={type:PM.SELECT_CARD,player:0,min:2,max:2,selects:[pickCard(a,0),pickCard(b,1),pickCard(c,2)]}
+ const all=pickChoices(m,toon),options=pickOptions(m,toon),spec=pickSpec('SELECT_CARD',m,0,()=>false,null,choicesCut(m,all))
+ assert.equal(spec.cut,false)
+ assert.deepEqual(spec.cards.map(x=>[x.code,x.mine,x.sides[0].place]),[[a,true,'Cmentarz'],[b,true,'Cmentarz'],[c,true,'Cmentarz']])
+ // Kolejność kliknięć nie ma znaczenia: zaznacz trzecią i pierwszą, odznacz drugą.
+ const r=pickCheck(spec,options,[2,0])
+ assert.equal(r.ok,true)
+ assert.equal(r.text,'Wybrano 2 z 2')
+ const old=all.findIndex(x=>JSON.stringify(x.response)===JSON.stringify({type:PR.SELECT_CARD,indicies:[0,2]}))
+ assert.equal(r.option.index,old)
+ assert.deepEqual(all[r.option.index].response,{type:PR.SELECT_CARD,indicies:[0,2]})
+ assert.deepEqual(pickAt(m,all,r.option.index),all[old])
+ // Poniżej minimum i ponad maksimum „Zatwierdź” jest zablokowane, z powodem.
+ for(const [set,why] of [[[],/^Kliknij karty/],[[1],/^Zaznacz jeszcze 1 kartę\./],[[0,1,2],/^Za dużo kart: najwyżej 2\. Odznacz 1 kartę\./]]){
+   const x=pickCheck(spec,options,set)
+   assert.deepEqual([x.ok,x.option],[false,null])
+   assert.match(x.why,why)
+ }
+ // Pojedyncza karta zostaje jednym kliknięciem; SELECT_UNSELECT_CARD zostaje wyborem po jednej.
+ assert.equal(pickKind('SELECT_CARD',{...m,min:1,max:1}),null)
+ assert.equal(pickKind('SELECT_UNSELECT_CARD',m),null)
+ assert.equal(pickKind('SELECT_CARD',{...m,min:1,max:3}),'card')
+})
+test('Zaznaczanie kart: zestaw spoza uciętej listy (48 zestawów) to komunikat, a we „Własnym combo” zapis maską jak dotąd',()=>{
+ const ids=[...new Set(toon.main)].slice(0,10)
+ const m={type:PM.SELECT_CARD,player:0,min:1,max:3,selects:ids.map((id,i)=>pickCard(id,i))}
+ const all=pickChoices(m,toon),options=pickOptions(m,toon),spec=pickSpec('SELECT_CARD',m,0,()=>false,null,choicesCut(m,all))
+ assert.equal(all.length,48)
+ assert.equal(spec.cut,true)
+ assert.equal(pickCheck(spec,options,[0,1]).option.index,10)
+ const far=pickCheck(spec,options,[7,8,9])
+ assert.deepEqual([far.ok,far.option],[false,null])
+ assert.match(far.why,/pierwsze 48 zestawów/)
+ const free=pickCheck(spec,options,[9,7,8],()=>true)
+ assert.deepEqual([free.ok,free.option,free.set],[true,null,[7,8,9]])
+ assert.deepEqual(pickAt(m,all,cardSetPick(free.set)).response,{type:PR.SELECT_CARD,indicies:[7,8,9]})
+})
+test('Zaznaczanie kart: SELECT_SUM przy Ritual Summon pokazuje sumę i wymaganą wartość, a stare picks odtwarzają się bez zmian',()=>{
+ const ABYSS=69035382,ZORC=97642679,RAVEN=34334692,JACK=90876561,MUSH=14181608
+ const hand=[ABYSS,ZORC,RAVEN,JACK,MUSH],d={main:[...hand,...Array(35).fill(32274490)],extra:[]}
+ const s=manualUntil(d,hand,s=>!s.prompt.idle)
+ const spec=s.prompt.multi
+ assert.deepEqual([spec.kind,spec.amount,spec.atLeast,spec.cut],['sum',8,false,false])
+ // Etykiety, kolejność i indeksy opcji bez zmian; dochodzą tylko indeksy kart (set).
+ assert.deepEqual(s.prompt.options.map(o=>[o.index,o.label]),[[0,'Wybierz · Ritual Raven (suma 8)'],[1,"Wybierz · Ritual Raven + Jack's Knight + Mushroom Man (suma 8)"]])
+ const at=id=>spec.cards.find(c=>c.code===id).i
+ const short=pickCheck(spec,s.prompt.options,[at(JACK),at(MUSH)])
+ assert.equal(short.ok,false)
+ assert.equal(short.text,'Wybrano 2 z '+spec.min+'–'+spec.max+' · suma 7 z wymaganych 8')
+ assert.equal(short.why,'Suma musi wynosić dokładnie 8.')
+ const full=pickCheck(spec,s.prompt.options,[at(MUSH),at(RAVEN),at(JACK)])
+ assert.equal(full.ok,true)
+ assert.equal(full.option.index,1)
+ assert.match(full.text,/^Wybrano 3 z .* · suma \d+–?\d* z wymaganych 8$/)
+ // Zatwierdzenie zapisuje ten sam indeks co kliknięcie gotowego zestawu, więc dalszy przebieg i zapis linii są takie same.
+ const viaPick=manualState(d,hand,[...s.picks,full.option.index]),viaOld=manualState(d,hand,[...s.picks,1])
+ assert.deepEqual(viaPick.picks,viaOld.picks)
+ assert.deepEqual(viaPick.trail.map(t=>t.label),viaOld.trail.map(t=>t.label))
+ assert.deepEqual(viaPick.frame,viaOld.frame)
+})
+test('Zaznaczanie kart: zakryta karta rywala ma w danych wyboru tylko stronę i strefę, bez kodu i wartości',()=>{
+ const SECRET=97268402,OWN=40640057
+ // Perspektywa Treningu z AI: gracz to strona 1, zakryty potwór AI (strona 0) w strefie M2.
+ const m={type:PM.SELECT_SUM,player:1,select_max:0,amount:8,min:1,max:2,selects_must:[],selects:[
+   {code:OWN,controller:1,location:2,sequence:0,position:10,amount:4},{code:SECRET,controller:0,location:4,sequence:1,position:8,amount:4}]}
+ const spec=pickSpec('SELECT_SUM',m,1,x=>x.controller===0&&x.position&10,null,false)
+ assert.ok(!JSON.stringify(spec).includes(String(SECRET)))
+ assert.deepEqual(spec.cards[1],{i:1,code:0,at:[0,4,1],mine:false,sides:[{mine:false,location:4,sequence:1,place:'Pole · M2'}],twin:1})
+ assert.deepEqual(spec.cards[0].value,[4])
+ const r=pickCheck(spec,[{label:'Wybierz · …',set:[0,1]}],[0,1])
+ assert.deepEqual([r.ok,r.text],[true,'Wybrano 2 z 1–2 · suma ? z wymaganych 8'])
+})

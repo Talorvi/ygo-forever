@@ -1,6 +1,7 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout,burnTracker,cardSetCut} from './decisions.js'
+import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout,burnTracker,cardSetCut,choicesCut} from './decisions.js'
+import {pickSpec} from './card-pick.js'
 import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
 import {stepTracker} from './step-notes.js'
@@ -54,8 +55,10 @@ function optionSides(m,c,owners){
  const base=placeAbout(m,c)?.join(' · ')??c.label
  if(!sidePrompt(M[m.type])||m.player)return {label:base}
  const list=pickedCards(m,c.response),sides=list.map(x=>sideCard(x,0,owners(x)))
- return {label:base+sideSuffix(sides,list.map(x=>x.controller!==0&&(x.location&65||x.location&2&&!(x.position&5)||x.location&44&&x.position&10)?'zakryta karta':name(x.code))),...sideFields(sides)}
+ return {label:base+sideSuffix(sides,list.map(x=>hiddenFoe(x)?'zakryta karta':name(x.code))),...sideFields(sides)}
 }
+// Karta rywala, której gracz nie widzi: ręka, talia, Extra Deck albo zakryta (jak w optionSides).
+const hiddenFoe=x=>x.controller!==0&&!!(x.location&65||x.location&2&&!(x.position&5)||x.location&44&&x.position&10)
 function pickedCards(m,r){
  if(m.type===M.SELECT_CHAIN)return [m.selects[r.index]].filter(Boolean)
  if(m.type===M.SELECT_CARD||m.type===M.SELECT_TRIBUTE||m.type===M.SELECT_SUM)return (r.indicies||[]).map(i=>m.selects[i]).filter(Boolean)
@@ -124,6 +127,7 @@ export function manualState(deck,hand,picks=[],end=null){
    stats=boardStats([{m:query(0,4,boardFlags()),s:query(0,8,boardFlags())}],card)[0]
    if(!options.length&&!idle)issue='Silnik pyta o decyzję, której aplikacja nie obsługuje ('+(M[m.type]??m.type)+'). Cofnij ostatni wybór.'
    else if(n>=MANUAL_STEPS)issue='Limit '+MANUAL_STEPS+' decyzji w jednej linii.'
+   const multi=issue||m.player?null:pickSpec(M[m.type],m,0,hiddenFoe,ask,choicesCut(m,options))
    prompt={type:m.type,idle,title:(late?'End Phase • ':'')+(TITLES[m.type]||'Decyzja silnika'),
      min:m.min??null,max:m.max??null,
      toEnd:end==null&&!issue&&stages>0&&canTurn(m)?options.length:null,
@@ -131,7 +135,9 @@ export function manualState(deck,hand,picks=[],end=null){
      ...(declare&&!issue?{declare:{opcodes:m.opcodes.map(String),seen:declareSeen(m,seenCounts(snapshot(1)))}}:{}),
      // Lista zestawów kart obcięta do SUM_OPTIONS: karty do wyboru po kolei (zapis: cardSetPick z decisions.js).
      ...(!issue&&cardSetCut(m)?{cardSet:{min:m.min,max:m.max,cards:m.selects.map(c=>[c.code,c.location,c.sequence,c.controller])}}:{}),
-     options:issue?[]:options.map((c,index)=>({index,...optionSides(m,c,ask),note:track.preview(m,c),cards:optionCards(m,c.response)}))}
+     // Wybór kilku kart przez zaznaczanie (card-pick.js): karty ze stroną i miejscem, a każda opcja z indeksami swoich kart (set).
+     ...(multi?{multi}:{}),
+     options:issue?[]:options.map((c,index)=>({index,...optionSides(m,c,ask),note:track.preview(m,c),cards:optionCards(m,c.response),...(multi?{set:c.response.indicies}:{})}))}
  },{onMessages:(ms,snapshot)=>{track.feed(ms);motion.feed(ms);burn.feed(ms,snapshot)},...(end!=null?{stopOnTurn:1}:{})})
  if(!frame&&burn.won)frame={...burn.won,m:[],s:[],x:[],d:0},prompt={type:null,idle:false,over:true,win:true,title:'Zwycięstwo w turze 1 • LP rywala 0',min:null,max:null,toEnd:null,options:[]}
  if(!frame)throw Error('Silnik zakończył rozgrywkę przed kolejną decyzją.')

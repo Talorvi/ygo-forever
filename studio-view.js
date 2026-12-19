@@ -296,6 +296,52 @@ function sideList(parent,list,render){
    for(const o of g.items)sideMark(render(box,o),o)
  }
 }
+// Wybór kilku kart (card-pick.js): klik zaznacza albo odznacza kartę, licznik mówi, ile wybrano (przy sumie także sumę),
+// a „Zatwierdź” działa tylko przy zestawie, który jest opcją silnika. Zatwierdzenie wysyła tę opcję (ten sam indeks / id co dotąd).
+// key: obiekt pytania (zaznaczenie przetrwa przerysowanie i jest wspólne dla panelu i okna); confirm(option,set); free(set): zestaw
+// spoza listy, który strona zapisze inaczej; change(has): po każdej zmianie (ramki kart na planszy). Zwraca toggle(i) i has(i).
+const pickChosen=new WeakMap(),pickViews=new WeakMap()
+const PICK_HINT={card:'Kliknij karty, aby je zaznaczyć lub odznaczyć, potem zatwierdź wybór.',tribute:'Zaznacz potwory do poświęcenia, potem zatwierdź.',sum:'Zaznacz karty, których wartości dają wymaganą sumę, potem zatwierdź.'}
+function pickBox(parent,key,spec,options,{confirm,free,change}={}){
+ if(!pickChosen.has(key)){pickChosen.set(key,new Set());pickViews.set(key,new Set())}
+ const chosen=pickChosen.get(key),views=pickViews.get(key)
+ const box=el(parent,'div',null,'cardpick')
+ el(box,'p',PICK_HINT[spec.kind],'muted')
+ const count=el(box,'strong',null,'pickcount');count.setAttribute('role','status')
+ const list=el(box,'div',null,'picklist'),buttons=new Map()
+ const label=c=>(c.code?nm(c.code):'Zakryta karta')
+ const twins=new Map()
+ for(const c of spec.cards){const k=label(c)+'|'+c.sides[0].place;twins.set(k,(twins.get(k)||0)+1)}
+ sideList(list,spec.cards,(row,c)=>{
+   const b=button(row,'',()=>toggle(c.i),'manualopt pickopt')
+   if(c.code)thumbs(b,[c.code])
+   else el(el(b,'span',null,'thumbs'),'span',null,'thumb hiddenCard').title='Zakryta karta'
+   const place=c.sides[0].place,twin=twins.get(label(c)+'|'+place)>1&&!(c.at[1]&12)
+   const value=c.value?(spec.kind==='sum'?' · wartość '+c.value.join(' albo '):c.value[0]>1?' · liczy się za '+c.value[0]:''):''
+   el(b,'span',label(c)+' · '+place+(twin?' nr '+(c.at[2]+1):'')+value)
+   buttons.set(c.i,b)
+   return b
+ })
+ const why=el(box,'p',null,'muted pickwhy')
+ const bar=el(box,'div',null,'flex pickbar')
+ const ok=button(bar,'Zatwierdź',()=>{const r=check();if(r.ok)confirm(r.option,r.set)},'primary')
+ const clear=button(bar,'Wyczyść',()=>{chosen.clear();syncAll()},'plain')
+ const check=()=>pickCheck(spec,options,[...chosen],free)
+ const sync=()=>{
+   const r=check()
+   count.textContent=r.text
+   why.textContent=r.ok?(r.option?'Odpowiedź dla silnika • '+r.option.label+(r.same?' (ta sama karta z tej samej strefy co zaznaczona)':''):'Zestawu nie ma wśród 48 gotowych opcji: zapisze się jako wybór tych kart.'):r.why
+   why.classList.toggle('err',!r.ok&&r.n>0)
+   ok.disabled=!r.ok;clear.disabled=!r.n
+   for(const [i,b] of buttons){b.setAttribute('aria-pressed',String(chosen.has(i)));b.classList.toggle('picked',chosen.has(i))}
+   change?.(i=>chosen.has(i))
+ }
+ const syncAll=()=>{for(const f of [...views]){if(f.box.isConnected)f();else views.delete(f)}}
+ sync.box=box;views.add(sync)
+ const toggle=i=>{if(chosen.has(i))chosen.delete(i);else chosen.add(i);syncAll()}
+ sync()
+ return {toggle,has:i=>chosen.has(i),sync:syncAll}
+}
 // Oznaczenie przycisku opcji: ramka w kolorze strony i plakietka z tekstem („rywal”, „przejęta · karta rywala”), bez kodów kart.
 function sideMark(b,o){
  const side=sideOf(o),tag=sideTag(o)
