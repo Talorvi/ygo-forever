@@ -71,7 +71,7 @@ export class LanAccess{
 }
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
 const shell=(title,body)=>'<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><link rel="icon" href="/favicon.ico">'+
- '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0e151d;color:#dfe8ef;font:16px/1.5 system-ui,sans-serif}main{width:min(92vw,380px);padding:24px;border:1px solid #24323f;border-radius:12px;background:#131d27}'+
+ '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0e151d;color:#dfe8ef;font:16px/1.5 system-ui,sans-serif}main{box-sizing:border-box;width:min(92vw,380px);padding:24px;border:1px solid #24323f;border-radius:12px;background:#131d27}'+
  'h1{font-size:20px;margin:0 0 8px;color:#82e8cd}p{margin:0 0 14px;color:#a9b7c4}.err{color:#ff9b9b}label{display:block;font-size:14px;margin-bottom:6px}input{box-sizing:border-box;width:100%;padding:12px;font:20px ui-monospace,monospace;letter-spacing:3px;border:1px solid #33475a;border-radius:8px;background:#0e151d;color:#fff}'+
  'button,a.btn{display:block;box-sizing:border-box;width:100%;margin-top:12px;padding:12px;border:0;border-radius:8px;background:#82e8cd;color:#0e151d;font:600 16px system-ui,sans-serif;text-align:center;text-decoration:none}</style></head><body><main>'+body+'</main></body></html>'
 export function pairPage(error){
