@@ -20,7 +20,7 @@ const save=(file,obj)=>{writeFileSync(file+'.part',JSON.stringify(obj));renameSy
 const read=file=>{try{return JSON.parse(readFileSync(file,'utf8'))}catch{return null}}
 
 export class TranslateService{
- // card(id) → {code,name,text} z bazy aplikacji; fetch/clock/env/readFile wstrzykiwane w testach.
+ // card(id) → {code,name,text,type} z bazy aplikacji; fetch/clock/env/readFile wstrzykiwane w testach.
  constructor({dir,card,fetch=globalThis.fetch,clock=realClock,env=process.env,readFile,i18nDir,translator={}}={}){
    Object.assign(this,{dir,card,fetch,clock,env,readFile,i18nDir,options:translator})
    this.cacheDir=join(dir,'translations')
@@ -84,7 +84,7 @@ export class TranslateService{
    return list.map(id=>{
      const c=Number.isSafeInteger(id)&&id>0&&this.card(id)
      if(!c)throw Error('Nieznana karta • '+id)
-     return {code:c.code,name:c.name,text:c.text||''}
+     return {code:c.code,name:c.name,text:c.text||'',type:c.type||0}
    })
  }
  // Ile kart trzeba przetłumaczyć (bez pamięci podręcznej) i ile to potrwa.
@@ -161,7 +161,9 @@ export class TranslateService{
      if(!c)continue
      const r=this.reader.stored({code:c.code,name:c.name,text:c.text||''},{lang:L.code,prefer})
      if(r)items[id]={text:r.text,parts:r.parts,name:r.parts?.name||null,model:r.model,official:r.official,
-       sources:r.sources,review:r.review,problems:r.problems,language:r.language}
+       sources:r.sources,review:r.review,problems:r.problems,language:r.language,lang:r.lang,
+       // struktura PSCT tłumaczenia (bloki i segmenty z typem z oryginału); stare wpisy i teksty oficjalne jej nie mają
+       ...(r.psct?{psct:r.psct}:{}),...(r.psctFailed?{psctFailed:true}:{})}
    }
    return {lang:L.code,language:L.name,official:L.official,items}
  }

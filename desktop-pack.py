@@ -8,7 +8,7 @@ args=p.parse_args()
 args.dest.mkdir(exist_ok=True,parents=True)
 hashes={'linux':'6d747cda21df616c78e9ed4f8a816cbacd25f24c1abb4d9aa26773d000e24bd9',
         'win':'e284d488d0c7ed4cac1661a5af10a034e42a112689b329f4d0e2551e868462fd'}
-files="""desktop.js desktop-images.js desktop-translate.js translate.js desktop-plan.js desktop-queue.js desktop-thread.js desktop-progress.js studio-eta.js package.json studio.bundle.mjs studio.payload
+files="""desktop.js desktop-images.js desktop-translate.js translate.js psct-tr.js desktop-plan.js desktop-queue.js desktop-thread.js desktop-progress.js studio-eta.js package.json studio.bundle.mjs studio.payload
 studio.html cards.js tcg.js studio-analysis.js studio-lab-data.js insight-data.js data/lists/0TCG.lflist.conf
 declare.js manual-data.js hand-data.js step-notes.js psct.js data/tcg/released.json
 docs/ui-ux/atak.png docs/ui-ux/atak-lp.png

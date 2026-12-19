@@ -8,7 +8,11 @@ function trSet(on,lang){
  trPref={...trPref,on,...(lang?{lang,name:trLangName(lang)}:{})}
  trSavePrefs()
  for(const box of document.querySelectorAll('.trbox'))box.trRender?.()
+ // legenda PSCT podaje etykiety w języku tłumaczenia (plakietki po polsku)
+ for(const node of document.querySelectorAll('.psct-legend'))psctLegendFill(node)
 }
+// Etykiety plakietek PSCT dla bieżącego trybu: po polsku przy tłumaczeniu na polski, inaczej null (etykiety oryginału).
+function trPsctNames(){return window.tcgToken&&trPref.on?trPsctLabels(trPref.lang):null}
 function trAllowed(){
  if(tab===TRAIN_TAB&&trainGame){const shown=trShown(trainGame);return id=>shown.has(id)}
  return null
@@ -27,8 +31,9 @@ function trLines(parent,text){
  for(const line of String(text).split('\n'))if(line.trim())el(box,'p',line)
  return box
 }
-// Tekst karty z przełącznikiem „Oryginał / Tłumaczenie (język)”; original(parent) rysuje tekst angielski (PSCT).
-function trCardText(parent,id,x,original){
+// Tekst karty z przełącznikiem „Oryginał / Tłumaczenie (język)”; original(parent) rysuje tekst angielski (PSCT),
+// translated(parent, struktura, język) rysuje tłumaczenie z podziałem PSCT tym samym rendererem.
+function trCardText(parent,id,x,original,translated){
  if(!window.tcgToken||!x?.text){original(parent);return}
  const box=el(parent,'div',null,'trbox')
  box.trRender=()=>{
@@ -50,12 +55,12 @@ function trCardText(parent,id,x,original){
        el(body,'p','Brak tłumaczenia tej karty ('+trLangName(lang)+'). Użyj przycisku „Przetłumacz talię” w edytorze talii albo w bibliotece talii.','muted')
        original(body);return
      }
-     trShow(body,item,original)
+     trShow(body,item,original,translated,lang)
    }).catch(e=>{if(box.isConnected){wait.textContent='Nie udało się wczytać tłumaczenia • '+e.message;original(body)}})
  }
  box.trRender()
 }
-function trShow(body,item,original){
+function trShow(body,item,original,translated,lang){
  const head=el(body,'div',null,'trnote')
  el(head,'span',trBadge(item),'chip'+(item.official?' trofficial':''))
  if(item.name)el(head,'strong',item.name)
@@ -75,11 +80,14 @@ function trShow(body,item,original){
  if(item.review){
    const warn=el(body,'div',null,'trwarn');warn.setAttribute('role','note')
    el(warn,'strong','⚠ Do sprawdzenia. ')
-   warn.append('Kontrola jakości wykryła: '+(item.problems||[]).join('; ')+'. Porównaj z oryginałem.')
+   warn.append('Kontrola jakości wykryła: '+(item.problems||[]).map(trProblem).join('; ')+'. Porównaj z oryginałem.')
    warn.append(' ',peek('Pokaż oryginał obok'))
    body.insertBefore(warn,cols)
  }
- trLines(cols,item.text)
+ // ze strukturą PSCT: te same bloki, plakietki i kolory co oryginał; stare wpisy i teksty oficjalne jako zwykły tekst
+ const data=translated&&trPsctView(item)
+ if(data)translated(cols,data,item.lang||lang)
+ else trLines(cols,item.text)
  if(!item.review)head.append(peek('Oryginał obok'))
 }
 

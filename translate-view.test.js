@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 import {parse} from './cards.js'
 import {createTraining} from './simulator.js'
 import {trPrefs,trPrefsText,trToggleLabels,trBadge,trSecs,trDuration,trModelLabel,trPlanText,trProgress,trStatusText,trShown,trAsk,
- trDeckCodes,trOfficial,trLangValid,trLangName,TR_STANDALONE} from './translate-view.js'
+ trDeckCodes,trOfficial,trLangValid,trLangName,TR_STANDALONE,trPsctView,trPsctLabels,TR_PSCT_PL,trProblem} from './translate-view.js'
+import {psctInfo} from './psct.js'
 
 test('Przełącznik Oryginał / Tłumaczenie: domyślnie oryginał, wybór globalny zapamiętany z językiem',()=>{
  const p=trPrefs(null)
@@ -84,4 +85,38 @@ test('Wyciek: tłumaczenie w Treningu z AI nie obejmuje ukrytej ręki AI, także
  assert.deepEqual(ui.match(/'translate-get',\{[^}]*\}/g),["'translate-get',{codes:[id],lang}"])
  assert.match(ui,/trAsk\(\[id\],trAllowed\(\)\)/)
  for(const f of ['studio-train.js','studio-duel.js','studio-view.js','studio-manual.js'])assert.ok(!readFileSync(f,'utf8').includes('translate-'),f)
+})
+
+test('Widok PSCT tłumaczenia: struktura z pamięci przechodzi walidację, stary wpis i tekst oficjalny → zwykły tekst; plakietki po polsku tylko dla pl',()=>{
+ const psct={segments:[{text:'Jeśli ta karta zostanie Przyzwana:',part:'condition',cats:['trigger'],effect:0},{text:' ',part:null,cats:[],effect:0},
+   {text:'dobierz 1 kartę.',part:'effect',cats:[],effect:0}],blocks:[{id:0,kind:'effect',cats:['trigger'],parts:['condition','effect']}],legacy:false,speed:null}
+ const v=trPsctView({psct})
+ assert.deepEqual(v.blocks,psct.blocks)
+ assert.deepEqual(v.segments,psct.segments)
+ assert.equal(trPsctView({text:'Stary tekst.'}),null)
+ assert.equal(trPsctView({official:true,text:'Ziehe 1 Karte.',sources:{text:'official'}}),null)
+ assert.equal(trPsctView({psctFailed:true,text:'x'}),null)
+ // uszkodzona struktura: segment nieistniejącego bloku odrzuca całość; nieznane części i kategorie znikają
+ assert.equal(trPsctView({psct:{...psct,segments:[{text:'x',part:null,cats:[],effect:7}]}}),null)
+ assert.deepEqual(trPsctView({psct:{...psct,segments:[{text:'x',part:'zła',cats:['trigger','<b>'],effect:0}]}}).segments[0],{text:'x',part:null,cats:['trigger'],effect:0})
+ assert.equal(trPsctLabels('pl'),TR_PSCT_PL);assert.equal(trPsctLabels('pl-PL'),TR_PSCT_PL);assert.equal(trPsctLabels('de'),null)
+ // każda kategoria parsera ma polską etykietę, zgodną ze słownikiem pl-glossary.json
+ assert.deepEqual(Object.keys(TR_PSCT_PL.cats).sort(),psctInfo().cats.map(c=>c[0]).sort())
+ const g=JSON.parse(readFileSync('data/i18n/pl-glossary.json','utf8')).terms,pl=en=>g.find(t=>t.en===en).pl
+ assert.equal(TR_PSCT_PL.cats.trigger,pl('Trigger Effect'))
+ assert.equal(TR_PSCT_PL.cats.quick,pl('Quick Effect'))
+ assert.equal(TR_PSCT_PL.cats.continuous,pl('Continuous Effect'))
+ assert.ok(TR_PSCT_PL.cats.hopt.endsWith(pl('once per turn'))&&TR_PSCT_PL.cats.sopt.endsWith(pl('once per turn')))
+ assert.ok(pl('target').includes(TR_PSCT_PL.cats.target.toLowerCase()))
+ assert.ok(pl('Counter Trap Cards').startsWith(TR_PSCT_PL.speed.counter.slice(0,-1)))
+ // panel: tłumaczenie ze strukturą rysuje ten sam renderer PSCT co oryginał (gotowa struktura i etykiety), legenda też po polsku
+ const ui=readFileSync('studio-translate.js','utf8'),view=readFileSync('studio-view.js','utf8')
+ assert.match(ui,/const data=translated&&trPsctView\(item\)\n if\(data\)translated\(cols,data,item\.lang\|\|lang\)\n else trLines\(cols,item\.text\)/)
+ assert.match(view,/r=box\.psctData\|\|parsePsct\(/)
+ assert.match(view,/trCardText\(parent,id,x,p=>psctText\(p,x,used\),\(p,data,lang\)=>psctText\(p,x,used,data,trPsctLabels\(lang\)\)\)/)
+ assert.match(view,/const info=psctInfo\(\),names=trPsctNames\(\)/)
+ // ostrzeżenie „do sprawdzenia” nazywa części zamiast znaczników
+ assert.equal(trProblem('⟦W1⟧ brak terminu „Przyzwanie” (w oryginale: Summon)'),'[warunek 1] brak terminu „Przyzwanie” (w oryginale: Summon)')
+ assert.equal(trProblem('podział PSCT nie powiódł się (znacznik ⟦E4⟧ zamiast ⟦K4⟧; brak znacznika ⟦/E5⟧)'),'podział PSCT nie powiódł się (znacznik [efekt 4] zamiast [koszt 4]; brak znacznika [koniec: efekt 5])')
+ assert.match(readFileSync('studio-translate.js','utf8'),/\(item\.problems\|\|\[\]\)\.map\(trProblem\)/)
 })

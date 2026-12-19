@@ -5,9 +5,10 @@
   {
    "code": 97268402,
    "name": "Effect Veiler",
-   "kind": "Szybki Efekt z kosztem i celem",
-   "input": {"text": "During your opponent's Main Phase (Quick Effect): You can send this card from your hand to the GY, then target 1 Effect Monster your opponent controls; negate the effects of that face-up monster your opponent controls, until the end of this turn."},
-   "output": {"text": "Podczas Fazy Głównej przeciwnika (Szybki Efekt): Możesz wysłać tę kartę ze swojej Ręki na Cmentarz, następnie wybrać jako cel 1 Potwora z Efektem, którego kontroluje przeciwnik; zaneguj efekty tego odkrytego potwora, którego kontroluje przeciwnik, do końca tej tury."}
+   "kind": "Szybki Efekt z kosztem i celem, ze znacznikami PSCT",
+   "marked": true,
+   "input": {"text": "⟦W1⟧During your opponent's Main Phase ⟦O⟧(Quick Effect)⟦/O⟧:⟦/W1⟧ ⟦K2⟧You can send this card from your hand to the GY, ⟦L⟧then⟦/L⟧ ⟦C⟧target 1 Effect Monster your opponent controls⟦/C⟧;⟦/K2⟧ ⟦E3⟧negate the effects of that face-up monster your opponent controls, until the end of this turn.⟦/E3⟧"},
+   "output": {"text": "⟦W1⟧Podczas Fazy Głównej przeciwnika ⟦O⟧(Szybki Efekt)⟦/O⟧:⟦/W1⟧ ⟦K2⟧Możesz wysłać tę kartę ze swojej Ręki na Cmentarz, ⟦L⟧następnie⟦/L⟧ ⟦C⟧wybrać jako cel 1 Potwora z Efektem, którego kontroluje przeciwnik⟦/C⟧;⟦/K2⟧ ⟦E3⟧zaneguj efekty tego odkrytego potwora, którego kontroluje przeciwnik, do końca tej tury.⟦/E3⟧"}
   },
   {
    "code": 50720316,

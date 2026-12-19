@@ -386,12 +386,14 @@ function psctToggle(key){
 function psctFill(box,x){
  box.psctCard=x
  box.replaceChildren()
- const info=psctInfo(),r=parsePsct(x?.text||'',x?.type||0)
+ // psctData: gotowa struktura tłumaczenia (bloki i typy z oryginału); psctLabels: etykiety plakietek w języku tłumaczenia
+ const info=psctInfo(),r=box.psctData||parsePsct(x?.text||'',x?.type||0),names=box.psctLabels||null
  const part=new Map(info.parts.map(p=>[p[0],p])),cat=new Map(info.cats.map(k=>[k[0],k]))
+ const catName=k=>names?.cats?.[k]||cat.get(k)[1]
  if(!x?.text){el(box,'p','Brak opisu w bazie.','muted');return}
  if(r.speed&&!psctOff.has('quick')){
    const note=el(box,'p',null,'psct-note')
-   el(note,'span','⚡ '+({trap:'Karta pułapka',counter:'Counter Trap',quickplay:'Quick-Play Spell'})[r.speed],'psct-chip c-quick')
+   el(note,'span','⚡ '+(names?.speed?.[r.speed]||{trap:'Karta pułapka',counter:'Counter Trap',quickplay:'Quick-Play Spell'}[r.speed]),'psct-chip c-quick')
    note.append(r.speed==='counter'?' Spell Speed 3: odpowiedzieć może tylko inna Counter Trap.':' Spell Speed 2: można aktywować w odpowiedzi, także w turze rywala'+(r.speed==='trap'?' (po turze, w której została zakryta).':' (z ręki tylko we własnej turze).'))
  }
  if(r.legacy)el(box,'p','Tekst sprzed PSCT: bez dwukropków i średników nie da się pewnie rozdzielić warunku, kosztu i efektu, więc zdania aktywowane zostają bez koloru.','psct-note')
@@ -414,7 +416,7 @@ function psctFill(box,x){
    if(cats.length){
      const tags=el(node,'span',null,'psct-tags')
      for(const k of cats){
-       const chip=el(tags,'span',cat.get(k)[2]+' '+cat.get(k)[1],'psct-chip c-'+k)
+       const chip=el(tags,'span',cat.get(k)[2]+' '+catName(k),'psct-chip c-'+k)
        chip.title=cat.get(k)[3]
      }
    }
@@ -434,22 +436,23 @@ function psctFill(box,x){
      last=p
      marks.forEach((k,i)=>{
        host=el(host,'span',null,'pc c-'+k+' u'+Math.min(i,2))
-       title.push(cat.get(k)[1]+': '+cat.get(k)[3])
+       title.push(catName(k)+': '+cat.get(k)[3])
      })
      host.append(s.text)
      ;(p?line.lastElementChild:host).title=title.join('\n')
    }
  }
 }
-function psctText(parent,x,used){
- const box=el(parent,'div',null,'psct')
+function psctText(parent,x,used,data=null,labels=null){
+ const box=el(parent,'div',null,'psct'+(data?' trpsct':''))
  box.psctUsed=used??null
+ box.psctData=data;box.psctLabels=labels
  psctFill(box,x)
  return box
 }
 function psctLegendFill(box){
  box.replaceChildren()
- const info=psctInfo()
+ const info=psctInfo(),names=trPsctNames()
  const d=el(box,'details');d.open=psctOpen
  d.ontoggle=()=>{psctOpen=d.open}
  el(d,'summary','Legenda PSCT · włącz lub wyłącz kategorie')
@@ -461,11 +464,11 @@ function psctLegendFill(box){
    b.title=text
    if(isPart)el(b,'b',mark,'psct-lab p-'+key)
    else el(b,'span',mark,'psct-chip c-'+key)
-   el(b,'span',label,isPart?'pp p-'+key:'pc c-'+key+' u0')
+   el(b,'span',names?.cats?.[key]||label,isPart?'pp p-'+key:'pc c-'+key+' u0')
  }
  el(d,'p','Nieoficjalna pomoc w czytaniu tekstu, nie orzeczenie rulingowe. Parser jest heurystyczny: zdanie, którego nie rozpoznaje, zostawia bez koloru. Tło oznacza część efektu, podkreślenie i etykieta kategorię.','muted')
  const list=el(d,'dl',null,'psct-help')
- for(const [,label,mark,text] of [...info.parts,...info.cats]){el(list,'dt',mark+' '+label);el(list,'dd',text)}
+ for(const [key,label,mark,text] of [...info.parts,...info.cats]){el(list,'dt',mark+' '+(names?.cats?.[key]||label));el(list,'dd',text)}
 }
 function psctLegend(parent){
  const box=el(parent,'div',null,'psct-legend')
@@ -503,7 +506,7 @@ function cardPanel(parent,id,roomy,used){
    else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
  }
  if(x)arenaControls(side,id,x)
- trCardText(parent,id,x,p=>psctText(p,x,used))
+ trCardText(parent,id,x,p=>psctText(p,x,used),(p,data,lang)=>psctText(p,x,used,data,trPsctLabels(lang)))
  psctLegend(parent)
 }
 // block: numer bloku PSCT (z explainStep) do podświetlenia jako efekt użyty w klikniętym kroku.

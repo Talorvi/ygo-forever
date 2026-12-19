@@ -8,9 +8,10 @@ import {join,dirname} from 'node:path'
 import {homedir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {setTimeout as wait} from 'node:timers/promises'
+import {psctPlan,psctRead,psctBuild,psctFieldText,psctFlat,stripMarks,squash} from './psct-tr.js'
 
 const here=dirname(fileURLToPath(import.meta.url))
-export const PROMPT_VERSION=2
+export const PROMPT_VERSION=3
 export const DEFAULT_PORT=11434
 export const officialSource={name:'YGOPRODeck',base:'https://db.ygoprodeck.com',rules:'https://ygoprodeck.com/api-guide/',
  agent:'TCG-Explorer/1.5.0 (+https://github.com/Talorvi/ygo-forever)',languages:['fr','de','it','pt']}
@@ -75,15 +76,17 @@ export function loadPrompt(lang,dir=join(here,'data','i18n')){
  const L=typeof lang==='string'?language(lang):lang
  const format='\n\nInput: a JSON object with the card text parts ("text", optionally "pendulum" for the Pendulum Effect, optionally "name"). '+
    'Output: only a JSON object with exactly the same keys, each value translated. Translate every part separately; never move text between parts.'
+ // Zasady znaczników PSCT osobno, po opisie formatu (narzędzia, które wysyłają zwykły tekst, biorą zasady sprzed „Input:”).
+ const marks='\n\n'+readFileSync(join(dir,L.code==='pl'?'pl-markers.md':'markers.md'),'utf8').trim().replaceAll('{{language}}',L.name)
  if(L.code==='pl'){
    const glossary=JSON.parse(readFileSync(join(dir,'pl-glossary.json'),'utf8'))
    const examples=JSON.parse(readFileSync(join(dir,'pl-examples.json'),'utf8')).examples
    const rules=readFileSync(join(dir,'pl-prompt.md'),'utf8').trim()
    const table=glossary.terms.map(t=>t.en+' → '+t.pl+(t.note?' ('+t.note+')':'')).join('\n')
-   const system=rules+'\n\nSłownik (angielski → polski):\n'+table+format
+   const system=rules+'\n\nSłownik (angielski → polski):\n'+table+format+marks
    return {lang:L,system,examples,glossary,hash:sha(JSON.stringify([PROMPT_VERSION,system,examples])).slice(0,16)}
  }
- const system=readFileSync(join(dir,'prompt.md'),'utf8').trim().replaceAll('{{language}}',L.name)+format
+ const system=readFileSync(join(dir,'prompt.md'),'utf8').trim().replaceAll('{{language}}',L.name)+format+marks
  return {lang:L,system,examples:[],glossary:null,hash:sha(JSON.stringify([PROMPT_VERSION,system])).slice(0,16)}
 }
 // Deterministyczne poprawki po odpowiedzi modelu (pl), poza nazwami w cudzysłowie:
@@ -94,7 +97,7 @@ const PRON=/(?<![\p{L}])(Twój|Twoja|Twoje|Twojego|Twojej|Twoją|Twoim|Twoich|Tw
 function fixPolishPlain(s,head){
  return s.replace(ZE_WRONG,(m,pre,z,w)=>pre+z+' '+w).replace(Z_WRONG,(m,pre,z,w)=>pre+z+'e '+w)
    .replace(PRON,(w,_,i,all)=>{
-     const before=(head+all.slice(0,i)).replace(/[\s"„“(]+$/u,'')
+     const before=(head+all.slice(0,i)).replace(/(?:[\s"„“(]|⟦\/?[A-Z]\d*⟧)+$/u,'')
      // początek tekstu, zdania, wiersza albo punktu ●: zostaje wielka litera
      return !before||/[.!?\n●]$/u.test(before)?w:w.toLowerCase()
    })
@@ -117,8 +120,9 @@ export function messages(prompt,parts,fix=null){
 // Kontrola jakości jednej części: liczby, nazwy w cudzysłowie, : ; ●, terminy słownika (tylko pl). Lista problemów po polsku.
 export function checkPart(src,out,glossary=null){
  const problems=[]
- if(typeof out!=='string'||!out.trim())return ['pusta odpowiedź']
- const a=plainQuotes(src),b=plainQuotes(out)
+ if(typeof out!=='string'||!stripMarks(out).trim())return ['pusta odpowiedź']
+ // znaczniki PSCT (⟦W1⟧ itd.) nie liczą się do treści
+ const a=plainQuotes(stripMarks(src)),b=plainQuotes(stripMarks(out))
  const count=(s,re)=>{const m=new Map();for(const x of s.match(re)||[])m.set(x,(m.get(x)||0)+1);return m}
  const nb=count(b,/\d+/g)
  for(const [n,k] of count(a,/\d+/g))if((nb.get(n)||0)<k)problems.push('zgubiona liczba '+n)
@@ -144,6 +148,21 @@ export function checkParts(src,out,glossary=null){
    for(const p of checkPart(src[k],out?.[k],glossary))problems.push((k==='pendulum'?'Efekt Pendulum: ':'')+p)
  }
  return problems
+}
+// Kontrola odpowiedzi ze znacznikami PSCT: znaczniki (liczba, kolejność, typ, puste części), potem dotychczasowe kontrole
+// dla każdej części i dla całego pola. Gdy znaczniki są złe, kontrola jakości dotyczy tekstu bez znaczników.
+export function psctJudge(plan,sent,out,glossary=null){
+ const read=psctRead(plan,out),quality=[]
+ for(const [f,F] of Object.entries(plan.fields)){
+   const pre=f==='pendulum'?'Efekt Pendulum: ':''
+   if(!read.ok){for(const p of checkPart(F.plain,psctFlat(plan,f,String(out?.[f]??'')),glossary))quality.push(pre+p);continue}
+   const each=[]
+   if(F.units.length>1)for(const u of F.units)for(const p of checkPart(u.src,read.got.get(u.n).text,glossary))each.push(pre+'⟦'+u.tag+u.n+'⟧ '+p)
+   for(const p of checkPart(F.plain,psctFieldText(plan,read,f),glossary))if(!each.some(x=>x.endsWith('⟧ '+p)))quality.push(pre+p)
+   quality.push(...each)
+ }
+ if('name' in sent&&(typeof out?.name!=='string'||!out.name.trim()))quality.push('name: pusta odpowiedź')
+ return {read,quality,problems:[...read.fatal,...read.loose,...quality]}
 }
 // Tekst „oficjalny”, który w źródle został po angielsku (częste przy Pendulum): traktujemy jak brak.
 export function looksEnglish(s){
@@ -324,20 +343,27 @@ export class Translator{
    throw last
  }
  // Części tekstu przez model, z kontrolą jakości i jednym ponowieniem z opisem błędów.
- async modelParts(parts,{lang,model,signal}){
+ // plan (psctPlan): części ze znacznikami PSCT; wynik ma wtedy psct (struktura) albo psctFailed i zwykły tekst.
+ async modelParts(parts,{lang,model,signal,plan=null}){
    const p=this.prompt(lang),keys=Object.keys(parts)
    const tidy=o=>p.lang.code==='pl'&&o&&typeof o==='object'?Object.fromEntries(Object.entries(o).map(([k,v])=>[k,k!=='name'&&typeof v==='string'?fixPolish(v):v])):o
-   let out=tidy(await this.chat(model,messages(p,parts),keys,signal)),problems=checkParts(parts,out,p.glossary),attempts=1
-   if(problems.length){
+   const judge=o=>plan?psctJudge(plan,parts,o,p.glossary):{problems:checkParts(parts,o,p.glossary)}
+   let out=tidy(await this.chat(model,messages(p,parts),keys,signal)),j=judge(out),attempts=1
+   if(j.problems.length){
      const message=p.lang.code==='pl'
-       ?'Popraw tłumaczenie. Kontrola wykryła: '+problems.join('; ')+'. Zwróć cały poprawiony JSON z tymi samymi kluczami.'
-       :'Fix the translation. The check found: '+problems.join('; ')+'. Return the whole corrected JSON with the same keys.'
+       ?'Popraw tłumaczenie. Kontrola wykryła: '+j.problems.join('; ')+'. Zwróć cały poprawiony JSON z tymi samymi kluczami'+(plan?' i dokładnie tymi samymi znacznikami ⟦…⟧ w tej samej liczbie i kolejności':'')+'.'
+       :'Fix the translation. The check found: '+j.problems.join('; ')+'. Return the whole corrected JSON with the same keys'+(plan?' and exactly the same ⟦…⟧ markers in the same number and order':'')+'.'
      const again=tidy(await this.chat(model,messages(p,parts,{output:out,message}),keys,signal))
-     const left=checkParts(parts,again,p.glossary)
+     const k=judge(again)
      attempts=2
-     if(left.length<=problems.length){out=again;problems=left}
+     // ze znacznikami wygrywa odpowiedź z poprawnym podziałem, potem ta z mniejszą liczbą problemów
+     if(plan&&k.read.ok!==j.read.ok?k.read.ok:k.problems.length<=j.problems.length){out=again;j=k}
    }
-   return {out:Object.fromEntries(keys.map(k=>[k,String(out?.[k]??'')])),problems,attempts}
+   const flat=Object.fromEntries(keys.map(k=>[k,String(out?.[k]??'')]))
+   if(!plan)return {out:flat,problems:j.problems,attempts}
+   const text=Object.fromEntries(keys.map(k=>[k,k==='name'?flat[k]:j.read.ok?psctFieldText(plan,j.read,k):psctFlat(plan,k,flat[k])]))
+   if(!j.read.ok)return {out:text,problems:[...j.quality,'podział PSCT nie powiódł się ('+j.read.fatal.map(x=>x.replace(/^znaczniki PSCT: /,'')).join('; ')+')'],attempts,psctFailed:true}
+   return {out:text,problems:j.quality,attempts,psct:psctBuild(plan,j.read,HEAD[p.lang.code]||HEAD_EN),psctLoose:j.read.loose}
  }
  // Oficjalne teksty fr/de/it/pt z YGOPRODeck: wiele kodów w jednym zapytaniu, odstęp między zapytaniami (gap ms).
  async officialTexts(codes,lang,signal){
@@ -371,7 +397,8 @@ export class Translator{
  cacheKey(card,lang,model,prompt){
    return this.cache.key({code:card.code,text:JSON.stringify([card.name,card.text,this.translateNames]),lang,model,prompt})
  }
- // card: {code, name, text}. Wynik: {code, lang, model, parts:{pendulum?, text, name?}, kind, note, text (złożony), sources, review, problems, cached, ms}.
+ // card: {code, name, text, type}. Wynik: {code, lang, model, parts:{pendulum?, text, name?}, kind, note, text (złożony), sources, review, problems, cached, ms,
+ // psct (struktura PSCT tłumaczenia) albo psctFailed (podział się nie udał, sam tekst)}.
  async translateCard(card,{lang,model,signal,official=null}={}){
    const L=language(lang),split=splitText(card.text)
    const src={...(split.pendulum!=null?{pendulum:split.pendulum}:{}),text:split.text}
@@ -393,19 +420,26 @@ export class Translator{
    }
    const todo=Object.fromEntries(Object.entries(src).filter(([k,v])=>!(k in parts)&&String(v).trim()))
    for(const k of Object.keys(src))if(!(k in parts)&&!String(src[k]).trim()){parts[k]='';sources[k]='empty'}
-   let problems=[],attempts=0,used=null
+   let problems=[],attempts=0,used=null,structure={}
    if(Object.keys(todo).length){
      used=useModel??await this.resolveModel(model)
-     const r=await this.modelParts(todo,{lang:L.code,model:used,signal})
+     // Podział PSCT tylko, gdy cały tekst tłumaczy model (bez części oficjalnych) i plan pokrywa dokładnie te same pola.
+     let plan=Object.values(sources).includes('official')?null:psctPlan(card.text,card.type||0)
+     const fields=Object.keys(todo).filter(k=>k!=='name')
+     if(plan&&!(fields.length===Object.keys(plan.fields).length&&fields.every(k=>squash(plan.fields[k]?.plain)===squash(todo[k]))))plan=null
+     const send=plan?Object.fromEntries(Object.entries(todo).map(([k,v])=>[k,k==='name'?v:plan.fields[k].input])):todo
+     const r=await this.modelParts(send,{lang:L.code,model:used,signal,plan})
      Object.assign(parts,r.out);problems=r.problems;attempts=r.attempts
      for(const k of Object.keys(todo))sources[k]='model'
+     if(r.psct)structure={psct:r.psct,...(r.psctLoose?.length?{psctNotes:r.psctLoose}:{})}
+     else if(r.psctFailed)structure={psctFailed:true}
    }
    const isOfficial=Object.values(sources).includes('official')&&Object.values(sources).every(s=>s==='official'||s==='empty')
    // dopisek „tekst nieoficjalny (OCG)” dotyczy angielskiego oryginału, nie oficjalnego tekstu Konami
    const note=isOfficial?null:split.note
    const result={code:card.code,name:card.name,lang:L.code,language:L.name,model:used,
      parts,kind:split.kind,note,text:joinText({...parts,kind:split.kind,note},L.code),
-     sources,official:isOfficial,review:problems.length>0,problems,attempts,prompt:prompt.hash}
+     sources,official:isOfficial,review:problems.length>0,problems,attempts,prompt:prompt.hash,...structure}
    this.cache.set(L.code,card.code,key,{at:this.clock.now(),src:sourceHash(card),names:this.translateNames,result})
    return {...result,cached:false,ms:this.clock.now()-t0}
  }
@@ -414,12 +448,13 @@ export class Translator{
    const L=language(lang)
    return !!this.cache.get(L.code,card.code,this.cacheKey(card,L.code,model??'official-only',this.prompt(L.code).hash))
  }
- // Zapisane tłumaczenie karty dla bieżącego promptu i tekstu, bez względu na model; najpierw preferowany model, potem najnowsze.
+ // Zapisane tłumaczenie karty dla bieżącego tekstu, bez względu na model: najpierw wpisy bieżącego promptu, potem preferowany model,
+ // potem najnowsze. Wpisy starszych wersji promptu (np. bez struktury PSCT) dalej się wyświetlają, dopóki nie ma nowszych.
  stored(card,{lang,prefer=null}={}){
    const L=language(lang),hash=this.prompt(L.code).hash,src=sourceHash(card)
-   const list=this.cache.find(L.code,card.code,e=>e.src===src&&e.result.prompt===hash)
+   const list=this.cache.find(L.code,card.code,e=>e.src===src)
    if(!list.length)return null
-   list.sort((a,b)=>(b.result.model===prefer)-(a.result.model===prefer)||(b.at||0)-(a.at||0))
+   list.sort((a,b)=>(b.result.prompt===hash)-(a.result.prompt===hash)||(b.result.model===prefer)-(a.result.model===prefer)||(b.at||0)-(a.at||0))
    return list[0].result
  }
  // Model jest częścią klucza pamięci. Dla języków z tekstem oficjalnym brak Ollamy nie jest błędem, dopóki model nie jest potrzebny.
@@ -459,7 +494,7 @@ async function cli(argv){
  })
  const t=new Translator({base,model:arg('--model',process.env.TCG_OLLAMA_MODEL||settings.model||null),translateNames:argv.includes('--names')})
  if(base)console.error('Ollama '+version+' • '+base+' • model '+(await t.resolveModel()))
- const cards=[...new Set(codes)].map(c=>{const x=card(c);if(!x)throw Error('Nieznana karta • '+c);return {code:x.code,name:x.name,text:x.text}})
+ const cards=[...new Set(codes)].map(c=>{const x=card(c);if(!x)throw Error('Nieznana karta • '+c);return {code:x.code,name:x.name,text:x.text,type:x.type||0}})
  const res=await t.translateCards(cards,{lang,onProgress:({done,total,last})=>console.error(done+'/'+total+' '+last.name+' • '+(last.cached?'pamięć':Math.round(last.ms/100)/10+' s')+
    (last.official?' • tekst oficjalny':'')+(last.review?' • do sprawdzenia: '+last.problems.join('; '):''))})
  if(json)console.log(JSON.stringify(res,null,1))

@@ -743,7 +743,7 @@ function editorCardPanel(){
   const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
   button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
  }else if(!face.classList.contains('art'))el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
- if(x){trCardText(box,id,x,p=>psctText(p,x));psctLegend(box)}
+ if(x){trCardText(box,id,x,p=>psctText(p,x),(p,data,lang)=>psctText(p,x,null,data,trPsctLabels(lang)));psctLegend(box)}
  box.scrollTop=keep
 }
 

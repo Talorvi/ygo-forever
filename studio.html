@@ -2944,6 +2944,35 @@ function trShown(game){
  if(game)for(const k of ['state','view','log','replies'])walk(game[k])
  return out
 }
+// Plakietki PSCT w trybie tłumaczenia na polski (terminy z data/i18n/pl-glossary.json); dla innych języków etykiety bez zmian (null).
+const TR_PSCT_PL={cats:{trigger:'Efekt Wyzwalany',quick:'Szybki Efekt',target:'Cel',hopt:'Twarde raz na turę',sopt:'Miękkie raz na turę',
+ continuous:'Efekt Ciągły',summon:'Warunek Przyzwania',restrict:'Ograniczenie',timing:'Gdy… możesz',conj:'Spójnik kolejności'},
+ speed:{trap:'Pułapka',counter:'Kontrpułapka',quickplay:'Zaklęcie Szybkie'}}
+function trPsctLabels(lang){return clean(lang).toLowerCase().split(/[-_]/)[0]==='pl'?TR_PSCT_PL:null}
+const TR_PSCT_CATS=['conj','hopt','sopt','restrict','summon','continuous','target','quick','trigger','timing'],TR_PSCT_PARTS=['condition','cost','effect']
+// Struktura PSCT tłumaczenia z pamięci (kształt jak parsePsct: bloki i segmenty z typem z oryginału, tekst tłumaczenia).
+// null, gdy jej brak (stare wpisy, tekst oficjalny, nieudany podział) albo jest uszkodzona: wtedy panel pokazuje zwykły tekst.
+function trPsctView(item){
+ const p=item?.psct
+ if(!p||typeof p!=='object'||!Array.isArray(p.segments)||!Array.isArray(p.blocks))return null
+ const cats=list=>Array.isArray(list)?[...new Set(list.filter(k=>TR_PSCT_CATS.includes(k)))]:[]
+ const blocks=[],ids=new Set()
+ for(const b of p.blocks){
+   if(!b||!Number.isSafeInteger(b.id)||b.id<0||typeof b.kind!=='string'||!/^[a-z]{1,12}$/.test(b.kind))return null
+   ids.add(b.id)
+   blocks.push({id:b.id,kind:b.kind,cats:cats(b.cats),parts:Array.isArray(b.parts)?b.parts.filter(x=>TR_PSCT_PARTS.includes(x)):[],...(Number.isSafeInteger(b.parent)?{parent:b.parent}:{})})
+ }
+ const segments=[]
+ for(const s of p.segments){
+   if(!s||typeof s.text!=='string'||!Number.isSafeInteger(s.effect)||s.effect>=0&&!ids.has(s.effect))return null
+   segments.push({text:s.text,part:TR_PSCT_PARTS.includes(s.part)?s.part:null,cats:cats(s.cats),effect:s.effect,...(['break','mark','label'].includes(s.kind)?{kind:s.kind}:{})})
+ }
+ if(!segments.some(s=>s.text.trim()))return null
+ return {segments,blocks,legacy:p.legacy===true,speed:['trap','counter','quickplay'].includes(p.speed)?p.speed:null}
+}
+// Problem kontroli jakości do pokazania: znacznik części (⟦K4⟧, dla modelu) jako nazwa części z numerem.
+const TR_PART_NAMES={W:'warunek',K:'koszt',E:'efekt',T:'tekst',C:'cel',L:'łącznik',O:'wyróżnienie'}
+function trProblem(p){return String(p??'').replace(/⟦(\/?)([A-Z])(\d*)⟧/g,(m,end,k,n)=>'['+(end?'koniec: ':'')+(TR_PART_NAMES[k]||k)+(n?' '+n:'')+']')}
 // Kody do zapytania o tłumaczenie: tylko pokazywana karta i tylko gdy filtr widoczności ją dopuszcza (bez wstępnego pobierania talii).
 function trAsk(ids,allowed){return [...new Set(ids.map(Number))].filter(id=>id>0&&(!allowed||allowed(id)))}
 
@@ -2957,7 +2986,11 @@ function trSet(on,lang){
  trPref={...trPref,on,...(lang?{lang,name:trLangName(lang)}:{})}
  trSavePrefs()
  for(const box of document.querySelectorAll('.trbox'))box.trRender?.()
+ // legenda PSCT podaje etykiety w języku tłumaczenia (plakietki po polsku)
+ for(const node of document.querySelectorAll('.psct-legend'))psctLegendFill(node)
 }
+// Etykiety plakietek PSCT dla bieżącego trybu: po polsku przy tłumaczeniu na polski, inaczej null (etykiety oryginału).
+function trPsctNames(){return window.tcgToken&&trPref.on?trPsctLabels(trPref.lang):null}
 function trAllowed(){
  if(tab===TRAIN_TAB&&trainGame){const shown=trShown(trainGame);return id=>shown.has(id)}
  return null
@@ -2976,8 +3009,9 @@ function trLines(parent,text){
  for(const line of String(text).split('\n'))if(line.trim())el(box,'p',line)
  return box
 }
-// Tekst karty z przełącznikiem „Oryginał / Tłumaczenie (język)”; original(parent) rysuje tekst angielski (PSCT).
-function trCardText(parent,id,x,original){
+// Tekst karty z przełącznikiem „Oryginał / Tłumaczenie (język)”; original(parent) rysuje tekst angielski (PSCT),
+// translated(parent, struktura, język) rysuje tłumaczenie z podziałem PSCT tym samym rendererem.
+function trCardText(parent,id,x,original,translated){
  if(!window.tcgToken||!x?.text){original(parent);return}
  const box=el(parent,'div',null,'trbox')
  box.trRender=()=>{
@@ -2999,12 +3033,12 @@ function trCardText(parent,id,x,original){
        el(body,'p','Brak tłumaczenia tej karty ('+trLangName(lang)+'). Użyj przycisku „Przetłumacz talię” w edytorze talii albo w bibliotece talii.','muted')
        original(body);return
      }
-     trShow(body,item,original)
+     trShow(body,item,original,translated,lang)
    }).catch(e=>{if(box.isConnected){wait.textContent='Nie udało się wczytać tłumaczenia • '+e.message;original(body)}})
  }
  box.trRender()
 }
-function trShow(body,item,original){
+function trShow(body,item,original,translated,lang){
  const head=el(body,'div',null,'trnote')
  el(head,'span',trBadge(item),'chip'+(item.official?' trofficial':''))
  if(item.name)el(head,'strong',item.name)
@@ -3024,11 +3058,14 @@ function trShow(body,item,original){
  if(item.review){
    const warn=el(body,'div',null,'trwarn');warn.setAttribute('role','note')
    el(warn,'strong','⚠ Do sprawdzenia. ')
-   warn.append('Kontrola jakości wykryła: '+(item.problems||[]).join('; ')+'. Porównaj z oryginałem.')
+   warn.append('Kontrola jakości wykryła: '+(item.problems||[]).map(trProblem).join('; ')+'. Porównaj z oryginałem.')
    warn.append(' ',peek('Pokaż oryginał obok'))
    body.insertBefore(warn,cols)
  }
- trLines(cols,item.text)
+ // ze strukturą PSCT: te same bloki, plakietki i kolory co oryginał; stare wpisy i teksty oficjalne jako zwykły tekst
+ const data=translated&&trPsctView(item)
+ if(data)translated(cols,data,item.lang||lang)
+ else trLines(cols,item.text)
  if(!item.review)head.append(peek('Oryginał obok'))
 }
 
@@ -7697,12 +7734,14 @@ function psctToggle(key){
 function psctFill(box,x){
  box.psctCard=x
  box.replaceChildren()
- const info=psctInfo(),r=parsePsct(x?.text||'',x?.type||0)
+ // psctData: gotowa struktura tłumaczenia (bloki i typy z oryginału); psctLabels: etykiety plakietek w języku tłumaczenia
+ const info=psctInfo(),r=box.psctData||parsePsct(x?.text||'',x?.type||0),names=box.psctLabels||null
  const part=new Map(info.parts.map(p=>[p[0],p])),cat=new Map(info.cats.map(k=>[k[0],k]))
+ const catName=k=>names?.cats?.[k]||cat.get(k)[1]
  if(!x?.text){el(box,'p','Brak opisu w bazie.','muted');return}
  if(r.speed&&!psctOff.has('quick')){
    const note=el(box,'p',null,'psct-note')
-   el(note,'span','⚡ '+({trap:'Karta pułapka',counter:'Counter Trap',quickplay:'Quick-Play Spell'})[r.speed],'psct-chip c-quick')
+   el(note,'span','⚡ '+(names?.speed?.[r.speed]||{trap:'Karta pułapka',counter:'Counter Trap',quickplay:'Quick-Play Spell'}[r.speed]),'psct-chip c-quick')
    note.append(r.speed==='counter'?' Spell Speed 3: odpowiedzieć może tylko inna Counter Trap.':' Spell Speed 2: można aktywować w odpowiedzi, także w turze rywala'+(r.speed==='trap'?' (po turze, w której została zakryta).':' (z ręki tylko we własnej turze).'))
  }
  if(r.legacy)el(box,'p','Tekst sprzed PSCT: bez dwukropków i średników nie da się pewnie rozdzielić warunku, kosztu i efektu, więc zdania aktywowane zostają bez koloru.','psct-note')
@@ -7725,7 +7764,7 @@ function psctFill(box,x){
    if(cats.length){
      const tags=el(node,'span',null,'psct-tags')
      for(const k of cats){
-       const chip=el(tags,'span',cat.get(k)[2]+' '+cat.get(k)[1],'psct-chip c-'+k)
+       const chip=el(tags,'span',cat.get(k)[2]+' '+catName(k),'psct-chip c-'+k)
        chip.title=cat.get(k)[3]
      }
    }
@@ -7745,22 +7784,23 @@ function psctFill(box,x){
      last=p
      marks.forEach((k,i)=>{
        host=el(host,'span',null,'pc c-'+k+' u'+Math.min(i,2))
-       title.push(cat.get(k)[1]+': '+cat.get(k)[3])
+       title.push(catName(k)+': '+cat.get(k)[3])
      })
      host.append(s.text)
      ;(p?line.lastElementChild:host).title=title.join('\n')
    }
  }
 }
-function psctText(parent,x,used){
- const box=el(parent,'div',null,'psct')
+function psctText(parent,x,used,data=null,labels=null){
+ const box=el(parent,'div',null,'psct'+(data?' trpsct':''))
  box.psctUsed=used??null
+ box.psctData=data;box.psctLabels=labels
  psctFill(box,x)
  return box
 }
 function psctLegendFill(box){
  box.replaceChildren()
- const info=psctInfo()
+ const info=psctInfo(),names=trPsctNames()
  const d=el(box,'details');d.open=psctOpen
  d.ontoggle=()=>{psctOpen=d.open}
  el(d,'summary','Legenda PSCT · włącz lub wyłącz kategorie')
@@ -7772,11 +7812,11 @@ function psctLegendFill(box){
    b.title=text
    if(isPart)el(b,'b',mark,'psct-lab p-'+key)
    else el(b,'span',mark,'psct-chip c-'+key)
-   el(b,'span',label,isPart?'pp p-'+key:'pc c-'+key+' u0')
+   el(b,'span',names?.cats?.[key]||label,isPart?'pp p-'+key:'pc c-'+key+' u0')
  }
  el(d,'p','Nieoficjalna pomoc w czytaniu tekstu, nie orzeczenie rulingowe. Parser jest heurystyczny: zdanie, którego nie rozpoznaje, zostawia bez koloru. Tło oznacza część efektu, podkreślenie i etykieta kategorię.','muted')
  const list=el(d,'dl',null,'psct-help')
- for(const [,label,mark,text] of [...info.parts,...info.cats]){el(list,'dt',mark+' '+label);el(list,'dd',text)}
+ for(const [key,label,mark,text] of [...info.parts,...info.cats]){el(list,'dt',mark+' '+(names?.cats?.[key]||label));el(list,'dd',text)}
 }
 function psctLegend(parent){
  const box=el(parent,'div',null,'psct-legend')
@@ -7814,7 +7854,7 @@ function cardPanel(parent,id,roomy,used){
    else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
  }
  if(x)arenaControls(side,id,x)
- trCardText(parent,id,x,p=>psctText(p,x,used))
+ trCardText(parent,id,x,p=>psctText(p,x,used),(p,data,lang)=>psctText(p,x,used,data,trPsctLabels(lang)))
  psctLegend(parent)
 }
 // block: numer bloku PSCT (z explainStep) do podświetlenia jako efekt użyty w klikniętym kroku.
@@ -12471,7 +12511,7 @@ function editorCardPanel(){
   const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
   button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
  }else if(!face.classList.contains('art'))el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
- if(x){trCardText(box,id,x,p=>psctText(p,x));psctLegend(box)}
+ if(x){trCardText(box,id,x,p=>psctText(p,x),(p,data,lang)=>psctText(p,x,null,data,trPsctLabels(lang)));psctLegend(box)}
  box.scrollTop=keep
 }
 

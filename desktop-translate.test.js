@@ -8,6 +8,7 @@ import {once} from 'node:events'
 import {spawn} from 'node:child_process'
 import {setTimeout as delay} from 'node:timers/promises'
 import {TranslateService,guessSecs,TRANSLATE_LIMIT} from './desktop-translate.js'
+import {stripMarks} from './psct-tr.js'
 
 // Tłumaczenie talii w procesie desktop: atrapa Ollamy jako wstrzyknięty fetch, sztuczny zegar (bez czasu ściennego).
 const CARDS={
@@ -42,7 +43,9 @@ function ollama({down=false,hold=false,time,official=null}={}){
        opt.signal?.addEventListener('abort',()=>no(opt.signal.reason),{once:true})
      })
      time?.tick(2000)
-     return json({message:{role:'assistant',content:JSON.stringify({text:PL[src.text]??src.text})}})
+     // tekst ze znacznikami PSCT; karta z jedną częścią może wrócić bez znaczników
+     const plain=stripMarks(src.text)
+     return json({message:{role:'assistant',content:JSON.stringify({text:PL[plain]??plain})}})
    }
    return json({},404)
  }
@@ -170,6 +173,9 @@ test('Odczyt tłumaczeń: tylko podane kody, z oznaczeniem modelu i flagą „do
  assert.equal(r.items[1].official,false)
  assert.equal(r.items[5].review,true)
  assert.ok(r.items[5].problems.length)
+ // struktura PSCT tłumaczenia trafia do strony razem z tekstem
+ assert.deepEqual(r.items[1].psct.segments.map(s=>[s.text,s.part,s.effect]),[['Dobierz 1 kartę.',null,0]])
+ assert.equal(r.items[1].lang,'pl')
  assert.throws(()=>s.get({codes:Array.from({length:81},(_,i)=>i+1),lang:'pl'}),/limit/)
  assert.throws(()=>s.plan({codes:Array.from({length:TRANSLATE_LIMIT+1},(_,i)=>i+1),lang:'pl'}),/limit/)
  assert.throws(()=>s.plan({codes:[1,999],lang:'pl'}),/Nieznana karta • 999/)
@@ -197,7 +203,7 @@ test('API procesu desktop: translate-connect, plan, start, status, get i anulowa
    if(req.url==='/api/tags')return send({models:MODELS})
    if(req.url==='/api/chat'){
      const src=JSON.parse(JSON.parse(body).messages.at(-1).content)
-     return send({message:{role:'assistant',content:JSON.stringify({text:'PL • '+src.text})}})
+     return send({message:{role:'assistant',content:JSON.stringify({text:'PL • '+stripMarks(src.text)})}})
    }
    res.writeHead(404);res.end('{}')
  }).listen(0,'127.0.0.1')

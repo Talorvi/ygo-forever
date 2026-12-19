@@ -5,7 +5,11 @@ import {mkdtempSync,cpSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Translator,TranslationCache,loadPrompt,messages,checkPart,checkParts,splitText,joinText,language,looksEnglish,
-  ollamaCandidates,normalizeBase,detectOllama,pickModel,fixPolish,PROMPT_VERSION} from './translate.js'
+  ollamaCandidates,normalizeBase,detectOllama,pickModel,fixPolish,PROMPT_VERSION,psctJudge,sourceHash} from './translate.js'
+import {psctPlan,stripMarks} from './psct-tr.js'
+import {parsePsct} from './psct.js'
+import {card as cardOf} from './cards.js'
+import {trPsctView} from './translate-view.js'
 
 // Zegar bez czasu ściennego: sleep tylko zapisuje, timeout() daje sygnał, który test przerywa ręcznie (fire).
 function fakeClock(){
@@ -94,7 +98,8 @@ test('Pendulum: Efekt Pendulum i efekt potwora osobno, dopisek o OCG, złożenie
 })
 
 test('zapytanie do Ollamy: temperatura 0, stały seed, schemat JSON, bez „thinking”; Pendulum w osobnym polu',async()=>{
-  const o=await fake(({body})=>answer({pendulum:'Raz na turę: Dobierz 1 kartę.',text:'Dobierz 2 karty.'}))
+  // część ze znacznikami PSCT; pole z jedną częścią może wrócić bez znaczników
+  const o=await fake(({body})=>answer({pendulum:'⟦W1⟧Raz na turę:⟦/W1⟧ ⟦E2⟧Dobierz 1 kartę.⟦/E2⟧',text:'Dobierz 2 karty.'}))
   try{
     const t=new Translator({base:o.base,clock:fakeClock(),cacheDir:tmp()})
     const r=await t.translateCard({code:7,name:'P',text:'[ Pendulum Effect ]\nOnce per turn: Draw 1 card.\n----------------------------------------\n[ Monster Effect ]\nDraw 2 cards.'},{lang:'pl'})
@@ -104,13 +109,17 @@ test('zapytanie do Ollamy: temperatura 0, stały seed, schemat JSON, bez „thin
     assert.equal(c.body.think,false)
     assert.deepEqual(c.body.options,{temperature:0,seed:42,num_ctx:8192})
     assert.deepEqual(c.body.format.required,['pendulum','text'])
-    assert.deepEqual(JSON.parse(c.body.messages.at(-1).content),{pendulum:'Once per turn: Draw 1 card.',text:'Draw 2 cards.'})
+    assert.deepEqual(JSON.parse(c.body.messages.at(-1).content),{pendulum:'⟦W1⟧Once per turn:⟦/W1⟧ ⟦E2⟧Draw 1 card.⟦/E2⟧',text:'⟦T3⟧Draw 2 cards.⟦/T3⟧'})
+    assert.equal(o.chats().length,1)
     assert.equal(c.body.messages[0].role,'system')
     assert.equal(r.review,false)
     assert.deepEqual(r.parts,{pendulum:'Raz na turę: Dobierz 1 kartę.',text:'Dobierz 2 karty.'})
     assert.match(r.text,/^\[ Efekt Pendulum \]\nRaz na turę: Dobierz 1 kartę\.\n-+\n\[ Efekt Potwora \]\nDobierz 2 karty\.$/)
     assert.equal(r.official,false)
     assert.equal(r.name,'P')
+    // struktura z polskimi nagłówkami Pendulum
+    assert.deepEqual(r.psct.segments.filter(s=>s.text.trim()).map(s=>[s.text,s.part]),[['[ Efekt Pendulum ]',null],['Raz na turę:','condition'],['Dobierz 1 kartę.','effect'],
+      ['----------------------------------------',null],['[ Efekt Potwora ]',null],['Dobierz 2 karty.',null]])
   }finally{await o.close()}
 })
 
@@ -282,7 +291,7 @@ test('poprawki po modelu (pl): „ze Talii” → „z Talii”, „z swojej” 
   assert.equal(fixPolish('Dodaj "Ze Talii Twój" ze Talii; "Twój" Twój'),'Dodaj "Ze Talii Twój" z Talii; "Twój" twój')
   assert.equal(fixPolish('Raz na turę: Dobierz 1 kartę.'),'Raz na turę: Dobierz 1 kartę.')
   const pl=loadPrompt('pl')
-  assert.equal(PROMPT_VERSION,2)
+  assert.equal(PROMPT_VERSION,3)
   assert.match(pl.system,/Zaimki „ty”, „twój”.*małą literą/)
 })
 
@@ -297,4 +306,137 @@ test('model zwraca „ze Talii” i „Twojej”: poprawka trafia do wyniku i pa
     const d=await new Translator({base:o.base,clock:fakeClock(),cacheDir:tmp(),official:false}).translateCard({code:9,name:'S',text:'Add 1 card.'},{lang:'cs'})
     assert.equal(d.parts.text,'Dodaj 1 kartę ze Talii do Twojej Ręki.')
   }finally{await o.close()}
+})
+
+// ───── Tłumaczenie z podziałem PSCT (znaczniki ⟦W1⟧, ⟦K2⟧, ⟦E3⟧, ⟦T4⟧; wewnątrz ⟦C⟧ cel, ⟦L⟧ łącznik, ⟦O⟧ inne wyróżnienie) ─────
+const SILVY_PL='⟦W1⟧Jeśli ta karta zostanie Przyzwana Normalnie lub Specjalnie:⟦/W1⟧ ⟦E2⟧Możesz dodać 1 Zaklęcie/Pułapkę "White Forest" ze swojej Talii do swojej Ręki.⟦/E2⟧\n'+
+  '⟦W3⟧Jeśli ta karta jest na twoim Cmentarzu ⟦O⟧(Szybki Efekt)⟦/O⟧:⟦/W3⟧ ⟦K4⟧Możesz ⟦C⟧wybrać jako cel 1 Potwora Synchro "White Forest", którego kontrolujesz lub który jest na twoim Cmentarzu⟦/C⟧;⟦/K4⟧ '+
+  '⟦E5⟧przywróć go do Extra Decku, ⟦L⟧a jeśli to zrobisz,⟦/L⟧ Przyzwij Specjalnie tę kartę, ale zaneguj jej efekty.⟦/E5⟧\n'+
+  '⟦T6⟧Możesz użyć każdego efektu "Silvy of the White Forest" tylko raz na turę.⟦/T6⟧'
+const silvy=()=>{const c=cardOf(98385955);return {code:c.code,name:c.name,text:c.text,type:c.type}}
+// Każdy blok: rodzaj, kategorie i kolejność części segmentów z tekstem (bez powtórzeń).
+const shape=r=>r.blocks.map(b=>[b.kind,b.cats.join(),r.segments.filter(s=>s.effect===b.id&&s.text.trim()).map(s=>s.part||'-').filter((p,i,a)=>p!==a[i-1]).join('>')])
+const withCat=(r,k)=>r.psct.segments.filter(s=>s.cats.includes(k)).map(s=>s.text)
+
+test('PSCT w tłumaczeniu: Silvy of the White Forest idzie do modelu ze znacznikami, wynik ma 3 bloki i te same typy segmentów co oryginał',async()=>{
+  const c=silvy()
+  const o=await fake(()=>answer({text:SILVY_PL}))
+  try{
+    const t=new Translator({base:o.base,clock:fakeClock(),cacheDir:tmp()})
+    const r=await t.translateCard(c,{lang:'pl'})
+    assert.equal(JSON.parse(o.chats()[0].body.messages.at(-1).content).text,
+      '⟦W1⟧If this card is Normal or Special Summoned:⟦/W1⟧ ⟦E2⟧You can add 1 "White Forest" Spell/Trap from your Deck to your hand.⟦/E2⟧\n'+
+      '⟦W3⟧If this card is in your GY ⟦O⟧(Quick Effect)⟦/O⟧:⟦/W3⟧ ⟦K4⟧You can ⟦C⟧target 1 "White Forest" Synchro Monster you control or in your GY⟦/C⟧;⟦/K4⟧ '+
+      '⟦E5⟧return it to the Extra Deck, ⟦L⟧and if you do,⟦/L⟧ Special Summon this card, but negate its effects.⟦/E5⟧\n'+
+      '⟦T6⟧You can only use each effect of "Silvy of the White Forest" once per turn.⟦/T6⟧')
+    assert.equal(o.chats().length,1)
+    assert.equal(r.review,false,r.problems.join('; '))
+    assert.equal(r.psctFailed,undefined)
+    const orig=parsePsct(c.text,c.type)
+    assert.equal(r.psct.blocks.filter(b=>b.kind==='effect').length,3)
+    assert.deepEqual(shape(r.psct),shape(orig))
+    assert.deepEqual(shape(r.psct).map(b=>b[2]),['condition>effect','condition>cost>effect','-'])
+    assert.deepEqual(withCat(r,'target'),['wybrać jako cel 1 Potwora Synchro "White Forest", którego kontrolujesz lub który jest na twoim Cmentarzu'])
+    assert.deepEqual(withCat(r,'conj'),['a jeśli to zrobisz,'])
+    assert.deepEqual(withCat(r,'quick'),['(Szybki Efekt)'])
+    assert.deepEqual(withCat(r,'trigger'),['Jeśli ta karta zostanie Przyzwana Normalnie lub Specjalnie:'])
+    assert.match(withCat(r,'hopt').join(''),/^Możesz użyć każdego efektu "Silvy of the White Forest" tylko raz na turę\.$/)
+    // zwykły tekst: części bez znaczników z oryginalnymi odstępami (jeden akapit jak w oryginale)
+    assert.equal(r.text,stripMarks(SILVY_PL).replaceAll('\n',' '))
+    assert.equal(r.psct.segments.map(s=>s.text).join(''),r.text)
+    // z pamięci podręcznej ta sama struktura, a strona ją przyjmuje
+    const again=await t.translateCard(c,{lang:'pl'})
+    assert.equal(again.cached,true)
+    assert.deepEqual(again.psct,r.psct)
+    assert.deepEqual(shape(trPsctView(t.stored(c,{lang:'pl'}))),shape(orig))
+  }finally{await o.close()}
+})
+
+test('PSCT w tłumaczeniu: zgubiony, a potem zamieniony znacznik → jedno ponowienie z opisem błędu, potem zwykły tekst z flagą „do sprawdzenia”',async()=>{
+  const lost=SILVY_PL.replace('⟦/E5⟧',''),swapped=SILVY_PL.replace('⟦K4⟧','⟦E4⟧').replace('⟦/K4⟧','⟦/E4⟧')
+  let n=0
+  const o=await fake(()=>answer({text:n++===0?lost:swapped}))
+  try{
+    const r=await new Translator({base:o.base,clock:fakeClock(),cacheDir:tmp()}).translateCard(silvy(),{lang:'pl'})
+    assert.equal(o.chats().length,2)
+    const fix=o.chats()[1].body.messages.at(-1).content
+    assert.match(fix,/znaczniki PSCT: brak znacznika ⟦\/E5⟧/)
+    assert.match(fix,/dokładnie tymi samymi znacznikami ⟦…⟧ w tej samej liczbie i kolejności/)
+    assert.equal(r.attempts,2)
+    assert.equal(r.review,true)
+    assert.equal(r.psct,undefined)
+    assert.equal(r.psctFailed,true)
+    assert.ok(r.problems.includes('podział PSCT nie powiódł się (znacznik ⟦E4⟧ zamiast ⟦K4⟧)'),r.problems.join('; '))
+    assert.equal(r.text,stripMarks(SILVY_PL).replaceAll('\n',' '))
+    assert.equal(trPsctView(r),null)
+  }finally{await o.close()}
+  // po ponowieniu poprawne znaczniki: struktura zostaje
+  let m=0
+  const ok=await fake(()=>answer({text:m++===0?lost:SILVY_PL}))
+  try{
+    const r=await new Translator({base:ok.base,clock:fakeClock(),cacheDir:tmp()}).translateCard(silvy(),{lang:'pl'})
+    assert.deepEqual([ok.chats().length,r.attempts,r.review,r.psct.blocks.length],[2,2,false,3])
+  }finally{await ok.close()}
+})
+
+test('PSCT w tłumaczeniu: zgubione wyróżnienie celu → ponowienie, potem części bez tego wyróżnienia (bez flagi)',async()=>{
+  const bare=SILVY_PL.replace('⟦C⟧','').replace('⟦/C⟧','')
+  const o=await fake(()=>answer({text:bare}))
+  try{
+    const r=await new Translator({base:o.base,clock:fakeClock(),cacheDir:tmp()}).translateCard(silvy(),{lang:'pl'})
+    assert.equal(o.chats().length,2)
+    assert.match(o.chats()[1].body.messages.at(-1).content,/wyróżnienia w ⟦K4⟧: brak znacznika ⟦C⟧/)
+    assert.equal(r.review,false,r.problems.join('; '))
+    assert.deepEqual(r.psctNotes,['wyróżnienia w ⟦K4⟧: brak znacznika ⟦C⟧'])
+    assert.deepEqual(withCat(r,'target'),[])
+    assert.deepEqual(withCat(r,'conj'),['a jeśli to zrobisz,'])
+  }finally{await o.close()}
+})
+
+test('PSCT w tłumaczeniu: przykład few-shot ze znacznikami to dokładnie podział parsera (Effect Veiler) i przechodzi kontrolę; zasady znaczników w obu promptach',()=>{
+  const pl=loadPrompt('pl'),marked=pl.examples.filter(x=>x.marked)
+  assert.equal(marked.length,1)
+  const c=cardOf(marked[0].code),plan=psctPlan(c.text,c.type)
+  assert.equal(marked[0].input.text,plan.fields.text.input)
+  assert.deepEqual(psctJudge(plan,marked[0].input,marked[0].output,pl.glossary).problems,[])
+  assert.match(pl.system,/⟦W1⟧…⟦\/W1⟧ warunek/)
+  assert.match(loadPrompt('de').system,/⟦W1⟧…⟦\/W1⟧ activation condition/)
+  assert.match(loadPrompt('de').system,/translated into German with exactly these markers/)
+})
+
+test('PSCT w tłumaczeniu: stary wpis bez struktury (poprzedni prompt) dalej się wyświetla jako zwykły tekst; wpis bieżącego promptu ma pierwszeństwo',()=>{
+  const c=silvy(),t=new Translator({base:'http://127.0.0.1:9',clock:fakeClock(),cacheDir:tmp()})
+  const old={code:c.code,name:c.name,lang:'pl',language:'Polish',model:'m:1',parts:{text:'Stary tekst.'},kind:'effect',note:null,text:'Stary tekst.',
+    sources:{text:'model'},official:false,review:false,problems:[],attempts:1,prompt:'poprzedni'}
+  t.cache.set('pl',c.code,'a'.repeat(64),{at:5,src:sourceHash(c),names:false,result:old})
+  const got=t.stored(c,{lang:'pl'})
+  assert.equal(got.text,'Stary tekst.')
+  assert.equal(trPsctView(got),null)
+  const cur={...old,text:'Nowy.',prompt:t.prompt('pl').hash,psct:{segments:[{text:'Nowy.',part:'effect',cats:[],effect:0}],blocks:[{id:0,kind:'effect',cats:[],parts:['effect']}],legacy:false,speed:null}}
+  t.cache.set('pl',c.code,'b'.repeat(64),{at:1,src:sourceHash(c),names:false,result:cur})
+  assert.equal(t.stored(c,{lang:'pl'}).text,'Nowy.')
+  // inny tekst karty (errata): żaden wpis nie pasuje
+  assert.equal(t.stored({...c,text:c.text+' '},{lang:'pl'}),null)
+})
+
+test('Eksporty używane przez ygo-ai (checkParts, fixPolish, Translator#cacheKey, TranslationCache#set) działają jak dotąd na zwykłym tekście',()=>{
+  const pl=loadPrompt('pl')
+  assert.deepEqual(checkParts({text:'Draw 1 card.'},{text:'Dobierz 1 kartę.'},pl.glossary),[])
+  assert.deepEqual(checkParts({text:'Draw 1 card.'},{text:'Dobierz kartę.'},pl.glossary),['zgubiona liczba 1'])
+  assert.equal(fixPolish('Dodaj 1 kartę ze Talii do Twojej Ręki.'),'Dodaj 1 kartę z Talii do twojej Ręki.')
+  // znaczniki są przezroczyste dla zaimków: po dwukropku mała litera, na początku zdania wielka
+  assert.equal(fixPolish('⟦W1⟧Raz na turę:⟦/W1⟧ ⟦E2⟧Twój potwór zyskuje 500 ATK.⟦/E2⟧ ⟦T3⟧Twoje karty.⟦/T3⟧'),
+    '⟦W1⟧Raz na turę:⟦/W1⟧ ⟦E2⟧twój potwór zyskuje 500 ATK.⟦/E2⟧ ⟦T3⟧Twoje karty.⟦/T3⟧')
+  const c=silvy(),t=new Translator({base:'http://127.0.0.1:9',clock:fakeClock(),cacheDir:tmp()})
+  const key=t.cacheKey(c,'pl','chatgpt',pl.hash)
+  assert.match(key,/^[0-9a-f]{64}$/)
+  assert.equal(key,t.cacheKey({code:c.code,name:c.name,text:c.text},'pl','chatgpt',pl.hash))
+  const result={code:c.code,name:c.name,lang:'pl',model:'chatgpt',parts:{text:'Tekst.'},text:'Tekst.',sources:{text:'model'},official:false,review:false,problems:[],prompt:pl.hash}
+  t.cache.set('pl',c.code,key,{at:1,src:sourceHash(c),names:false,result})
+  assert.equal(t.cache.get('pl',c.code,key).result.text,'Tekst.')
+  // wpis zapisany przez ygo-ai (bez struktury PSCT) wyświetla się jako zwykły tekst
+  assert.equal(t.stored(c,{lang:'pl'}).text,'Tekst.')
+  assert.equal(trPsctView(t.stored(c,{lang:'pl'})),null)
+  // zasady sprzed opisu formatu (ygo-ai pokazuje je jako „rules”) nie mówią o znacznikach
+  for(const L of ['pl','de'])assert.doesNotMatch(loadPrompt(L).system.split('\n\nInput: a JSON object')[0],/⟦/)
 })

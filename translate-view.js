@@ -81,5 +81,34 @@ export function trShown(game){
  if(game)for(const k of ['state','view','log','replies'])walk(game[k])
  return out
 }
+// Plakietki PSCT w trybie tłumaczenia na polski (terminy z data/i18n/pl-glossary.json); dla innych języków etykiety bez zmian (null).
+export const TR_PSCT_PL={cats:{trigger:'Efekt Wyzwalany',quick:'Szybki Efekt',target:'Cel',hopt:'Twarde raz na turę',sopt:'Miękkie raz na turę',
+ continuous:'Efekt Ciągły',summon:'Warunek Przyzwania',restrict:'Ograniczenie',timing:'Gdy… możesz',conj:'Spójnik kolejności'},
+ speed:{trap:'Pułapka',counter:'Kontrpułapka',quickplay:'Zaklęcie Szybkie'}}
+export function trPsctLabels(lang){return clean(lang).toLowerCase().split(/[-_]/)[0]==='pl'?TR_PSCT_PL:null}
+const TR_PSCT_CATS=['conj','hopt','sopt','restrict','summon','continuous','target','quick','trigger','timing'],TR_PSCT_PARTS=['condition','cost','effect']
+// Struktura PSCT tłumaczenia z pamięci (kształt jak parsePsct: bloki i segmenty z typem z oryginału, tekst tłumaczenia).
+// null, gdy jej brak (stare wpisy, tekst oficjalny, nieudany podział) albo jest uszkodzona: wtedy panel pokazuje zwykły tekst.
+export function trPsctView(item){
+ const p=item?.psct
+ if(!p||typeof p!=='object'||!Array.isArray(p.segments)||!Array.isArray(p.blocks))return null
+ const cats=list=>Array.isArray(list)?[...new Set(list.filter(k=>TR_PSCT_CATS.includes(k)))]:[]
+ const blocks=[],ids=new Set()
+ for(const b of p.blocks){
+   if(!b||!Number.isSafeInteger(b.id)||b.id<0||typeof b.kind!=='string'||!/^[a-z]{1,12}$/.test(b.kind))return null
+   ids.add(b.id)
+   blocks.push({id:b.id,kind:b.kind,cats:cats(b.cats),parts:Array.isArray(b.parts)?b.parts.filter(x=>TR_PSCT_PARTS.includes(x)):[],...(Number.isSafeInteger(b.parent)?{parent:b.parent}:{})})
+ }
+ const segments=[]
+ for(const s of p.segments){
+   if(!s||typeof s.text!=='string'||!Number.isSafeInteger(s.effect)||s.effect>=0&&!ids.has(s.effect))return null
+   segments.push({text:s.text,part:TR_PSCT_PARTS.includes(s.part)?s.part:null,cats:cats(s.cats),effect:s.effect,...(['break','mark','label'].includes(s.kind)?{kind:s.kind}:{})})
+ }
+ if(!segments.some(s=>s.text.trim()))return null
+ return {segments,blocks,legacy:p.legacy===true,speed:['trap','counter','quickplay'].includes(p.speed)?p.speed:null}
+}
+// Problem kontroli jakości do pokazania: znacznik części (⟦K4⟧, dla modelu) jako nazwa części z numerem.
+const TR_PART_NAMES={W:'warunek',K:'koszt',E:'efekt',T:'tekst',C:'cel',L:'łącznik',O:'wyróżnienie'}
+export function trProblem(p){return String(p??'').replace(/⟦(\/?)([A-Z])(\d*)⟧/g,(m,end,k,n)=>'['+(end?'koniec: ':'')+(TR_PART_NAMES[k]||k)+(n?' '+n:'')+']')}
 // Kody do zapytania o tłumaczenie: tylko pokazywana karta i tylko gdy filtr widoczności ją dopuszcza (bez wstępnego pobierania talii).
 export function trAsk(ids,allowed){return [...new Set(ids.map(Number))].filter(id=>id>0&&(!allowed||allowed(id)))}
