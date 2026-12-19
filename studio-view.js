@@ -503,7 +503,7 @@ function cardPanel(parent,id,roomy,used){
    else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
  }
  if(x)arenaControls(side,id,x)
- psctText(parent,x,used)
+ trCardText(parent,id,x,p=>psctText(p,x,used))
  psctLegend(parent)
 }
 // block: numer bloku PSCT (z explainStep) do podświetlenia jako efekt użyty w klikniętym kroku.

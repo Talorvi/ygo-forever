@@ -3,14 +3,14 @@
 // (data/i18n/prompt.md), a dla fr/de/it/pt najpierw oficjalny tekst Konami z YGOPRODeck. Wyniki w pamięci podręcznej
 // w katalogu danych użytkownika; klucz obejmuje skrót promptu i słownika, więc ich zmiana unieważnia wpisy.
 import {createHash} from 'node:crypto'
-import {existsSync,mkdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
+import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync,renameSync} from 'node:fs'
 import {join,dirname} from 'node:path'
 import {homedir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {setTimeout as wait} from 'node:timers/promises'
 
 const here=dirname(fileURLToPath(import.meta.url))
-export const PROMPT_VERSION=1
+export const PROMPT_VERSION=2
 export const DEFAULT_PORT=11434
 export const officialSource={name:'YGOPRODeck',base:'https://db.ygoprodeck.com',rules:'https://ygoprodeck.com/api-guide/',
  agent:'TCG-Explorer/1.5.0 (+https://github.com/Talorvi/ygo-forever)',languages:['fr','de','it','pt']}
@@ -85,6 +85,26 @@ export function loadPrompt(lang,dir=join(here,'data','i18n')){
  }
  const system=readFileSync(join(dir,'prompt.md'),'utf8').trim().replaceAll('{{language}}',L.name)+format
  return {lang:L,system,examples:[],glossary:null,hash:sha(JSON.stringify([PROMPT_VERSION,system])).slice(0,16)}
+}
+// Deterministyczne poprawki po odpowiedzi modelu (pl), poza nazwami w cudzysłowie:
+// „ze Talii” → „z Talii” (i inne terminy strefy), „z swojej” → „ze swojej”, zaimki „twój/ty” małą literą poza początkiem zdania (jak w yugioh.pl/zasady).
+const ZE_WRONG=/(^|[^\p{L}])([Zz])e (Talii|Talia|Talię|Cmentarza|Ręki|ręki|Pola|pola|Extra Decku|Dodatkowej Talii|Głównej Talii|Strefy Pola|Strefy Potworów)(?![\p{L}])/gu
+const Z_WRONG=/(^|[^\p{L}])([Zz]) (swojej|swojego|swoich|swoim|swoją|swych|swej|sobą|Strefy|strefy)(?![\p{L}])/gu
+const PRON=/(?<![\p{L}])(Twój|Twoja|Twoje|Twojego|Twojej|Twoją|Twoim|Twoich|Twoimi|Twojemu|Ty|Tobie|Ciebie|Cię)(?![\p{L}])/gu
+function fixPolishPlain(s,head){
+ return s.replace(ZE_WRONG,(m,pre,z,w)=>pre+z+' '+w).replace(Z_WRONG,(m,pre,z,w)=>pre+z+'e '+w)
+   .replace(PRON,(w,_,i,all)=>{
+     const before=(head+all.slice(0,i)).replace(/[\s"„“(]+$/u,'')
+     // początek tekstu, zdania, wiersza albo punktu ●: zostaje wielka litera
+     return !before||/[.!?\n●]$/u.test(before)?w:w.toLowerCase()
+   })
+}
+export function fixPolish(text){
+ const s=String(text??'')
+ let out='',last=0
+ // nazwy kart i archetypów w cudzysłowie zostają nietknięte
+ for(const m of s.matchAll(/"[^"\n]*"|„[^”"\n]*[”"]/g)){out+=fixPolishPlain(s.slice(last,m.index),out)+m[0];last=m.index+m[0].length}
+ return out+fixPolishPlain(s.slice(last),out)
 }
 export function messages(prompt,parts,fix=null){
  const out=[{role:'system',content:prompt.system}]
@@ -201,6 +221,17 @@ export class TranslationCache{
      return e&&e.key===key?e:null
    }catch{return null}
  }
+ // Wszystkie wpisy karty w danym języku (do wyświetlania bez znajomości modelu); accept(entry) odrzuca nieaktualne.
+ find(lang,code,accept=()=>true){
+   const dir=join(this.dir,String(lang).replace(/[^\w-]/g,'_')),prefix=(Number(code)||0)+'-'
+   let files=[]
+   try{files=readdirSync(dir).filter(f=>f.startsWith(prefix)&&f.endsWith('.json'))}catch{return []}
+   const out=[]
+   for(const f of files){
+     try{const e=JSON.parse(readFileSync(join(dir,f),'utf8'));if(e?.result&&accept(e))out.push(e)}catch{}
+   }
+   return out
+ }
  set(lang,code,key,entry){
    const f=this.file(lang,code,key)
    mkdirSync(dirname(f),{recursive:true,mode:0o700})
@@ -208,6 +239,8 @@ export class TranslationCache{
  }
 }
 
+// Skrót tekstu źródłowego karty: wpis pamięci jest aktualny tylko dla tego samego tekstu i nazwy.
+export const sourceHash=card=>sha(JSON.stringify([card.name,card.text])).slice(0,16)
 const errText=e=>e?.cause?.code||e?.name||e?.message||String(e)
 export class Translator{
  constructor({base,model=null,fetch=globalThis.fetch,clock=realClock,cacheDir=join(dataDir(),'translations'),i18nDir=join(here,'data','i18n'),
@@ -293,12 +326,13 @@ export class Translator{
  // Części tekstu przez model, z kontrolą jakości i jednym ponowieniem z opisem błędów.
  async modelParts(parts,{lang,model,signal}){
    const p=this.prompt(lang),keys=Object.keys(parts)
-   let out=await this.chat(model,messages(p,parts),keys,signal),problems=checkParts(parts,out,p.glossary),attempts=1
+   const tidy=o=>p.lang.code==='pl'&&o&&typeof o==='object'?Object.fromEntries(Object.entries(o).map(([k,v])=>[k,k!=='name'&&typeof v==='string'?fixPolish(v):v])):o
+   let out=tidy(await this.chat(model,messages(p,parts),keys,signal)),problems=checkParts(parts,out,p.glossary),attempts=1
    if(problems.length){
      const message=p.lang.code==='pl'
        ?'Popraw tłumaczenie. Kontrola wykryła: '+problems.join('; ')+'. Zwróć cały poprawiony JSON z tymi samymi kluczami.'
        :'Fix the translation. The check found: '+problems.join('; ')+'. Return the whole corrected JSON with the same keys.'
-     const again=await this.chat(model,messages(p,parts,{output:out,message}),keys,signal)
+     const again=tidy(await this.chat(model,messages(p,parts,{output:out,message}),keys,signal))
      const left=checkParts(parts,again,p.glossary)
      attempts=2
      if(left.length<=problems.length){out=again;problems=left}
@@ -347,6 +381,7 @@ export class Translator{
    const key=this.cacheKey(card,L.code,useModel??'official-only',prompt.hash)
    const hit=this.cache.get(L.code,card.code,key)
    if(hit)return {...hit.result,cached:true,ms:0}
+   signal?.throwIfAborted()
    const t0=this.clock.now()
    const parts={},sources={}
    if(L.official&&this.official){
@@ -371,8 +406,21 @@ export class Translator{
    const result={code:card.code,name:card.name,lang:L.code,language:L.name,model:used,
      parts,kind:split.kind,note,text:joinText({...parts,kind:split.kind,note},L.code),
      sources,official:isOfficial,review:problems.length>0,problems,attempts,prompt:prompt.hash}
-   this.cache.set(L.code,card.code,key,{at:this.clock.now(),result})
+   this.cache.set(L.code,card.code,key,{at:this.clock.now(),src:sourceHash(card),names:this.translateNames,result})
    return {...result,cached:false,ms:this.clock.now()-t0}
+ }
+ // Czy karta jest już w pamięci dla tego języka i modelu (bez zapytań; model null = tylko tekst oficjalny).
+ isCached(card,{lang,model}){
+   const L=language(lang)
+   return !!this.cache.get(L.code,card.code,this.cacheKey(card,L.code,model??'official-only',this.prompt(L.code).hash))
+ }
+ // Zapisane tłumaczenie karty dla bieżącego promptu i tekstu, bez względu na model; najpierw preferowany model, potem najnowsze.
+ stored(card,{lang,prefer=null}={}){
+   const L=language(lang),hash=this.prompt(L.code).hash,src=sourceHash(card)
+   const list=this.cache.find(L.code,card.code,e=>e.src===src&&e.result.prompt===hash)
+   if(!list.length)return null
+   list.sort((a,b)=>(b.result.model===prefer)-(a.result.model===prefer)||(b.at||0)-(a.at||0))
+   return list[0].result
  }
  // Model jest częścią klucza pamięci. Dla języków z tekstem oficjalnym brak Ollamy nie jest błędem, dopóki model nie jest potrzebny.
  async resolveModelLazy(model,L){
@@ -380,12 +428,13 @@ export class Translator{
    try{return await this.resolveModel(model)}catch{return null}
  }
  // Talia: unikalne karty po kolei (jedna karta na zapytanie), oficjalne teksty pobierane wcześniej jednym zapytaniem na 40 kart.
- async translateCards(cards,{lang,model,signal,onProgress}={}){
+ async translateCards(cards,{lang,model,signal,onProgress,onStart}={}){
    const L=language(lang),uniq=[...new Map(cards.map(c=>[c.code,c])).values()]
    const off=L.official&&this.official?await this.officialTexts(uniq.map(c=>c.code),L.code,signal):new Map()
    const out=[]
    for(const [i,c] of uniq.entries()){
      signal?.throwIfAborted()
+     onStart?.({index:i,total:uniq.length,card:c})
      out.push(await this.translateCard(c,{lang:L.code,model,signal,official:off.get(Number(c.code))??(L.official?false:null)}))
      onProgress?.({done:i+1,total:uniq.length,last:out.at(-1)})
    }

@@ -721,6 +721,7 @@ function manage(){
  button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title,deck))
  button(actions,deck.preset||deck===base?'Edytuj kopię':'Edytuj talię',()=>editorOpen(deck)).title=deck.preset||deck===base?'Talia wbudowana otwiera się w edytorze jako kopia; oryginał się nie zmienia':'Otwiera tę talię w edytorze talii'
  button(actions,'Nowa talia',()=>editorOpen(null))
+ button(actions,'Przetłumacz talię',()=>trDialog(deck.title,deck.deck)).title='Tłumaczy teksty kart tej talii przez lokalną Ollamę (w tle aplikacji z kolejką)'
  const preset=presetFor(deck)
  if(preset)button(actions,'Przywróć wbudowane linie',()=>presetOpen(preset.id)).title='Dokłada brakujące linie solvera i własne combo talii wbudowanej „'+preset.name+'”. Niczego nie usuwa.'
  if(deck!==base)button(actions,'Usuń z biblioteki',()=>{

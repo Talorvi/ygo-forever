@@ -11,6 +11,7 @@ const {machine}=await import('./desktop-plan.js')
 const {ImageStore,imageSource}=await import('./desktop-images.js')
 const {reporter}=await import('./desktop-progress.js')
 const {card,ids}=await import('./cards.js')
+const {TranslateService}=await import('./desktop-translate.js')
 const token=randomBytes(32).toString('hex')
 const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')
 const port=Number(process.env.TCG_PORT||43651)
@@ -25,6 +26,8 @@ const testBase=/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.TCG_TEST_IMAGE_BAS
 const testLimit=Number(process.env.TCG_TEST_IMAGE_LIMIT)||0
 const images=new ImageStore(join(data,'images'),{known:id=>!!card(id),alias:id=>card(id)?.alias||card(id)?.upcoming?.code||0,
  all:()=>testLimit?ids().sort((a,b)=>a-b).slice(0,testLimit):ids(),...(testBase?{base:testBase}:{})})
+// Tłumaczenie talii przez lokalną Ollamę: w tle tego procesu, jedna karta naraz; ustawienia w translate.json w folderze danych.
+const translations=new TranslateService({dir:data,card})
 function openApp(){
  if(noWindow)return
  let cmd,args=['--app='+origin]
@@ -92,6 +95,13 @@ const server=http.createServer(async(req,res)=>{
      case 'images-status':return send(200,{status:images.status(),bulk:images.bulk(),source:imageSource,dir:images.dir})
      case 'images-plan':return send(200,{plan:await images.plan({full:input.full===true,cropped:input.cropped===true,retry:input.retry===true}),status:images.status(),bulk:images.bulk(),source:imageSource,dir:images.dir})
      case 'images-all':return send(200,{status:images.startAll({full:input.full===true,cropped:input.cropped===true,retry:input.retry===true})})
+     case 'translate-connect':return send(200,await translations.connect())
+     case 'translate-settings':return send(200,{settings:input.save?translations.saveSettings(input.save):translations.settings()})
+     case 'translate-plan':return send(200,translations.plan({codes:input.codes,lang:input.lang,model:input.model||null,names:input.names===true}))
+     case 'translate-start':return send(200,{status:await translations.start(input.resume===true?{resume:true}:{codes:input.codes,lang:input.lang,model:input.model||null,names:input.names===true,title:input.title})})
+     case 'translate-status':return send(200,{status:translations.status()})
+     case 'translate-cancel':translations.cancel();return send(200,{status:translations.status()})
+     case 'translate-get':return send(200,translations.get({codes:input.codes,lang:input.lang}))
      case 'quit':
        send(200,{ok:true});shutdown();return
      default:return send(400,{error:'Nieznana operacja'})
@@ -101,6 +111,7 @@ const server=http.createServer(async(req,res)=>{
 function shutdown(){
  if(!queue)return
  images.cancel()
+ translations.cancel()
  report?.stop()
  queue.close();queue=null
  server.close()

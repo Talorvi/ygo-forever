@@ -26,3 +26,4 @@ Zasady:
    - "Level 4 or lower" → "Poziomu 4 lub niższego"; "1 Tuner + 1+ non-Tuner monsters" → "1 Tuner + 1+ potworów niebędących Tunerem"
 7. Tłumacz wiernie i dosłownie. Nie dopisuj wyjaśnień, interpretacji, przykładów ani uwag. Nie pomijaj żadnej części tekstu.
 8. Zachowaj podział na wiersze i punkty (●) jak w oryginale.
+9. Zaimki „ty”, „twój”, „twoja”, „twoje”, „twojego”, „twojej”, „twoją”, „twoim”, „twoich” pisz małą literą (jak w zasadach yugioh.pl: „przeciwnik może przejrzeć twój Cmentarz”); wielka litera tylko na początku zdania lub punktu. Przed „sw…” pisz „ze”: „ze swojej Talii”, ale „z Talii”, „z Cmentarza”, „z Ręki”.

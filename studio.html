@@ -676,6 +676,11 @@ dialog.arena-demo::backdrop{background:#010609cb}
 .pickopt[aria-pressed=true],.playing .pickopt[aria-pressed=true]{background:var(--focus)!important;color:var(--fg)}
 .pickbar{gap:8px}.pickbar button{min-height:40px}.pickwhy{font-size:13px}
 .manualopts:has(>.cardpick),.playing .manualopts:has(>.cardpick){max-height:none;overflow:visible}
+.trbox{margin-top:8px;min-width:0}.trbar{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}.trbar .trtab{padding:5px 10px;font-size:12px;background:var(--well,#101b25);color:var(--dim)}.trbar .trtab[aria-pressed=true]{border-color:var(--hi);color:var(--fg);background:var(--focus)}.trbar .trtab[aria-pressed=true]::before{content:'✓ '}
+.trnote{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px}.trnote strong{overflow-wrap:anywhere}.chip.trofficial{background:#1d4434;color:#c3f3d6}
+.trcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px;min-width:0}.trtext{padding:8px 10px;border-left:3px solid var(--hi);background:var(--well,#101b25);border-radius:0 6px 6px 0;min-width:0}.trtext p{color:var(--fg);margin:0 0 6px;overflow-wrap:anywhere}.trtext p:last-child{margin:0}.trorig{min-width:0}
+.trwarn{margin:6px 0 8px;padding:8px 10px;border:1px solid #8a5a3c;border-radius:6px;background:#2a1d17;color:#ffcdb5;overflow-wrap:anywhere}.trwarn .plain{padding:0 4px;color:#ffe0c9;text-decoration:underline}
+.trdialog{max-width:640px}.trdialog .labgrid{margin:8px 0}.trdialog input:not([type=checkbox]){width:100%;margin-top:6px}.trsmall{font-size:12px;margin:4px 0 0}.trgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.trcheck input{flex:none;width:auto;margin:0}.trcheck{display:flex;align-items:center;gap:6px;margin:8px 0;font:inherit;letter-spacing:0;color:var(--fg)}.trplan{color:var(--fg)}.trsetup{margin-top:12px}.trsetup summary{cursor:pointer;color:var(--dim)}.trsetup button{margin-top:6px}
 </style></head>
 <body>
 <header>
@@ -2854,6 +2859,321 @@ function showOptimization(item){
  const b=structuredClone(original)
  b.main[b.main.indexOf(r.chosen.from)]=r.chosen.to
  showStudy({originalTitle:title,title:r.chosen.label,config:{count:r.hold,budget:r.checkBudget,goal:r.goal,seed:r.seed},cards,rows:r.rows,decks:[original,b],other:r.ydk})
+}
+
+// Tłumaczenia po stronie strony: czyste funkcje bez DOM i bez node:* (testy w Node; w studio.html wklejane bez „export”).
+const TR_KEY='tcg15.translate'
+const TR_OFFICIAL=['fr','de','it','pt']
+const TR_LANGS=[['pl','polski'],['de','niemiecki'],['fr','francuski'],['it','włoski'],['pt','portugalski'],['es','hiszpański'],
+ ['uk','ukraiński'],['cs','czeski'],['sk','słowacki'],['ru','rosyjski'],['nl','niderlandzki'],['sv','szwedzki'],['tr','turecki'],
+ ['hu','węgierski'],['ro','rumuński'],['lt','litewski'],['ja','japoński'],['ko','koreański'],['zh','chiński']]
+const TR_STANDALONE='Tłumaczenie talii działa w aplikacji z kolejką (TCG Explorer uruchomiony przez Start.cmd, Start.sh albo npm run desktop), '+
+ 'bo korzysta z lokalnej Ollamy przez proces Node. Ten samodzielny plik studio.html nie ma do niej dostępu.'
+const clean=s=>String(s??'').trim()
+// Kod albo nazwa języka z pola „inny”: krótki tekst bez znaków sterujących.
+function trLangValid(s){const t=clean(s);return t.length>0&&t.length<=40&&!/[\n\r"\\{}<>]/.test(t)}
+function trLangName(lang){
+ const t=clean(lang),hit=TR_LANGS.find(([k])=>k===t.toLowerCase())
+ return hit?hit[1]:t
+}
+const trOfficial=lang=>TR_OFFICIAL.includes(clean(lang).toLowerCase().split(/[-_]/)[0])
+// Wybór „Oryginał / Tłumaczenie” jest globalny i zapamiętany (localStorage); na: czy pokazywać tłumaczenie, lang: język.
+function trPrefs(raw){
+ let p={}
+ try{p=JSON.parse(raw||'{}')||{}}catch{}
+ const lang=trLangValid(p.lang)?clean(p.lang):'pl'
+ return {on:p.on===true,lang,name:trLangName(lang)}
+}
+const trPrefsText=p=>JSON.stringify({on:!!p.on,lang:p.lang})
+function trToggleLabels(p){return {original:'Oryginał',translated:'Tłumaczenie ('+trLangName(p.lang)+')'}}
+const dec=n=>String(n).replace('.',',')
+function trSecs(secs){
+ if(!(secs>0))return ''
+ return 'ok. '+(secs<10?dec(Math.round(secs*10)/10):Math.round(secs))+' s/kartę'
+}
+function trDuration(sec){
+ if(sec==null)return ''
+ if(sec<60)return 'poniżej minuty'
+ const m=Math.round(sec/60)
+ return m<60?'ok. '+m+' min':'ok. '+Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min'
+}
+// Model w liście: domyślnie najlepszy jakościowo (największy); mniejsze jako szybkie, mniej dokładne.
+function trModelLabel(m){
+ return m.name+(m.params?' ('+m.params+')':'')+(trSecs(m.secs)?' · '+trSecs(m.secs):'')+(m.best?' · najlepsza jakość':' · szybki, mniej dokładny')
+}
+// Oznaczenie tłumaczenia przy tekście karty.
+function trBadge(item){
+ if(!item)return ''
+ const src=Object.values(item.sources||{})
+ if(item.official)return 'tekst oficjalny'
+ if(src.includes('official'))return 'tekst oficjalny + tłumaczenie maszynowe ('+item.model+')'
+ return 'tłumaczenie maszynowe ('+item.model+')'
+}
+function trPlanText(plan){
+ const lead='Do przetłumaczenia: '+plan.todo+' z '+plan.total+' kart'+(plan.cached?' ('+plan.cached+' w pamięci podręcznej)':'')
+ if(!plan.todo)return lead+' · wszystko gotowe'
+ const time=plan.estimate!=null?' · szacowany czas '+trDuration(plan.estimate):''
+ return lead+time+(plan.official?' · część kart dostanie tekst oficjalny Konami bez modelu, więc może pójść szybciej':'')
+}
+// Widok paska postępu (zgodny z etaLabels): elapsed i eta w ms.
+function trProgress(s){
+ const total=s.total||0,done=s.done||0,fraction=total?Math.min(1,done/total):null
+ const eta=s.state==='running'&&done&&s.elapsed?Math.round(s.elapsed/done*(total-done)):null
+ const state={running:'running',done:'done',failed:'failed',cancelled:'paused',interrupted:'paused'}[s.state]||'paused'
+ return {done,total,fraction,percent:fraction==null?null:s.state==='done'?100:Math.min(99,Math.floor(fraction*100)),elapsed:s.elapsed||0,eta,
+   rate:null,phase:s.state==='done'?'done':s.state==='running'?(eta==null?'estimating':'running'):'idle',state}
+}
+function trStatusText(s){
+ if(!s||s.state==='idle')return ''
+ const head=(s.title?'„'+s.title+'” · ':'')+(s.lang?trLangName(s.lang):s.language||'')+(s.model?' · '+s.model:'')
+ const counts=[s.cached&&'z pamięci '+s.cached,s.official&&'tekst oficjalny '+s.official,s.translated&&'przez model '+s.translated,s.review&&'do sprawdzenia '+s.review].filter(Boolean).join(' · ')
+ const what={running:'Tłumaczę'+(s.current?' „'+s.current+'”':'')+'…',done:'Gotowe.',cancelled:'Anulowano. Przetłumaczone karty zostały w pamięci; „Wznów” dokończy resztę.',
+   interrupted:'Przerwane (zamknięto proces). „Wznów” dokończy resztę z pamięci podręcznej.',failed:'Błąd: '+(s.error||'nieznany')}[s.state]||''
+ return [head,what,counts].filter(Boolean).join(' · ')
+}
+function trDeckCodes(d){return [...new Set([...(d?.main||[]),...(d?.extra||[]),...(d?.side||[])].map(Number).filter(n=>n>0))]}
+// Ukryta informacja w Treningu z AI: tłumaczenie tylko dla kodów, które strona już dostała w jawnych danych gry
+// (stan, widok, przebieg, odpowiedzi AI). Zakryta karta AI nie ma tam kodu, więc nie da się o nią zapytać.
+function trShown(game){
+ const out=new Set()
+ const walk=x=>{
+   if(typeof x==='number'){if(Number.isSafeInteger(x)&&x>0)out.add(x);return}
+   if(Array.isArray(x)){for(const y of x)walk(y);return}
+   if(x&&typeof x==='object')for(const y of Object.values(x))walk(y)
+ }
+ if(game)for(const k of ['state','view','log','replies'])walk(game[k])
+ return out
+}
+// Kody do zapytania o tłumaczenie: tylko pokazywana karta i tylko gdy filtr widoczności ją dopuszcza (bez wstępnego pobierania talii).
+function trAsk(ids,allowed){return [...new Set(ids.map(Number))].filter(id=>id>0&&(!allowed||allowed(id)))}
+
+// ───── Tłumaczenie talii (lokalna Ollama przez proces desktop) ─────
+// Strona pyta o tłumaczenie tylko pokazywanej karty (translate-get z jednym kodem); w Treningu z AI tylko o kod,
+// który już jest w jawnych danych gry (trShown). Talii AI nie pobieramy z wyprzedzeniem.
+let trPref=trPrefs((()=>{try{return localStorage.getItem(TR_KEY)}catch{return null}})())
+const trMemo=new Map()
+function trSavePrefs(){try{localStorage.setItem(TR_KEY,trPrefsText(trPref))}catch{toast('Ustawienie tłumaczenia tylko w tej sesji')}}
+function trSet(on,lang){
+ trPref={...trPref,on,...(lang?{lang,name:trLangName(lang)}:{})}
+ trSavePrefs()
+ for(const box of document.querySelectorAll('.trbox'))box.trRender?.()
+}
+function trAllowed(){
+ if(tab===TRAIN_TAB&&trainGame){const shown=trShown(trainGame);return id=>shown.has(id)}
+ return null
+}
+async function trFetch(id,lang){
+ const key=lang+':'+id
+ if(trMemo.has(key))return trMemo.get(key)
+ const r=await desktopAPI('translate-get',{codes:[id],lang})
+ const item=r.items[id]||null
+ // brak zapamiętujemy tylko do najbliższego odczytu: tłumaczenie w tle mogło już dodać kartę
+ if(item)trMemo.set(key,item)
+ return item
+}
+function trLines(parent,text){
+ const box=el(parent,'div',null,'trtext')
+ for(const line of String(text).split('\n'))if(line.trim())el(box,'p',line)
+ return box
+}
+// Tekst karty z przełącznikiem „Oryginał / Tłumaczenie (język)”; original(parent) rysuje tekst angielski (PSCT).
+function trCardText(parent,id,x,original){
+ if(!window.tcgToken||!x?.text){original(parent);return}
+ const box=el(parent,'div',null,'trbox')
+ box.trRender=()=>{
+   box.replaceChildren()
+   const bar=el(box,'div',null,'trbar')
+   bar.setAttribute('role','group');bar.setAttribute('aria-label','Tekst karty')
+   const labels=trToggleLabels(trPref)
+   const a=button(bar,labels.original,()=>trSet(false),'trtab'),b=button(bar,labels.translated,()=>trSet(true),'trtab')
+   a.setAttribute('aria-pressed',String(!trPref.on));b.setAttribute('aria-pressed',String(trPref.on))
+   const body=el(box,'div',null,'trbody')
+   if(!trPref.on){original(body);return}
+   if(!trAsk([id],trAllowed()).length){el(body,'p','Tłumaczenie tej karty nie jest dostępne w tym widoku.','muted');original(body);return}
+   const wait=el(body,'p','Wczytywanie tłumaczenia…','muted')
+   const lang=trPref.lang
+   trFetch(id,lang).then(item=>{
+     if(!box.isConnected||lang!==trPref.lang)return
+     wait.remove()
+     if(!item){
+       el(body,'p','Brak tłumaczenia tej karty ('+trLangName(lang)+'). Użyj przycisku „Przetłumacz talię” w edytorze talii albo w bibliotece talii.','muted')
+       original(body);return
+     }
+     trShow(body,item,original)
+   }).catch(e=>{if(box.isConnected){wait.textContent='Nie udało się wczytać tłumaczenia • '+e.message;original(body)}})
+ }
+ box.trRender()
+}
+function trShow(body,item,original){
+ const head=el(body,'div',null,'trnote')
+ el(head,'span',trBadge(item),'chip'+(item.official?' trofficial':''))
+ if(item.name)el(head,'strong',item.name)
+ const cols=el(body,'div',null,'trcols')
+ const side=document.createElement('div');side.className='trorig'
+ const peek=label=>{
+   const b=document.createElement('button');b.className='plain';b.textContent=label
+   b.setAttribute('aria-expanded','false')
+   b.onclick=()=>{
+     const open=!side.isConnected
+     if(open){side.replaceChildren();el(side,'span','ORYGINAŁ','tag');original(side);cols.append(side)}else side.remove()
+     for(const x of body.querySelectorAll('[aria-expanded]')){x.setAttribute('aria-expanded',String(open));x.textContent=open?'Ukryj oryginał':x.dataset.label}
+   }
+   b.dataset.label=label
+   return b
+ }
+ if(item.review){
+   const warn=el(body,'div',null,'trwarn');warn.setAttribute('role','note')
+   el(warn,'strong','⚠ Do sprawdzenia. ')
+   warn.append('Kontrola jakości wykryła: '+(item.problems||[]).join('; ')+'. Porównaj z oryginałem.')
+   warn.append(' ',peek('Pokaż oryginał obok'))
+   body.insertBefore(warn,cols)
+ }
+ trLines(cols,item.text)
+ if(!item.review)head.append(peek('Oryginał obok'))
+}
+
+// Okno „Przetłumacz talię”: język, model, nazwy, liczba kart i czas, potem postęp z „Anuluj”.
+async function trDialog(title,d){
+ modal('Przetłumacz talię')
+ if(!window.tcgToken){
+   el(c,'p',TR_STANDALONE)
+   el(c,'p','Gotowe tłumaczenia pokazuje przełącznik „Oryginał / Tłumaczenie” w panelu karty, także tylko w aplikacji.','muted')
+   return
+ }
+ const root=el(c,'div',null,'trdialog')
+ el(root,'p','„'+title+'” · '+trDeckCodes(d).length+' różnych kart (Main, Extra i Side). Tłumaczenie biegnie w tle aplikacji, jedna karta naraz; zamknięcie okna go nie przerywa.')
+ const area=el(root,'div')
+ let status
+ try{status=(await desktopAPI('translate-status')).status}catch(e){el(area,'p',e.message,'err');return}
+ if(status.state==='running')return trWatch(area,title,d)
+ trForm(area,title,d,status)
+}
+async function trForm(area,title,d,status){
+ area.replaceChildren()
+ if(status?.resume?.total){
+   const r=status.resume,note=el(area,'div',null,'delta')
+   el(note,'strong',(r.state==='interrupted'?'Przerwane':r.state==='failed'?'Zatrzymane przez błąd':'Anulowane')+' tłumaczenie „'+(r.title||'talia')+'” · '+trLangName(r.lang)+' · '+r.done+' z '+r.total)
+   el(note,'p','Wznowienie bierze gotowe karty z pamięci podręcznej i tłumaczy tylko resztę.')
+   button(note,'Wznów',async e=>{
+     e.target.disabled=true
+     try{await desktopAPI('translate-start',{resume:true});trWatch(area,r.title,d)}catch(x){e.target.disabled=false;toast(x.message)}
+   })
+ }
+ const conn=el(area,'p','Łączenie z Ollamą…','muted')
+ const grid=el(area,'div',null,'labgrid trgrid')
+ const col=label=>{const x=el(grid,'div');el(x,'label',label);return x}
+ const lc=col('Język')
+ const lang=select(lc,[...TR_LANGS.map(([k,n])=>[k,n+' ('+k+')']),['other','Inny język…']],'Język tłumaczenia')
+ const other=el(lc,'input');other.placeholder='kod albo nazwa, np. es, Spanish';other.maxLength=40;other.setAttribute('aria-label','Inny język: kod albo nazwa')
+ const offNote=el(lc,'p','tekst oficjalny Konami (YGOPRODeck), model tylko dla brakujących części','ok trsmall')
+ const mc=col('Model')
+ const model=select(mc,[],'Model Ollamy')
+ const speed=el(mc,'p','','muted trsmall')
+ const namesRow=el(area,'label',null,'trcheck')
+ const names=el(namesRow,'input');names.type='checkbox';names.checked=false
+ namesRow.append(' Tłumacz też nazwy kart (domyślnie nazwy zostają po angielsku)')
+ const plan=el(area,'p','','trplan')
+ plan.setAttribute('aria-live','polite')
+ const msg=el(area,'p','','err')
+ const actions=el(area,'div',null,'flex')
+ const start=button(actions,'Przetłumacz',null,'primary')
+ button(actions,'Zamknij',close,'plain')
+ const setup=el(area,'details',null,'trsetup')
+ el(setup,'summary','Adres Ollamy')
+ const addr=el(setup,'input');addr.placeholder='wykrywanie automatyczne (np. http://127.0.0.1:11434)';addr.setAttribute('aria-label','Adres Ollamy')
+ const saveAddr=button(setup,'Zapisz i połącz ponownie',null)
+ el(setup,'p','Pusty adres: aplikacja sprawdza TCG_OLLAMA_URL, ten adres, OLLAMA_HOST, 127.0.0.1:11434 i host Windows w WSL. Ustawienia trafiają do translate.json w folderze danych.','muted')
+ let info={ok:false,models:[]},planned=0
+ const pick=()=>lang.value==='other'?other.value.trim():lang.value
+ const sync=()=>{
+   other.hidden=lang.value!=='other'
+   offNote.hidden=!trOfficial(pick())
+   const m=info.models?.find(x=>x.name===model.value)
+   speed.textContent=m?(m.best?'Najlepsza jakość':'Szybki, mniej dokładny')+(m.secs?' · '+trSecs(m.secs)+(m.measured?' (pomiar)':' (szacunek)'):''):''
+   const usable=info.ok&&info.models.length||trOfficial(pick())
+   start.disabled=!usable||!trLangValid(pick())
+   recount()
+ }
+ async function recount(){
+   const n=++planned
+   if(!trLangValid(pick())){plan.textContent='Podaj kod albo nazwę języka.';return}
+   try{
+     const p=await desktopAPI('translate-plan',{codes:trDeckCodes(d),lang:pick(),model:info.ok?model.value:null,names:names.checked})
+     if(n===planned)plan.textContent=trPlanText(p)
+   }catch(e){if(n===planned)plan.textContent=e.message}
+ }
+ async function connect(){
+   conn.className='muted';conn.textContent='Łączenie z Ollamą…'
+   info=await desktopAPI('translate-connect')
+   addr.value=info.settings?.ollama||''
+   const want=info.settings?.lang||trPref.lang||'pl'
+   if(TR_LANGS.some(([k])=>k===want))lang.value=want;else{lang.value='other';other.value=want}
+   model.replaceChildren()
+   if(info.ok){
+     conn.className='ok';conn.textContent='Ollama '+info.version+' · '+info.base+' · modele: '+info.models.length
+     for(const m of info.models)el(model,'option',trModelLabel(m)).value=m.name
+     if(info.model)model.value=info.model
+     if(!info.models.length){conn.className='err';conn.textContent='Ollama działa ('+info.base+'), ale nie ma żadnego modelu. Zainstaluj model, np. ollama pull qwen3:8b.'}
+   }else{
+     conn.className='err trwarn'
+     conn.textContent='Ollama jest niedostępna. '+info.error+'\n'+info.hint+(TR_OFFICIAL.length?'\nDla fr, de, it i pt tekst oficjalny Konami można pobrać także bez Ollamy.':'')
+     el(model,'option','brak połączenia z Ollamą').value=''
+   }
+   model.disabled=!info.ok
+   sync()
+ }
+ lang.onchange=sync;other.oninput=sync;model.onchange=sync;names.onchange=recount
+ saveAddr.onclick=async()=>{
+   try{await desktopAPI('translate-settings',{save:{ollama:addr.value}});await connect()}catch(e){msg.textContent=e.message}
+ }
+ start.onclick=async()=>{
+   msg.textContent=''
+   const l=pick()
+   if(!trLangValid(l)){msg.textContent='Podaj kod albo nazwę języka.';return}
+   start.disabled=true
+   try{
+     await desktopAPI('translate-settings',{save:{lang:l,...(info.ok&&model.value?{model:model.value}:{})}})
+     await desktopAPI('translate-start',{codes:trDeckCodes(d),lang:l,model:info.ok?model.value:null,names:names.checked,title})
+     trPref={...trPref,lang:l,name:trLangName(l)};trSavePrefs()
+     trWatch(area,title,d)
+   }catch(e){start.disabled=false;msg.textContent=e.message}
+ }
+ try{await connect()}catch(e){conn.className='err';conn.textContent=e.message}
+}
+// Postęp zadania w oknie: odświeżanie co sekundę, dopóki okno jest otwarte.
+function trWatch(area,title,d){
+ area.replaceChildren()
+ const head=el(area,'p','','tag')
+ const bar=progressBar(area,'Postęp tłumaczenia')
+ const text=el(area,'p','');text.setAttribute('aria-live','polite')
+ const actions=el(area,'div',null,'flex')
+ const cancel=button(actions,'Anuluj',async()=>{
+   cancel.disabled=true
+   try{await desktopAPI('translate-cancel')}catch(e){toast(e.message)}
+ })
+ const show=button(actions,'Pokaż tłumaczenia',()=>{trSet(true);close()},'primary');show.hidden=true
+ let done=null
+ const again=button(actions,'Nowe tłumaczenie',()=>trForm(area,title,d,done));again.hidden=true
+ button(actions,'Zamknij',close,'plain')
+ let last=-1
+ const tick=async()=>{
+   if(!area.isConnected)return
+   try{
+     const s=(await desktopAPI('translate-status')).status
+     if(!area.isConnected)return
+     head.textContent=(s.state==='running'?'TŁUMACZENIE W TLE':s.state==='done'?'GOTOWE':'ZATRZYMANE')+' · '+(s.lang?trLangName(s.lang):s.language||'')
+     bar.show(trProgress(s))
+     text.textContent=trStatusText(s)
+     // nowe karty w pamięci: wyczyść zapamiętane braki, żeby panel karty pokazał świeże tłumaczenie
+     if(s.done!==last){last=s.done;trMemo.clear()}
+     const running=s.state==='running'
+     cancel.hidden=!running;show.hidden=s.state!=='done'||!s.done;again.hidden=running
+     done=s
+     if(running)setTimeout(tick,1000)
+     else if(s.lang){trPref={...trPref,lang:s.lang,name:trLangName(s.lang)};trSavePrefs()}
+   }catch(e){text.textContent=e.message;setTimeout(tick,3000)}
+ }
+ tick()
 }
 
 function trialTable(line,{report,defense},name){
@@ -7494,7 +7814,7 @@ function cardPanel(parent,id,roomy,used){
    else el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
  }
  if(x)arenaControls(side,id,x)
- psctText(parent,x,used)
+ trCardText(parent,id,x,p=>psctText(p,x,used))
  psctLegend(parent)
 }
 // block: numer bloku PSCT (z explainStep) do podświetlenia jako efekt użyty w klikniętym kroku.
@@ -11630,7 +11950,7 @@ function editorHome(root){
  const labels=deckLabels([...library.values()])
  for(const d of library.values()){
   const copy=!!d.preset||d===base
-  row(box,labels.get(d.id),sizes(d.deck)+' · '+dfLabel(dfRules(d.rules,editor.lists))+(d.lines.length?' · linie '+d.lines.length:'')+(d.staleLines?.length?' · nieaktualne '+d.staleLines.length:'')+(copy?' · wbudowana, tylko do odczytu':''),copy?'Edytuj kopię':'Edytuj talię',()=>editorOpen(d))
+  row(box,labels.get(d.id),sizes(d.deck)+' · '+dfLabel(dfRules(d.rules,editor.lists))+(d.lines.length?' · linie '+d.lines.length:'')+(d.staleLines?.length?' · nieaktualne '+d.staleLines.length:'')+(copy?' · wbudowana, tylko do odczytu':''),copy?'Edytuj kopię':'Edytuj talię',()=>editorOpen(d),acts=>button(acts,'Przetłumacz',()=>trDialog(labels.get(d.id),d.deck),'plain').title='Przetłumacz teksty kart tej talii')
  }
  const built=presetIndex().filter(p=>![...library.values()].some(d=>d.preset===p.id))
  if(built.length){
@@ -11843,6 +12163,7 @@ function editorDeckPanel(focus){
  ui.redo=button(tools,'↷ Ponów',()=>editorUndo(true));ui.redo.title='Ctrl+Y'
  button(tools,'Sortuj',()=>{if(edSort(s,pool))editorChanged('Posortowano talię.')}).title='Potwory, zaklęcia, pułapki; w Extra Fusion, Synchro, Xyz, Link'
  button(tools,'Wyczyść',()=>{if(edClear(s))editorChanged('Wyczyszczono talię. Cofnij przywraca karty.')})
+ button(tools,'Przetłumacz talię',()=>trDialog(s.title.trim()||'Talia',s.deck)).title='Tłumaczy teksty kart tej talii przez lokalną Ollamę (w tle aplikacji z kolejką)'
  const save=el(box,'div',null,'flex edsave')
  ui.save=button(save,'Zapisz',()=>editorSave(false),'primary')
  ui.draft=button(save,'Zapisz szkic',editorDraftSave)
@@ -12150,7 +12471,7 @@ function editorCardPanel(){
   const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
   button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
  }else if(!face.classList.contains('art'))el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
- if(x){psctText(box,x);psctLegend(box)}
+ if(x){trCardText(box,id,x,p=>psctText(p,x));psctLegend(box)}
  box.scrollTop=keep
 }
 
@@ -13105,6 +13426,7 @@ function manage(){
  button(actions,'Analizuj ponownie',()=>begin(ydk(deck.deck),deck.title,deck))
  button(actions,deck.preset||deck===base?'Edytuj kopię':'Edytuj talię',()=>editorOpen(deck)).title=deck.preset||deck===base?'Talia wbudowana otwiera się w edytorze jako kopia; oryginał się nie zmienia':'Otwiera tę talię w edytorze talii'
  button(actions,'Nowa talia',()=>editorOpen(null))
+ button(actions,'Przetłumacz talię',()=>trDialog(deck.title,deck.deck)).title='Tłumaczy teksty kart tej talii przez lokalną Ollamę (w tle aplikacji z kolejką)'
  const preset=presetFor(deck)
  if(preset)button(actions,'Przywróć wbudowane linie',()=>presetOpen(preset.id)).title='Dokłada brakujące linie solvera i własne combo talii wbudowanej „'+preset.name+'”. Niczego nie usuwa.'
  if(deck!==base)button(actions,'Usuń z biblioteki',()=>{

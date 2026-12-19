@@ -5,7 +5,7 @@ import {mkdtempSync,cpSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {Translator,TranslationCache,loadPrompt,messages,checkPart,checkParts,splitText,joinText,language,looksEnglish,
-  ollamaCandidates,normalizeBase,detectOllama,pickModel} from './translate.js'
+  ollamaCandidates,normalizeBase,detectOllama,pickModel,fixPolish,PROMPT_VERSION} from './translate.js'
 
 // Zegar bez czasu ściennego: sleep tylko zapisuje, timeout() daje sygnał, który test przerywa ręcznie (fire).
 function fakeClock(){
@@ -269,4 +269,32 @@ test('tekst oficjalny (de) z YGOPRODeck: jedno zapytanie na talię, odstęp mię
     await t.officialTexts([13],'de')
     assert.deepEqual(clock.slept,[300])
   }finally{await o.close();await ygo.close()}
+})
+
+test('poprawki po modelu (pl): „ze Talii” → „z Talii”, „z swojej” → „ze swojej”, zaimki małą literą poza początkiem zdania; nazwy w cudzysłowie bez zmian',()=>{
+  assert.equal(fixPolish('Dodaj 1 potwora ze Talii do swojej Ręki.'),'Dodaj 1 potwora z Talii do swojej Ręki.')
+  assert.equal(fixPolish('Wyślij 1 kartę ze Cmentarza; Ze Talii też.'),'Wyślij 1 kartę z Cmentarza; Z Talii też.')
+  assert.equal(fixPolish('dodaj 1 kartę z swojej Talii'),'dodaj 1 kartę ze swojej Talii')
+  // „ze Strefy” jest poprawne (zbitka spółgłosek) i zostaje
+  assert.equal(fixPolish('ze Strefy Potworów'),'ze Strefy Potworów')
+  assert.equal(fixPolish('Jeśli Twój potwór zostanie zniszczony: wybierz jako cel 1 kartę na Twoim Cmentarzu.'),'Jeśli twój potwór zostanie zniszczony: wybierz jako cel 1 kartę na twoim Cmentarzu.')
+  assert.equal(fixPolish('Twój potwór zyskuje 500 ATK. Twoja Ręka.\n● Twoje karty'),'Twój potwór zyskuje 500 ATK. Twoja Ręka.\n● Twoje karty')
+  assert.equal(fixPolish('Dodaj "Ze Talii Twój" ze Talii; "Twój" Twój'),'Dodaj "Ze Talii Twój" z Talii; "Twój" twój')
+  assert.equal(fixPolish('Raz na turę: Dobierz 1 kartę.'),'Raz na turę: Dobierz 1 kartę.')
+  const pl=loadPrompt('pl')
+  assert.equal(PROMPT_VERSION,2)
+  assert.match(pl.system,/Zaimki „ty”, „twój”.*małą literą/)
+})
+
+test('model zwraca „ze Talii” i „Twojej”: poprawka trafia do wyniku i pamięci, bez ponowienia',async()=>{
+  const o=await fake(()=>answer({text:'Dodaj 1 kartę ze Talii do Twojej Ręki.'}))
+  try{
+    const t=new Translator({base:o.base,clock:fakeClock(),cacheDir:tmp()})
+    const r=await t.translateCard({code:9,name:'S',text:'Add 1 card from your Deck to your hand.'},{lang:'pl'})
+    assert.equal(r.parts.text,'Dodaj 1 kartę z Talii do twojej Ręki.')
+    assert.equal(o.chats().length,1)
+    // inne języki bez poprawek polskich
+    const d=await new Translator({base:o.base,clock:fakeClock(),cacheDir:tmp(),official:false}).translateCard({code:9,name:'S',text:'Add 1 card.'},{lang:'cs'})
+    assert.equal(d.parts.text,'Dodaj 1 kartę ze Talii do Twojej Ręki.')
+  }finally{await o.close()}
 })

@@ -222,7 +222,7 @@ function editorHome(root){
  const labels=deckLabels([...library.values()])
  for(const d of library.values()){
   const copy=!!d.preset||d===base
-  row(box,labels.get(d.id),sizes(d.deck)+' · '+dfLabel(dfRules(d.rules,editor.lists))+(d.lines.length?' · linie '+d.lines.length:'')+(d.staleLines?.length?' · nieaktualne '+d.staleLines.length:'')+(copy?' · wbudowana, tylko do odczytu':''),copy?'Edytuj kopię':'Edytuj talię',()=>editorOpen(d))
+  row(box,labels.get(d.id),sizes(d.deck)+' · '+dfLabel(dfRules(d.rules,editor.lists))+(d.lines.length?' · linie '+d.lines.length:'')+(d.staleLines?.length?' · nieaktualne '+d.staleLines.length:'')+(copy?' · wbudowana, tylko do odczytu':''),copy?'Edytuj kopię':'Edytuj talię',()=>editorOpen(d),acts=>button(acts,'Przetłumacz',()=>trDialog(labels.get(d.id),d.deck),'plain').title='Przetłumacz teksty kart tej talii')
  }
  const built=presetIndex().filter(p=>![...library.values()].some(d=>d.preset===p.id))
  if(built.length){
@@ -435,6 +435,7 @@ function editorDeckPanel(focus){
  ui.redo=button(tools,'↷ Ponów',()=>editorUndo(true));ui.redo.title='Ctrl+Y'
  button(tools,'Sortuj',()=>{if(edSort(s,pool))editorChanged('Posortowano talię.')}).title='Potwory, zaklęcia, pułapki; w Extra Fusion, Synchro, Xyz, Link'
  button(tools,'Wyczyść',()=>{if(edClear(s))editorChanged('Wyczyszczono talię. Cofnij przywraca karty.')})
+ button(tools,'Przetłumacz talię',()=>trDialog(s.title.trim()||'Talia',s.deck)).title='Tłumaczy teksty kart tej talii przez lokalną Ollamę (w tle aplikacji z kolejką)'
  const save=el(box,'div',null,'flex edsave')
  ui.save=button(save,'Zapisz',()=>editorSave(false),'primary')
  ui.draft=button(save,'Zapisz szkic',editorDraftSave)
@@ -742,7 +743,7 @@ function editorCardPanel(){
   const note=el(side,'p',art.small.has(id)?'Podgląd z małego obrazka.':'Brak obrazka tej karty na dysku.','muted')
   button(side,'Pobierz obrazek tej karty',e=>{e.target.disabled=true;artOne(id,note)}).title='Pobiera pełny obrazek z YGOPRODeck i zapisuje go na tym komputerze'
  }else if(!face.classList.contains('art'))el(side,'p','Schematyczny kafelek. Grafiki wczytasz w „Obrazki kart”.','muted')
- if(x){psctText(box,x);psctLegend(box)}
+ if(x){trCardText(box,id,x,p=>psctText(p,x));psctLegend(box)}
  box.scrollTop=keep
 }
 
