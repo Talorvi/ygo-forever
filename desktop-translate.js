@@ -87,14 +87,15 @@ export class TranslateService{
      return {code:c.code,name:c.name,text:c.text||'',type:c.type||0}
    })
  }
- // Ile kart trzeba przetłumaczyć (bez pamięci podręcznej) i ile to potrwa.
- plan({codes,lang,model=null,names=false}={}){
+ // Ile kart trzeba przetłumaczyć i ile to potrwa. Przetłumaczona jest też karta z wpisem innego modelu (np. chatgpt z ygo-ai,
+ // także starszym promptem), o ile tekst karty się nie zmienił; again: wszystkie karty od nowa („Przetłumacz ponownie”).
+ plan({codes,lang,model=null,names=false,again=false}={}){
    const L=language(lang),cards=this.cards(codes)
    const t=this.translator(null,{translateNames:names===true})
-   const todo=cards.filter(c=>!t.isCached(c,{lang:L.code,model:model||null})).length
+   const todo=again===true?cards.length:cards.filter(c=>!t.isCached(c,{lang:L.code,model:model||null})&&!t.reusable(c,{lang:L.code,model:model||null})).length
    const per=model?this.secs(this.known.get(model)||{name:model}).secs:null
    return {total:cards.length,cached:cards.length-todo,todo,secs:per,estimate:per==null?null:Math.round(per*todo),
-     language:L.name,lang:L.code,official:L.official,model:model||null}
+     language:L.name,lang:L.code,official:L.official,model:model||null,again:again===true}
  }
  status(){
    const s=this.state,elapsed=s.started!=null?(s.ended??this.clock.now())-s.started:0
@@ -104,7 +105,7 @@ export class TranslateService{
  }
  record(){
    const s=this.state
-   const r={codes:s.codes,lang:s.lang,model:s.model,names:s.names,title:s.title,state:s.state,done:s.done,total:s.total,at:this.clock.now()}
+   const r={codes:s.codes,lang:s.lang,model:s.model,names:s.names,again:s.again,title:s.title,state:s.state,done:s.done,total:s.total,at:this.clock.now()}
    this.resume=r.state==='done'?null:r
    try{mkdirSync(this.cacheDir,{recursive:true,mode:0o700});save(join(this.cacheDir,'job.json'),r)}catch{}
  }
@@ -115,16 +116,18 @@ export class TranslateService{
    if(!src)throw Error('Brak przerwanego tłumaczenia do wznowienia')
    const L=language(src.lang),cards=this.cards(src.codes),names=src.names===true
    const title=String(src.title||'Talia').slice(0,80)
+   // wznowienie „Przetłumacz ponownie” nie tłumaczy drugi raz kart gotowych przed przerwaniem (ten sam model i prompt)
+   const again=src.again===true&&!input.resume,redo=src.again===true&&!!input.resume
    let base=null
    try{base=(await detectOllama({fetch:this.fetch,env:this.env,settings:this.settings(),readFile:this.readFile,clock:this.clock})).base}
    catch(e){if(!L.official)throw Error(e.message+' '+OFFLINE_HINT)}
    const t=this.translator(base,{translateNames:names,model:src.model||null})
    const model=base?await t.resolveModel(src.model||null):null
    const job=this.job=new AbortController()
-   this.state={state:'running',title,lang:L.code,language:L.name,model,names,codes:cards.map(c=>c.code),
+   this.state={state:'running',title,lang:L.code,language:L.name,model,names,again:again||redo,codes:cards.map(c=>c.code),
      total:cards.length,done:0,cached:0,official:0,review:0,translated:0,current:null,error:null,started:this.clock.now()}
    this.record()
-   this.finished=t.translateCards(cards,{lang:L.code,model,signal:job.signal,
+   this.finished=t.translateCards(cards,{lang:L.code,model,signal:job.signal,reuse:!redo,again,
      onStart:({card})=>{this.state.current=card.name},
      onProgress:({done,last})=>{
        const s=this.state
@@ -155,13 +158,15 @@ export class TranslateService{
    if(!Array.isArray(codes))throw Error('Brak kodów kart')
    const list=[...new Set(codes.map(Number))]
    if(list.length>GET_LIMIT)throw Error('Zbyt wiele kart naraz (limit '+GET_LIMIT+')')
-   const prefer=this.settings().model||null,items={}
+   const prefer=this.settings().model||null,items={},hash=this.reader.prompt(L.code).hash
    for(const id of list){
      const c=Number.isSafeInteger(id)&&id>0&&this.card(id)
      if(!c)continue
      const r=this.reader.stored({code:c.code,name:c.name,text:c.text||''},{lang:L.code,prefer})
      if(r)items[id]={text:r.text,parts:r.parts,name:r.parts?.name||null,model:r.model,official:r.official,
        sources:r.sources,review:r.review,problems:r.problems,language:r.language,lang:r.lang,
+       // wpis sprzed bieżącej wersji promptu (np. zapisany przez ygo-ai): pokazywany z dopiskiem
+       ...(!r.official&&r.prompt!==hash?{stale:true}:{}),
        // struktura PSCT tłumaczenia (bloki i segmenty z typem z oryginału); stare wpisy i teksty oficjalne jej nie mają
        ...(r.psct?{psct:r.psct}:{}),...(r.psctFailed?{psctFailed:true}:{})}
    }

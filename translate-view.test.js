@@ -120,3 +120,12 @@ test('Widok PSCT tłumaczenia: struktura z pamięci przechodzi walidację, stary
  assert.equal(trProblem('podział PSCT nie powiódł się (znacznik ⟦E4⟧ zamiast ⟦K4⟧; brak znacznika ⟦/E5⟧)'),'podział PSCT nie powiódł się (znacznik [efekt 4] zamiast [koszt 4]; brak znacznika [koniec: efekt 5])')
  assert.match(readFileSync('studio-translate.js','utf8'),/\(item\.problems\|\|\[\]\)\.map\(trProblem\)/)
 })
+
+test('Oznaczenie źródła: tłumaczenie z ygo-ai (chatgpt), dopisek o starszej wersji promptu; plan „Przetłumacz ponownie”',()=>{
+ assert.equal(trBadge({official:false,model:'chatgpt',sources:{text:'model'}}),'tłumaczenie: chatgpt')
+ assert.equal(trBadge({official:false,model:'chatgpt',sources:{text:'model'},stale:true}),'tłumaczenie: chatgpt · starsza wersja promptu')
+ assert.equal(trBadge({official:false,model:'qwen3.8:27b',sources:{text:'model'},stale:true}),'tłumaczenie maszynowe (qwen3.8:27b) · starsza wersja promptu')
+ assert.equal(trBadge({official:true,sources:{text:'official'},stale:true}),'tekst oficjalny')
+ assert.equal(trPlanText({total:27,cached:27,todo:0}),'Do przetłumaczenia: 0 z 27 kart (27 w pamięci podręcznej) · wszystko gotowe')
+ assert.match(trPlanText({total:27,cached:0,todo:27,estimate:540,again:true}),/^Do przetłumaczenia: 27 z 27 kart \(ponownie, także już przetłumaczone\) · szacowany czas ok\. 9 min/)
+})

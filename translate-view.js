@@ -38,16 +38,18 @@ export function trDuration(sec){
 export function trModelLabel(m){
  return m.name+(m.params?' ('+m.params+')':'')+(trSecs(m.secs)?' · '+trSecs(m.secs):'')+(m.best?' · najlepsza jakość':' · szybki, mniej dokładny')
 }
-// Oznaczenie tłumaczenia przy tekście karty.
+// Tłumaczenia zapisane poza Ollamą (narzędzie translateCards z ygo-ai): oznaczane nazwą źródła, nie jako model Ollamy.
+export const TR_EXTERNAL=['chatgpt']
+// Oznaczenie tłumaczenia przy tekście karty; stale: wpis sprzed bieżącej wersji promptu.
 export function trBadge(item){
  if(!item)return ''
  const src=Object.values(item.sources||{})
  if(item.official)return 'tekst oficjalny'
- if(src.includes('official'))return 'tekst oficjalny + tłumaczenie maszynowe ('+item.model+')'
- return 'tłumaczenie maszynowe ('+item.model+')'
+ const who=TR_EXTERNAL.includes(item.model)?'tłumaczenie: '+item.model:'tłumaczenie maszynowe ('+item.model+')'
+ return (src.includes('official')?'tekst oficjalny + ':'')+who+(item.stale?' · starsza wersja promptu':'')
 }
 export function trPlanText(plan){
- const lead='Do przetłumaczenia: '+plan.todo+' z '+plan.total+' kart'+(plan.cached?' ('+plan.cached+' w pamięci podręcznej)':'')
+ const lead='Do przetłumaczenia: '+plan.todo+' z '+plan.total+' kart'+(plan.again?' (ponownie, także już przetłumaczone)':plan.cached?' ('+plan.cached+' w pamięci podręcznej)':'')
  if(!plan.todo)return lead+' · wszystko gotowe'
  const time=plan.estimate!=null?' · szacowany czas '+trDuration(plan.estimate):''
  return lead+time+(plan.official?' · część kart dostanie tekst oficjalny Konami bez modelu, więc może pójść szybciej':'')

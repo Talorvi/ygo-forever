@@ -9,6 +9,8 @@ import {spawn} from 'node:child_process'
 import {setTimeout as delay} from 'node:timers/promises'
 import {TranslateService,guessSecs,TRANSLATE_LIMIT} from './desktop-translate.js'
 import {stripMarks} from './psct-tr.js'
+import {TranslationCache,sourceHash} from './translate.js'
+import {trBadge} from './translate-view.js'
 
 // Tłumaczenie talii w procesie desktop: atrapa Ollamy jako wstrzyknięty fetch, sztuczny zegar (bez czasu ściennego).
 const CARDS={
@@ -249,4 +251,66 @@ test('API procesu desktop: translate-connect, plan, start, status, get i anulowa
    assert.ok(existsSync(join(data,'translate.json')))
    assert.match((await api({action:'translate-start',codes:[1],lang:'pl'})).error,/Nieznana karta/)
  }finally{child.kill('SIGINT');await once(child,'exit');fakeOllama.closeAllConnections();fakeOllama.close()}
+})
+
+test('Wpis z ygo-ai (model chatgpt, starsza wersja promptu): pokazywany z oznaczeniem, liczony jako przetłumaczony, „Przetłumacz ponownie” tłumaczy od nowa; inny tekst karty nie jest aktualny; tekst oficjalny ma pierwszeństwo',async()=>{
+ const dir=home(),c=clock(),o=ollama({time:c}),s=make(dir,o,c)
+ const cache=new TranslationCache(join(dir,'translations'))
+ const put=(id,k,entry)=>cache.set('pl',id,k.repeat(64),entry)
+ const res=(id,text,extra={})=>({code:id,name:CARDS[id].name,lang:'pl',language:'Polish',model:'chatgpt',parts:{text},kind:'effect',note:null,text,
+   sources:{text:'model'},official:false,review:false,problems:[],attempts:1,prompt:'5137e612ce0ad38a',...extra})
+ // zapis jak w ygo-ai (mcp/translate-cards.mjs): zwykły tekst, names:false, skrót bieżącego tekstu karty
+ put(1,'a',{at:1,src:sourceHash(CARDS[1]),names:false,result:res(1,'Dobierz 1 kartę (chatgpt).')})
+ // karta 2: wpis dla innego (starego) tekstu karty
+ put(2,'b',{at:1,src:sourceHash({name:'Jar',text:'Draw 9 cards.'}),names:false,result:res(2,'Dobierz 9 kart.')})
+ s.saveSettings({model:'big:27b'})
+ const g=s.get({codes:[1,2],lang:'pl'})
+ assert.deepEqual(Object.keys(g.items),['1'])
+ assert.deepEqual([g.items[1].text,g.items[1].model,g.items[1].stale,g.items[1].psct],['Dobierz 1 kartę (chatgpt).','chatgpt',true,undefined])
+ assert.equal(trBadge(g.items[1]),'tłumaczenie: chatgpt · starsza wersja promptu')
+ const p=s.plan({codes:[1,2],lang:'pl',model:'big:27b'})
+ assert.deepEqual([p.total,p.cached,p.todo,p.again],[2,1,1,false])
+ await s.start({codes:[1,2],lang:'pl',model:'big:27b',title:'T'})
+ await s.finished
+ const st=s.status()
+ assert.deepEqual([st.state,st.done,st.cached,st.translated],['done',2,1,1])
+ // Ollama dostała tylko kartę 2
+ assert.deepEqual(o.chats().map(x=>stripMarks(JSON.parse(x.body.messages.at(-1).content).text)),['Draw 2 cards.'])
+ assert.equal(s.get({codes:[1],lang:'pl'}).items[1].model,'chatgpt')
+ // „Przetłumacz ponownie”: wszystkie karty przez model, nowy wpis bieżącego promptu i wybranego modelu ma pierwszeństwo
+ const p2=s.plan({codes:[1,2],lang:'pl',model:'big:27b',again:true})
+ assert.deepEqual([p2.cached,p2.todo,p2.again],[0,2,true])
+ await s.start({codes:[1,2],lang:'pl',model:'big:27b',title:'T',again:true})
+ await s.finished
+ assert.deepEqual([s.status().cached,s.status().translated],[0,2])
+ assert.equal(o.chats().length,3)
+ const g2=s.get({codes:[1],lang:'pl'}).items[1]
+ assert.deepEqual([g2.text,g2.model,g2.stale],['Dobierz 1 kartę.','big:27b',undefined])
+ assert.equal(trBadge(g2),'tłumaczenie maszynowe (big:27b)')
+ // wpis z ygo-ai zostaje na dysku
+ assert.equal(cache.find('pl',1).length,2)
+ // tekst oficjalny przed każdym tłumaczeniem, także starszym wpisem
+ put(1,'c',{at:0,src:sourceHash(CARDS[1]),names:false,result:res(1,'Oficjalny.',{model:null,official:true,sources:{text:'official'},prompt:'stary'})})
+ const g3=s.get({codes:[1],lang:'pl'}).items[1]
+ assert.deepEqual([g3.text,g3.official,g3.stale],['Oficjalny.',true,undefined])
+ assert.equal(trBadge(g3),'tekst oficjalny')
+})
+
+test('Wznowienie „Przetłumacz ponownie”: karty gotowe przed przerwaniem idą z pamięci, wpis chatgpt dalej tłumaczony od nowa',async()=>{
+ const dir=home(),c=clock(),o=ollama({hold:true,time:c}),s=make(dir,o,c)
+ const cache=new TranslationCache(join(dir,'translations'))
+ for(const id of [1,2])cache.set('pl',id,String(id).repeat(64),{at:1,src:sourceHash(CARDS[id]),names:false,
+   result:{code:id,name:CARDS[id].name,lang:'pl',model:'chatgpt',parts:{text:'x'},text:'x',sources:{text:'model'},official:false,review:false,problems:[],prompt:'p'}})
+ await s.start({codes:[1,2],lang:'pl',model:'big:27b',title:'T',again:true})
+ await until(()=>o.waiting.length===1)
+ o.release()
+ await until(()=>s.status().done===1)
+ s.cancel();await s.finished
+ assert.equal(s.status().resume.again,true)
+ const o2=ollama({time:c}),next=make(dir,o2,c)
+ await next.start({resume:true})
+ await next.finished
+ assert.deepEqual([next.status().cached,next.status().translated],[1,1])
+ assert.equal(o2.chats().length,1)
+ assert.equal(next.get({codes:[2],lang:'pl'}).items[2].model,'big:27b')
 })

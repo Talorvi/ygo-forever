@@ -131,6 +131,10 @@ async function trForm(area,title,d,status){
  const namesRow=el(area,'label',null,'trcheck')
  const names=el(namesRow,'input');names.type='checkbox';names.checked=false
  namesRow.append(' Tłumacz też nazwy kart (domyślnie nazwy zostają po angielsku)')
+ // karty już przetłumaczone (także przez ChatGPT w ygo-ai albo starszym promptem) są pomijane, chyba że użytkownik zechce od nowa
+ const againRow=el(area,'label',null,'trcheck')
+ const again=el(againRow,'input');again.type='checkbox';again.checked=false
+ againRow.append(' Przetłumacz ponownie (także karty już przetłumaczone, np. przez ChatGPT)')
  const plan=el(area,'p','','trplan')
  plan.setAttribute('aria-live','polite')
  const msg=el(area,'p','','err')
@@ -157,7 +161,7 @@ async function trForm(area,title,d,status){
    const n=++planned
    if(!trLangValid(pick())){plan.textContent='Podaj kod albo nazwę języka.';return}
    try{
-     const p=await desktopAPI('translate-plan',{codes:trDeckCodes(d),lang:pick(),model:info.ok?model.value:null,names:names.checked})
+     const p=await desktopAPI('translate-plan',{codes:trDeckCodes(d),lang:pick(),model:info.ok?model.value:null,names:names.checked,again:again.checked})
      if(n===planned)plan.textContent=trPlanText(p)
    }catch(e){if(n===planned)plan.textContent=e.message}
  }
@@ -181,7 +185,7 @@ async function trForm(area,title,d,status){
    model.disabled=!info.ok
    sync()
  }
- lang.onchange=sync;other.oninput=sync;model.onchange=sync;names.onchange=recount
+ lang.onchange=sync;other.oninput=sync;model.onchange=sync;names.onchange=recount;again.onchange=recount
  saveAddr.onclick=async()=>{
    try{await desktopAPI('translate-settings',{save:{ollama:addr.value}});await connect()}catch(e){msg.textContent=e.message}
  }
@@ -192,7 +196,7 @@ async function trForm(area,title,d,status){
    start.disabled=true
    try{
      await desktopAPI('translate-settings',{save:{lang:l,...(info.ok&&model.value?{model:model.value}:{})}})
-     await desktopAPI('translate-start',{codes:trDeckCodes(d),lang:l,model:info.ok?model.value:null,names:names.checked,title})
+     await desktopAPI('translate-start',{codes:trDeckCodes(d),lang:l,model:info.ok?model.value:null,names:names.checked,again:again.checked,title})
      trPref={...trPref,lang:l,name:trLangName(l)};trSavePrefs()
      trWatch(area,title,d)
    }catch(e){start.disabled=false;msg.textContent=e.message}

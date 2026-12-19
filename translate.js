@@ -399,15 +399,16 @@ export class Translator{
  }
  // card: {code, name, text, type}. Wynik: {code, lang, model, parts:{pendulum?, text, name?}, kind, note, text (złożony), sources, review, problems, cached, ms,
  // psct (struktura PSCT tłumaczenia) albo psctFailed (podział się nie udał, sam tekst)}.
- async translateCard(card,{lang,model,signal,official=null}={}){
+ // reuse: karta z innym aktualnym tłumaczeniem (reusable) nie idzie do modelu; again: tłumaczenie od nowa mimo pamięci podręcznej.
+ async translateCard(card,{lang,model,signal,official=null,reuse=false,again=false}={}){
    const L=language(lang),split=splitText(card.text)
    const src={...(split.pendulum!=null?{pendulum:split.pendulum}:{}),text:split.text}
    if(this.translateNames)src.name=card.name
    const useModel=await this.resolveModelLazy(model,L)
    const prompt=this.prompt(L.code)
    const key=this.cacheKey(card,L.code,useModel??'official-only',prompt.hash)
-   const hit=this.cache.get(L.code,card.code,key)
-   if(hit)return {...hit.result,cached:true,ms:0}
+   const hit=!again&&(this.cache.get(L.code,card.code,key)?.result||reuse&&this.reusable(card,{lang:L.code,model:useModel}))
+   if(hit)return {...hit,cached:true,ms:0}
    signal?.throwIfAborted()
    const t0=this.clock.now()
    const parts={},sources={}
@@ -448,14 +449,23 @@ export class Translator{
    const L=language(lang)
    return !!this.cache.get(L.code,card.code,this.cacheKey(card,L.code,model??'official-only',this.prompt(L.code).hash))
  }
- // Zapisane tłumaczenie karty dla bieżącego tekstu, bez względu na model: najpierw wpisy bieżącego promptu, potem preferowany model,
- // potem najnowsze. Wpisy starszych wersji promptu (np. bez struktury PSCT) dalej się wyświetlają, dopóki nie ma nowszych.
- stored(card,{lang,prefer=null}={}){
+ // Wpisy karty dla bieżącego tekstu (ten sam skrót src), bez względu na model i wersję promptu, od najlepszego:
+ // tekst oficjalny, bieżący prompt z preferowanym modelem, bieżący prompt, potem najnowsze (np. chatgpt z ygo-ai, starszy prompt).
+ entries(card,{lang,prefer=null}={}){
    const L=language(lang),hash=this.prompt(L.code).hash,src=sourceHash(card)
-   const list=this.cache.find(L.code,card.code,e=>e.src===src)
-   if(!list.length)return null
-   list.sort((a,b)=>(b.result.prompt===hash)-(a.result.prompt===hash)||(b.result.model===prefer)-(a.result.model===prefer)||(b.at||0)-(a.at||0))
-   return list[0].result
+   const rank=e=>e.result.official===true?3:e.result.prompt===hash?(prefer!=null&&e.result.model===prefer?2:1):0
+   return this.cache.find(L.code,card.code,e=>e.src===src).sort((a,b)=>rank(b)-rank(a)||(b.at||0)-(a.at||0))
+ }
+ // Zapisane tłumaczenie do wyświetlenia (wynik najlepszego wpisu) albo null; wpisy z innym tekstem karty nie są aktualne.
+ stored(card,{lang,prefer=null}={}){
+   return this.entries(card,{lang,prefer})[0]?.result??null
+ }
+ // Wpis, który zwalnia kartę z tłumaczenia modelem: tekst oficjalny, bieżący prompt albo tłumaczenie innego modelu (np. chatgpt, także
+ // starszym promptem). Wpis tego samego modelu ze starszym promptem nie zwalnia, bo nowy prompt go poprawia. Przy tłumaczeniu nazw tylko wpisy z nazwą.
+ reusable(card,{lang,model=null}={}){
+   const L=language(lang),hash=this.prompt(L.code).hash
+   const ok=e=>(!this.translateNames||e.names===true)&&(e.result.official===true||e.result.prompt===hash||(e.result.model??null)!==(model??null))
+   return this.entries(card,{lang:L.code,prefer:model}).find(ok)?.result??null
  }
  // Model jest częścią klucza pamięci. Dla języków z tekstem oficjalnym brak Ollamy nie jest błędem, dopóki model nie jest potrzebny.
  async resolveModelLazy(model,L){
@@ -463,14 +473,14 @@ export class Translator{
    try{return await this.resolveModel(model)}catch{return null}
  }
  // Talia: unikalne karty po kolei (jedna karta na zapytanie), oficjalne teksty pobierane wcześniej jednym zapytaniem na 40 kart.
- async translateCards(cards,{lang,model,signal,onProgress,onStart}={}){
+ async translateCards(cards,{lang,model,signal,onProgress,onStart,reuse=false,again=false}={}){
    const L=language(lang),uniq=[...new Map(cards.map(c=>[c.code,c])).values()]
    const off=L.official&&this.official?await this.officialTexts(uniq.map(c=>c.code),L.code,signal):new Map()
    const out=[]
    for(const [i,c] of uniq.entries()){
      signal?.throwIfAborted()
      onStart?.({index:i,total:uniq.length,card:c})
-     out.push(await this.translateCard(c,{lang:L.code,model,signal,official:off.get(Number(c.code))??(L.official?false:null)}))
+     out.push(await this.translateCard(c,{lang:L.code,model,signal,official:off.get(Number(c.code))??(L.official?false:null),reuse,again}))
      onProgress?.({done:i+1,total:uniq.length,last:out.at(-1)})
    }
    return out
