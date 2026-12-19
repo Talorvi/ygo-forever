@@ -3,6 +3,8 @@
 const art={small:new Set(),full:new Set(),cropped:new Set(),illustrations:new Map(),dir:'',source:null}
 const boardCache=new WeakMap()
 let statNote=''
+// stan karty z silnika (ATK / DEF ▲▼) dla nowego wyglądu karty; ustawiany razem ze statNote
+let statLive=null
 let picked=null,pickedBlock=null,endFilter=null,endSort='count',endTower='all',endShown=24,endOrigin='all',psctOff=new Set(),psctOpen=false
 try{psctOff=new Set(JSON.parse(localStorage.getItem('tcg12.psct')||'[]'))}catch{}
 
@@ -267,7 +269,7 @@ function statStrip(node,st,pos){
  node.title+=' · '+tip
  node.setAttribute('aria-label',node.title)
  const show=node.onclick
- node.onclick=e=>{statNote=(st.base?'Wartości z bazy kart • ':'Na polu • ')+tip;try{show?.(e)}finally{statNote=''}}
+ node.onclick=e=>{statNote=(st.base?'Wartości z bazy kart • ':'Na polu • ')+tip;statLive={st,pos};try{show?.(e)}finally{statNote='';statLive=null}}
  return bar
 }
 // Miniatura bez interakcji, do list i przycisków.
@@ -382,6 +384,7 @@ function psctToggle(key){
  try{localStorage.setItem('tcg12.psct',JSON.stringify([...psctOff]))}catch{}
  for(const node of document.querySelectorAll('.psct'))psctFill(node,node.psctCard)
  for(const node of document.querySelectorAll('.psct-legend'))psctLegendFill(node)
+ for(const node of document.querySelectorAll('.c2wrap'))node.trRender?.()
 }
 function psctFill(box,x){
  box.psctCard=x
@@ -486,8 +489,10 @@ function typeLine(x){
 }
 function cardPanel(parent,id,roomy,used){
  parent.replaceChildren()
+ if(c2Pref.on)return card2Panel(parent,id,roomy,used)
  const x=cardOf(id)
  el(parent,'span','KARTA · ID '+id,'tag')
+ card2Switch(parent,id,roomy,used)
  el(parent,'h2',nm(id))
  if(x)el(parent,'p',typeLine(x),'muted')
  if(statNote)el(parent,'p',statNote,'statnote')
@@ -525,7 +530,7 @@ function cardInfo(id,block,actionable=false){
      return
    }
    if(pane.getBoundingClientRect().top>innerHeight-80)pane.scrollIntoView({block:'nearest'})
-   pane.querySelector('.psct-block.used')?.scrollIntoView({block:'nearest'})
+   pane.querySelector('.psct-block.used,.c2-block.used')?.scrollIntoView({block:'nearest'})
    return
  }
  modal(nm(id))
