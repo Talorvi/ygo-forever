@@ -49,6 +49,7 @@ function decks(){
  const labels=deckLabels([...library.values()])
  for(const d of library.values())el($('decks'),'option',labels.get(d.id)).value=d.id
  $('decks').value=deck.id
+ comboSync(deck)
 }
 try{
  const req=indexedDB.open('tcg-explorer06',1)
@@ -101,8 +102,8 @@ function showList(){
  const q=$('query').value.trim().toLowerCase()
  const source=tab==='Quiz Toon'?deck.lines.filter(l=>l.probes):deck.lines
  // Solver i własne combo z tym samym polem z tych samych kart: jedna pozycja (własne combo ze znaczkiem „także solver”).
- const look=k=>deck.cards[k],merged=filter==='Solver'||filter==='Własne'?{lines:source,twins:new Set()}:mergeOwn(source,look)
- const rows=merged.lines.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Ręce 3–5'&&l.opening.length>=3||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&isOwn(l)||filter==='Solver'&&!isOwn(l)||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
+ const look=k=>deck.cards[k],merged=filter==='Solver'||filter==='Własne'||filter==='Z MCP'?{lines:source,twins:new Set()}:mergeOwn(source,look)
+ const rows=merged.lines.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Ręce 3–5'&&l.opening.length>=3||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&isOwn(l)||filter==='Z MCP'&&l.source?.sync==='mcp'||filter==='Solver'&&!isOwn(l)||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
  if(sort===2)rows.sort((a,b)=>(b.next?.options??-1)-(a.next?.options??-1))
  if(sort===1)rows.sort((a,b)=>a.frames.length-b.frames.length)
  $('count').textContent='LINIE  ·  '+rows.length+' / '+source.length
@@ -122,6 +123,7 @@ function showList(){
   const burn=burnLabel(l)
   if(burn)el(b,'small',burn,'ok ownbadge')
   if(l.source)el(b,'small','Własne · '+(l.source.kind==='variant'?'wariant linii ręcznej':l.source.kind==='goal'?'droga do celu':originShort(l))+(merged.twins.has(l)?' · także solver':''),'ok ownbadge')
+  if(l.source?.lax)el(b,'small',l.source.lax,'err ownbadge').title='Linia z magazynu combo dla talii oznaczonej jako nielegalna'
   // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
   const fx=lineFacts(l,look)
   el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
@@ -658,8 +660,8 @@ function draw(){
  const extraOpen=ownOpenings(deck).length
  $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+(deck.coverage.length+extraOpen)+' otwarć'+(extraOpen?' (w tym '+extraOpen+' z własnych combo)':'')+(edMarkText(deck)?'   ·   '+edMarkText(deck):'')
  $('filters').replaceChildren()
- for(const type of ['Wszystkie','Solo','Pary',...(deck.lines.some(l=>l.opening.length>=3)?['Ręce 3–5']:[]),...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(isOwn)?['Solver','Własne']:[]),'★']){
-  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Własne combo: linie wprowadzone ręcznie, zaimportowane, warianty i drogi do celu',Solver:'Tylko linie znalezione przez solver',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo','Ręce 3–5':'Linie dla całej ręki 3–6 kart (szukanie dla ręki, najlepsze trójki, linie ręczne)' })[type]||type
+ for(const type of ['Wszystkie','Solo','Pary',...(deck.lines.some(l=>l.opening.length>=3)?['Ręce 3–5']:[]),...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(isOwn)?['Solver','Własne']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(l=>l.source?.sync==='mcp')?['Z MCP']:[]),'★']){
+  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Własne combo: linie wprowadzone ręcznie, zaimportowane, warianty i drogi do celu','Z MCP':'Linie z magazynu combo dodane przez MCP (np. ChatGPT), sprawdzone w silniku na tej talii',Solver:'Tylko linie znalezione przez solver',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo','Ręce 3–5':'Linie dla całej ręki 3–6 kart (szukanie dla ręki, najlepsze trójki, linie ręczne)' })[type]||type
  }
  if(endFilter)button($('filters'),'Pole • '+(endFilter.label.length>34?endFilter.label.slice(0,33)+'…':endFilter.label)+'  ✕',endClear,'on endchip').title='Linie do wybranego endboardu'+(endFilter.opening?' z tego otwarcia':'')+'. Kliknij, aby wyłączyć filtr.'
  showList()

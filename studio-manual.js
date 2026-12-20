@@ -126,6 +126,7 @@ async function ownSave(message){
    ownState=null;ownHand=[];ownFocus=null;ownGuide=null;ownFresh=l.key
    line=l;frame=0;picked=null
    if(!extra&&deck===owner)toast(deck.lines.length>before?'Linia odtworzona kontrolnie i zapisana w bibliotece talii.':'Ta linia już jest w bibliotece talii.')
+   comboSync(deck)
  }catch(e){if(deck===owner)ownIssue=e.message}
  ownBusy=false
  if(tab===OWN_TAB)draw()
@@ -133,6 +134,7 @@ async function ownSave(message){
 function ownExport(l){download('linia-'+String(l.key).replace(/[^\w.-]+/g,'_')+'.json',JSON.stringify(lineFile(deck.deck,l)))}
 function ownRemove(l){
  if(!confirm('Usunąć tę linię z biblioteki talii?'))return
+ comboForget(deck,l)
  deck.lines.splice(deck.lines.indexOf(l),1)
  if(line===l)line=deck.lines[0]
  saveDeck(deck);draw()
@@ -179,6 +181,7 @@ function ownHome(){
  button(bar,'Wyczyść rękę',()=>{ownHand=[];content()}).disabled=!ownHand.length||ownBusy
  el(box,'p',ownBusy?'Wczytywanie silnika i bazy kart…':'','muted ownstatus').setAttribute('role','status')
  if(ownIssue&&!ownImporting)el(box,'p',ownIssue,'err')
+ comboNote(box)
  ownImportBox()
  ownSaved()
 }
@@ -194,6 +197,8 @@ function ownSaved(){
    lineArt(card,l)
    el(card,'strong',l.title||names(l.opening))
    if(l.title)el(card,'p',names(l.opening))
+   if(l.source.note)el(card,'p','Opis • '+l.source.note,'muted')
+   if(l.source.lax)el(card,'p',l.source.lax+' · linia z magazynu combo dla talii oznaczonej jako nielegalna','err')
    if(l.remarks?.length){
      const notes=el(card,'details')
      el(notes,'summary','Notatki · '+l.remarks.length)
@@ -259,6 +264,7 @@ async function ownImport(text){
      decks();ownJson=''
    }
    ownReport={added,skipped,kinds}
+   if(added)comboSync(deck)
  }catch(e){if(deck===owner)ownIssue=e.message}
  ownBusy=false
  if(tab===OWN_TAB)draw()

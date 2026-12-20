@@ -3,7 +3,7 @@
   "type": "module",
   "name": "tcg-explorer",
   "scripts": {
-    "test": "node --test --test-isolation=none explorer.test.js insight.test.js psct.test.js endboard.test.js step-notes.test.js eta.test.js manual.test.js simulator.test.js studio-duel.test.js studio-attack.test.js board-motion.test.js board-sound.test.js table.test.js goal.test.js hands.test.js endphase.test.js cond.test.js ftk.test.js memento.test.js own.test.js otk.test.js rival.test.js shuffle.test.js selfplay.test.js report.test.js presets.test.js deck-editor.test.js deck-format.test.js scout.test.js update-cards.test.js translate.test.js translate-view.test.js card-face.test.js card-atelier.test.js imgdir.test.js",
+    "test": "node --test --test-isolation=none explorer.test.js insight.test.js psct.test.js endboard.test.js step-notes.test.js eta.test.js manual.test.js simulator.test.js studio-duel.test.js studio-attack.test.js board-motion.test.js board-sound.test.js table.test.js goal.test.js hands.test.js endphase.test.js cond.test.js ftk.test.js memento.test.js own.test.js otk.test.js rival.test.js shuffle.test.js selfplay.test.js report.test.js presets.test.js deck-editor.test.js deck-format.test.js scout.test.js update-cards.test.js translate.test.js translate-view.test.js card-face.test.js card-atelier.test.js imgdir.test.js combo-store.test.js",
     "studio": "node studio-seed.js && node build05.js && node studio-build.js",
     "test:worker": "node studio-test-worker.js",
     "test:duel": "node sim-duel.js",
@@ -12,7 +12,7 @@
     "desktop": "node desktop.js",
     "update:cards": "node update-cards.js",
     "translate": "node translate.js",
-    "test:desktop": "node --test --test-isolation=none desktop.test.js desktop-recovery.test.js desktop-insight.test.js desktop-images.test.js desktop-progress.test.js desktop-translate.test.js desktop-lan.test.js",
+    "test:desktop": "node --test --test-isolation=none desktop.test.js desktop-recovery.test.js desktop-insight.test.js desktop-images.test.js desktop-progress.test.js desktop-translate.test.js desktop-lan.test.js desktop-combos.test.js",
     "build:desktop": "node build05.js && node studio-build.js",
     "build:presets": "node build-presets.js"
   },

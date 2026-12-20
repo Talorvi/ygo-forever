@@ -1,0 +1,201 @@
+// Magazyn combo w folderze danych (proces desktop): TCG_HOME/combos/<klucz talii>/<źródło>.json i skrzynka combos-inbox.
+// Format i klucz talii: combo-store.js (te same funkcje liczy strona i MCP z ygo-ai). Każdy zapis: plik tymczasowy + rename,
+// po ponownym odczycie pliku tuż przed zapisem (MCP może pisać własne źródło w tym samym czasie).
+// Pliki w combos-inbox (format listy „Własnego combo”) silnik sprawdza w osobnym wątku (desktop-combo-check.js); przyjęte linie
+// trafiają do magazynu, a plik z odrzuconymi liniami idzie do combos-inbox/failed/ z opisem w pliku .log i w logu procesu.
+import {readFileSync,writeFileSync,renameSync,mkdirSync,readdirSync,statSync,rmSync,existsSync} from 'node:fs'
+import {join} from 'node:path'
+import {Worker} from 'node:worker_threads'
+import {COMBO_LIMITS,comboDeckInfo,comboDeckKey,comboKeyOk,comboSourceOk,comboIdOk,comboLineId,comboCheckLine,comboCheckFile,comboFile,comboSource,comboDescription} from './combo-store.js'
+
+const INBOX_NAME=/^[\w.-]{1,120}\.json$/
+const iso=ms=>new Date(ms).toISOString()
+// Walidacja w wątku z tym samym pakietem silnika co strona: {ydk, lenient, ruleset, text} → wynik manualList.
+export function threadCheck({ydk,lenient,ruleset,text},timeout=300000){
+ return new Promise((resolve,reject)=>{
+   const w=new Worker(new URL('./desktop-combo-check.js',import.meta.url),{workerData:{ydk,lenient,ruleset,text}})
+   const timer=setTimeout(()=>{w.terminate();reject(Error('Przekroczony czas sprawdzania linii'))},timeout)
+   w.once('message',m=>{clearTimeout(timer);w.terminate();m?.type==='error'?reject(Error(m.message)):resolve(m)})
+   w.once('error',e=>{clearTimeout(timer);reject(e)})
+   w.once('exit',code=>{clearTimeout(timer);if(code)reject(Error('Wątek sprawdzania zakończył się kodem '+code))})
+ })
+}
+const ydkOf=deck=>['#main',...deck.main,'#extra',...deck.extra,'!side',''].join('\n')
+// Pole końcowe linii zapisanej przez silnik (frames) albo z pliku listy (field).
+const fieldOf=line=>{
+ const f=line?.frames?.at(-1)
+ if(f)return {monsters:f.monsters.filter(Boolean).sort((a,b)=>a-b),spells:f.spells.filter(Boolean).sort((a,b)=>a-b)}
+ return line?.field?{monsters:line.field.monsters,spells:line.field.spells}:null
+}
+
+export class ComboStore{
+ // dir: folder danych; clock.now() w ms; check: walidacja w silniku (threadCheck); engine(): opis silnika do wyniku walidacji;
+ // toLine(deck,title,line): linia biblioteki → linia w formacie importu (manual-data.js: listFile); log: wiersz do logu procesu.
+ constructor({dir,clock={now:()=>Date.now()},check=threadCheck,engine=()=>({}),toLine,log=()=>{}}={}){
+   Object.assign(this,{clock,check,engine,toLine,log})
+   this.root=join(dir,'combos');this.inboxDir=join(dir,'combos-inbox')
+   this.running=null
+ }
+ path(key,source){
+   if(!comboKeyOk(key))throw Error('Nieprawidłowy klucz talii')
+   if(source!=null&&!comboSourceOk(source))throw Error('Nieprawidłowa nazwa źródła')
+   return source==null?join(this.root,key):join(this.root,key,source+'.json')
+ }
+ read(key,source){
+   const file=this.path(key,source)
+   try{
+     if(statSync(file).size>COMBO_LIMITS.fileBytes)return null
+     return comboCheckFile(JSON.parse(readFileSync(file,'utf8')))
+   }catch{return null}
+ }
+ write(key,source,data){
+   const file=this.path(key,source),text=JSON.stringify(data)
+   if(text.length>COMBO_LIMITS.fileBytes)throw Error('Plik magazynu combo przekroczyłby limit rozmiaru')
+   mkdirSync(this.path(key),{recursive:true,mode:0o700})
+   const part=file+'.'+process.pid+'.part'
+   writeFileSync(part,text,{mode:0o600});renameSync(part,file)
+ }
+ // Zmiana pliku źródła: odczyt, fn(plik), zapis. Nagłówek talii z pierwszego zapisu zostaje, nazwa się odświeża.
+ update(deck,source,fn){
+   const file=this.read(deck.key,source)||comboFile(deck,source)
+   file.deck={...file.deck,...deck}
+   fn(file)
+   if(file.entries.length>COMBO_LIMITS.entries)throw Error('Plik magazynu combo ma limit '+COMBO_LIMITS.entries+' linii')
+   file.updated=iso(this.clock.now())
+   this.write(deck.key,source,file)
+   return file
+ }
+ sources(key){
+   try{return readdirSync(this.path(key)).filter(f=>f.endsWith('.json')).map(f=>f.slice(0,-5)).filter(comboSourceOk).sort()}catch{return []}
+ }
+ // Wszystkie wpisy talii ze wszystkich źródeł ({...wpis, file}) i id usunięte w aplikacji (deleted w app.json).
+ list(key){
+   if(!comboKeyOk(key))throw Error('Nieprawidłowy klucz talii')
+   const entries=[],deleted=[]
+   let deck=null
+   for(const source of this.sources(key)){
+     const f=this.read(key,source)
+     if(!f)continue
+     deck??=f.deck
+     for(const e of f.entries){
+       if(e.deleted){if(source==='app')deleted.push(e.id);continue}
+       entries.push({...e,file:source})
+     }
+   }
+   return {key,deck,entries,deleted}
+ }
+ // Opis talii od strony albo z pliku listy: klucz zawsze liczony z kart i formatu, nigdy przyjęty z zewnątrz.
+ deckOf(input){
+   const main=input?.main??input?.deck?.main,extra=input?.extra??input?.deck?.extra
+   const ok=list=>Array.isArray(list)&&list.every(n=>Number.isSafeInteger(n)&&n>0)
+   if(!ok(main)||!ok(extra)||main.length<1||main.length>60||extra.length>15)throw Error('Nieprawidłowa lista talii')
+   return comboDeckInfo(input)
+ }
+ // Zapis linii z aplikacji (źródło app). Strona odtworzyła linię w silniku przed zapisem; zapis zdejmuje oznaczenie usunięcia.
+ save({deck,line,description}={}){
+   const d=this.deckOf(deck),l=comboCheckLine(line),id=comboLineId(l),now=iso(this.clock.now())
+   const entry={id,line:l,source:{kind:'app'},at:now,...(comboDescription(description)?{description:comboDescription(description)}:{}),
+     validation:{ok:true,by:'app',ruleset:d.format,engine:this.engine(),...(l.field?{field:l.field}:{}),at:now}}
+   this.update(d,'app',f=>{
+     const at=f.entries.findIndex(e=>e.id===id)
+     if(at>=0)f.entries[at]=entry;else f.entries.push(entry)
+   })
+   return {key:d.key,id}
+ }
+ // Usunięcie w aplikacji: wpis zostaje w app.json z polem deleted, więc linia nie wraca z żadnego źródła.
+ remove({deck,id}={}){
+   const d=this.deckOf(deck)
+   if(!comboIdOk(id))throw Error('Nieprawidłowe id linii')
+   const now=iso(this.clock.now())
+   this.update(d,'app',f=>{
+     const e=f.entries.find(x=>x.id===id)
+     if(e)e.deleted=now;else f.entries.push({id,source:{kind:'app'},at:now,deleted:now})
+   })
+   return {key:d.key,id,deleted:now}
+ }
+ // Jedna runda skrzynki: każdy plik po kolei. Równoległe wywołania czekają na tę samą rundę.
+ inbox(){
+   this.running??=this.drain().finally(()=>{this.running=null})
+   return this.running
+ }
+ pending(){
+   try{return readdirSync(this.inboxDir,{withFileTypes:true}).filter(f=>f.isFile()&&INBOX_NAME.test(f.name)).length}catch{return 0}
+ }
+ async drain(){
+   let names=[]
+   try{names=readdirSync(this.inboxDir,{withFileTypes:true}).filter(f=>f.isFile()&&INBOX_NAME.test(f.name)).map(f=>f.name).sort()}catch{return []}
+   const out=[]
+   for(const name of names)out.push(await this.take(name))
+   return out
+ }
+ // Plik skrzynki: lista combo (kind 'lines', wersja 2), pojedyncza linia z talią albo tablica linii z deck w pliku.
+ // Pola dodatkowe: source ('chatgpt' domyślnie), model, description (pliku albo linii), deck.rules, deck.preset, deck.lenient.
+ async take(name){
+   const file=join(this.inboxDir,name)
+   const fail=(reasons,{keep=true,added=0}={})=>{
+     this.log('Combo • skrzynka • '+name+': przyjęto '+added+', odrzucono '+reasons.length)
+     for(const r of reasons.slice(0,20))this.log('  ✗ '+r)
+     if(keep)this.park(name,reasons)
+     return {name,added,failed:reasons.length,reasons}
+   }
+   let data
+   try{
+     if(statSync(file).size>COMBO_LIMITS.inboxBytes)return fail(['plik większy niż '+COMBO_LIMITS.inboxBytes+' bajtów'])
+     data=JSON.parse(readFileSync(file,'utf8'))
+   }catch(e){return fail(['nie da się odczytać pliku JSON • '+e.message.slice(0,200)])}
+   const lines=Array.isArray(data)?data:Array.isArray(data?.lines)?data.lines:data?.opening?[data]:null
+   if(!lines?.length)return fail(['plik nie zawiera linii (lines)'])
+   if(lines.length>COMBO_LIMITS.inboxLines)return fail(['plik ma więcej niż '+COMBO_LIMITS.inboxLines+' linii'])
+   let deck
+   try{deck=this.deckOf({...(data.deck||{}),title:data.deck?.title??data.title})}catch(e){return fail(['brak talii albo nieprawidłowa lista kart (deck.main, deck.extra) • '+e.message])}
+   const source=comboSource(data.source??'chatgpt','chatgpt')
+   if(source.kind==='app')return fail(['źródło „app” jest zarezerwowane dla aplikacji'])
+   if(typeof data.model==='string'&&!source.model)Object.assign(source,comboSource({kind:source.kind,model:data.model}))
+   const reasons=[],checked=[]
+   lines.forEach((l,i)=>{
+     try{checked.push({at:i,line:comboCheckLine(l),description:l?.description??data.description})}
+     catch(e){reasons.push((i+1)+'. '+(l?.name||'linia')+': '+e.message)}
+   })
+   let results=[]
+   if(checked.length){
+     try{
+       const text=JSON.stringify({app:'TCG Explorer',kind:'lines',version:2,deck:{title:deck.name,main:deck.main,extra:deck.extra},lines:checked.map(c=>c.line)})
+       results=(await this.check({ydk:ydkOf(deck),lenient:deck.lenient,ruleset:deck.format==='genesys'?'genesys':null,text})).results||[]
+     }catch(e){return fail([...reasons,'silnik nie sprawdził pliku • '+e.message])}
+   }
+   const now=iso(this.clock.now()),engine=this.engine(),accepted=[]
+   checked.forEach((c,j)=>{
+     const r=results[j]
+     if(!r?.ok){reasons.push((c.at+1)+'. '+(r?.label||c.line.name||'linia')+': '+(r?.reason||'brak wyniku silnika'));return}
+     let line=c.line
+     try{if(this.toLine)line=comboCheckLine({...this.toLine(deck,r.line),...(c.line.name?{name:c.line.name}:{})})}catch{}
+     accepted.push({id:comboLineId(line),line,source,at:now,
+       ...(comboDescription(c.description)?{description:comboDescription(c.description)}:{}),
+       validation:{ok:true,by:'inbox',how:r.how||'exact',ruleset:deck.format,engine,field:fieldOf(r.line),at:now}})
+   })
+   if(accepted.length){
+     try{
+       this.update(deck,source.kind,f=>{
+         for(const e of accepted){
+           const at=f.entries.findIndex(x=>x.id===e.id)
+           if(at>=0)f.entries[at]=e;else f.entries.push(e)
+         }
+       })
+     }catch(e){return fail([...reasons,'zapis do magazynu nie powiódł się • '+e.message])}
+   }
+   if(reasons.length)return fail(reasons,{added:accepted.length})
+   rmSync(file,{force:true})
+   this.log('Combo • skrzynka • '+name+': przyjęto '+accepted.length+' (talia '+deck.key+(deck.name?' • '+deck.name:'')+')')
+   return {name,added:accepted.length,failed:0,reasons:[],key:deck.key}
+ }
+ // Plik z odrzuconymi liniami: combos-inbox/failed/<nazwa> (bez nadpisywania) i obok <nazwa>.log z powodami.
+ park(name,reasons){
+   const dir=join(this.inboxDir,'failed')
+   mkdirSync(dir,{recursive:true,mode:0o700})
+   let target=join(dir,name)
+   for(let n=2;existsSync(target);n++)target=join(dir,name.replace(/\.json$/,'')+'-'+n+'.json')
+   renameSync(join(this.inboxDir,name),target)
+   writeFileSync(target.replace(/\.json$/,'.log'),iso(this.clock.now())+'\n'+reasons.join('\n')+'\n',{mode:0o600})
+ }
+}
+export {comboDeckKey}

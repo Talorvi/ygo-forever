@@ -9771,6 +9771,165 @@ function c2Zoom(id,x,used,live,from){
  wrap.trRender()
 }
 
+// Magazyn combo poza przeglądarką (TCG_HOME/combos): format plików, klucz talii, id linii i plan synchronizacji.
+// Strona, proces desktop i MCP z ygo-ai liczą klucz tą samą funkcją, więc moduł nie ma importów, DOM, zegara ani node:*.
+// Plik magazynu: combos/<klucz talii>/<źródło>.json = {app, kind:'combo-store', version:1, deck, source, updated, entries}.
+// Wpis: {id, line (linia w formacie importu „Własnego combo”), source:{kind, model?}, at, description?, validation, deleted?}.
+// Usunięcie w aplikacji to wpis z polem deleted w app.json; ukrywa linię o tym id ze wszystkich źródeł.
+const COMBO_STORE_VERSION=1
+const COMBO_LIMITS={fileBytes:4000000,entries:1000,lineBytes:100000,inboxBytes:2000000,inboxLines:200,description:2000,model:80,name:120}
+const COMBO_FORMATS=['tcg','genesys']
+// FNV-1a 64 bit po bajtach UTF-8; wynik: 16 znaków szesnastkowych.
+function comboHash(text){
+ const bytes=new TextEncoder().encode(String(text))
+ let h=0xcbf29ce484222325n
+ for(const b of bytes)h=BigInt.asUintN(64,(h^BigInt(b))*0x100000001b3n)
+ return h.toString(16).padStart(16,'0')
+}
+// Format talii w kluczu: TCG albo Genesys, data listy (RRRR-MM-DD, pusta dla talii bez formatu z edytora: lista domyślna aplikacji)
+// i limit punktów Genesys.
+function comboRules(rules){
+ const format=COMBO_FORMATS.includes(rules?.format)?rules.format:'tcg'
+ const date=typeof rules?.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(rules.date)?rules.date:''
+ const cap=format==='genesys'&&Number.isInteger(rules?.cap)&&rules.cap>=0?rules.cap:null
+ return {format,date,cap}
+}
+const comboCodes=list=>(Array.isArray(list)?list:[]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0).sort((a,b)=>a-b)
+// Klucz talii: „<format>-<16 hex>” z posortowanych kodów Main i Extra Decku, formatu, daty listy i limitu punktów.
+// deck: {main, extra, rules?}; kolejność kart, Side Deck i nazwa nie zmieniają klucza.
+function comboDeckKey(deck){
+ const r=comboRules(deck?.rules)
+ return r.format+'-'+comboHash(['combo-deck/1',r.format,r.date,r.cap??'',comboCodes(deck?.main).join(','),comboCodes(deck?.extra).join(',')].join('|'))
+}
+function comboKeyOk(key){return typeof key==='string'&&/^(tcg|genesys)-[0-9a-f]{16}$/.test(key)}
+// Źródło to nazwa pliku w katalogu talii: małe litery, cyfry, kropka, myślnik i podkreślnik.
+function comboSourceOk(s){return typeof s==='string'&&/^[a-z0-9][a-z0-9_-]{0,39}$/.test(s)}
+function comboIdOk(id){return typeof id==='string'&&/^l-[0-9a-f]{16}$/.test(id)}
+const comboClean=(s,max)=>typeof s==='string'?s.replace(/\s+/g,' ').trim().slice(0,max):''
+// Opis talii w nagłówku pliku. entry: pozycja biblioteki strony ({title, preset, copyOf, deck:{main,extra}, rules, illegal})
+// albo talia z pliku listy ({title, main, extra, rules?, preset?, lenient?}).
+function comboDeckInfo(entry){
+ const lists=entry?.deck&&Array.isArray(entry.deck.main)?entry.deck:entry
+ const rules=entry?.rules?comboRules(entry.rules):null
+ const preset=typeof (entry?.preset??entry?.copyOf)==='string'&&/^[a-z0-9-]{1,40}$/.test(entry.preset??entry.copyOf)?entry.preset??entry.copyOf:null
+ const r=comboRules(rules)
+ return {key:comboDeckKey({main:lists?.main,extra:lists?.extra,rules}),name:comboClean(entry?.title??entry?.name,COMBO_LIMITS.name),preset,
+   format:r.format,date:r.date||null,...(r.cap!=null?{cap:r.cap}:{}),lenient:!!(entry?.rules||entry?.illegal||entry?.lenient===true),
+   main:(lists?.main||[]).map(Number),extra:(lists?.extra||[]).map(Number)}
+}
+// Opis linii od gracza albo MCP: jeden wiersz, najwyżej COMBO_LIMITS.description znaków.
+function comboDescription(s){return comboClean(s,COMBO_LIMITS.description)}
+// Id linii: ręka (posortowane kody), wybory i krok End Phase. Ta sama linia z innego źródła ma to samo id.
+function comboLineId(line){
+ return 'l-'+comboHash(['combo-line/1',comboCodes(line?.opening).join(','),(line?.picks||[]).join(','),Number.isInteger(line?.end)?line.end:''].join('|'))
+}
+const comboInts=x=>Array.isArray(x)&&x.every(Number.isSafeInteger)
+// Linia w formacie importu (manual-data.js: listFile, wersja 2): tylko znane pola, sprawdzone typy i rozmiar. Błąd = wyjątek.
+function comboCheckLine(line){
+ if(!line||typeof line!=='object'||Array.isArray(line))throw Error('linia nie jest obiektem')
+ if(!comboInts(line.opening)||line.opening.length<1||line.opening.length>5)throw Error('nieprawidłowa ręka startowa (opening)')
+ if(!comboInts(line.picks)||line.picks.length<1||line.picks.length>512)throw Error('nieprawidłowe decyzje (picks)')
+ const out={}
+ const name=comboClean(line.name??line.title,COMBO_LIMITS.name)
+ if(name)out.name=name
+ if(typeof line.key==='string')out.key=line.key.slice(0,120)
+ if(typeof line.origin==='string')out.origin=line.origin.slice(0,40)
+ out.opening=line.opening.slice();out.picks=line.picks.slice()
+ if(line.end!=null){
+   if(!Number.isInteger(line.end)||line.end<0||line.end>=line.picks.length)throw Error('nieprawidłowy krok End Phase (end)')
+   out.end=line.end
+   if(Number.isInteger(line.endMove)&&line.endMove>=0)out.endMove=line.endMove
+ }
+ if(line.win===true)out.win=true
+ if(Number.isInteger(line.damage)&&line.damage>0)out.damage=line.damage
+ if(line.moves!=null){
+   if(!Array.isArray(line.moves)||line.moves.length>1024||!line.moves.every(x=>typeof x==='string'&&x.length<=300))throw Error('nieprawidłowe etykiety kroków (moves)')
+   out.moves=line.moves.slice()
+ }
+ if(line.cards!=null){if(!comboInts(line.cards)||line.cards.length>200)throw Error('nieprawidłowe karty (cards)');out.cards=line.cards.slice()}
+ if(line.field!=null){
+   const f=line.field
+   if(!f||!comboInts(f.monsters||[])||!comboInts(f.spells||[]))throw Error('nieprawidłowe pole końcowe (field)')
+   out.field={monsters:(f.monsters||[]).slice(),spells:(f.spells||[]).slice()}
+ }
+ if(Array.isArray(line.remarks)){
+   const remarks=line.remarks.slice(0,600).filter(r=>Number.isInteger(r?.[0])&&r[0]>=0&&typeof r[1]==='string'&&r[1].trim()).map(r=>[r[0],comboClean(r[1],600)])
+   if(remarks.length)out.remarks=remarks
+ }
+ if(JSON.stringify(out).length>COMBO_LIMITS.lineBytes)throw Error('linia jest zbyt duża')
+ return out
+}
+// Źródło wpisu: kind jak nazwa pliku (chatgpt, app, …) i opcjonalnie nazwa modelu.
+function comboSource(s,fallback='app'){
+ const kind=comboSourceOk(s?.kind??s)?(s?.kind??s):fallback
+ const model=typeof s?.model==='string'?s.model.trim().slice(0,COMBO_LIMITS.model):''
+ return {kind,...(model&&/^[\w.:/@+-]+$/.test(model)?{model}:{})}
+}
+// Wpis z pliku magazynu po kontroli albo null (zły wpis nie psuje reszty pliku). Wpis usunięty może nie mieć linii.
+function comboCheckEntry(e){
+ if(!e||typeof e!=='object')return null
+ try{
+   const deleted=typeof e.deleted==='string'?e.deleted.slice(0,40):null
+   const line=e.line!=null||!deleted?comboCheckLine(e.line):null
+   const id=line?comboLineId(line):e.id
+   if(!comboIdOk(id))return null
+   const v=e.validation&&typeof e.validation==='object'?e.validation:null
+   return {id,...(line?{line}:{}),source:comboSource(e.source,'chatgpt'),at:typeof e.at==='string'?e.at.slice(0,40):null,
+     ...(comboClean(e.description,COMBO_LIMITS.description)?{description:comboClean(e.description,COMBO_LIMITS.description)}:{}),
+     ...(v?{validation:{ok:v.ok===true,...(typeof v.reason==='string'?{reason:v.reason.slice(0,400)}:{}),...(v.engine&&typeof v.engine==='object'?{engine:v.engine}:{}),
+       ...(typeof v.ruleset==='string'?{ruleset:v.ruleset}:{}),...(v.field?{field:v.field}:{}),...(typeof v.at==='string'?{at:v.at}:{}),...(typeof v.by==='string'?{by:v.by}:{}),...(typeof v.how==='string'?{how:v.how}:{})}}:{}),
+     ...(deleted?{deleted}:{})}
+ }catch{return null}
+}
+// Plik magazynu po kontroli: nagłówek i wpisy (złe wpisy pominięte). null, gdy to nie jest plik magazynu.
+function comboCheckFile(data){
+ if(!data||data.kind!=='combo-store'||data.version!==COMBO_STORE_VERSION||!Array.isArray(data.entries))return null
+ const entries=[],seen=new Set()
+ for(const raw of data.entries.slice(0,COMBO_LIMITS.entries)){
+   const e=comboCheckEntry(raw)
+   if(e&&!seen.has(e.id)){seen.add(e.id);entries.push(e)}
+ }
+ return {...data,entries}
+}
+// Pusty plik magazynu dla talii i źródła.
+function comboFile(deck,source){
+ return {app:'TCG Explorer',kind:'combo-store',version:COMBO_STORE_VERSION,deck,source,updated:null,entries:[]}
+}
+// Linie biblioteki, które idą do magazynu jako źródło „app”: wprowadzone ręcznie, z tekstu i zaimportowane w aplikacji.
+// Linie solvera, warianty i drogi do celu da się odtworzyć, a linie pobrane z magazynu (source.sync) już w nim są.
+function comboSyncable(l){return !!(l?.source&&Array.isArray(l.picks)&&['manual','import','text'].includes(l.source.kind)&&!l.source.sync)}
+// Plan jednej synchronizacji talii. lines: linie biblioteki; entries: wpisy z magazynu ({...wpis, file: źródło});
+// deleted: id usunięte w aplikacji; rejected: id odrzucone wcześniej w tej sesji; shipped: klucze linii z pakietu talii wbudowanej.
+// fresh: wpisy do sprawdzenia w silniku i dodania; push: linie biblioteki do zapisania w magazynie (bez wpisu w żadnym źródle).
+function comboPlan({lines=[],entries=[],deleted=[],rejected=[],shipped=[]}={}){
+ const gone=new Set(deleted),skip=new Set(rejected),ship=new Set(shipped)
+ const local=new Set(lines.filter(l=>Array.isArray(l?.picks)&&Array.isArray(l.opening)).map(comboLineId))
+ const stored=new Set([...entries.map(e=>e.id),...gone])
+ const fresh=[],taken=new Set()
+ let dup=0
+ for(const e of entries){
+   if(!e.line||e.deleted||gone.has(e.id)||skip.has(e.id)||taken.has(e.id))continue
+   if(local.has(e.id)){dup++;continue}
+   taken.add(e.id);fresh.push(e)
+ }
+ const push=[],pushed=new Set()
+ for(const l of lines){
+   if(!comboSyncable(l)||ship.has(l.key))continue
+   const id=comboLineId(l)
+   if(stored.has(id)||pushed.has(id))continue
+   pushed.add(id);push.push(l)
+ }
+ return {fresh,push,dup}
+}
+// Pochodzenie linii pobranej z magazynu (pole source linii biblioteki). Linia z pliku app (inne urządzenie) zachowuje rodzaj
+// sprzed zapisu (ręczna, import, tekst); inne źródła to linie z MCP (np. ChatGPT). lax: oznaczenie talii nielegalnej.
+function comboTag(source,entry,lax){
+ const app=entry.file==='app'
+ const was=['manual','import','text'].includes(source?.was)?source.was:'import'
+ return {...source,...(app?{kind:was}:{}),sync:app?'app':'mcp',via:entry.source?.kind||entry.file,...(entry.source?.model?{model:entry.source.model}:{}),
+   id:entry.id,...(entry.description?{note:entry.description}:{}),...(lax?{lax}:{})}
+}
+
 // Dane linii wprowadzonej ręcznie, wspólne dla strony i testów. Bez silnika i bez DOM.
 // Pochodzenie linii: tags zawiera 'manual' (wprowadzona lub zaimportowana) albo 'variant' (wariant znaleziony wokół linii),
 // a source opisuje szczegóły: {kind:'manual'|'import'|'text'|'variant'|'goal', from: klucz linii źródłowej, why:'better'|'shorter'};
@@ -9780,12 +9939,17 @@ function c2Zoom(id,x,used,live,from){
 function lineOrigin(l){
  const s=l?.source
  if(!s)return ''
+ // Linia z magazynu combo (combo-store.js: comboTag): z MCP (np. ChatGPT) albo z innego urządzenia (plik app).
+ if(s.sync==='mcp')return mcpOrigin(s)+(s.model?' · '+s.model:'')
+ if(s.sync==='app')return lineOrigin({source:{...s,sync:null}})+' · z innego urządzenia'
  if(s.kind==='variant')return s.why==='shorter'?'krótsza droga do pola linii ręcznej':'wariant z lepszym polem'
  if(s.kind==='goal')return 'droga do wskazanego pola (cel)'
  return s.kind==='import'?'zaimportowana z pliku':s.kind==='text'?'zaimportowana z tekstu':'wprowadzona ręcznie'
 }
 // Krótka nazwa pochodzenia do listy combo.
+function mcpOrigin(s){return s.via==='chatgpt'?'z ChatGPT (MCP)':'z MCP ('+s.via+')'}
 function originShort(l){
+ if(l?.source?.sync==='mcp')return mcpOrigin(l.source)
  return ({manual:'ręczna',import:'import pliku',text:'import tekstu',variant:'wariant solvera',goal:'cel'})[l?.source?.kind]||'solver'
 }
 function isOwn(l){return !!(l?.source&&l.picks)}
@@ -10175,6 +10339,7 @@ async function ownSave(message){
    ownState=null;ownHand=[];ownFocus=null;ownGuide=null;ownFresh=l.key
    line=l;frame=0;picked=null
    if(!extra&&deck===owner)toast(deck.lines.length>before?'Linia odtworzona kontrolnie i zapisana w bibliotece talii.':'Ta linia już jest w bibliotece talii.')
+   comboSync(deck)
  }catch(e){if(deck===owner)ownIssue=e.message}
  ownBusy=false
  if(tab===OWN_TAB)draw()
@@ -10182,6 +10347,7 @@ async function ownSave(message){
 function ownExport(l){download('linia-'+String(l.key).replace(/[^\w.-]+/g,'_')+'.json',JSON.stringify(lineFile(deck.deck,l)))}
 function ownRemove(l){
  if(!confirm('Usunąć tę linię z biblioteki talii?'))return
+ comboForget(deck,l)
  deck.lines.splice(deck.lines.indexOf(l),1)
  if(line===l)line=deck.lines[0]
  saveDeck(deck);draw()
@@ -10228,6 +10394,7 @@ function ownHome(){
  button(bar,'Wyczyść rękę',()=>{ownHand=[];content()}).disabled=!ownHand.length||ownBusy
  el(box,'p',ownBusy?'Wczytywanie silnika i bazy kart…':'','muted ownstatus').setAttribute('role','status')
  if(ownIssue&&!ownImporting)el(box,'p',ownIssue,'err')
+ comboNote(box)
  ownImportBox()
  ownSaved()
 }
@@ -10243,6 +10410,8 @@ function ownSaved(){
    lineArt(card,l)
    el(card,'strong',l.title||names(l.opening))
    if(l.title)el(card,'p',names(l.opening))
+   if(l.source.note)el(card,'p','Opis • '+l.source.note,'muted')
+   if(l.source.lax)el(card,'p',l.source.lax+' · linia z magazynu combo dla talii oznaczonej jako nielegalna','err')
    if(l.remarks?.length){
      const notes=el(card,'details')
      el(notes,'summary','Notatki · '+l.remarks.length)
@@ -10308,6 +10477,7 @@ async function ownImport(text){
      decks();ownJson=''
    }
    ownReport={added,skipped,kinds}
+   if(added)comboSync(deck)
  }catch(e){if(deck===owner)ownIssue=e.message}
  ownBusy=false
  if(tab===OWN_TAB)draw()
@@ -10627,6 +10797,93 @@ function declareBox(parent,opcodes,onPick){
    }else if(e.key==='Escape'&&rows.length){e.preventDefault();show([],'')}
  }
  return input
+}
+
+// Synchronizacja combo z magazynem w folderze danych (desktop-combos.js) — tylko w aplikacji z kolejką (window.tcgToken),
+// także na telefonie przez --lan. Z magazynu: linie dla klucza bieżącej talii (combo-store.js: comboDeckKey), sprawdzone
+// w silniku na tej talii w jej trybie (TCG / Genesys, lenient) i dodane do biblioteki z pochodzeniem z magazynu.
+// Do magazynu: linie ręczne, z tekstu i zaimportowane w aplikacji (źródło app). Usunięcie linii oznacza wpis jako usunięty.
+const COMBO_POLL=60000
+const comboState={busy:new Set(),rejected:new Map(),last:null,error:null,added:0}
+// Talia, której linie biorą udział w synchronizacji: pozycja biblioteki z listą kart (bez przykładowej talii tylko do odczytu).
+const comboOwn=d=>!!(window.tcgToken&&d&&d!==base&&library.get(d.id)===d&&Array.isArray(d.deck?.main)&&d.deck.main.length)
+// Klucze linii z pakietu talii wbudowanej (te same w każdej instalacji, więc nie idą do magazynu).
+async function comboShipped(d){
+ const id=d.preset||d.copyOf
+ if(!id||!presetIndex().some(p=>p.id===id))return []
+ try{return ((await presetData())[id]?.lines?.own||[]).map(l=>l.key)}catch{return []}
+}
+// Linie z magazynu sprawdza osobny worker silnika na tej talii (import listy jak w „Własnym combo”).
+function comboCheck(d,entries){
+ return new Promise((resolve,reject)=>{
+   const url=engineUrl(),w=new Worker(url),rules=edEngine(d)
+   const done=(fn,value)=>{clearTimeout(timer);w.terminate();URL.revokeObjectURL(url);fn(value)}
+   const timer=setTimeout(()=>done(reject,Error('Przekroczony czas sprawdzania linii')),300000)
+   const text=JSON.stringify({app:'TCG Explorer',kind:'lines',version:2,deck:{title:d.title,main:d.deck.main,extra:d.deck.extra},lines:entries.map(e=>e.line)})
+   w.onerror=e=>done(reject,Error('Błąd silnika. '+(e.message||'')))
+   w.onmessage=({data:m})=>{
+     if(m.type==='loaded')return w.postMessage({type:'init',payload:$('payload').textContent})
+     if(m.type==='ready')return w.postMessage({type:'parse',ydk:ydk(d.deck),...rules})
+     if(m.type==='parsed')return w.postMessage({type:'manualList',text})
+     if(m.type==='error')return done(reject,Error(m.message))
+     if(m.type==='manualList')done(resolve,m.results)
+   }
+ })
+}
+const comboLine=(d,l)=>listFile(d.deck,d.title,[l]).lines[0]
+const comboDeck=d=>({title:d.title,deck:{main:d.deck.main,extra:d.deck.extra},...(d.rules?{rules:d.rules}:{}),...(d.illegal?{illegal:true}:{}),...(d.preset?{preset:d.preset}:d.copyOf?{copyOf:d.copyOf}:{})})
+// Jedna synchronizacja talii. quiet: bez komunikatu, gdy nic nie przybyło.
+async function comboSync(d=deck,{quiet=true}={}){
+ if(!comboOwn(d)||comboState.busy.has(d.id))return
+ comboState.busy.add(d.id)
+ try{
+   const key=comboDeckKey({main:d.deck.main,extra:d.deck.extra,rules:d.rules})
+   const r=await desktopAPI('combos-list',{key})
+   const rejected=comboState.rejected.get(key)||new Set()
+   const plan=comboPlan({lines:d.lines,entries:r.entries,deleted:r.deleted,rejected:[...rejected],shipped:await comboShipped(d)})
+   let added=0,refused=0
+   if(plan.fresh.length){
+     const results=await comboCheck(d,plan.fresh)
+     const lax=d.illegal?edMarkText(d):'',signature=l=>l.opening.join()+'|'+l.picks.join()
+     const seen=new Set(d.lines.filter(l=>l.picks).map(signature))
+     results.forEach((x,i)=>{
+       const e=plan.fresh[i]
+       if(!x?.ok){rejected.add(e.id);refused++;return}
+       if(seen.has(signature(x.line)))return
+       seen.add(signature(x.line))
+       x.line.source=comboTag(x.line.source,e,lax)
+       for(const [id,c] of Object.entries(x.cards||{}))d.cards[id]??=c
+       d.lines.push(x.line);added++
+     })
+     comboState.rejected.set(key,rejected)
+     if(added)saveDeck(d)
+   }
+   for(const l of plan.push)await desktopAPI('combos-save',{deck:comboDeck(d),line:comboLine(d,l)})
+   comboState.last=Date.now();comboState.error=null;comboState.added+=added
+   if(added||refused)toast('Synchronizacja combo • dodano '+added+(refused?' · odrzucono '+refused+' (nie przechodzą sprawdzenia w silniku na tej talii)':''))
+   else if(!quiet)toast('Synchronizacja combo • brak nowych linii')
+   if((added||plan.push.length)&&d===deck)draw()
+   // Plik w skrzynce jeszcze czeka na sprawdzenie: kolejna próba za chwilę.
+   if(r.inbox)setTimeout(()=>comboSync(d),8000)
+ }catch(e){comboState.error=e.message;if(!quiet)toast('Synchronizacja combo nie powiodła się • '+e.message)}
+ finally{comboState.busy.delete(d.id)}
+}
+// Usunięcie linii z biblioteki: wpis w magazynie dostaje oznaczenie usunięcia (linia nie wróci z żadnego źródła).
+function comboForget(d,l){
+ if(!window.tcgToken||!d?.deck||!(comboSyncable(l)||l.source?.sync))return
+ desktopAPI('combos-delete',{deck:comboDeck(d),id:comboLineId(l)}).catch(e=>toast('Nie udało się oznaczyć linii jako usuniętej w magazynie combo • '+e.message))
+}
+// Informacja w „Własnym combo”: stan synchronizacji albo wyjaśnienie, że w samym pliku studio.html jej nie ma.
+function comboNote(parent){
+ if(!window.tcgToken){el(parent,'p','Synchronizacja combo z ChatGPT (MCP) i między urządzeniami działa w aplikacji z kolejką (Start.cmd / Start.sh).','muted');return}
+ const mcp=deck.lines.filter(l=>l.source?.sync==='mcp').length
+ const row=el(parent,'div',null,'flex')
+ el(row,'span','Synchronizacja combo • '+(deck===base?'przykładowa talia nie jest synchronizowana':comboState.error?'błąd: '+comboState.error:comboState.last?'ostatnio '+new Date(comboState.last).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'}):'czeka')+(mcp?' · z MCP: '+mcp:''),'muted')
+ if(deck!==base)button(row,'Synchronizuj teraz',()=>comboSync(deck,{quiet:false}).then(()=>{if(tab===OWN_TAB)draw()}),'plain')
+}
+if(window.tcgToken){
+ setInterval(()=>{if(document.visibilityState==='visible')comboSync()},COMBO_POLL)
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')comboSync()})
 }
 
 
@@ -14376,6 +14633,7 @@ function decks(){
  const labels=deckLabels([...library.values()])
  for(const d of library.values())el($('decks'),'option',labels.get(d.id)).value=d.id
  $('decks').value=deck.id
+ comboSync(deck)
 }
 try{
  const req=indexedDB.open('tcg-explorer06',1)
@@ -14428,8 +14686,8 @@ function showList(){
  const q=$('query').value.trim().toLowerCase()
  const source=tab==='Quiz Toon'?deck.lines.filter(l=>l.probes):deck.lines
  // Solver i własne combo z tym samym polem z tych samych kart: jedna pozycja (własne combo ze znaczkiem „także solver”).
- const look=k=>deck.cards[k],merged=filter==='Solver'||filter==='Własne'?{lines:source,twins:new Set()}:mergeOwn(source,look)
- const rows=merged.lines.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Ręce 3–5'&&l.opening.length>=3||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&isOwn(l)||filter==='Solver'&&!isOwn(l)||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
+ const look=k=>deck.cards[k],merged=filter==='Solver'||filter==='Własne'||filter==='Z MCP'?{lines:source,twins:new Set()}:mergeOwn(source,look)
+ const rows=merged.lines.filter(l=>(filter==='Wszystkie'||filter==='Solo'&&l.opening.length===1||filter==='Pary'&&l.opening.length===2||filter==='Ręce 3–5'&&l.opening.length>=3||filter==='Synergia'&&l.comparison?.kind==='candidate'||filter==='Nowe'&&l.tags.includes('fresh')||filter==='Suma'&&l.comparison?.kind==='combined'||filter==='Własne'&&isOwn(l)||filter==='Z MCP'&&l.source?.sync==='mcp'||filter==='Solver'&&!isOwn(l)||filter==='★'&&fav(l))&&endMatches(l)&&(!q||String(l.key).toLowerCase()===q||keywords(l).includes(q)))
  if(sort===2)rows.sort((a,b)=>(b.next?.options??-1)-(a.next?.options??-1))
  if(sort===1)rows.sort((a,b)=>a.frames.length-b.frames.length)
  $('count').textContent='LINIE  ·  '+rows.length+' / '+source.length
@@ -14449,6 +14707,7 @@ function showList(){
   const burn=burnLabel(l)
   if(burn)el(b,'small',burn,'ok ownbadge')
   if(l.source)el(b,'small','Własne · '+(l.source.kind==='variant'?'wariant linii ręcznej':l.source.kind==='goal'?'droga do celu':originShort(l))+(merged.twins.has(l)?' · także solver':''),'ok ownbadge')
+  if(l.source?.lax)el(b,'small',l.source.lax,'err ownbadge').title='Linia z magazynu combo dla talii oznaczonej jako nielegalna'
   // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
   const fx=lineFacts(l,look)
   el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
@@ -14985,8 +15244,8 @@ function draw(){
  const extraOpen=ownOpenings(deck).length
  $('deckinfo').textContent=deck.deck.main.length+' Main   ·   '+deck.deck.extra.length+' Extra   ·   '+(deck.coverage.length+extraOpen)+' otwarć'+(extraOpen?' (w tym '+extraOpen+' z własnych combo)':'')+(edMarkText(deck)?'   ·   '+edMarkText(deck):'')
  $('filters').replaceChildren()
- for(const type of ['Wszystkie','Solo','Pary',...(deck.lines.some(l=>l.opening.length>=3)?['Ręce 3–5']:[]),...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(isOwn)?['Solver','Własne']:[]),'★']){
-  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Własne combo: linie wprowadzone ręcznie, zaimportowane, warianty i drogi do celu',Solver:'Tylko linie znalezione przez solver',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo','Ręce 3–5':'Linie dla całej ręki 3–6 kart (szukanie dla ręki, najlepsze trójki, linie ręczne)' })[type]||type
+ for(const type of ['Wszystkie','Solo','Pary',...(deck.lines.some(l=>l.opening.length>=3)?['Ręce 3–5']:[]),...(tab!=='Quiz Toon'&&deck.references&&deck.scope!=='solo'?['Synergia','Suma']:[]),...(tab!=='Quiz Toon'&&deck===base?['Nowe']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(isOwn)?['Solver','Własne']:[]),...(tab!=='Quiz Toon'&&deck.lines.some(l=>l.source?.sync==='mcp')?['Z MCP']:[]),'★']){
+  button($('filters'),type,()=>{filter=type;draw()},filter===type?'on':'').title=({ '★':'Ulubione',Nowe:'Linie dodane w wersji 0.8','Własne':'Własne combo: linie wprowadzone ręcznie, zaimportowane, warianty i drogi do celu','Z MCP':'Linie z magazynu combo dodane przez MCP (np. ChatGPT), sprawdzone w silniku na tej talii',Solver:'Tylko linie znalezione przez solver',Synergia:'Pole wykracza poza sumę znalezionych pól solo',Suma:'Pole mieści się w sumie dwóch pól solo','Ręce 3–5':'Linie dla całej ręki 3–6 kart (szukanie dla ręki, najlepsze trójki, linie ręczne)' })[type]||type
  }
  if(endFilter)button($('filters'),'Pole • '+(endFilter.label.length>34?endFilter.label.slice(0,33)+'…':endFilter.label)+'  ✕',endClear,'on endchip').title='Linie do wybranego endboardu'+(endFilter.opening?' z tego otwarcia':'')+'. Kliknij, aby wyłączyć filtr.'
  showList()

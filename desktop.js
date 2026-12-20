@@ -1,5 +1,5 @@
 import http from 'node:http'
-import {randomBytes} from 'node:crypto'
+import {randomBytes,createHash} from 'node:crypto'
 import {existsSync,mkdirSync,readFileSync,createReadStream} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {dirname,join} from 'node:path'
@@ -13,6 +13,9 @@ const {reporter}=await import('./desktop-progress.js')
 const {card,ids}=await import('./cards.js')
 const {TranslateService}=await import('./desktop-translate.js')
 const {LanAccess,pairPage,pairedPage,SESSIONS_FILE}=await import('./desktop-lan.js')
+const {ComboStore}=await import('./desktop-combos.js')
+const {listFile}=await import('./manual-data.js')
+const {format:cardList}=await import('./cards.js')
 const token=randomBytes(32).toString('hex')
 const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')
 const port=Number(process.env.TCG_PORT||43651)
@@ -37,6 +40,13 @@ const images=new ImageStore(join(data,'images'),{known:id=>!!card(id),alias:id=>
  all:()=>testLimit?ids().sort((a,b)=>a-b).slice(0,testLimit):ids(),...(testBase?{base:testBase}:{})})
 // Tłumaczenie talii przez lokalną Ollamę: w tle tego procesu, jedna karta naraz; ustawienia w translate.json w folderze danych.
 const translations=new TranslateService({dir:data,card})
+// Magazyn combo (combos/ i combos-inbox/ w folderze danych): wspólny dla strony, telefonu (--lan) i MCP z ygo-ai.
+// Opis silnika w wyniku walidacji: skrót pakietu silnika strony, commit repozytorium (gdy jest) i lista kart.
+let engineInfo=null
+const comboEngine=()=>engineInfo??={build:(()=>{try{return createHash('sha256').update(readFileSync('studio.bundle.mjs')).digest('hex').slice(0,16)}catch{return null}})(),
+ commit:(()=>{try{const head=readFileSync('.git/HEAD','utf8').trim(),ref=/^ref: (.+)$/.exec(head)?.[1];return (ref?readFileSync(join('.git',ref),'utf8'):head).trim().slice(0,12)||null}catch{return null}})(),list:cardList}
+const combos=new ComboStore({dir:data,engine:comboEngine,toLine:(deck,line)=>listFile(deck,'',[line]).lines[0],log:text=>console.log(text)})
+let comboTimer
 function openApp(){
  if(noWindow)return
  let cmd,args=['--app='+origin]
@@ -126,6 +136,12 @@ const server=http.createServer(async(req,res)=>{
      case 'translate-status':return send(200,{status:translations.status()})
      case 'translate-cancel':translations.cancel();return send(200,{status:translations.status()})
      case 'translate-get':return send(200,translations.get({codes:input.codes,lang:input.lang}))
+     // Combo: lista dla klucza talii (najpierw skrzynka, najwyżej 20 s), zapis linii z aplikacji, oznaczenie usunięcia.
+     case 'combos-list':
+       if(combos.pending())await Promise.race([combos.inbox(),new Promise(r=>setTimeout(r,20000).unref())])
+       return send(200,{...combos.list(input.key),inbox:combos.pending()})
+     case 'combos-save':return send(200,combos.save({deck:input.deck,line:input.line,description:input.description}))
+     case 'combos-delete':return send(200,combos.remove({deck:input.deck,id:input.id}))
      case 'lan':return send(200,lan.info())
      case 'lan-renew':
        if(lan.enabled){lan.renew();lanLog()}
@@ -141,6 +157,7 @@ function shutdown(){
  if(!queue)return
  images.cancel()
  translations.cancel()
+ clearInterval(comboTimer)
  report?.stop()
  queue.close();queue=null
  server.close()
@@ -159,6 +176,11 @@ server.listen(port,lan.enabled?'0.0.0.0':'127.0.0.1',()=>{
  queue=new Queue(join(data,'jobs-v1.sqlite'))
  console.log('Duel Atelier 1.6.0 • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
  if(lan.enabled)lanLog()
+ // Skrzynka combo: przy starcie i co 20 s (pliki z tcgCombos export w ygo-ai).
+ mkdirSync(join(data,'combos-inbox'),{recursive:true,mode:0o700})
+ combos.inbox()
+ comboTimer=setInterval(()=>combos.inbox(),20000)
+ comboTimer.unref()
  // Gdy log idzie do pliku, linia postępu pojawia się co TCG_PROGRESS_SECONDS (domyślnie 30).
  report=reporter(queue,process.stdout,{every:Math.max(1,Number(process.env.TCG_PROGRESS_SECONDS)||30)*1000})
  openApp()

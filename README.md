@@ -184,6 +184,16 @@ Ograniczenia:
 - Ranking w zakładce „Nauka” powstaje w kolejce. Zadanie „Ranking linii” dołącza automatycznie do 12 linii ręcznych wybranej talii; do istniejącego rankingu linia nie jest dopisywana. Dla rąk 3–5 kart ranking liczy szansę na całą rękę, a filtry „Solo” i „Pary” ich nie obejmują. Porównanie z polami solo dotyczy tylko par.
 - „Szukaj wariantów” działa w przeglądarce (także w aplikacji z kolejką), nie jako zadanie kolejki. Ocena pola to szacunek z tekstu kart, a mały budżet sprawdza tylko decyzje najbliżej końca linii.
 
+### Synchronizacja combo z MCP i między urządzeniami
+
+W aplikacji z kolejką (także na telefonie przez `--lan`) linie combo są wspólne z magazynem w folderze danych. W samym `studio.html` synchronizacji nie ma.
+
+- **Z magazynu do aplikacji.** Przy otwarciu talii, co minutę i po powrocie do karty przeglądarki strona pobiera linie dla klucza bieżącej talii. Każdą nową linię sprawdza w silniku na tej talii (TCG lub Genesys) i dodaje do biblioteki. Linia z MCP ma pochodzenie „z ChatGPT (MCP)”, znaczek na liście i filtr „Z MCP”. Linie, które nie przechodzą sprawdzenia, nie trafiają do biblioteki (komunikat z liczbą odrzuconych). Duplikaty są pomijane.
+- **Z aplikacji do magazynu.** Linie wprowadzone ręcznie, z tekstu i zaimportowane trafiają do magazynu ze źródłem `app`. Linii solvera, wariantów i dróg do celu aplikacja nie wysyła. Usunięcie linii oznacza wpis jako usunięty, więc linia nie wraca przy kolejnej synchronizacji. Na innych urządzeniach linia zostaje.
+- **Skrzynka.** Pliki listy combo (format eksportu „Własnego combo”) wrzucone do `combos-inbox/` są sprawdzane w silniku przy starcie i co 20 s. Przyjęte linie trafiają do magazynu. Plik z odrzuconymi liniami trafia do `combos-inbox/failed/`, a powody zapisują się w pliku `.log` obok niego i w logu procesu.
+
+Format magazynu: `combos/<klucz talii>/<źródło>.json`, czyli jeden plik JSON na talię i źródło (`app`, `chatgpt`, …). Klucz talii, na przykład `tcg-ee28e0ac3b68144a`, to FNV-1a 64 z posortowanych kodów Main i Extra Decku, formatu, daty listy i limitu punktów Genesys. Liczy go funkcja `comboDeckKey` z `combo-store.js`, modułu bez zależności, wspólnego dla aplikacji i MCP. Linie z kartami spoza puli formatu trafiają do biblioteki tylko w talii oznaczonej jako nielegalna, z tym oznaczeniem przy linii.
+
 ### Przykład: talia Memento i comba z poradnika
 
 `memento.ydk` to talia Memento użytkownika (Lucky, https://cardcluster.com/deck/5N1yLj), bez zmian: 40 Main, 15 Extra, przechodzi zwykłą kontrolę importu (pula TCG, limity, lista 2026.10 TCG).

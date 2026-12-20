@@ -7,12 +7,17 @@
 export function lineOrigin(l){
  const s=l?.source
  if(!s)return ''
+ // Linia z magazynu combo (combo-store.js: comboTag): z MCP (np. ChatGPT) albo z innego urządzenia (plik app).
+ if(s.sync==='mcp')return mcpOrigin(s)+(s.model?' · '+s.model:'')
+ if(s.sync==='app')return lineOrigin({source:{...s,sync:null}})+' · z innego urządzenia'
  if(s.kind==='variant')return s.why==='shorter'?'krótsza droga do pola linii ręcznej':'wariant z lepszym polem'
  if(s.kind==='goal')return 'droga do wskazanego pola (cel)'
  return s.kind==='import'?'zaimportowana z pliku':s.kind==='text'?'zaimportowana z tekstu':'wprowadzona ręcznie'
 }
 // Krótka nazwa pochodzenia do listy combo.
+function mcpOrigin(s){return s.via==='chatgpt'?'z ChatGPT (MCP)':'z MCP ('+s.via+')'}
 export function originShort(l){
+ if(l?.source?.sync==='mcp')return mcpOrigin(l.source)
  return ({manual:'ręczna',import:'import pliku',text:'import tekstu',variant:'wariant solvera',goal:'cel'})[l?.source?.kind]||'solver'
 }
 export function isOwn(l){return !!(l?.source&&l.picks)}
