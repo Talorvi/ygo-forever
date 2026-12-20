@@ -1,6 +1,10 @@
-TCG Explorer 1.5.0
+Duel Atelier 1.6.0 (dawniej TCG Explorer)
 
-Wersja bez instalacji • po rozpakowaniu otwórz studio.html w Chrome lub Edge.
+Rozpakuj cały ZIP. Uruchom Start.cmd na Windows lub ./Start.sh na Linuksie.
+Użyj tego samego profilu przeglądarki i portu co w poprzedniej wersji.
+Katalog danych TCG-Explorer pozostaje bez zmian.
+W „Obrazki kart” → „Cały katalog z grafikami” wskaż własny folder kart.
+Możesz też otworzyć studio.html w Chrome lub Edge bez kolejki i pobierania.
 Pakiety przenośne mają już Node.js. Jeśli używasz kodu źródłowego,
 przed uruchomieniem kolejki zainstaluj Node.js 24 z https://nodejs.org/.
 
@@ -10,7 +14,7 @@ W „Treningu z AI” przeciągnij kartę z ręki na planszę. W Battle Phase
 przeciągnij potwora na cel albo licznik LP rywala. Esc anuluje gest.
 Spacja pasuje w opcjonalnym oknie łańcucha.
 
-W wersji 1.5.0 kluczowe karty pojawiają się nad areną. Pokaz znika sam
+W „Treningu z AI” kluczowe karty pojawiają się nad areną. Pokaz znika sam
 po około 1,6 s przy normalnej prędkości. Kliknięcie lub Esc skraca pokaz.
 „Podgląd na arenie” w panelu karty pozostaje otwarty do zamknięcia.
 W „Obrazki kart” wybierz pobieranie ilustracji bez ramek.

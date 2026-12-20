@@ -754,7 +754,7 @@ $('art').onclick=artDialog
 $('duelArt').onclick=()=>trainArt()
 $('leaveTable').onclick=()=>trainExit(true)
 $('about').onclick=()=>{
- modal('TCG Explorer • 1.5.0')
+ modal('Duel Atelier • 1.6.0')
  el(c,'p','Obliczenia są lokalne. Jedyny wyjątek to pobieranie obrazków kart z YGOPRODeck w aplikacji z kolejką, uruchamiane wyłącznie przyciskiem „Pobierz obrazki talii” lub „Pobierz obrazek tej karty”. Pliki trafiają do folderu danych na tym komputerze. Aplikacja nie zawiera ilustracji kart.')
  el(c,'p','Kolorowanie tekstu kart (PSCT) to nieoficjalna, heurystyczna pomoc w czytaniu, nie orzeczenie rulingowe.')
  el(c,'p','Lokalny analizator talii TCG. Dane Project Ignis 2026.10 oraz korekty kart z listy Nathana Oh. Gra jako pierwszy, ręka minimalna, stałe ziarno, przeciwnik pasuje. Nie wszystkie decyzje są obsługiwane. Brak wyniku przy limicie nie wyklucza combo.')

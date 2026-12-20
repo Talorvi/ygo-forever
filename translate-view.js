@@ -4,7 +4,7 @@ export const TR_OFFICIAL=['fr','de','it','pt']
 export const TR_LANGS=[['pl','polski'],['de','niemiecki'],['fr','francuski'],['it','włoski'],['pt','portugalski'],['es','hiszpański'],
  ['uk','ukraiński'],['cs','czeski'],['sk','słowacki'],['ru','rosyjski'],['nl','niderlandzki'],['sv','szwedzki'],['tr','turecki'],
  ['hu','węgierski'],['ro','rumuński'],['lt','litewski'],['ja','japoński'],['ko','koreański'],['zh','chiński']]
-export const TR_STANDALONE='Tłumaczenie talii działa w aplikacji z kolejką (TCG Explorer uruchomiony przez Start.cmd, Start.sh albo npm run desktop), '+
+export const TR_STANDALONE='Tłumaczenie talii działa w aplikacji z kolejką (Duel Atelier uruchomiony przez Start.cmd, Start.sh albo npm run desktop), '+
  'bo korzysta z lokalnej Ollamy przez proces Node. Ten samodzielny plik studio.html nie ma do niej dostępu.'
 const clean=s=>String(s??'').trim()
 // Kod albo nazwa języka z pola „inny”: krótki tekst bez znaków sterujących.

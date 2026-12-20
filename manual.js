@@ -261,7 +261,7 @@ export function manualLine(deck,hand,picks,source={kind:'manual'},extra,end=null
 export function manualImport(deck,text,mode){
  ownDeck(deck,mode)
  let data
- try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON linii z TCG Explorera.')}
+ try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON linii z Duel Atelier.')}
  if(Array.isArray(data?.lines))data=data.lines[0]
  if(!data||!Array.isArray(data.opening)||!Array.isArray(data.picks))throw Error('Plik nie zawiera ręki startowej (opening) i decyzji (picks).')
  if(!data.opening.every(Number.isInteger))throw Error('Nieprawidłowa ręka startowa.')
@@ -494,7 +494,7 @@ function importEntry(deck,e,fileDeck,mode){
 export function manualImportList(deck,text,mode){
  ownDeck(deck,mode)
  let data
- try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON z TCG Explorera. Listę spisaną tekstem wklej w polu „Lista tekstowa od gracza”.')}
+ try{data=typeof text==='string'?JSON.parse(text):text}catch{throw Error('To nie jest plik JSON z Duel Atelier. Listę spisaną tekstem wklej w polu „Lista tekstowa od gracza”.')}
  if(!data||typeof data!=='object')throw Error('Plik nie zawiera linii.')
  if(Number(data.version)>LIST_VERSION)throw Error('Plik ma wersję formatu '+data.version+', a ta aplikacja czyta wersje do '+LIST_VERSION+'.')
  if(data.kind==='lines'&&(data.version!==LIST_VERSION||!Array.isArray(data.lines)))throw Error('Nieprawidłowy format listy combo.')

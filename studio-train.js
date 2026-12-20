@@ -344,7 +344,7 @@ function trainCombos(parent,player,hand=null){
 function trainHome(){
  trainRecognise()
  const s=trainSetup,box=el(v,'section',null,'box inspect trainlock trainform')
- el(box,'span','TCG EXPLORER   /   TRENING','tag')
+ el(box,'span','DUEL ATELIER   /   TRENING','tag')
  el(box,'h2','Pojedynek z AI')
  el(box,'p','Wybierz swoją talię i przeciwnika. Każdą wbudowaną talią możesz grać po obu stronach stołu.')
  const sides=el(box,'div',null,'duelsides')

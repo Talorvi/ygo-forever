@@ -14,7 +14,7 @@ const here=dirname(fileURLToPath(import.meta.url))
 export const PROMPT_VERSION=3
 export const DEFAULT_PORT=11434
 export const officialSource={name:'YGOPRODeck',base:'https://db.ygoprodeck.com',rules:'https://ygoprodeck.com/api-guide/',
- agent:'TCG-Explorer/1.5.0 (+https://github.com/Talorvi/ygo-forever)',languages:['fr','de','it','pt']}
+ agent:'Duel-Atelier/1.6.0 (+https://github.com/Talorvi/ygo-forever)',languages:['fr','de','it','pt']}
 // Zegar wstrzykiwany w testach: now() w ms, sleep(ms, signal), timeout(ms) → AbortSignal.
 export const realClock={now:()=>Date.now(),sleep:(ms,signal)=>wait(ms,null,{signal}),timeout:ms=>AbortSignal.timeout(ms)}
 

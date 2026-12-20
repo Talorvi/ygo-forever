@@ -7424,7 +7424,7 @@ function manualImport(deck, text, mode) {
   try {
     data = typeof text === "string" ? JSON.parse(text) : text;
   } catch {
-    throw Error("To nie jest plik JSON linii z TCG Explorera.");
+    throw Error("To nie jest plik JSON linii z Duel Atelier.");
   }
   if (Array.isArray(data?.lines)) data = data.lines[0];
   if (!data || !Array.isArray(data.opening) || !Array.isArray(data.picks)) throw Error("Plik nie zawiera r\u0119ki startowej (opening) i decyzji (picks).");
@@ -7684,7 +7684,7 @@ function manualImportList(deck, text, mode) {
   try {
     data = typeof text === "string" ? JSON.parse(text) : text;
   } catch {
-    throw Error("To nie jest plik JSON z TCG Explorera. List\u0119 spisan\u0105 tekstem wklej w polu \u201ELista tekstowa od gracza\u201D.");
+    throw Error("To nie jest plik JSON z Duel Atelier. List\u0119 spisan\u0105 tekstem wklej w polu \u201ELista tekstowa od gracza\u201D.");
   }
   if (!data || typeof data !== "object") throw Error("Plik nie zawiera linii.");
   if (Number(data.version) > LIST_VERSION) throw Error("Plik ma wersj\u0119 formatu " + data.version + ", a ta aplikacja czyta wersje do " + LIST_VERSION + ".");

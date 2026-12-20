@@ -157,7 +157,7 @@ server.on('error',async e=>{
 server.listen(port,lan.enabled?'0.0.0.0':'127.0.0.1',()=>{
  mkdirSync(data,{recursive:true,mode:0o700})
  queue=new Queue(join(data,'jobs-v1.sqlite'))
- console.log('TCG Explorer • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
+ console.log('Duel Atelier 1.6.0 • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
  if(lan.enabled)lanLog()
  // Gdy log idzie do pliku, linia postępu pojawia się co TCG_PROGRESS_SECONDS (domyślnie 30).
  report=reporter(queue,process.stdout,{every:Math.max(1,Number(process.env.TCG_PROGRESS_SECONDS)||30)*1000})

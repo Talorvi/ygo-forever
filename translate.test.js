@@ -263,7 +263,7 @@ test('tekst oficjalny (de) z YGOPRODeck: jedno zapytanie na talię, odstęp mię
     const cards=[{code:11,name:'Pot',text:'Draw 1 card.\n\n* The above text is unofficial and describes the card\'s functionality in the OCG.'},{code:12,name:'Dragon',text:'[ Pendulum Effect ]\nYou can destroy this card, and if you do, draw 1 card.\n----------------------------------------\n[ Monster Effect ]\nDraw 2 cards.'}]
     const [a,b]=await t.translateCards(cards,{lang:'de'})
     const q=ygo.calls.find(c=>c.url.startsWith('/api/v7'))
-    assert.match(q.headers['user-agent'],/^TCG-Explorer\//)
+    assert.match(q.headers['user-agent'],/^Duel-Atelier\//)
     assert.equal(ygo.calls.filter(c=>c.url.startsWith('/api/v7')).length,1)
     assert.equal(a.official,true)
     assert.equal(a.text,'Ziehe 1 Karte.')

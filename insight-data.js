@@ -228,7 +228,7 @@ export function insightChokeTable(data,report){
 // The 0.9 guide grown into a study plan. The order comes from the report.
 export function insightGuide(data,report,limit=20){
  const w=report.weights,lines=new Map(data.lines.map(l=>[l.key,l]))
- const text=['# '+data.title+' • poradnik nauki','','TCG Explorer 1.2 • TCG • pierwszy gracz • Main Phase 1'+(data.lines.some(isEndLine)?' (linie do końca tury: także End Phase)':'')+' • ręka minimalna','',
+ const text=['# '+data.title+' • poradnik nauki','','Duel Atelier • TCG • pierwszy gracz • Main Phase 1'+(data.lines.some(isEndLine)?' (linie do końca tury: także End Phase)':'')+' • ręka minimalna','',
    'Zakres zadania • '+insightConfig(report.config)+'.','',
    'Wynik linii to suma czterech składników: handtrapy (maks. '+w.traps+'), obrona pola i interakcje (maks. '+w.field+'), zasoby (maks. '+w.resources+') oraz długość (maks. '+w.length+'). '+
    'Ranking zaczyna się od linii rozwiniętych, czyli z co najmniej dwiema kartami na polu oraz aktywacją lub Special Summon. '+

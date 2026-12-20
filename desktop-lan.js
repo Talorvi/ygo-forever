@@ -128,10 +128,10 @@ const shell=(title,body)=>'<!doctype html><html lang="pl"><head><meta charset="u
  'h1{font-size:20px;margin:0 0 8px;color:#82e8cd}p{margin:0 0 14px;color:#a9b7c4}.err{color:#ff9b9b}label{display:block;font-size:14px;margin-bottom:6px}input{box-sizing:border-box;width:100%;padding:12px;font:20px ui-monospace,monospace;letter-spacing:3px;border:1px solid #33475a;border-radius:8px;background:#0e151d;color:#fff}'+
  'button,a.btn{display:block;box-sizing:border-box;width:100%;margin-top:12px;padding:12px;border:0;border-radius:8px;background:#82e8cd;color:#0e151d;font:600 16px system-ui,sans-serif;text-align:center;text-decoration:none}</style></head><body><main>'+body+'</main></body></html>'
 export function pairPage(error){
- return shell('TCG Explorer • parowanie','<h1>TCG Explorer</h1><p>To urządzenie nie jest sparowane z komputerem. Wpisz kod z panelu „Dostęp z telefonu” (zakładka Kolejka na komputerze) albo z konsoli aplikacji.</p>'+
+ return shell('Duel Atelier • parowanie','<h1>Duel Atelier</h1><p>To urządzenie nie jest sparowane z komputerem. Wpisz kod z panelu „Dostęp z telefonu” (zakładka Kolejka na komputerze) albo z konsoli aplikacji.</p>'+
    (error?'<p class="err" role="alert">'+esc(error)+'</p>':'')+
    '<form method="get" action="/"><label for="pair">Kod parowania</label><input id="pair" name="pair" required minlength="8" maxlength="8" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" inputmode="text"><button type="submit">Sparuj</button></form>')
 }
 export function pairedPage(){
- return shell('TCG Explorer • sparowano','<meta http-equiv="refresh" content="0;url=/"><h1>Sparowano</h1><p>Otwieram aplikację…</p><a class="btn" href="/">Przejdź do aplikacji</a>')
+ return shell('Duel Atelier • sparowano','<meta http-equiv="refresh" content="0;url=/"><h1>Sparowano</h1><p>Otwieram aplikację…</p><a class="btn" href="/">Przejdź do aplikacji</a>')
 }

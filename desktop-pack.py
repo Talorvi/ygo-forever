@@ -20,17 +20,17 @@ files.extend(str(f) for f in sorted(Path('data/i18n').glob('*')) if f.is_file())
 engine=Path('node_modules/ocgcore-wasm')
 files.extend([str(engine/'package.json'),str(engine/'LICENSE.md')])
 files.extend(str(f) for f in sorted((engine/'dist').glob('*.js')))
-version='1.5.0'
+version='1.6.0'
 for key,digest in hashes.items():
  archive=args.archives/f'node-{key}-x64-24.22.3.tgz'
  if hashlib.sha256(archive.read_bytes()).hexdigest()!=digest:raise ValueError('Check Node.js tarball')
  windows=key=='win'
  suffix='Windows' if windows else 'Linux'
- target=args.dest/f'TCG-Explorer-{version}-{suffix}-x64.zip'
+ target=args.dest/f'Duel-Atelier-{version}-{suffix}-x64.zip'
  runtime='node.exe' if windows else 'node'
  with tarfile.open(archive) as packed,zipfile.ZipFile(target,'w') as z:
   def put(name,data):
-   info=zipfile.ZipInfo(f'TCG-Explorer-{version}/'+name)
+   info=zipfile.ZipInfo(f'Duel-Atelier-{version}/'+name)
    info.create_system=3
    mode=0o755 if name in ['Start.sh','node','node.exe'] else 0o644
    info.external_attr=(stat.S_IFREG|mode)<<16

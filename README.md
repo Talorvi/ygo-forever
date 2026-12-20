@@ -1,12 +1,23 @@
-# TCG Explorer 1.5.0 • Desktop
+# Duel Atelier 1.6.0 • Desktop
 
-TCG Explorer wyszukuje i odtwarza linie combo dla jedno- i dwukartowych otwarć w Yu-Gi-Oh! TCG. Pozwala wczytać własną talię YDK, porównać warianty i przećwiczyć reakcje na handtrapy. Od wersji 1.2 układa też ranking linii i wskazuje, której nauczyć się najpierw.
+Duel Atelier (dawniej TCG Explorer) wyszukuje i odtwarza linie combo dla jedno- i dwukartowych otwarć w Yu-Gi-Oh! TCG. Pozwala wczytać własną talię YDK, porównać warianty i przećwiczyć reakcje na handtrapy. Od wersji 1.2 układa też ranking linii i wskazuje, której nauczyć się najpierw.
+
+[Pobierz Duel Atelier 1.6.0 na Windows lub Linux](https://github.com/Talorvi/ygo-forever/releases/tag/v1.6.0). Oba pakiety zawierają Node.js. Rozpakuj cały ZIP i uruchom `Start.cmd` lub `./Start.sh`.
+
+## Nowości w wersji 1.6.0
+
+- W „Obrazki kart” wybierz „Cały katalog z grafikami” i wskaż folder. Możesz korzystać z plików bez ich kopiowania, pobrać grafiki dla całej bazy albo wyeksportować obrazki do ZIP.
+- W edytorze wybierzesz datę listy TCG lub limit punktów Genesys. Trening z AI obsługuje planszę Genesys, wybór wielu kart i akcje z podglądu cmentarza, kart wykluczonych i Extra Decku.
+- W panelu karty włącz „Nowy wygląd karty (podgląd)”. Teksty kart możesz tłumaczyć lokalnie przez Ollama.
+- Opcjonalny tryb sieci lokalnej pozwala otworzyć aplikację na telefonie po sparowaniu kodem. Sesja trwa do 24 godzin.
+
+**Aktualizacja z TCG Explorer** — w poprzedniej wersji wybierz „Kolejka” → „Zakończ proces”. Katalog danych `TCG-Explorer` zostaje bez zmian. Aby zachować dostęp do danych przeglądarki, korzystaj z tego samego profilu, adresu i portu.
 
 ## Nowości w wersji 1.5.0
 
 W „Treningu z AI” kluczowe karty obu graczy pojawiają się nad areną. Przy normalnej prędkości pokaz znika sam po około 1,6 s. Możesz go skrócić kliknięciem lub klawiszem Esc. W panelu karty wybierz „Podgląd na arenie”, żeby obejrzeć ilustrację bez limitu czasu. W „Obrazki kart” możesz pobrać ilustracje bez ramek do użytku offline. Okna decyzji pokazują teraz osobno Twoje karty i karty rywala.
 
-[Pobierz TCG Explorer 1.5.0 na Windows lub Linux](https://github.com/Talorvi/ygo-forever/releases/tag/v1.5.0). Oba pakiety zawierają Node.js.
+[Archiwum wersji 1.5.0](https://github.com/Talorvi/ygo-forever/releases/tag/v1.5.0)
 
 ## Nowości w wersji 1.4.0
 
