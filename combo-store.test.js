@@ -1,10 +1,12 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,utimesSync} from 'node:fs'
 import {join} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {spawn} from 'node:child_process'
 import {tmpdir} from 'node:os'
-import {comboHash,comboDeckKey,comboDeckInfo,comboKeyOk,comboSourceOk,comboLineId,comboCheckLine,comboCheckFile,comboPlan,comboSyncable,comboTag,COMBO_LIMITS} from './combo-store.js'
-import {ComboStore,threadCheck} from './desktop-combos.js'
+import {comboHash,comboDeckKey,comboDeckInfo,comboKeyOk,comboSourceOk,comboLineId,comboCheckLine,comboCheckFile,comboPlan,comboSyncable,comboTag,comboFile,COMBO_LIMITS} from './combo-store.js'
+import {ComboStore,threadCheck,COMBO_LOCK} from './desktop-combos.js'
 import {listFile,lineOrigin,originShort} from './manual-data.js'
 import {parse} from './cards.js'
 import {manualLine} from './manual.js'
@@ -52,10 +54,10 @@ test('combo-store.js bez importów, DOM, zegara i node:* (strona, Node i MCP)',(
  assert.equal(/^\s*import\b|\brequire\(|node:|\b(document|window|localStorage|Date\.now|performance\.now|Math\.random)\b/m.test(src),false)
 })
 
-test('Zapis i odczyt magazynu: plik na talię i źródło, zapis atomowy, limity i kontrola wpisów',()=>{
+test('Zapis i odczyt magazynu: plik na talię i źródło, zapis atomowy, limity i kontrola wpisów',async()=>{
  const dir=home(),s=store(dir),key=comboDeckKey(mDeck)
  const line=comboCheckLine(good)
- const r=s.save({deck:{title:'Memento',preset:'memento',deck:mDeck},line,description:'  opis  linii '})
+ const r=await s.save({deck:{title:'Memento',preset:'memento',deck:mDeck},line,description:'  opis  linii '})
  assert.deepEqual(r,{key,id:comboLineId(good)})
  assert.deepEqual(readdirSync(join(dir,'combos',key)),['app.json'])
  const file=JSON.parse(readFileSync(join(dir,'combos',key,'app.json'),'utf8'))
@@ -67,11 +69,11 @@ test('Zapis i odczyt magazynu: plik na talię i źródło, zapis atomowy, limity
  const listed=s.list(key)
  assert.deepEqual([listed.entries.length,listed.entries[0].file,listed.deleted],[1,'app',[]])
  // Ten sam wpis drugi raz: zastąpiony, nie zdublowany.
- s.save({deck:{deck:mDeck},line})
+ await s.save({deck:{deck:mDeck},line})
  assert.equal(s.list(key).entries.length,1)
- assert.throws(()=>s.save({deck:{deck:mDeck},line:{...line,picks:[]}}),/picks/)
- assert.throws(()=>s.save({deck:{deck:mDeck},line:{...line,moves:Array(1000).fill('x'.repeat(200))}}),/zbyt duża/)
- assert.throws(()=>s.save({deck:{deck:{main:[1.5],extra:[]}},line}),/lista talii/)
+ await assert.rejects(s.save({deck:{deck:mDeck},line:{...line,picks:[]}}),/picks/)
+ await assert.rejects(s.save({deck:{deck:mDeck},line:{...line,moves:Array(1000).fill('x'.repeat(200))}}),/zbyt duża/)
+ await assert.rejects(s.save({deck:{deck:{main:[1.5],extra:[]}},line}),/lista talii/)
  // Zły wpis w pliku źródła (np. z MCP) jest pomijany, reszta pliku zostaje.
  const parsed=comboCheckFile({...file,entries:[...file.entries,{id:'x',line:{opening:'a'}},{line:{opening:[1],picks:[0]},source:{kind:'chatgpt',model:'gpt 5'}}]})
  assert.deepEqual(parsed.entries.map(x=>x.source),[{kind:'app'},{kind:'chatgpt'}])
@@ -84,7 +86,7 @@ test('Ścieżki: klucz talii, źródło i nazwy plików skrzynki bez wyjścia po
  for(const key of ['../x','tcg-../../etc','TCG-EE28E0AC3B68144A','tcg-ee28e0ac3b68144a/..','',null])assert.throws(()=>s.list(key),/klucz/,String(key))
  for(const src of ['..','../app','a/b','App','a'.repeat(41),'.hidden'])assert.equal(comboSourceOk(src),false,src)
  assert.throws(()=>s.path(comboDeckKey(mDeck),'../../x'),/źródła/)
- assert.throws(()=>s.remove({deck:{deck:mDeck},id:'../../x'}),/id/)
+ await assert.rejects(s.remove({deck:{deck:mDeck},id:'../../x'}),/id/)
  // Plik o złej nazwie w katalogu talii nie jest czytany jako źródło.
  const key=comboDeckKey(mDeck)
  mkdirSync(join(dir,'combos',key),{recursive:true})
@@ -156,7 +158,7 @@ test('Aplikacja: linia z magazynu dodana po walidacji, zła odrzucona, duplikat 
  assert.deepEqual([own.source.kind,comboSyncable(own),comboSyncable(solver)],['manual',true,false])
  plan=comboPlan({lines:[...lib,own,shipped],entries:r.entries,deleted:r.deleted,shipped:['pakiet']})
  assert.deepEqual(plan.push,[own])
- s.save({deck:{title:'Memento',deck:mDeck},line:toLine(deck,own)})
+ await s.save({deck:{title:'Memento',deck:mDeck},line:toLine(deck,own)})
  const app=s.list(key).entries.filter(e=>e.file==='app')
  assert.deepEqual(app.map(e=>[e.id,e.source.kind,e.line.origin]),[[comboLineId(own),'app','manual']])
  assert.equal(comboPlan({lines:[...lib,own],...s.list(key)}).push.length,0)
@@ -173,7 +175,7 @@ test('Usunięcie linii w aplikacji: oznaczenie w app.json, linia nie wraca z ża
  await s.inbox()
  const id=comboLineId(good)
  assert.deepEqual(comboPlan({lines:[],...s.list(key)}).fresh.map(e=>e.id),[id])
- const r=s.remove({deck:{deck:mDeck},id})
+ const r=await s.remove({deck:{deck:mDeck},id})
  assert.equal(r.deleted,'2026-12-20T12:00:03.000Z')
  assert.ok(existsSync(join(dir,'combos',key,'chatgpt.json')))
  const listed=s.list(key)
@@ -187,7 +189,7 @@ test('Usunięcie linii w aplikacji: oznaczenie w app.json, linia nie wraca z ża
  const mine={key:'m',opening:good.opening,picks:good.picks,source:{kind:'manual'},tags:['manual']}
  assert.equal(comboPlan({lines:[mine],...s.list(key)}).push.length,0)
  // Gracz zapisuje tę linię świadomie jeszcze raz: oznaczenie usunięcia znika.
- s.save({deck:{deck:mDeck},line:comboCheckLine(good)})
+ await s.save({deck:{deck:mDeck},line:comboCheckLine(good)})
  assert.deepEqual(s.list(key).deleted,[])
 })
 
@@ -209,4 +211,53 @@ test('Genesys: klucz z formatem, walidacja w trybie Genesys (5 stref potworów, 
  const [g]=await pageCheck(mDeck,[e],{lenient:true,ruleset:'genesys'})
  const [t]=await pageCheck(mDeck,[e])
  assert.deepEqual([g.ok,g.line.frames.at(-1).m.length,t.ok,t.line.frames.at(-1).m.length],[true,5,true,7])
+})
+
+// Ta sama blokada co MCP z ygo-ai (<źródło>.json.lock, open wx): zegar i przerwy wstrzyknięte, bez zegara ściennego.
+test('Blokada zapisu jak w MCP: zapis czeka na blokadę i nie gubi linii MCP, przeterminowana blokada przejęta, dwa procesy bez utraty wpisów',async()=>{
+ const dir=home(),key=comboDeckKey(mDeck),deckDir=join(dir,'combos',key),t0=Date.UTC(2026,11,20,12)
+ const deck=comboDeckInfo({title:'Memento',main:mDeck.main,extra:mDeck.extra})
+ const entry=l=>({id:comboLineId(l),line:comboCheckLine(l),source:{kind:'chatgpt'},at:'x',validation:{ok:true,by:'mcp'}})
+ const ids=f=>JSON.parse(readFileSync(join(deckDir,f),'utf8')).entries.map(e=>e.id)
+ const hold=(file,ms)=>{writeFileSync(file,'4242');utimesSync(file,ms/1000,ms/1000)}
+ mkdirSync(deckDir,{recursive:true})
+ // MCP trzyma świeżą blokadę chatgpt.json i w tym czasie zapisuje swoją linię; aplikacja czeka, potem dopisuje swoją do pliku MCP.
+ const lock=join(deckDir,'chatgpt.json.lock')
+ hold(lock,t0)
+ let waits=0
+ const s=store(dir,{clock:{now:()=>t0},sleep:async ms=>{
+   assert.equal(ms,COMBO_LOCK.pollMs)
+   if(++waits===3){writeFileSync(join(deckDir,'chatgpt.json'),JSON.stringify({...comboFile(deck,'chatgpt'),entries:[entry(memento.lines[0])]}));rmSync(lock)}
+ }})
+ await s.update(deck,'chatgpt',f=>f.entries.push(entry(memento.lines[1])))
+ assert.equal(waits,3)
+ assert.deepEqual(ids('chatgpt.json'),[comboLineId(memento.lines[0]),comboLineId(memento.lines[1])])
+ // Blokada app.json po awarii procesu (mtime 60 s temu, limit 30 s): przejęta bez czekania, zapis przechodzi i ją zwalnia.
+ const logs=[],t=store(dir,{clock:{now:()=>t0},log:x=>logs.push(x),sleep:async()=>assert.fail('niepotrzebne czekanie')})
+ hold(join(deckDir,'app.json.lock'),t0-60000)
+ await t.save({deck:{deck:mDeck},line:comboCheckLine(good)})
+ assert.deepEqual(ids('app.json'),[comboLineId(good)])
+ assert.ok(logs.some(x=>/przejęto przeterminowaną blokadę .*app\.json\.lock/.test(x)))
+ assert.deepEqual(readdirSync(deckDir).sort(),['app.json','chatgpt.json'])
+ // Świeża blokada, która nie znika: po COMBO_LOCK.waitMs błąd, plik bez zmian, blokada innego procesu zostaje.
+ hold(lock,t0)
+ let now=t0
+ const busy=store(dir,{clock:{now:()=>(now+=1000)},sleep:async()=>{}})
+ await assert.rejects(busy.update(deck,'chatgpt',f=>f.entries.push(entry(memento.lines[2]))),/Trwa inny zapis do chatgpt\.json/)
+ assert.ok(now-t0<COMBO_LOCK.staleMs)
+ assert.equal(ids('chatgpt.json').length,2)
+ assert.ok(existsSync(lock))
+ rmSync(lock)
+ // Dwa procesy dopisują naraz po 40 linii do tego samego chatgpt.json: wszystkie zostają, bez plików blokady i tymczasowych.
+ const code=`import {ComboStore} from ${JSON.stringify(pathToFileURL(join(process.cwd(),'desktop-combos.js')).href)}
+const {dir,deck,from}=JSON.parse(process.env.COMBO_TEST)
+const s=new ComboStore({dir})
+for(let i=0;i<40;i++){const line={opening:[from+i],picks:[0]};await s.update(deck,'chatgpt',f=>f.entries.push({line,source:{kind:'chatgpt'},at:'x'}))}`
+ const run=from=>new Promise((resolve,reject)=>{
+   const c=spawn(process.execPath,['--input-type=module','-e',code],{stdio:['ignore','inherit','inherit'],env:{...process.env,COMBO_TEST:JSON.stringify({dir,deck,from})}})
+   c.on('error',reject);c.on('exit',n=>n?reject(Error('proces zapisu zakończył się kodem '+n)):resolve())
+ })
+ await Promise.all([run(1000),run(2000)])
+ assert.equal(ids('chatgpt.json').length,82)
+ assert.deepEqual(readdirSync(deckDir).sort(),['app.json','chatgpt.json'])
 })

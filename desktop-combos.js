@@ -1,14 +1,18 @@
 // Magazyn combo w folderze danych (proces desktop): TCG_HOME/combos/<klucz talii>/<źródło>.json i skrzynka combos-inbox.
-// Format i klucz talii: combo-store.js (te same funkcje liczy strona i MCP z ygo-ai). Każdy zapis: plik tymczasowy + rename,
-// po ponownym odczycie pliku tuż przed zapisem (MCP może pisać własne źródło w tym samym czasie).
+// Format i klucz talii: combo-store.js (te same funkcje liczy strona i MCP z ygo-ai). Każdy zapis: pod blokadą <źródło>.json.lock
+// (ta sama co w MCP), odczyt pliku tuż przed zapisem, plik tymczasowy + fsync + rename.
 // Pliki w combos-inbox (format listy „Własnego combo”) silnik sprawdza w osobnym wątku (desktop-combo-check.js); przyjęte linie
 // trafiają do magazynu, a plik z odrzuconymi liniami idzie do combos-inbox/failed/ z opisem w pliku .log i w logu procesu.
-import {readFileSync,writeFileSync,renameSync,mkdirSync,readdirSync,statSync,rmSync,existsSync} from 'node:fs'
+import {readFileSync,writeFileSync,renameSync,mkdirSync,readdirSync,statSync,rmSync,existsSync,openSync,closeSync,fsyncSync,lstatSync,unlinkSync} from 'node:fs'
+import {randomBytes} from 'node:crypto'
 import {join} from 'node:path'
 import {Worker} from 'node:worker_threads'
 import {COMBO_LIMITS,comboDeckInfo,comboDeckKey,comboKeyOk,comboSourceOk,comboIdOk,comboLineId,comboCheckLine,comboCheckFile,comboFile,comboSource,comboDescription} from './combo-store.js'
 
 const INBOX_NAME=/^[\w.-]{1,120}\.json$/
+// Blokada zapisu jak w MCP z ygo-ai (mcp/tcg-combo-store.mjs): <źródło>.json.lock obok pliku źródła, open(…,'wx') z pid procesu,
+// czekanie najwyżej waitMs co pollMs; blokada starsza (mtime) niż staleMs zostaje po awarii procesu i jest przejmowana.
+export const COMBO_LOCK={waitMs:5000,staleMs:30000,pollMs:50}
 const iso=ms=>new Date(ms).toISOString()
 // Walidacja w wątku z tym samym pakietem silnika co strona: {ydk, lenient, ruleset, text} → wynik manualList.
 export function threadCheck({ydk,lenient,ruleset,text},timeout=300000){
@@ -29,10 +33,11 @@ const fieldOf=line=>{
 }
 
 export class ComboStore{
- // dir: folder danych; clock.now() w ms; check: walidacja w silniku (threadCheck); engine(): opis silnika do wyniku walidacji;
- // toLine(deck,title,line): linia biblioteki → linia w formacie importu (manual-data.js: listFile); log: wiersz do logu procesu.
- constructor({dir,clock={now:()=>Date.now()},check=threadCheck,engine=()=>({}),toLine,log=()=>{}}={}){
-   Object.assign(this,{clock,check,engine,toLine,log})
+ // dir: folder danych; clock.now() w ms (też wiek blokady); check: walidacja w silniku (threadCheck); engine(): opis silnika do wyniku walidacji;
+ // toLine(deck,title,line): linia biblioteki → linia w formacie importu (manual-data.js: listFile); log: wiersz do logu procesu;
+ // sleep(ms): przerwa między próbami zajęcia blokady.
+ constructor({dir,clock={now:()=>Date.now()},check=threadCheck,engine=()=>({}),toLine,log=()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+   Object.assign(this,{clock,check,engine,toLine,log,sleep})
    this.root=join(dir,'combos');this.inboxDir=join(dir,'combos-inbox')
    this.running=null
  }
@@ -52,18 +57,46 @@ export class ComboStore{
    const file=this.path(key,source),text=JSON.stringify(data)
    if(text.length>COMBO_LIMITS.fileBytes)throw Error('Plik magazynu combo przekroczyłby limit rozmiaru')
    mkdirSync(this.path(key),{recursive:true,mode:0o700})
-   const part=file+'.'+process.pid+'.part'
-   writeFileSync(part,text,{mode:0o600});renameSync(part,file)
+   const part=join(this.path(key),'.'+source+'.json.'+process.pid+'.'+randomBytes(6).toString('hex')+'.part')
+   const fd=openSync(part,'wx',0o600)
+   try{writeFileSync(fd,text);fsyncSync(fd)}finally{closeSync(fd)}
+   try{renameSync(part,file)}catch(e){rmSync(part,{force:true});throw e}
  }
- // Zmiana pliku źródła: odczyt, fn(plik), zapis. Nagłówek talii z pierwszego zapisu zostaje, nazwa się odświeża.
- update(deck,source,fn){
-   const file=this.read(deck.key,source)||comboFile(deck,source)
-   file.deck={...file.deck,...deck}
-   fn(file)
-   if(file.entries.length>COMBO_LIMITS.entries)throw Error('Plik magazynu combo ma limit '+COMBO_LIMITS.entries+' linii')
-   file.updated=iso(this.clock.now())
-   this.write(deck.key,source,file)
-   return file
+ // Zajęcie blokady pliku źródła (COMBO_LOCK); zwraca funkcję zwalniającą. Zegar czytany tylko, gdy blokada jest zajęta.
+ async lock(key,source){
+   const file=this.path(key,source)+'.lock'
+   let until=null
+   for(;;){
+     try{
+       const fd=openSync(file,'wx',0o600)
+       try{writeFileSync(fd,String(process.pid))}catch(e){closeSync(fd);rmSync(file,{force:true});throw e}
+       closeSync(fd)
+       return ()=>{try{unlinkSync(file)}catch{}}
+     }catch(e){if(e?.code!=='EEXIST')throw Error('Nie da się zablokować pliku magazynu combo '+source+'.json • '+(e?.code||e?.message))}
+     let st=null
+     try{st=lstatSync(file)}catch(e){if(e?.code==='ENOENT')continue}
+     if(st&&!st.isFile())throw Error('Blokada '+source+'.json.lock nie jest zwykłym plikiem; nic nie zapisano')
+     if(st&&this.clock.now()-st.mtimeMs>COMBO_LOCK.staleMs){
+       try{unlinkSync(file);this.log('Combo • przejęto przeterminowaną blokadę '+key+'/'+source+'.json.lock');continue}catch(e){if(e?.code==='ENOENT')continue}
+     }
+     until??=this.clock.now()+COMBO_LOCK.waitMs
+     if(this.clock.now()>until)throw Error('Trwa inny zapis do '+source+'.json (np. MCP); spróbuj za chwilę')
+     await this.sleep(COMBO_LOCK.pollMs)
+   }
+ }
+ // Zmiana pliku źródła pod blokadą: odczyt tuż przed zapisem, fn(plik), zapis. Nagłówek talii z pierwszego zapisu zostaje, nazwa się odświeża.
+ async update(deck,source,fn){
+   mkdirSync(this.path(deck.key),{recursive:true,mode:0o700})
+   const release=await this.lock(deck.key,source)
+   try{
+     const file=this.read(deck.key,source)||comboFile(deck,source)
+     file.deck={...file.deck,...deck}
+     fn(file)
+     if(file.entries.length>COMBO_LIMITS.entries)throw Error('Plik magazynu combo ma limit '+COMBO_LIMITS.entries+' linii')
+     file.updated=iso(this.clock.now())
+     this.write(deck.key,source,file)
+     return file
+   }finally{release()}
  }
  sources(key){
    try{return readdirSync(this.path(key)).filter(f=>f.endsWith('.json')).map(f=>f.slice(0,-5)).filter(comboSourceOk).sort()}catch{return []}
@@ -92,22 +125,22 @@ export class ComboStore{
    return comboDeckInfo(input)
  }
  // Zapis linii z aplikacji (źródło app). Strona odtworzyła linię w silniku przed zapisem; zapis zdejmuje oznaczenie usunięcia.
- save({deck,line,description}={}){
+ async save({deck,line,description}={}){
    const d=this.deckOf(deck),l=comboCheckLine(line),id=comboLineId(l),now=iso(this.clock.now())
    const entry={id,line:l,source:{kind:'app'},at:now,...(comboDescription(description)?{description:comboDescription(description)}:{}),
      validation:{ok:true,by:'app',ruleset:d.format,engine:this.engine(),...(l.field?{field:l.field}:{}),at:now}}
-   this.update(d,'app',f=>{
+   await this.update(d,'app',f=>{
      const at=f.entries.findIndex(e=>e.id===id)
      if(at>=0)f.entries[at]=entry;else f.entries.push(entry)
    })
    return {key:d.key,id}
  }
  // Usunięcie w aplikacji: wpis zostaje w app.json z polem deleted, więc linia nie wraca z żadnego źródła.
- remove({deck,id}={}){
+ async remove({deck,id}={}){
    const d=this.deckOf(deck)
    if(!comboIdOk(id))throw Error('Nieprawidłowe id linii')
    const now=iso(this.clock.now())
-   this.update(d,'app',f=>{
+   await this.update(d,'app',f=>{
      const e=f.entries.find(x=>x.id===id)
      if(e)e.deleted=now;else f.entries.push({id,source:{kind:'app'},at:now,deleted:now})
    })
@@ -175,7 +208,7 @@ export class ComboStore{
    })
    if(accepted.length){
      try{
-       this.update(deck,source.kind,f=>{
+       await this.update(deck,source.kind,f=>{
          for(const e of accepted){
            const at=f.entries.findIndex(x=>x.id===e.id)
            if(at>=0)f.entries[at]=e;else f.entries.push(e)

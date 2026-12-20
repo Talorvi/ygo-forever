@@ -140,8 +140,8 @@ const server=http.createServer(async(req,res)=>{
      case 'combos-list':
        if(combos.pending())await Promise.race([combos.inbox(),new Promise(r=>setTimeout(r,20000).unref())])
        return send(200,{...combos.list(input.key),inbox:combos.pending()})
-     case 'combos-save':return send(200,combos.save({deck:input.deck,line:input.line,description:input.description}))
-     case 'combos-delete':return send(200,combos.remove({deck:input.deck,id:input.id}))
+     case 'combos-save':return send(200,await combos.save({deck:input.deck,line:input.line,description:input.description}))
+     case 'combos-delete':return send(200,await combos.remove({deck:input.deck,id:input.id}))
      case 'lan':return send(200,lan.info())
      case 'lan-renew':
        if(lan.enabled){lan.renew();lanLog()}
