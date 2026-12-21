@@ -1,15 +1,21 @@
 import {env} from "cloudflare:workers"
 import presets from "../../../lib/presets.json"
 import legal from "../../../lib/legal.json"
+import starter from "../../../lib/starter.json"
+import genesys from "../../../lib/genesys.json"
+import {dfCheck,dfFormat} from "../../../lib/deck-format.js"
 export const dynamic='force-dynamic'
 const send=(d,s=200)=>Response.json(d,{status:s,headers:{"Cache-Control":"private, no-store","Vary":"Cookie"}})
 function check(ok,msg='Nieprawidłowe dane.',status=400){if(!ok)throw Object.assign(Error(msg),{status})}
 const label=(s,n)=>String(s||'').replace(/[\x00-\x1f]/g,' ').trim().slice(0,n)
 const random=n=>[...crypto.getRandomValues(new Uint32Array(n))]
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-function validate(input){
+const geneFormat=dfFormat({format:'genesys',list:genesys,cap:Number.MAX_SAFE_INTEGER})
+const tcgFormat=dfFormat({format:'tcg',list:{name:'TCG',limits:new Map(Object.values(legal).map(([base,n])=>[base,n]))}})
+const card=id=>legal[id]?{code:id,alias:legal[id][0],type:legal[id][2],ot:2}:null
+function inspect(input){
  check(typeof input==='string'&&input.length<=16000,'Wybierz plik YDK do 16 KB.')
- const groups={main:[],extra:[],side:[]},counts={}
+ const groups={main:[],extra:[],side:[]}
  let k
  for(const raw of input.replace(/^\uFEFF/,'').split('\n')){
   const s=raw.trim()
@@ -17,14 +23,22 @@ function validate(input){
   if(!s||s.startsWith('#'))continue
   const id=Number(s)
   check(k&&/^\d{1,9}$/.test(s)&&legal[id],'Niepoprawny wpis lub karta spoza puli TCG • '+s.slice(0,30))
-  const [base,limit,x]=legal[id]
-  check(k==='side'||(k==='extra')===!!x,'Nieprawidłowa sekcja dla '+id)
-  counts[base]=(counts[base]||0)+1
-  check(counts[base]<=limit,'Limit dla '+id+' wynosi '+limit+'.')
   groups[k].push(id)
  }
  check(groups.main.length>=40&&groups.main.length<=60&&groups.extra.length<=15&&groups.side.length<=15,'Talia musi mieć 40–60 kart Main, do 15 Extra i do 15 Side.')
- return ['#main',...groups.main,'#extra',...groups.extra,'!side',...groups.side].join('\n')
+ const tcg=dfCheck(groups,card,tcgFormat),g=dfCheck(groups,card,geneFormat)
+ return {list:['#main',...groups.main,'#extra',...groups.extra,'!side',...groups.side].join('\n'),tcg:tcg.ok,points:g.ok?g.points.total:null,
+  issue:tcg.problems[0]?.text,gIssue:g.problems[0]?.text}
+}
+function formats(d){
+ try{
+  const {tcg,points}=inspect(d.list)
+  return {...d,tcg,points,studioOnly:Number(!tcg&&points===null)}
+ }catch{return {...d,tcg:false,points:null,studioOnly:1}}
+}
+const builtins=[...presets,starter].map(formats).map(({id,tcg,points})=>({id,tcg,points}))
+function rules(data){
+ return data.ruleset==='genesys'?{ruleset:'genesys',cap:data.cap,date:data.date}:{ruleset:'tcg'}
 }
 const lifetime=6*3600000
 function present(row,uid){
@@ -32,8 +46,8 @@ function present(row,uid){
  const {nick,solo,stage,first,actor,winner,views,seed,lists,moves}=data
  const owner=host===uid
  const seat=solo?actor:owner?0:1
- return {code,rev,nick,solo,stage,first,actor,winner,owner,seat,expires,steps:moves.length,invalidSet:data.invalidSet===seat,view:views?.[seat]||null,ownList:lists[seat],
-  ...(stage==='sync'&&owner?{job:{lists,seed,first,moves,code,rev}}:{})}
+ return {...rules(data),code,rev,nick,solo,stage,first,actor,winner,owner,seat,expires,steps:moves.length,invalidSet:data.invalidSet===seat,view:views?.[seat]||null,ownList:lists[seat],
+  ...(stage==='sync'&&owner?{job:{...rules(data),lists,seed,first,moves,code,rev}}:{})}
 }
 async function run(req){
  const uid=req.headers.get('oai-authenticated-user-id')
@@ -48,15 +62,21 @@ async function run(req){
  const scope=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(uid)))).map(n=>n.toString(16).padStart(2,'0')).join('').slice(0,24)
  if(a.scope!==undefined)check(a.scope===scope,'Zmieniono konto. Odśwież stronę.',403)
  const owned=async id=>presets.find(p=>p.id===id)||await sql('SELECT id,name,list,changed,studio_only AS studioOnly FROM decks WHERE owner=? AND id=?',uid,id).first()
- const deck=async id=>{
-  const d=await owned(id)
-  check(d&&!d.studioOnly,'Wybierz dostępną talię.',404)
+ const deck=async (id,room)=>{
+  const d=room.ruleset==='genesys'&&id===starter.id?starter:await owned(id)
+  check(d,'Wybierz dostępną talię.',404)
+  const {tcg,points,issue,gIssue}=inspect(d.list)
+  if(room.ruleset==='genesys')check(room.date===genesys.date,'Lista punktów zmieniła się. Utwórz nowy pokój.',409)
+  if(room.ruleset==='genesys'){
+   check(points!==null,'Genesys · '+gIssue)
+   check(points<=room.cap,'Genesys · '+points+' pkt, limit pokoju '+room.cap+' pkt.')
+  }else check(tcg,'TCG · '+issue)
   return d.list
  }
  const list=async(savedId)=>{
   const decks=(await sql('SELECT id,name,list,changed,studio_only AS studioOnly FROM decks WHERE owner=? ORDER BY changed DESC',uid).all()).results
   const rooms=(await sql('SELECT code,rev,host,data,expires FROM rooms WHERE (host=? OR guest=?) AND expires>? ORDER BY expires DESC LIMIT 20',uid,uid,now).all()).results
-  return send({scope,savedId,decks,rooms:rooms.map(r=>{const d=JSON.parse(r.data);return {code:r.code,nick:d.nick,stage:d.stage,solo:d.solo}}).filter(x=>x.stage!=='end')})
+  return send({scope,savedId,builtins,genesysDate:genesys.date,decks:decks.map(formats),rooms:rooms.map(r=>{const d=JSON.parse(r.data);return {...rules(d),code:r.code,nick:d.nick,stage:d.stage,solo:d.solo}}).filter(x=>x.stage!=='end')})
  }
  if(a.op==='home')return list()
  const outdated='W innej karcie lub na innym urządzeniu zapisano nowszą wersję. Zachowaj kopię i odśwież stronę.'
@@ -95,12 +115,15 @@ async function run(req){
   check(name,'Podaj nazwę talii.')
   check(study===null||typeof study==='string'&&study.length>0&&study.length<1500000&&/^[a-zA-Z0-9+/=]+$/.test(study),'Za duża analiza. Zachowaj ją lokalnie.')
   let ydk,studioOnly=0
-  try{ydk=validate(a.list)}catch(e){
+  try{
+   const result=inspect(a.list)
+   check(result.tcg||result.points!==null,result.issue||result.gIssue)
+   ydk=result.list
+  }catch(e){
    if(!study)throw e
    check(typeof a.list==='string'&&a.list.length<=16000&&/^#main\n(?:\d{1,9}\n)*#extra\n(?:\d{1,9}\n)*!side(?:\n\d{1,9})*$/.test(a.list))
    ydk=a.list;studioOnly=1
   }
-  if(a.genesys)studioOnly=1
   const changed=id?Math.max(now,a.changed+1):now
   if(id){
    const x=await sql('UPDATE decks SET name=?,list=?,changed=?,study=?,studio_only=? WHERE id=? AND owner=? AND changed=?',name,ydk,changed,study,studioOnly,id,uid,a.changed).run()
@@ -118,8 +141,12 @@ async function run(req){
   await sql('DELETE FROM rooms WHERE expires<=?',now).run()
   const code=random(12).map(x=>alphabet[x%32]).join(''),solo=a.solo===true
   const first=[0,1].includes(a.first)?a.first:random(1)[0]%2
-  const data={nick:[nick],lists:[await deck(a.deck)],solo,first,actor:first,stage:solo?'sync':'wait',seed:random(6),moves:[],winner:null}
-  if(solo){data.nick.push('Gracz 2');data.lists.push(await deck(a.second))}
+  const {ruleset='tcg',cap=100}=a
+  check(['tcg','genesys'].includes(ruleset),'Nieznany format pokoju.')
+  if(ruleset==='genesys')check(Number.isSafeInteger(cap)&&cap>=0,'Podaj nieujemny, całkowity limit punktów.')
+  const mode=rules({ruleset,cap,date:genesys.date})
+  const data={...mode,nick:[nick],lists:[await deck(a.deck,mode)],solo,first,actor:first,stage:solo?'sync':'wait',seed:random(6),moves:[],winner:null}
+  if(solo){data.nick.push('Gracz 2');data.lists.push(await deck(a.second,mode))}
   const expires=now+(solo?lifetime:1800000)
   const x=await sql('INSERT INTO rooms(code,host,rev,data,expires) SELECT ?,?,0,?,? WHERE (SELECT COUNT(*) FROM rooms WHERE host=?)<20',code,uid,JSON.stringify(data),expires,uid).run()
   check(x.meta.changes,'Zamknij starsze pokoje przed utworzeniem nowego.')
@@ -128,8 +155,12 @@ async function run(req){
  const code=String(a.code||'').toUpperCase().replace(/[-\s]/g,'')
  check(/^[A-Z2-9]{12}$/.test(code),'Klucz ma 12 znaków.')
  const row=await sql('SELECT * FROM rooms WHERE code=? AND expires>?',code,now).first()
- check(row&&(a.op==='join'||[row.host,row.guest].includes(uid)),'Nie ma takiego pokoju lub klucz wygasł.',404)
+ check(row&&(['join','rules'].includes(a.op)||[row.host,row.guest].includes(uid)),'Nie ma takiego pokoju lub klucz wygasł.',404)
  const d=row.data=JSON.parse(row.data),host=row.host===uid,seat=d.solo?d.actor:host?0:1
+ if(a.op==='rules'){
+  check(d.stage==='wait'&&!row.guest,'Klucz jest już wykorzystany.',409)
+  return send(rules(d))
+ }
  if(a.op==='read'||(a.op==='join'&&(host||uid===row.guest))){
   if(a.op==='read'&&row.rev===a.rev)return send({same:true})
   return send(present(row,uid))
@@ -137,7 +168,7 @@ async function run(req){
  const conflict=()=>check(false,'Stan pokoju się zmienił. Odświeżam.',409)
  if(a.op==='join'){
   check(!row.guest&&d.stage==='wait','Klucz jest już wykorzystany.',409)
-  d.lists.push(await deck(a.deck));d.nick.push(nick===d.nick[0]?nick+' 2':nick);row.guest=uid;d.stage='sync'
+  d.lists.push(await deck(a.deck,d));d.nick.push(nick===d.nick[0]?nick+' 2':nick);row.guest=uid;d.stage='sync'
  }else{
   if(row.rev!==a.rev)conflict()
   if(a.op==='close'){

@@ -534,6 +534,20 @@ button.on,nav button.on,#list button.on,button:not(.tile,.slot,.thumb):hover:not
 :root{--shade:#0008}
 #layout:has(.editor){display:block}#layout:has(.editor)>aside{display:none}
 .editor{min-width:0}.edtabs{display:none}
+.ednav{display:flex;align-items:center;gap:14px;min-width:0;position:sticky;top:0;z-index:5;height:58px;background:var(--bg);border-bottom:1px solid var(--line);margin-bottom:10px}
+.edback{display:inline-flex;align-items:center;gap:9px;white-space:nowrap;min-height:42px}
+.edback::before{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(45deg)}
+.edcurrent{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:15px}
+.edwork .edtile{scroll-margin-top:120px}
+.edwork .edcard{min-width:0}
+.edwork .edcard .c2-hint{min-height:0;min-width:0}
+@media(min-width:1180px){
+ .ednav+.edwork :is(.edsearch,.edcard){top:66px;max-height:calc(100dvh - 76px)}
+}
+@media(max-width:1179px){
+ .ednav+.edwork .edtabs{top:58px}
+ .ednav+.edwork{scroll-margin-top:58px}
+}
 .edwork{display:grid;grid-template-columns:minmax(300px,25fr) minmax(0,47fr) minmax(280px,24fr);gap:14px;align-items:start}
 .edsearch,.edcard{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto;scrollbar-width:thin}
 .edsearch>input[type=search]{width:100%;margin:8px 0 6px}
@@ -758,6 +772,8 @@ dialog.arena-demo::backdrop{background:#010609cb}
 .c2-flavor{font-style:italic;color:var(--c2-mute)}.c2at .c2-flavor{color:var(--c2-mute)}.c2-note,.c2-aside{font-size:.85em;color:var(--c2-mute)}.c2at .c2-note,.c2at .c2-aside{color:var(--c2-mute)}.c2-plain+.c2-plain{margin-top:.35em}
 /* podpowiedź w .c2-meta (prawy koniec linii typu); .c2at przed klasą, bo globalne tło przycisków ma wyższą wagę */
 .c2at .c2-hint{height:100%;min-height:0;padding:0 6px;border:1px solid var(--c2-rule);border-radius:999px;font:600 10px/1 system-ui,sans-serif;white-space:nowrap;background:var(--c2-chip);color:var(--c2-ink)}
+/* The card and the full-size zoom button below it both open the enlarged view. */
+.c2at.has-stars .c2-hint{display:none}
 .c2at .c2-hint:hover:not(:disabled){background:var(--c2-ink);color:var(--c2-chip)}.c2at .c2-hint[hidden]{display:none}
 .c2-src{margin:5px 0 0;text-align:center;font:600 12px/1.4 system-ui,sans-serif;color:var(--dim)}.c2-src:empty{display:none}.c2-src.official{color:var(--l-condition)}
 .c2-block.used{outline:2px solid var(--c2-eff);outline-offset:2px;border-radius:3px}
@@ -767,3 +783,46 @@ dialog.arena-demo::backdrop{background:#010609cb}
 .c2zoom{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:8px 12px 16px;border:0;border-radius:0;box-sizing:border-box;overflow:auto}
 .c2zoom>.row{position:sticky;top:-8px;z-index:2;margin:-8px 0 6px;padding:8px 0 6px;background:var(--pane);color:var(--fg)}.c2zoom .c2{width:var(--zw,560px);max-width:none}
 @media(min-width:1151px){.split:has(.c2wrap){grid-template-columns:minmax(0,1fr) clamp(300px,30vw,440px)}}
+
+.deckstory{overflow-wrap:anywhere;line-height:1.55}.deckstory h3{margin:1.2em 0 .4em;color:var(--accent)}.deckstory label,.deckstory textarea,.storyline,.storyline small{display:block;width:100%;margin:.6em 0;box-sizing:border-box}.storyline{text-align:left;padding:.8em 1em}.storyline small{opacity:.8;margin:0}.storybanner{width:100%;aspect-ratio:3/1;object-fit:cover;border-radius:8px;margin:.8em 0}.deckstory select{max-width:100%;min-width:0}.deckstory .flex{margin:.75em 0}
+
+/* Studio navigation */
+#tabs{display:flex;justify-content:center;align-items:center;gap:4px;flex-wrap:wrap}
+#tabs>button,#tabs>select{min-height:38px;white-space:nowrap;font-size:14px}
+#tabs>select{width:auto;max-width:155px;padding:6px 9px;margin:0}
+#tabs>select.on,#tabs>.libraryToggle[aria-expanded=true]{border-color:var(--hi);color:var(--hi)}
+#tabs .allViews,#tabs .libraryToggle{display:none}
+#studioSidebar .deckActionsRow{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#studioSidebar .deckActionsRow button{flex:auto;font-size:12px;padding:6px}
+#studioSidebar #deckinfo{font-size:12px;line-height:1.55}
+#studioSidebar #query{margin:12px 0 8px}
+#studioSidebar #list{min-height:155px;max-height:calc(100dvh - 406px)}
+#summary .lineDetails{margin:9px 0;font-size:13px}
+.lineDetails summary{color:var(--hi);cursor:pointer;padding:4px 0;width:fit-content}
+.lineDetails .lineorigin{margin-top:5px}
+body.playing #tabs{display:none}
+@media(max-width:1050px){
+ body:not(.playing) header{min-height:54px;padding:8px 12px;gap:8px}
+ #tabs{flex:1;order:0;width:auto;justify-content:flex-start}
+ #tabs>.otherViews,#tabs>button:not(.libraryToggle){display:none}
+ #tabs .allViews{display:block;max-width:100%;min-width:0}
+}
+@media(max-width:710px){
+ #tabs .libraryToggle:not([hidden]){display:inline-flex;align-items:center;justify-content:center}
+ #layout:not(.showLibrary)>#studioSidebar{display:none}
+ #studioSidebar{padding:10px 14px;border:0;border-bottom:1px solid var(--line)}
+ #studioSidebar #list{max-height:38dvh}
+ #tabs{flex-wrap:nowrap}
+ #tabs>select,#tabs>button{font-size:13px;padding:6px}
+ body:not(.playing) header .brand{display:none}
+ body:not(.playing) header .headtools{gap:4px}
+ body:not(.playing) header #tabs{min-width:0}
+ #tabs .allViews{flex:1;max-width:230px}
+ #summary h1{font-size:24px}
+}
+
+#toast{pointer-events:none;max-width:min(90vw,540px);width:max-content;padding:9px 14px;bottom:12px;background:var(--pane);color:var(--fg);border:1px solid var(--hi);box-shadow:0 6px 18px #0005;font-size:13px}
+#studioSidebar #filters button{padding-inline:6px}
+#studioSidebar #filters{margin-bottom:10px}
+@media(min-width:1051px){body:not(.playing) header .headtools{order:3;margin-left:auto}}
+@media(max-width:710px){#toast{font-size:12px;line-height:1.35;bottom:6px}}

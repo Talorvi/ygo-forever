@@ -36,3 +36,22 @@ for(const [i,d] of presets.entries()){
  assert.deepEqual(replay,state)
 }
 console.log({aims,attacks,anim});assert.ok(aims&&attacks&&anim)
+
+const starter=JSON.parse(file(process.argv[2]+'/lib/starter.json','utf8'))
+for(const first of [0,1]){
+ const job={code:'test-g'+first,ruleset:'genesys',lists:[starter.list,starter.list],seed:[71,99,5],first,moves:[]}
+ const state=update(job)
+ assert.equal(state.actor,first)
+ for(const side of state.sides){
+  assert.equal(side.view.you.m.length,5)
+  assert.equal(side.view.ai.m.length,5)
+  assert.equal(typeof side.view.ai.hand,'number')
+ }
+ const options=state.sides[first].state.options
+ const summon=options.findIndex(o=>o.label.startsWith('Normal Summon'))
+ job.moves.push({i:Math.max(summon,0)})
+ const after=update(job)
+ assert.deepEqual(update({...job,code:'resume-g'+first}),after)
+ assert.equal(update({...job,code:'back-tcg'+first,moves:[],ruleset:'tcg'}).sides[0].view.you.m.length,7)
+}
+console.log('Genesys · both seats, replay, TCG reset OK')

@@ -22,3 +22,154 @@ dialog{background:var(--panel);border:1px solid #43505d;border-radius:16px;color
 @media(min-width:901px) and (max-width:1120px){nav{gap:10px}nav button svg{display:none}.user{max-width:130px}}
 @media(max-width:900px){nav{gap:12px}nav button{white-space:nowrap}nav button svg{display:none}.compact nav{order:0;flex-basis:auto}.compact .nav{padding-inline:10px}.compact .user{max-width:80px}}
 @media(max-width:620px){.compact .brand,.compact .user svg{display:none}.compact .user{max-width:42px;font-size:0;gap:0}.compact .user span{font-size:14px;min-width:32px}.quick b{width:100%}.quick button{flex:1 0 42%;padding:7px 3px}.nav nav{gap:4px;justify-content:space-between}.nav nav button{font-size:clamp(11px,3vw,14px);padding:2px}.section .row{flex-wrap:wrap}.section .search{flex:1 1 100%;width:100%}.section .row>button{flex:1 0 auto}.compact .nav nav{gap:16px}.compact .nav nav button{font-size:14px}}
+
+dialog:has(.galleryStory){width:min(680px,94vw);overscroll-behavior:contain}
+dialog:has(.galleryStory) .pad>.spread:first-child{position:sticky;top:0;background:var(--panel);z-index:1;padding-block:6px}
+.galleryStory{display:grid;gap:20px;overflow-wrap:anywhere;line-height:1.55}
+.galleryStory img{width:100%;aspect-ratio:3/1;object-fit:cover;border-radius:10px}
+.galleryStory h3{color:var(--gold);margin-bottom:6px;font-size:1.07rem}
+.galleryStory section{min-width:0}
+.galleryStory section button{margin-top:7px;width:100%;justify-content:space-between;text-align:left}
+.galleryStory section small{display:block;color:var(--dim);font-weight:400;margin-top:3px}
+.galleryStory section a{display:inline-block;color:var(--gold);text-decoration:underline;text-underline-offset:3px;font-size:.88rem;margin-top:6px}
+.galleryStory section br{display:block;content:"";margin-top:.55em}
+dialog:has(.galleryStory) .pad{padding:18px 24px 24px}
+dialog:has(.galleryStory) .pad>.spread:first-child{margin-bottom:12px}
+.galleryStory{gap:16px}
+.galleryStory img{max-height:22dvh}
+.storyTabs{min-width:0}
+.storyTabs [role=tablist]{display:flex;border-bottom:1px solid var(--line)}
+.storyTabs [role=tab]{flex:1;background:transparent;color:var(--dim);border:0;border-bottom:3px solid transparent;border-radius:0;padding:9px 3px;white-space:nowrap;min-width:0}
+.storyTabs [role=tab]:hover{color:var(--text);background:#ffffff08}
+.storyTabs [role=tab][aria-selected=true]{border-bottom-color:var(--gold);color:var(--gold)}
+.storyTabs [role=tabpanel]{margin:0;padding:16px 3px 4px;height:clamp(170px,32dvh,290px);overflow:auto;overscroll-behavior:contain;scrollbar-color:#506070 transparent;scrollbar-width:thin}
+.storyTabs [role=tabpanel] button:first-child{margin-top:0}
+.storyTabs :focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+@media(max-width:520px){
+ dialog:has(.galleryStory) .pad{padding:10px 14px 16px}
+ .storyTabs [role=tab]{font-size:clamp(12px,3.55vw,15px)}
+ .galleryStory{gap:12px;font-size:.94rem}
+ .storyTabs [role=tabpanel]{height:38dvh}
+}
+@media(max-height:600px){.galleryStory img{display:none}.storyTabs [role=tabpanel]{height:36dvh;min-height:110px}}
+
+.galleryStory section .profileCards button{margin:0;min-height:40px;padding:7px 9px;width:auto;font-size:.86rem}
+.cardFilters,.cardFilters [role=group],.cardRows{display:flex;gap:6px}
+.cardFilters{position:sticky;top:0;background:var(--panel);padding:4px 0 9px;flex-wrap:wrap}
+.cardFilters input{min-width:0;flex:1 1 144px;margin:0;padding:7px 10px}
+.cardFilters button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+.cardRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr))}
+.cardRows b,.inspectCard b{color:var(--gold)}
+.cardRows span{flex:1}.cardRows svg{flex-shrink:0}
+.storyTabs [role=tabpanel]:has(.profileCards){padding-top:0}
+dialog:has(>.pad>.inspectCard){width:min(820px,94vw);overscroll-behavior:contain}
+.inspectCard{display:grid;grid-template-columns:38% 1fr;align-items:start;gap:18px;margin-bottom:12px}
+.inspectCard img{width:100%;height:auto}.inspectCard p{white-space:pre-line}.inspectCard small{display:block;color:var(--dim);margin-bottom:10px}
+@media(max-width:600px){
+ .inspectCard{grid-template-columns:1fr}
+ .inspectCard img{width:min(100%,245px);justify-self:center}
+ .storyTabs [role=tab]{padding-inline:1px;font-size:clamp(11px,3.3vw,15px)}
+ .cardFilters [role=group]{width:100%}.cardFilters button{flex:1;white-space:nowrap}
+ .galleryStory section .cardFilters button{padding-inline:4px}
+}
+
+dialog:has(>.pad>.facePreview){width:min(610px,94vw)}
+.faceControls,.faceControls [role=group]{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.faceControls{justify-content:space-between;margin-bottom:12px}
+.faceControls button{padding:5px 9px;min-height:37px;font-size:.84rem}
+.faceControls button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#352e25}
+.galleryFace .c2{width:min(100%,510px)}
+.galleryFace .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;padding:0}
+.galleryFace .c2 p{margin:0;color:inherit}
+.galleryFace .c2-art img{max-width:none}
+.facePreview details{margin:14px 0}
+.facePreview details p{white-space:pre-line}
+@media(max-width:500px){
+ dialog:has(>.pad>.faceControls) .pad{padding:14px}
+ .faceControls [role=group]{width:100%;display:grid;grid-template-columns:repeat(2,1fr)}
+ .faceControls>button{width:100%}
+}
+
+.galleryStory:has(.profileCards)>img{max-height:11dvh}
+.storyTabs [role=tabpanel]:has(.profileCards){height:48dvh}
+.cardFilters{z-index:2}
+.cardFilters .layoutPicker{gap:0}
+.galleryStory section .layoutPicker button{gap:5px;border-radius:0;padding:5px 8px}
+.galleryStory section .layoutPicker button:first-child{border-radius:8px 0 0 8px}
+.galleryStory section .layoutPicker button:last-child{border-radius:0 8px 8px 0}
+.cardGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:7px}
+.galleryStory section .cardGrid button{position:relative;display:grid;place-items:center;min-width:0;width:100%;aspect-ratio:59/86;overflow:hidden;padding:0;border-radius:4px;background:#1f2c39;scroll-margin-top:65px}
+.cardGrid button:hover,.cardGrid button:focus-visible{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.galleryStory .cardGrid img{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;border-radius:0}
+.cardGrid span{position:absolute;inset:0;display:grid;align-content:center;overflow:hidden;font-size:.72rem;line-height:1.2;text-align:center;padding:5px 4px 20px;overflow-wrap:anywhere}
+.cardGrid b{position:absolute;bottom:2px;right:2px;background:#08121eed;border:1px solid #ffffff50;color:#fff;padding:1px 5px;line-height:1.25;border-radius:4px}
+@media(max-width:660px){
+ .cardFilters .layoutPicker{width:auto}
+ .cardFilters .layoutPicker span{display:none}
+ .cardFilters input{flex-basis:100px}
+ .cardGrid{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:5px}
+ .galleryStory section .cardGrid button{scroll-margin-top:110px}
+ .storyTabs [role=tabpanel]:has(.profileCards){height:49dvh}
+}
+@media(max-height:600px){.galleryStory .cardGrid img{display:block}}
+
+.grid>article{display:flex;flex-direction:column;align-items:stretch}
+.grid>article>.deckBanner{display:block;width:100%;height:auto;aspect-ratio:3/1;object-fit:cover}
+.grid>article>.deck{flex:1}
+.grid>article>.spread{border-top:1px solid #ffffff0f;flex-direction:row;justify-content:space-between;gap:4px;padding:6px 13px}
+@media(max-width:620px){
+ .grid>article>.deckBanner{aspect-ratio:4/1}
+ .grid>article>.deck{flex:auto;min-height:72px}
+ .grid>article>.spread{min-width:0;padding:5px 12px;flex-wrap:nowrap}
+ .grid>article>.spread button{padding-inline:7px;min-height:38px}
+}
+
+/* Arena and the two libraries */
+.hero .content{padding:26px 34px 30px;width:auto}
+.hero h1{font-size:clamp(2rem,4vw,3.3rem);margin:10px 0 22px}
+.hero .sky{pointer-events:none}
+.libraryHead{align-items:center;margin:26px 0 16px}
+.libraryHead h2{font-size:1.85rem}
+.libraryGrid .libraryDeck{display:flex;flex-direction:column;align-items:stretch;padding:0;gap:0;min-height:0;justify-content:space-between}
+.libraryDeck .deckBanner{display:block;width:100%;height:auto;aspect-ratio:5/3;object-fit:cover;object-position:50% 46%}
+.libraryDeck .deckSummary{display:flex;align-items:center;gap:12px;width:100%;padding:14px 16px;flex:1}
+.deckSummary>span{min-width:0;flex:1}
+.deckSummary strong{display:block;color:var(--text);font-size:1.08rem;word-spacing:normal;overflow-wrap:anywhere;line-height:1.3}
+.deckSummary small{display:block;margin-top:4px;font-size:.81rem}
+.deckSummary>svg{color:var(--gold);flex:none}
+.libraryDeck:hover strong{color:var(--gold)}
+.deckLinks{display:grid;grid-template-columns:1fr 1.55fr 44px;border-top:1px solid var(--line);padding:3px 4px;align-items:center}
+.deckLinks button.plain{font-size:.84rem;min-height:40px;gap:6px;white-space:nowrap;padding:4px}
+.deckLinks button.plain:hover{background:#ffffff08}
+.deckLinks button:last-child{border-left:1px solid var(--line);border-radius:0}
+.deckLinks svg{width:16px}
+.deckActions{display:grid;gap:8px}
+.deckActions button,.deckActions a.btn{justify-content:flex-start;gap:14px;padding:12px 16px}
+.profileBar{display:flex;gap:8px}
+.profileBar button:not(:last-child){flex:1}
+.ownCards{max-height:58dvh;overflow:auto;overscroll-behavior:contain}
+.ownCards .cardRows button,.ownCards .cardGrid button{min-width:0;width:100%;padding:7px 9px;text-align:left;font-size:.86rem}
+.ownCards .cardGrid button{padding:0}
+.ownCards .cardGrid img{display:block;width:100%;height:100%;object-fit:contain;max-height:none}
+@media(max-width:900px){
+ .hero .sky{width:33%;right:0}
+ .hero .content{padding:24px}
+}
+@media(max-width:620px){
+ .hero .content{padding:18px 14px}
+ .hero .sky{height:60%;width:30%;top:0;right:1%}
+ .hero h1{font-size:clamp(1.47rem,6.6vw,2rem);margin:7px 0 18px}
+ .hero .row{display:grid;grid-template-columns:1fr 1.2fr;gap:6px}
+ .hero .row button{font-size:clamp(.74rem,3.35vw,.9rem);padding:6px 3px}
+ .libraryHead{gap:12px;margin:22px 0 12px}
+ .libraryHead h2{font-size:1.65rem}
+ .libraryGrid{gap:14px}
+ .libraryDeck .deckBanner{aspect-ratio:1.9/1}
+ .libraryDeck .deckSummary{padding:11px 14px}
+ .profileBar{display:grid;grid-template-columns:1fr 44px}
+ .profileBar button{padding:6px 8px}
+ .profileBar .gold{grid-column:1/-1}
+ .nav nav button{font-size:clamp(12px,3.3vw,15px)}
+}
+
+@media(max-width:620px){.hero .sky{overflow:hidden;mask-image:linear-gradient(black 66%,transparent)}}

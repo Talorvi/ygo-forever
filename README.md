@@ -1,8 +1,15 @@
-# Duel Atelier 1.6.0 • Desktop
+# Duel Atelier 1.7.0 • Desktop
 
 Duel Atelier (dawniej TCG Explorer) wyszukuje i odtwarza linie combo dla jedno- i dwukartowych otwarć w Yu-Gi-Oh! TCG. Pozwala wczytać własną talię YDK, porównać warianty i przećwiczyć reakcje na handtrapy. Od wersji 1.2 układa też ranking linii i wskazuje, której nauczyć się najpierw.
 
-[Pobierz Duel Atelier 1.6.0 na Windows lub Linux](https://github.com/Talorvi/ygo-forever/releases/tag/v1.6.0). Oba pakiety zawierają Node.js. Rozpakuj cały ZIP i uruchom `Start.cmd` lub `./Start.sh`.
+[Pobierz Duel Atelier 1.7.0 na Windows lub Linux](https://github.com/Talorvi/ygo-forever/releases/tag/v1.7.0). Oba pakiety zawierają Node.js. Rozpakuj cały ZIP i uruchom `Start.cmd` lub `./Start.sh`.
+
+## Nowości w wersji 1.7.0
+
+- Profile gotowych talii z banerem, opisem, strategią, lore oraz wyróżnionymi combami.
+- Uporządkowana nawigacja Studio, powrót z edytora do listy talii i przełączanie podglądu kart.
+- Czytelniejsze nazwy kart, gwiazdki obok typu potwora i spójniejszy wybór tłumaczenia podczas treningu i gry z AI.
+- Poprawki planszy Genesys i synchronizacji własnych comb.
 
 ## Nowości w wersji 1.6.0
 

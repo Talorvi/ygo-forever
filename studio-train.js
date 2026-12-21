@@ -331,7 +331,10 @@ function trainCombos(parent,player,hand=null){
      if(!f.moves.length)el(step,'p',index===l.frames.length-1?'Koniec linii':'Przejście do następnego etapu')
      else{
        const moves=el(step,'ol')
-       f.moves.forEach((move,i)=>el(moves,'li',stepText(move,f.notes?.[i],300)||move))
+       f.moves.forEach((move,i)=>{
+         const note=f.notes?.[i],x=stepInfo(move,note,300)
+         trStep(el(moves,'li',x.text||move),x,note)
+       })
      }
      if(f.hand.length)el(step,'p','Ręka • '+f.hand.map(name).join(', '),'muted')
      miniBoard(step,f)
@@ -615,6 +618,7 @@ function trainRow(parent,e,i){
    if(typeof p==='string'||!p.id){text.append(p.t??p);continue}
    button(text,p.t,()=>cardInfo(p.id,p.b),'plain stepcard').title='Pokaż kartę'
  }
+ trStep(text,x,e.note)
  if(e.against){
    text.append(' • odpowiedź na ')
    button(text,nm(e.against),()=>cardInfo(e.against),'plain stepcard')
@@ -756,7 +760,8 @@ function trainTable(){
        const body=el(b,'span',(short?o.label:texts[i])+(twin?' · '+(TRAIN_ZONE[o.at[1]]||'strefa')+' nr '+(o.at[2]+1):''))
        if(short)b.title=texts[i]
        const x=o.note?explainStep(o.label,o.note,trainCard,150):null
-       if(o.note?.k==='o'&&x.about)el(body,'span',x.about,'decisioneffect')
+       trStep(body,x,o.note)
+       if(o.note?.k==='o'&&x.about)trDescription(el(body,'span',x.about,'decisioneffect'),x.card||o.note.q?.[0],x.block)
        if(x?.detail.length)b.title=x.detail.join('\n')
        return b
      })

@@ -445,7 +445,7 @@ test('Strona zawiera edytor talii: skrypt kompiluje się, lista TCG i baza kart 
  for(const name of ['editorView','editorOpen','editorPreset','editorSave','editorAdopt','editorDrag','edSearch','edProblems','edRefit','edYdkText'])assert.match(js,new RegExp('function '+name+'\\('),name)
  assert.equal(/^\s*(import|export)\b/m.test(js),false)
  assert.doesNotThrow(()=>new PageScript(js))
- assert.match(js,/'Test talii',ED_TAB/);assert.match(html,/<button id="editDeck"/)
+ assert.match(js,/const primary=\[[^\]\n]*\bED_TAB\b/);assert.match(html,/<button id="editDeck"/)
  // lista TCG ze strony
  const embedded=html.match(/<script id="lflist" type="text\/plain">([^<]*)<\/script>/)[1]
  const payload=JSON.parse(gunzipSync(Buffer.from(html.match(/<script id="payload" type="application\/octet-stream">([^<]*)<\/script>/)[1],'base64')))

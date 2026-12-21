@@ -129,3 +129,13 @@ test('Oznaczenie źródła: tłumaczenie z ygo-ai (chatgpt), dopisek o starszej 
  assert.equal(trPlanText({total:27,cached:27,todo:0}),'Do przetłumaczenia: 0 z 27 kart (27 w pamięci podręcznej) · wszystko gotowe')
  assert.match(trPlanText({total:27,cached:0,todo:27,estimate:540,again:true}),/^Do przetłumaczenia: 27 z 27 kart \(ponownie, także już przetłumaczone\) · szacowany czas ok\. 9 min/)
 })
+
+test('Translated choice uses its PSCT block or the whole description, never an unrelated effect',async()=>{
+ const {trExcerpt}=await import('./translate-view.js')
+ const item={text:'A. B.',psct:{blocks:[0,1].map(id=>({id,kind:'effect'})),segments:[{effect:0,text:'A.'},{effect:1,text:'B.'}]}}
+ assert.equal(trExcerpt(item,0),'A.')
+ assert.equal(trExcerpt(item,1),'B.')
+ assert.equal(trExcerpt(item,2),item.text)
+ assert.equal(trExcerpt({text:item.text},1),item.text)
+ assert.equal(trExcerpt(null,0),'')
+})

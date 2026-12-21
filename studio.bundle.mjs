@@ -3211,7 +3211,10 @@ function viewOf(lib2, h, mode = "tcg") {
     const slots = (location) => lib2.duelQueryLocation(h, { controller: p2, location, flags: 3 }).map((c) => c ? [c.code, c.position] : null);
     return { m: mode === "genesys" ? slots(4).slice(0, 5) : slots(4), s: slots(8), x: zone(64, 1, p2).map((c) => c.code), d: zone(1, 1, p2).length };
   };
-  const query = (controller, location, flags = 3) => lib2.duelQueryLocation(h, { controller, location, flags });
+  const query = (controller, location, flags = 3) => {
+    const cards = lib2.duelQueryLocation(h, { controller, location, flags });
+    return mode === "genesys" && location === 4 ? cards.slice(0, 5) : cards;
+  };
   const hand = (controller) => query(controller, 2).filter(Boolean).map((c) => c.code);
   return { zone, snapshot, layout, query, hand };
 }

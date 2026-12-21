@@ -11,6 +11,16 @@
 // ui-design: keep middot-join — „·” i „•” to dotychczasowy ton aplikacji (jak w studio-view.js).
 let c2Pref=c2Prefs((()=>{try{return localStorage.getItem(C2_KEY)}catch{return null}})())
 let c2ScaleMap=null,c2Uid=0
+const C2_MARK_EN={condition:['C','Condition'],cost:['C','Cost'],effect:['E','Effect']}
+const C2_KIND_EN={trigger:'Trigger',quick:'Quick',continuous:'Continuous',ignition:'Ignition',activate:'Activation',summon:'Summon',materials:'Materials'}
+const C2_KIND_LOCAL={
+ de:['Trigger','Schnell','Permanent','Zündeffekt','Aktivierung','Beschwörung','Material'],
+ fr:['Déclencheur','Rapide','Continu','Ignition','Activation','Invocation','Matériels'],
+ it:['Innescato','Rapido','Continuo','Ignizione','Attivazione','Evocazione','Materiali'],
+ pt:['Gatilho','Rápido','Contínuo','Ignição','Ativação','Invocação','Matérias'],
+ es:['Disparo','Rápido','Continuo','Ignición','Activación','Invocación','Materiales']
+}
+const C2_PER_EN={'na turę':'per turn','na łańcuch':'per Chain','na pojedynek':'per Duel','na Battle Phase':'per Battle Phase'}
 const C2_MARK={condition:['W','Warunek'],cost:['K','Koszt'],effect:['E','Efekt']}
 const C2_VARIANTS=[['B','Karta','Jak na karcie: warunek pogrubiony w kolorze morskim, koszt kursywą w kolorze rdzy, kluczowe czynności pogrubione, limit drobną linią na dole'],
  ['A','Paski W/K/E','Każda część efektu w osobnej linii z kolorowym paskiem, znacznikiem W/K/E i rodzajem efektu'],
@@ -22,11 +32,11 @@ function c2Scale(id){
  return c2ScaleMap[id]??null
 }
 // Przełącznik „Nowy wygląd karty (podgląd)” i wybór wariantu pola tekstu; przerysowuje ten sam panel z tym samym stanem z silnika.
-function card2Switch(parent,id,roomy,used){
+function card2Switch(parent,id,roomy,used,redraw=null){
  const note=statNote,live=statLive
  const again=focus=>{
    statNote=note;statLive=live
-   try{cardPanel(parent,id,roomy,used)}finally{statNote='';statLive=null}
+   try{if(redraw)redraw();else cardPanel(parent,id,roomy,used)}finally{statNote='';statLive=null}
    parent.querySelector(focus)?.focus()
  }
  const row=el(parent,'div',null,'c2switch')
@@ -47,8 +57,11 @@ function card2Panel(parent,id,roomy,used){
  el(parent,'span','KARTA · ID '+id,'tag')
  card2Switch(parent,id,roomy,used)
  if(statNote)el(parent,'p',statNote,'statnote')
+ card2Preview(parent,id,x,used,statLive)
+}
+function card2Preview(parent,id,x,used,live){
  const wrap=el(parent,'div',null,'trbox c2wrap')
- wrap.c2live=statLive
+ wrap.c2live=live
  wrap.trRender=()=>c2Draw(wrap,id,x,used)
  wrap.trRender()
  const side=el(parent,'div',null,'c2side')
@@ -65,7 +78,7 @@ function card2Panel(parent,id,roomy,used){
 // Karta z przełącznikiem „Oryginał / Tłumaczenie”: te same zapytania co obecny panel (tylko pokazywana karta, filtr trAllowed).
 function c2Draw(wrap,id,x,used){
  wrap.replaceChildren()
- const f=c2Face(x,{scale:c2Scale(id),markers:x?motionCard(id)?.link_marker||0:0})
+ const f=c2Face(x,{scale:c2Scale(id),markers:x?x.link_marker||motionCard(id)?.link_marker||0:0})
  const tr=!!(window.tcgToken&&x?.text)
  if(tr){
    const bar=el(wrap,'div',null,'trbar')
@@ -73,8 +86,10 @@ function c2Draw(wrap,id,x,used){
    const labels=trToggleLabels(trPref)
    const a=button(bar,labels.original,()=>{wrap.c2orig=false;trSet(false)},'trtab'),b=button(bar,labels.translated,()=>{wrap.c2orig=false;trSet(true)},'trtab')
    a.setAttribute('aria-pressed',String(!trPref.on));b.setAttribute('aria-pressed',String(trPref.on))
+   trLanguageControl(bar)
  }
- const view=c2Card(wrap,id,x,f,used)
+ const view=c2Card(wrap,id,x,c2Language(f,'en'),used)
+ view.originalFace=f;view.originalType=view.f?.type
  const after=el(wrap,'div',null,'c2after')
  if(f.hidden){el(after,'p','Brak opisu w bazie.','muted');return}
  if(!wrap.classList.contains('zoom')){
@@ -87,8 +102,8 @@ function c2Draw(wrap,id,x,used){
  view.text.replaceChildren();el(view.text,'p','Wczytywanie tłumaczenia…','muted')
  c2Fit(view)
  const lang=trPref.lang
- trFetch(id,lang).then(item=>{
-   if(!wrap.isConnected||lang!==trPref.lang)return
+ trRead(id,lang).then(item=>{
+   if(!after.isConnected||!trPref.on||lang!==trPref.lang)return
    if(!item){el(after,'p','Brak tłumaczenia tej karty ('+trLangName(lang)+'). Użyj przycisku „Przetłumacz talię” w edytorze talii albo w bibliotece talii.','muted');original();return}
    c2Translated(wrap,view,x,used,item,after,lang)
  }).catch(e=>{if(wrap.isConnected){el(after,'p','Nie udało się wczytać tłumaczenia • '+e.message,'err');original()}})
@@ -111,6 +126,13 @@ function c2Translated(wrap,view,x,used,item,after,lang){
  }
  // nazwa w pasku: oryginał, chyba że tłumaczenie talii objęło nazwy (wtedy wpis ma inną nazwę niż baza)
  if(item.name&&item.name!==x.name){view.title=item.name;view.nameSr.textContent=item.name}
+ const language=item.lang||lang
+ view.card.lang=language
+ if(view.hint&&language==='pl')view.hint.textContent='Stuknij, aby powiększyć'
+ view.f=c2Language(view.originalFace,language)
+ view.card.setAttribute('aria-label',view.title||view.f.name)
+ view.meta.textContent=view.meta.textContent.replace(view.originalType,view.f.type)
+ if(language==='pl')view.meta.textContent=view.meta.textContent.replace('Level ','Poziom ').replace('Rank ','Ranga ').replace('Scale ','Skala ').replaceAll('(original ','(oryginalnie ')
  const data=trPsctView(item)
  if(data)c2Fill(view,x,used,data)
  else{
@@ -130,21 +152,22 @@ function c2Card(wrap,id,x,f,used){
    el(el(card,'div',null,'c2-back'),'span',f.label)
    return {card}
  }
- card.setAttribute('aria-label','Karta '+f.name)
+ card.lang='en';card.setAttribute('aria-label',f.name)
  const k=atKind(f,x.type||0)
+ card.classList.toggle('has-stars',k.monster&&!k.link)
  const live=wrap.c2live?.st||null
  const base=el(card,'div',null,'c2-l')
  base.setAttribute('aria-hidden','true')
  const pic=el(card,'div',null,'c2-art')
- el(pic,'em',initials(id),'c2-mark').setAttribute('aria-hidden','true')
+ el(pic,'em',x.name?.split(/[\s-]/).filter(Boolean).slice(0,3).map(w=>w[0]).join('')||initials(id),'c2-mark').setAttribute('aria-hidden','true')
  arenaImage(pic,id,x)
  const top=el(card,'div',null,'c2-l top')
  top.setAttribute('aria-hidden','true')
  // Nazwa, typ i statystyki są w rysunku SVG (aria-hidden); czytnik ekranu dostaje je jako tekst.
  const nameSr=el(card,'h2',f.name,'sr')
  const stats=f.foot?[f.foot.link!=null?'LINK-'+f.foot.link:null,...[['ATK',f.foot.atk,live?.atk],['DEF',f.foot.def,live?.def]].filter(s=>s[1]!=null).map(([k2,v,now])=>
-   now&&now[0]!=null&&now[1]!=null&&now[0]!==now[1]?k2+' '+now[0]+' (oryginalnie '+now[1]+')':k2+' '+v)].filter(Boolean):[]
- el(card,'p',[f.attr?.label,f.stat&&!f.foot?.link?f.stat.label:null,f.type,f.scale?'Skala '+f.scale.l+' / '+f.scale.r:null,...stats].filter(Boolean).join(' · '),'sr')
+   now&&now[0]!=null&&now[1]!=null&&now[0]!==now[1]?k2+' '+now[0]+' (original '+now[1]+')':k2+' '+v)].filter(Boolean):[]
+ const description=el(card,'p',[f.attr?.label,f.stat&&!f.foot?.link?f.stat.label:null,f.type,f.scale?'Scale '+f.scale.l+' / '+f.scale.r:null,...stats].filter(Boolean).join(' · '),'sr')
  // stan z silnika w górnej części ilustracji (pod gwiazdkami): NEG, liczniki, materiały, wyposażenie, zmieniony poziom; nie zmienia układu
  if(wrap.c2live?.st){
    const parts=boardStatParts(wrap.c2live.st,wrap.c2live.pos,nm).filter(p=>p.cls.startsWith('mk')||p.cls==='lv'&&p.dir!=null)
@@ -158,7 +181,7 @@ function c2Card(wrap,id,x,f,used){
  if(f.pend){
    const px=el(card,'div',null,'c2-px')
    pend=el(px,'div',null,'c2-ptext')
-   pend.setAttribute('aria-label','Efekt Pendulum')
+   pend.setAttribute('aria-label','Pendulum Effect')
  }
  const box=el(card,'div',null,'c2-tx')
  const text=el(box,'div',null,'c2-text')
@@ -169,10 +192,12 @@ function c2Card(wrap,id,x,f,used){
    // podpowiedź na prawym końcu linii typu (linia „[ TYP ]” zwęża się jak przy plakietkach) tylko przy drobnym tekście; całą kartę też
    // można wtedy stuknąć
    hint=button(meta,'Stuknij, aby powiększyć',()=>c2Zoom(id,x,used,wrap.c2live,card),'c2-hint')
+   hint.textContent='Tap to enlarge'
    hint.hidden=true
+   hint.title='Powiększ kartę'
    card.addEventListener('click',e=>{if(card.classList.contains('small')&&!e.target.closest('button'))c2Zoom(id,x,used,wrap.c2live,card)})
  }
- const view={card,nameSr,text,pend,lims,src,hint,type:meta,base,top,f,k,live,title:null,uid:'c2a'+(++c2Uid)}
+ const view={card,meta:description,nameSr,text,pend,lims,src,hint,type:meta,base,top,f,k,live,title:null,uid:'c2a'+(++c2Uid)}
  card.c2View=view
  c2Watch?.observe(card)
  return view
@@ -182,50 +207,53 @@ function c2Fill(view,x,used,data){
  view.text.replaceChildren();view.pend?.replaceChildren();view.lims.replaceChildren()
  for(const n of view.type.querySelectorAll('.c2-speed'))n.remove()
  if(!x?.text){el(view.text,'p','Brak opisu w bazie.','muted');c2Fit(view);return}
+ const pl=view.card.lang.split(/[-_]/)[0]==='pl'
  const t=c2Text(data||parsePsct(x.text||'',x.type||0),x.type||0,psctOff)
  // Spell Speed: plakietka przy linii typu w wariancie A; w pozostałych ikona rodzaju na ilustracji, a pełna nazwa w podpowiedzi karty
  if(t.speed&&!psctOff.has('quick')){
-   const label='Spell Speed '+(t.speed==='counter'?3:2),tip=t.speed==='counter'?'Odpowiedzieć może tylko inna Counter Trap.':'Można aktywować w odpowiedzi, także w turze rywala'+(t.speed==='trap'?' (po turze, w której została zakryta).':' (z ręki tylko we własnej turze).')
+   const label='Spell Speed '+(t.speed==='counter'?3:2),tip=!pl?(t.speed==='counter'?'Only a Counter Trap can respond.':'Can be activated in response to another effect.'):t.speed==='counter'?'Odpowiedzieć może tylko inna Counter Trap.':'Można aktywować w odpowiedzi, także w turze rywala'+(t.speed==='trap'?' (po turze, w której została zakryta).':' (z ręki tylko we własnej turze).')
    if(c2Pref.variant==='A'){const s=el(view.type,'span','⚡ '+label,'c2-chip c2-speed');s.title=tip}
    else view.card.title=label+' • '+tip
  }
- if(t.legacy)el(view.text,'p','Tekst sprzed PSCT: bez dwukropków i średników części efektu zostają bez wyróżnienia.','c2-note')
+ if(t.legacy)el(view.text,'p',!pl?'Pre-PSCT text. Effect parts may be ambiguous.':'Tekst sprzed PSCT: bez dwukropków i średników części efektu zostają bez wyróżnienia.','c2-note')
  for(const s of t.sections){
    const pendHost=s.key==='pendulum'&&view.pend
    const host=pendHost?view.pend:view.text
-   for(const item of s.items)c2Item(host,item,used)
+   for(const item of s.items)c2Item(host,item,used,view.card.lang)
    // limit „raz na turę” jako drobna pogrubiona linia z pełnym zdaniem na dole pola (Pendulum: na dole pola Pendulum)
    for(const l of s.limits){
      const p=el(pendHost?view.pend:view.lims,'p',l.full,'c2-limit '+(l.hard?'hard':'soft'))
-     p.title=(l.hard?'Twarde':'Miękkie')+' ograniczenie • '+l.text
+     p.title=!pl?l.full:(l.hard?'Twarde':'Miękkie')+' ograniczenie • '+l.text
    }
  }
  c2Fit(view)
 }
-function c2Item(host,item,used){
+function c2Item(host,item,used,lang){
+ const code=lang.toLowerCase().split(/[-_]/)[0],pl=code==='pl'
+ const marks=pl?C2_MARK:C2_MARK_EN
  if(item.type!=='effect'){el(host,'p',item.text,'c2-'+item.type);return}
  const node=el(host,'div',null,'c2-block'+(item.kind?' k-'+item.kind:'')+(item.id===used?' used':'')+(item.bullet?' sub':''))
- const kind=item.kind&&C2_KIND[item.kind]
+ const kind=item.kind&&C2_KIND[item.kind],name=kind&&(pl?kind[1]:C2_KIND_LOCAL[code]?.[Object.keys(C2_KIND_EN).indexOf(item.kind)]||C2_KIND_EN[item.kind])
  const rows=c2Pref.variant==='A'
  const lead=parent=>{
    if(item.bullet)el(parent,'span','●','c2-dot').setAttribute('aria-hidden','true')
-   if(item.n){const n=el(parent,'span',String(item.n),'c2-n');n.setAttribute('aria-label','Efekt '+item.n+'.')}
+   if(item.n){const n=el(parent,'span',String(item.n),'c2-n');n.setAttribute('aria-label',(pl?'Efekt ':'Effect ')+item.n+'.')}
    // rodzaj efektu i plakietka limitu tylko w wariancie A; w karcie (B) i druku (C) rodzaj zostaje dla czytnika ekranu
    if(kind){
      const k=el(parent,'span',null,'c2-kind'+(rows?'':' sr'))
      el(k,'span',kind[0],'c2-kg').setAttribute('aria-hidden','true')
-     el(k,'span',kind[1],'c2-kw')
-     k.title=kind[1]
+     el(k,'span',name,'c2-kw')
+     k.title=name
    }
-   if(rows&&item.limit)el(parent,'span',item.limit.count+'× '+item.limit.per,'c2-blim'+(item.limit.hard?' hard':'')).title=(item.limit.hard?'Twarde':'Miękkie')+' raz na turę'
-   if(item.id===used)el(parent,'span','UŻYTY W TYM KROKU','psct-used')
+   if(rows&&item.limit)el(parent,'span',item.limit.count+'× '+(pl?item.limit.per:C2_PER_EN[item.limit.per]||'per turn'),'c2-blim'+(item.limit.hard?' hard':'')).title=!pl?(item.limit.hard?'Hard':'Soft')+' once per turn':(item.limit.hard?'Twarde':'Miękkie')+' raz na turę'
+   if(item.id===used)el(parent,'span',!pl?'USED IN THIS STEP':'UŻYTY W TYM KROKU','psct-used')
  }
  if(rows){
    // punkt ● bez własnego rodzaju: wcięcie pod zdaniem nadrzędnym wystarcza, bez pustego wiersza nagłówka
    if(item.n||kind||item.limit||item.id===used)lead(el(node,'div',null,'c2-bh'))
    for(const row of item.rows){
      const p=el(node,'p',null,'c2-row'+(row.part?' r-'+row.part:''))
-     if(row.part){const m=el(p,'b',C2_MARK[row.part][0],'c2-mk');m.title=C2_MARK[row.part][1];m.setAttribute('aria-label',C2_MARK[row.part][1]+':')}
+     if(row.part){const m=el(p,'b',marks[row.part][0],'c2-mk');m.title=marks[row.part][1];m.setAttribute('aria-label',marks[row.part][1]+':')}
      c2Segs(p,row.segs)
    }
  }else{
@@ -234,11 +262,11 @@ function c2Item(host,item,used){
    item.rows.forEach((row,i)=>{
      if(i)p.append(' ')
      const h=row.part?el(p,'span',null,'c2-pt r-'+row.part):p
-     if(row.part)h.title=C2_MARK[row.part][1]
+     if(row.part)h.title=marks[row.part][1]
      c2Segs(h,row.segs)
    })
  }
- for(const s of item.sub)c2Item(node,s,used)
+ for(const s of item.sub)c2Item(node,s,used,lang)
 }
 function c2Segs(host,segs){
  for(const s of segs){

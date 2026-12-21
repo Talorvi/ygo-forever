@@ -24,7 +24,7 @@ async function refreshTranslations(force=false){
  if(trPref.lang!==lang)return info
  const version=JSON.stringify(info.cards)
  if(force||siteLangVersion&&version!==siteLangVersion){
-  trMemo.clear()
+  trMemo.clear();trMissing.clear()
   if(trPref.on)trSet(true,lang)
  }
  siteLangVersion=version

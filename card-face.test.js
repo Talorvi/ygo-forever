@@ -172,8 +172,7 @@ const OLD_PANEL=`function cardPanel(parent,id,roomy,used){
  parent.replaceChildren()
  const x=cardOf(id)
  el(parent,'span','KARTA · ID '+id,'tag')
- el(parent,'h2',nm(id))
- if(x)el(parent,'p',typeLine(x),'muted')
+ trHeading(parent,id,x)
  if(statNote)el(parent,'p',statNote,'statnote')
  const top=el(parent,'div',null,'cardtop'+(roomy?' roomy':''))
  const src=cardImage(id,true)
@@ -193,7 +192,7 @@ const OLD_PANEL=`function cardPanel(parent,id,roomy,used){
  trCardText(parent,id,x,p=>psctText(p,x,used),(p,data,lang)=>psctText(p,x,used,data,trPsctLabels(lang)))
  psctLegend(parent)
 }`
-test('Przełącznik wyłączony: obecny panel karty bez zmian (poza samym przełącznikiem), budowanie strony bez sieci i bez node:*',()=>{
+test('Przełącznik wyłączony: klasyczny panel z dynamicznym nagłówkiem, budowanie strony bez sieci i bez node:*',()=>{
  const view=readFileSync('studio-view.js','utf8').replaceAll('\r\n','\n')
  const now=view.slice(view.indexOf('function cardPanel('),view.indexOf('\n}\n',view.indexOf('function cardPanel('))+2)
  const lines=now.split('\n')
@@ -214,4 +213,15 @@ test('Przełącznik wyłączony: obecny panel karty bez zmian (poza samym przeł
  }
  const css=readFileSync('studio.css','utf8'),c2=css.slice(css.indexOf('/* Nowy wygląd karty'))
  assert.ok(c2.length>1000&&!/@import|@font-face|url\(/.test(c2))
+})
+
+test('Card type follows the displayed language, including original fallback',async()=>{
+ const {c2Language}=await import('./card-face.js')
+ const spell=c2Face(page(75500286)),monster=c2Face(page(73819701))
+ assert.equal(c2Language(spell,'en').type,'Normal Spell')
+ assert.equal(c2Language(spell,'pl').type,'Zaklęcie Normalne')
+ assert.equal(c2Language(monster,'en').type,'Dragon / Effect')
+ assert.equal(c2Language(monster,'pl').type,'Smok / Efekt')
+ assert.equal(c2Language(spell,'fr').type,'Magie Normale')
+ assert.equal(c2Language(monster,'en').stat.label,'Level 4')
 })

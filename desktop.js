@@ -13,6 +13,7 @@ const {reporter}=await import('./desktop-progress.js')
 const {card,ids}=await import('./cards.js')
 const {TranslateService}=await import('./desktop-translate.js')
 const {LanAccess,pairPage,pairedPage,SESSIONS_FILE}=await import('./desktop-lan.js')
+const {deckProfile}=await import('./deck-profile.js')
 const {ComboStore}=await import('./desktop-combos.js')
 const {listFile}=await import('./manual-data.js')
 const {format:cardList}=await import('./cards.js')
@@ -21,6 +22,25 @@ const data=process.env.TCG_HOME||join(process.env.LOCALAPPDATA||process.env.XDG_
 const port=Number(process.env.TCG_PORT||43651)
 const host='127.0.0.1:'+port,origin='http://'+host
 const html=readFileSync('studio.html','utf8')
+// Ten sam katalog co proces synchronizacji Windows i MCP w WSL. TCG_HOME ma pierwszeństwo.
+function profileHome(){
+ const settings=join(data,'TranslationSync','settings.json')
+ if(process.platform!=='win32'||process.env.TCG_HOME||!existsSync(settings))return data
+ const {folder}=JSON.parse(readFileSync(settings,'utf8'))
+ if(typeof folder!=='string'||!folder.endsWith('\\TCG-Explorer\\translations')||!existsSync(folder))throw Error('Katalog synchronizacji MCP jest niedostępny. Sprawdź WSL.')
+ return dirname(folder)
+}
+let profileKeys
+async function presetKeys(id){
+ if(!profileKeys){
+  const packed=html.match(/<script[^>]*id="presets"[^>]*>([^<]+)</)
+  const {gunzipSync}=await import('node:zlib')
+  const packs=JSON.parse(gunzipSync(Buffer.from(packed[1],'base64')))
+  profileKeys=new Map(Object.entries(packs).map(([k,p])=>[k,new Set([...p.lines.own,...p.lines.lines].map(l=>l.key))]))
+ }
+ if(!profileKeys.has(id))throw Error('Nieznana talia')
+ return profileKeys.get(id)
+}
 const page=html.replace('/*DESKTOP*/','window.tcgToken="'+token+'";window.tcgLocal=true;')
 const remotePage=html.replace('/*DESKTOP*/','window.tcgToken="'+token+'";')
 const noWindow=process.argv.includes('--no-window')
@@ -111,11 +131,12 @@ const server=http.createServer(async(req,res)=>{
    req.setEncoding('utf8')
    for await(const part of req){
      body+=part
-     if(body.length>80000)return send(413,{error:'Zbyt duże żądanie'})
+     if(body.length>480000)return send(413,{error:'Zbyt duże żądanie'})
    }
    const input=JSON.parse(body)
+   if(body.length>80000&&input.action!=='profile-save')return send(413,{error:'Zbyt duże żądanie'})
    // Zarządzanie parowaniem i zamknięcie procesu tylko z okna na tym komputerze.
-   if(where!=='local'&&['quit','lan','lan-renew','lan-revoke'].includes(input.action))return send(403,{error:'Tylko na komputerze z aplikacją'})
+   if(where!=='local'&&['profile-save','quit','lan','lan-renew','lan-revoke'].includes(input.action))return send(403,{error:'Tylko na komputerze z aplikacją'})
    switch(input.action){
      case 'list':return send(200,{jobs:queue.list(),machine:machine(),data})
      case 'add':return send(200,{id:queue.add(input)})
@@ -137,6 +158,13 @@ const server=http.createServer(async(req,res)=>{
      case 'translate-cancel':translations.cancel();return send(200,{status:translations.status()})
      case 'translate-get':return send(200,translations.get({codes:input.codes,lang:input.lang}))
      // Combo: lista dla klucza talii (najpierw skrzynka, najwyżej 20 s), zapis linii z aplikacji, oznaczenie usunięcia.
+     case 'profile-get':
+     case 'profile-save': {
+       const id=input.id
+       if(typeof id!=='string'||!/^[a-z0-9-]{1,64}$/.test(id))return send(400,{error:'Talia'})
+       if(input.action==='profile-get')return send(200,deckProfile(profileHome(),id))
+       return send(200,deckProfile(profileHome(),id,input.profile,await presetKeys(id)))
+     }
      case 'combos-list':
        if(combos.pending())await Promise.race([combos.inbox(),new Promise(r=>setTimeout(r,20000).unref())])
        return send(200,{...combos.list(input.key),inbox:combos.pending()})
@@ -174,7 +202,7 @@ server.on('error',async e=>{
 server.listen(port,lan.enabled?'0.0.0.0':'127.0.0.1',()=>{
  mkdirSync(data,{recursive:true,mode:0o700})
  queue=new Queue(join(data,'jobs-v1.sqlite'))
- console.log('Duel Atelier 1.6.0 • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
+ console.log('Duel Atelier 1.7.0 • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
  if(lan.enabled)lanLog()
  // Skrzynka combo: przy starcie i co 20 s (pliki z tcgCombos export w ygo-ai).
  mkdirSync(join(data,'combos-inbox'),{recursive:true,mode:0o700})

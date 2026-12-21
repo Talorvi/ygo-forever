@@ -113,7 +113,10 @@ function arenaShow(parent,step,card,ms,preview=false){
  const detail=info.scale?'  ·  '+info.kind:step.cl?'  ·  Ogniwo '+step.cl:''
  el(title,'div',(preview?'':step.at.p?'Ty  /  ':'AI  /  ')+action+detail,'arena-type')
  const name=el(title,'div',card.name,'arena-name')
- if(card.name.length>42)name.classList.add('long')
+ trBind(name,id,item=>{
+   name.textContent=item?.name||card.name
+   name.classList.toggle('long',name.textContent.length>42)
+ })
  if(info.scale){
    const stats=el(title,'div',null,'arena-stats')
    const scale=el(stats,'span',info.scale,'arena-scale')

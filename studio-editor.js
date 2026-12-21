@@ -72,6 +72,7 @@ function editorDraftSave(){
  w.drafted=true
  editorSay('Zapisano szkic „'+item.title+'”. Szkic czeka w edytorze; do analizy trafi talia zapisana w bibliotece.')
  editorButtons()
+ return true
 }
 function editorDraftDrop(id){if(id)editorDraftsWrite(editorDrafts().filter(d=>d.id!==id))}
 
@@ -135,7 +136,31 @@ function editorHead(head){
  el(head,'div',(editor.pool?.format||'TCG')+'   /   EDYTOR','tag')
  el(head,'h1','Edytor talii')
 }
+function editorBack(){
+ const w=editor.work
+ if(!w)return
+ const home=()=>{
+  close()
+  editor.work=null;editor.sel=null;editor.note=null
+  editorShow()
+  const heading=v.querySelector('.edhome h2')
+  if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'nearest'})}
+ }
+ if(!edDirty(w.state)){home();return}
+ modal('Niezapisane zmiany')
+ el(c,'p','Czy zachować „'+(w.state.title.trim()||'Nowa talia')+'” jako szkic przed powrotem do listy talii?')
+ const buttons=el(c,'div',null,'flex')
+ button(buttons,'Zapisz szkic i wróć',()=>{if(editorDraftSave())home()},'primary').focus()
+ button(buttons,'Kontynuuj edycję',close)
+ button(buttons,'Wyjdź bez zapisu',home,'plain')
+}
 function editorView(){
+ if(editor.work){
+  const nav=el(v,'div',null,'ednav')
+  const back=button(nav,'Wróć do listy talii',editorBack)
+  back.classList.add('edback')
+  el(nav,'strong',editor.work.state.title||'Nowa talia','edcurrent')
+ }
  const root=el(v,'div',null,'editor')
  editor.ui=null
  if(!editor.pool){
@@ -162,17 +187,28 @@ function editorView(){
  }
  const search=el(root,'section',null,'box edsearch'),list=el(root,'section',null,'box eddeck'),card=el(root,'aside',null,'box edcard')
  search.setAttribute('aria-label','Wyszukiwarka kart');list.setAttribute('aria-label','Talia');card.setAttribute('aria-label','Wybrana karta')
- editor.ui={root,tabs,search,deck:list,card}
+ editor.ui={root,tabs,search,deck:list,card,navTitle:v.querySelector('.edcurrent')}
  editorSearchPanel(search)
  editorDeckPanel()
- editorCardPanel()
+ if(!editor.sel&&list.querySelector('.edtile'))editorPick(list.querySelector('.edtile'))
+ else editorCardPanel()
  editorPanel(editor.panel)
  editorDrag(root)
  root.onkeydown=editorKeys
  root.onclick=editorClick
  root.oncontextmenu=editorMenu
  root.addEventListener('focusin',e=>{const t=e.target.closest?.('.edtile');if(t)editorPick(t)})
- root.addEventListener('pointerover',e=>{if(e.pointerType==='mouse'&&!editor.drag?.ghost){const t=e.target.closest?.('.edtile');if(t)editorPick(t)}})
+ // Crossing the deck on the way from search to the preview should not replace the card.
+ let hover
+ root.addEventListener('pointerover',e=>{
+  if(e.pointerType!=='mouse')return
+  const t=e.target.closest?.('.edtile')
+  if(t&&t.contains(e.relatedTarget))return
+  clearTimeout(hover)
+  if(t)hover=setTimeout(()=>{
+   if(t.isConnected&&t.matches(':hover')&&!editor.drag?.ghost)editorPick(t)
+  },100)
+ })
 }
 // jump: przejście wywołane przez użytkownika w układzie z zakładkami przewija do początku panelu.
 function editorPanel(key,jump){
@@ -428,7 +464,7 @@ function editorDeckPanel(focus){
  const head=el(box,'div',null,'edname')
  const label=el(head,'label','NAZWA TALII');label.htmlFor='edname'
  const name=el(head,'input');name.id='edname';name.maxLength=80;name.value=s.title;name.autocomplete='off'
- name.oninput=()=>{s.title=name.value;editorButtons()}
+ name.oninput=()=>{s.title=name.value;ui.navTitle.textContent=s.title||'Nowa talia';editorButtons()}
  editorFormatBar(box,check)
  const tools=el(box,'div',null,'flex edtools')
  ui.undo=button(tools,'↶ Cofnij',()=>editorUndo(false));ui.undo.title='Ctrl+Z'
@@ -701,18 +737,30 @@ function editorFocusCard(id){
 }
 function editorCardPanel(){
  const ui=editor.ui,box=ui.card,sel=editor.sel,pool=editor.pool,s=editor.work.state
- const keep=box.scrollTop
+ const keep=box.dataset.preview===String(sel?.id)?box.scrollTop:0
+ box.dataset.preview=String(sel?.id)
  box.replaceChildren()
+ const switchView=()=>card2Switch(box,sel?.id,false,null,editorCardPanel)
  if(!sel){
   el(box,'span','KARTA','tag')
+  switchView()
   el(box,'p','Wskaż kartę w wynikach albo w talii, żeby zobaczyć jej tekst, status w formacie talii i liczbę kopii w talii.','muted')
   button(box,'Pobierz wszystkie obrazki',artAll).title='Pobiera obrazki wszystkich kart z bazy aplikacji z YGOPRODeck i zapisuje je na tym komputerze (tylko w aplikacji z kolejką)'
   return
  }
  const id=sel.id,x=pool.card(id),home=edHome(pool,id)
  el(box,'span','KARTA · ID '+id,'tag')
- el(box,'h2',pool.name(id))
- if(x)el(box,'p',typeLine(x),'muted')
+ switchView()
+ if(!c2Pref.on||!x){
+  const name=el(box,'h2',pool.name(id))
+  if(x){
+   const meta=el(box,'p',typeLine(x),'muted')
+   trBind(name,id,item=>{
+    name.textContent=item?.name||pool.name(id)
+    meta.textContent=item?trTypeLine(x,trPref.lang):typeLine(x)
+   })
+  }
+ }
  const [key,text]=edStatus(pool,id)
  const facts=el(box,'div',null,'flex edfacts')
  const pts=pool.points(id)
@@ -733,6 +781,11 @@ function editorCardPanel(){
  if(sel.from!=='results'&&s.deck[sel.from]?.[sel.index]===id){
   const to=sel.from==='side'?home:'side'
   button(act,'→ '+ED_LABEL[to],()=>editorMove(sel.from,sel.index,to)).title='Przenosi tę kopię do '+ED_LABEL[to]
+ }
+ if(c2Pref.on&&x){
+  card2Preview(box,id,x,null,null)
+  box.scrollTop=keep
+  return
  }
  const top=el(box,'div',null,'cardtop'),face=el(top,'div',null,'cardface tile')
  face.style.setProperty('--tile',tileKind(x)[1])

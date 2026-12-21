@@ -1,5 +1,5 @@
-Duel Atelier • Studio 1.6.0
-Source code and build scripts for this offline application are available at https://github.com/Talorvi/ygo-forever/tree/v1.6.0.
+Duel Atelier • Studio 1.7.0
+Source code and build scripts for this offline application are available at https://github.com/Talorvi/ygo-forever/tree/v1.7.0.
 The integrated program uses the GNU Affero General Public License version 3.
 Names, game data and other third-party materials remain subject to the rights of their respective holders.
 This project is independent and unofficial.

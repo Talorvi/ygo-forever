@@ -1,6 +1,6 @@
 // Ramka nowego wyglądu karty (podgląd) z modułu „Atelier kart” (źródła od właściciela projektu, Atelier-kart-zrodla.zip, 19.12.2026:
 // src/frames.js i src/renderer.js), przeniesiona do czystego JS bez DOM i bez node:*. Skład SVG w jednostkach 0,1 mm karty 63 × 88 mm:
-// ramka z miedzianym obramowaniem w kolorze rodzaju karty, pasek nazwy (Liberation Serif, powiększone inicjały), klejnot atrybutu,
+// ramka z miedzianym obramowaniem w kolorze rodzaju karty, pasek nazwy (DM Sans Bold), klejnot atrybutu,
 // gwiazdki / ranga, ikony zaklęć i pułapek, strzałki Link, ornamenty przy ilustracji, pole Pendulum ze skalami, papierowe pole tekstu
 // z „[ TYP ]” i linią ATK / DEF. Zmiany względem źródła: stały układ (AT_BOX: ilustracja, pole tekstu i stopka w tym samym miejscu dla
 // każdego rodzaju karty; Pendulum na dole ilustracji), tekst efektu nie jest składany w SVG (pole tekstu i Pendulum to HTML z PSCT
@@ -20,6 +20,9 @@ const AT_GLYPHS={"光":"M129 784 120 779C169 710 215 612 222 526C339 426 450 673
 // Szerokości znaków Liberation Serif Bold w tysięcznych em (łacina, łacina rozszerzona, interpunkcja); reszta liczona jako 1 em.
 const AT_METRIC={"chars":" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ ¡¢£¤¥¦§¨©ª«¬­®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁłŃńŅņŇňŉŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽžſƀƁƂƃƄƅƆƇƈƉƊƋƌƍƎƏƐƑƒƓƔƕƖƗƘƙƚƛƜƝƞƟƠơƢƣƤƥƦƧƨƩƪƫƬƭƮƯưƱƲƳƴƵƶƷƸƹƺƻƼƽƾƿǀǁǂǃǄǅǆǇǈǉǊǋǌǍǎǏǐǑǒǓǔǕǖǗǘǙǚǛǜǝǞǟǠǡǢǣǤǥǦǧǨǩǪǫǬǭǮǯǰǱǲǳǴǵǶǷǸǹǺǻǼǽǾǿȀȁȂȃȄȅȆȇȈȉȊȋȌȍȎȏȐȑȒȓȔȕȖȗȘșȚțȜȝȞȟȠȡȢȣȤȥȦȧȨȩȪȫȬȭȮȯȰȱȲȳȴȵȶȷȸȹȺȻȼȽȾȿɀɁɂɃɄɅɆɇɈɉɊɋɌɍɎɏ           ​‌‍‎‏‐‒–—―‖‗‘’‚‛“”„‟†‡•…‪‫‬‭‮ ‰′″‴‹›‼‾⁄⁞⁪⁫⁬⁭⁮⁯←↑→↓↔↕↨⇔","w":[250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520,250,333,500,500,500,500,220,500,333,747,300,500,570,333,747,500,400,549,300,300,333,576,540,334,333,300,330,500,750,750,750,500,722,722,722,722,722,722,1000,722,667,667,667,667,389,389,389,389,722,722,778,778,778,778,778,570,778,722,722,722,722,722,611,556,500,500,500,500,500,500,722,444,444,444,444,444,278,278,278,278,500,556,500,500,500,500,500,549,500,556,556,556,556,500,556,500,722,500,722,500,722,500,722,444,722,444,722,444,722,444,722,733,722,556,667,444,667,444,667,444,667,444,667,444,778,500,778,500,778,500,778,500,778,556,778,556,389,278,389,278,389,278,389,278,389,278,823,552,500,333,778,556,556,667,278,667,278,667,469,667,396,667,278,722,556,722,556,722,556,729,769,556,778,500,778,500,778,500,1000,722,722,444,722,444,722,444,556,389,556,389,556,389,556,389,667,333,667,521,667,333,722,556,722,556,722,556,722,556,722,556,722,556,1000,722,722,500,722,667,444,667,444,667,444,278,556,755,661,556,661,556,722,722,444,722,816,661,556,519,667,739,528,611,500,778,722,782,307,389,778,556,278,491,940,722,556,778,778,554,1056,771,694,556,611,556,389,654,513,333,667,333,667,796,600,801,652,791,500,667,444,582,582,458,453,500,504,385,333,596,220,324,279,333,1389,1166,1000,1167,1000,611,1222,1055,889,722,500,389,278,778,500,722,556,722,556,722,556,722,556,722,556,444,722,500,722,500,1000,722,778,500,778,500,778,556,778,500,778,500,582,458,333,1389,1166,1000,778,500,970,646,722,556,722,500,1000,722,778,500,722,500,722,500,667,444,667,444,389,278,389,278,778,500,778,500,722,444,722,444,722,556,722,556,556,389,667,333,554,374,778,556,734,556,676,501,667,444,722,500,667,444,778,500,778,500,778,500,778,500,722,500,278,556,361,333,823,823,722,722,500,667,667,389,444,532,466,667,722,717,667,444,500,333,825,556,722,444,722,500,500,1000,500,1000,334,250,166,500,250,200,84,0,0,0,0,0,333,500,500,1000,1000,324,500,333,333,333,333,500,500,500,500,500,500,350,1000,0,0,0,0,0,200,1000,281,552,552,333,333,604,333,167,333,0,0,0,0,0,0,1000,500,1000,500,1000,500,500,1000]}
 const AT_WIDTH=new Map(Array.from(AT_METRIC.chars,(c,i)=>[c,AT_METRIC.w[i]/1000]))
+// Szerokości znaków nazwy w tysięcznych em z tabeli hmtx pliku third-party/atelier/DMSans-700.ttf.
+const AT_NAME_METRIC={"chars":"0123456789 !\"#$%&'()*+,-./:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿĀāĂăĄąĆćĊċČčĎďĐđĒēĔĕĖėĘęĚěĞğĠġĢģĦħĨĩĪīĬĭĮįİıĲĳĶķĹĺĻļĽľĿŀŁłŃńŅņŇňŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŞşŠšŢţŤťŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽž–—‘’‚“”„†‡•…‰‹›⁄←↑→↓↔↕↖↗↘↙","w":[704,364,577,603,650,622,634,537,633,635,235,309,367,857,604,902,781,197,405,405,513,579,246,576,252,427,254,278,579,579,579,538,1046,709,638,738,707,583,556,778,714,272,541,653,558,886,729,784,614,784,631,604,597,685,706,1018,670,635,577,377,427,377,677,725,235,586,655,607,655,602,371,596,618,274,274,578,267,941,617,610,655,655,409,532,433,616,565,820,571,604,490,470,272,470,579,309,607,627,560,650,272,617,339,785,506,514,579,510,401,363,579,361,356,235,624,652,252,266,237,486,514,838,873,925,538,709,709,709,709,709,709,945,738,583,583,583,583,272,272,272,272,719,729,784,784,784,784,784,579,777,685,685,685,685,635,614,711,586,586,586,586,586,586,944,607,602,602,602,602,267,267,267,267,640,617,610,610,610,610,610,579,594,616,616,616,616,604,655,604,709,586,709,586,709,586,738,607,738,607,738,607,707,759,719,685,583,602,583,602,583,602,583,602,583,602,778,596,778,596,778,596,772,648,272,267,272,267,272,267,272,267,272,267,778,516,653,578,558,267,558,267,558,372,558,457,583,295,729,617,729,617,729,617,729,608,784,610,784,610,784,610,1098,976,631,409,631,409,631,409,604,532,604,532,604,532,597,433,597,433,685,616,685,616,685,616,685,616,685,616,685,616,1018,820,635,604,635,577,490,577,490,577,490,696,918,255,255,255,453,453,454,603,604,387,687,1280,311,311,512,780,878,780,890,952,815,658,652,658,658]}
+const AT_NAME_WIDTH=new Map(Array.from(AT_NAME_METRIC.chars,(c,i)=>[c,AT_NAME_METRIC.w[i]/1000]))
 const AT_DEFS="<linearGradient id=\"copper\" x2=\"1\" y2=\".35\"><stop stop-color=\"#6b311f\"/><stop offset=\".14\" stop-color=\"#ffc38e\"/><stop offset=\".26\" stop-color=\"#fff5c3\"/><stop offset=\".44\" stop-color=\"#a34e28\"/><stop offset=\".55\" stop-color=\"#f8a365\"/><stop offset=\".76\" stop-color=\"#ffe4aa\"/><stop offset=\"1\" stop-color=\"#843215\"/></linearGradient><linearGradient id=\"metal\" x2=\".28\" y2=\"1\"><stop stop-color=\"#191625\"/><stop offset=\".08\" stop-color=\"#625d6b\"/><stop offset=\".31\" stop-color=\"#292936\"/><stop offset=\".6\" stop-color=\"#6f7184\"/><stop offset=\".93\" stop-color=\"#211927\"/><stop offset=\"1\" stop-color=\"#18131f\"/></linearGradient><linearGradient id=\"foil\" x2=\".055\" y2=\"1\"><stop stop-color=\"#e38f51\"/><stop offset=\".25\" stop-color=\"#ffdea1\"/><stop offset=\".48\" stop-color=\"#fff6d7\"/><stop offset=\".66\" stop-color=\"#ffda94\"/><stop offset=\".92\" stop-color=\"#e49755\"/><stop offset=\"1\" stop-color=\"#ffda94\"/></linearGradient><linearGradient id=\"paper\" x2=\".28\" y2=\"1\"><stop stop-color=\"#fff3df\"/><stop offset=\".3\" stop-color=\"#fff9ef\"/><stop offset=\"1\" stop-color=\"#f9e3ce\"/></linearGradient><linearGradient id=\"paperB\" x2=\".18\" y2=\"1\"><stop stop-color=\"#ffebce\"/><stop offset=\".2\" stop-color=\"#fff9ec\"/><stop offset=\".82\" stop-color=\"#fff8ee\"/><stop offset=\"1\" stop-color=\"#fbe8d5\"/></linearGradient><linearGradient id=\"ember\" x2=\".15\" y2=\"1\"><stop stop-color=\"#21171d\"/><stop offset=\".35\" stop-color=\"#4f271f\"/><stop offset=\"1\" stop-color=\"#241717\"/></linearGradient><linearGradient id=\"flare\"><stop stop-color=\"#ffffff\" stop-opacity=\".04\"/><stop offset=\".26\" stop-color=\"#fff3bb\" stop-opacity=\".38\"/><stop offset=\".61\" stop-color=\"#fff\" stop-opacity=\".04\"/><stop offset=\"1\" stop-color=\"#ad4011\" stop-opacity=\".12\"/></linearGradient><linearGradient id=\"starsBg\"><stop stop-color=\"#191323\" stop-opacity=\"0\"/><stop offset=\".36\" stop-color=\"#0d081c\" stop-opacity=\".48\"/><stop offset=\"1\" stop-color=\"#271322\" stop-opacity=\".75\"/></linearGradient><linearGradient id=\"holo\" x2=\"1\" y2=\"1\"><stop stop-color=\"#855722\"/><stop offset=\".3\" stop-color=\"#fdce7a\"/><stop offset=\".44\" stop-color=\"#fffac4\"/><stop offset=\".6\" stop-color=\"#f0ac49\"/><stop offset=\".92\" stop-color=\"#ffc671\"/></linearGradient>"
 const AT_SIDES="<g><path d=\"M18 72H44V213L34 223V254L26 262V387L34 395V426L44 436V586H18Z\" fill=\"url(#ember)\" stroke=\"url(#copper)\" stroke-width=\"1.8\"/><path d=\"M49 73V172L43 178V210L27 226V242L19 250M49 582V478L43 472V440L27 424V408L19 400\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"2.0\"/><path d=\"M49 72V572\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"2.5\"/><path d=\"M22 104L38 120V198L23 213ZM22 543V436L38 451V527Z\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"1.6\"/><path d=\"M25 121L34 131V195L25 203ZM25 523V447L34 458V514Z\" fill=\"#8a4224\" stroke=\"none\" stroke-width=\"1\"/><path d=\"M37 256L43 295V353L37 393L31 353V295Z\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"1.8\"/><path d=\"M37 301L43 324L37 347L31 324Z\" fill=\"url(#copper)\" stroke=\"none\" stroke-width=\"1\"/></g><g transform=\"translate(630 0) scale(-1 1)\"><path d=\"M18 72H44V213L34 223V254L26 262V387L34 395V426L44 436V586H18Z\" fill=\"url(#ember)\" stroke=\"url(#copper)\" stroke-width=\"1.8\"/><path d=\"M49 73V172L43 178V210L27 226V242L19 250M49 582V478L43 472V440L27 424V408L19 400\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"2.0\"/><path d=\"M49 72V572\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"2.5\"/><path d=\"M22 104L38 120V198L23 213ZM22 543V436L38 451V527Z\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"1.6\"/><path d=\"M25 121L34 131V195L25 203ZM25 523V447L34 458V514Z\" fill=\"#8a4224\" stroke=\"none\" stroke-width=\"1\"/><path d=\"M37 256L43 295V353L37 393L31 353V295Z\" fill=\"none\" stroke=\"url(#copper)\" stroke-width=\"1.8\"/><path d=\"M37 301L43 324L37 347L31 324Z\" fill=\"url(#copper)\" stroke=\"none\" stroke-width=\"1\"/></g>"
 const AT_SERIF="'Liberation Serif','Times New Roman',serif"
@@ -91,24 +94,28 @@ export function atFrame(s){
  g('<g transform="translate(18 '+A.y+') scale('+sx+' '+sy+') translate(-18 -72)">'+side+'</g>')
  g('<g transform="translate(612 '+A.y+') scale(-'+sx+' '+sy+') translate(-18 -72)">'+side+'</g>')
  rect(18,18,594,55,frame);path('M18 72H525L539 79H590L605 72H612','none',rim,2.4)
- const name=String(s.name||'').trim()||'Bez nazwy'
- const title=(str,y,z)=>{
-  let raw='',w=0
-  str.split(/\s+/).map(v=>v.toUpperCase()).forEach((v,i)=>{
-   if(i){raw+='&#160;&#160;';w+=z*.5}
-   const [first='',...rest]=[...v]
-   w+=atMeasure(first,z*1.33)+atMeasure(rest.join(''),z)
-   raw+='<tspan font-size="'+atNum(z*1.33)+'">'+atEsc(first)+'</tspan>'+atEsc(rest.join(''))
-  })
-  const sc=Math.min(1,486/Math.max(1,w))
-  for(const shadow of (k.base==='synchro'?[false]:[true,false]))g('<text transform="translate(31 '+atNum(y+(shadow?1.8:0))+') scale('+atSc(sc)+' 1)" font-family="'+AT_SERIF+'" font-size="'+z+'" font-weight="700" fill="'+(shadow?'#130f14':k.base==='synchro'?'#172434':type==='effect'||type==='normal'?foil:white)+'">'+raw+'</text>')
+ const name=(String(s.name||'').trim()||'Bez nazwy').normalize('NFC').replace(/\s+/g,' ')
+ const words=name.split(' '),space=AT_NAME_WIDTH.get(' '),maxName=486
+ const widths=words.map(word=>Array.from(word).reduce((w,ch)=>w+(AT_NAME_WIDTH.get(ch)??1),0))
+ const width=widths.reduce((a,b)=>a+space+b)
+ const title=(str,w,y,z)=>{
+  const sc=Math.min(1,maxName/(w*z))
+  const ink=k.base==='synchro'?'#172434':type==='effect'||type==='normal'?foil:white
+  for(const shadow of (k.base==='synchro'?[false]:[true,false]))g('<text class="at-name" transform="translate(31 '+atNum(y+(shadow?1.5:0))+') scale('+atSc(sc)+' 1)" font-family="DM Sans, sans-serif" font-size="'+atNum(z)+'" font-weight="700" fill="'+(shadow?'#130f14':ink)+'">'+escSpace(str)+'</text>')
  }
- const words=name.split(/\s+/)
- if(atMeasure(name.toUpperCase(),40)>900&&words.length>1){
-  let j=1
-  for(let i=2;i<words.length;i++)if(Math.abs(words.slice(0,i).join(' ').length-name.length/2)<Math.abs(words.slice(0,j).join(' ').length-name.length/2))j=i
-  title(words.slice(0,j).join(' '),42,23);title(words.slice(j).join(' '),66,23)
- }else title(name,63,/[ĆŁŹŚÓŃĄĘŻ]/u.test(name.toUpperCase())?36:40)
+ // Zmniejszaj krój do 29 jednostek. Dłuższy tytuł podziel w miejscu, które daje najkrótszy z możliwych dłuższych wierszy.
+ if(width*29>maxName&&words.length>1){
+  let j=1,left=widths[0],right=width-space-left
+  for(let i=2;i<words.length;i++){
+   const next=left+space+widths[i-1],rest=width-space-next
+   if(Math.max(next,rest)>=Math.max(left,right))break
+   j=i;left=next;right=rest
+  }
+  title(words.slice(0,j).join(' '),left,41,23);title(words.slice(j).join(' '),right,65,23)
+ }else{
+  const z=Math.max(29,Math.min(38,maxName/width))
+  title(name,width,45+z*.33,z)
+ }
  circ(565,48,31.7,'#120e15',rim,1.8)
  if(AT_ATTR[attr]){
   circ(565,48,30,'url(#gem)',edge)
@@ -116,20 +123,6 @@ export function atFrame(s){
   const glyph=AT_ATTR[attr][0]
   if(AT_GLYPHS[glyph])g('<path transform="translate(544 69) scale(.042 -.042)" d="'+AT_GLYPHS[glyph]+'" fill="white"/>')
   else g('<text x="565" y="67" font-family="'+AT_CJK+'" font-size="34" font-weight="700" text-anchor="middle" fill="white">'+glyph+'</text>')
- }
- const n=Math.min(13,Math.max(0,Math.round(s.level||0)))
- if(k.monster&&!k.link&&n){
-  const d=Math.min(33,(A.w-12)/n-3.8),space=d+3.8
-  const left=k.rank?A.x+6:right-5-space*n
-  const start=k.rank?A.x:Math.max(A.x,left-34),end=k.rank?left+space*n+25:right
-  g('<g opacity=".42">');path('M'+atNum(start)+' '+atNum(A.y+6)+'H'+atNum(end)+'V'+atNum(A.y+15+d)+'H'+atNum(start+12)+'Z','#191121');g('</g>')
-  for(let i=0;i<n;i++){
-   const x=left+d/2+i*space,y=A.y+11+d/2,v=[]
-   circ(x,y,d/2+.5,k.rank?'#16121a':'#7f240e',rim,1.5)
-   for(let j=0;j<10;j++){const a=Math.PI*j/5,r=d*(j%2?.21:.44);v.push(atNum(x+r*Math.sin(a))+' '+atNum(y-r*Math.cos(a)))}
-   // gwiazdka poziomu: źródło wycina ją ze skanu karty; tutaj wektor w barwach gwiazdki z karty
-   path('M'+v.join('L')+'Z',k.rank?'#ffd12b':'#ffc53d',k.rank?'#e59318':'#fff0b8',k.rank?.8:.9)
-  }
  }
  if(!k.monster&&k.icon){
   const ico={quick:'M5-18L-12 2H-2L-6 18 12-4H3Z',equip:'M-4-15H4V-5H14V3H4V16H-4V3H-14V-5H-4Z',field:'M0-15L4-5 15 0 4 5 0 15-4 5-15 0-4-5Z',counter:'M-15-3L-2-15V-8Q18-8 12 14Q8 0-2 2V9Z',rite:'M-14 3Q-14 12 0 12Q14 12 14 3Q14-5 0-17Q-14-5-14 3Z'}[k.icon]
@@ -158,7 +151,20 @@ export function atFrame(s){
  rect(20,boxY-4,590,H-13-boxY,dark,rim,2)
  rect(24,boxY,582,H-21-boxY,'url(#paperB)',rim,2)
  for(const xx of [23,607])for(const yy of [boxY,H-21])rect(xx-4,yy-4,8,8,rim,'#673614')
- text(34,boxY+24,'[ '+String(s.category||'').toUpperCase()+' ]',24,'#1b120c',Math.max(200,553-(s.metaW||0)))
+ // Level and Rank share the type line. Keep the right end clear for HTML controls.
+ const n=k.monster&&!k.link?Math.min(13,Math.max(0,Math.round(s.level||0))):0
+ const starEdge=596-(s.metaW||0),pitch=Math.min(26,(starEdge-34)*.51/Math.max(1,n))
+ const d=pitch-3,left=starEdge-n*pitch
+ text(34,boxY+24,'[ '+String(s.category||'').toUpperCase()+' ]',24,'#1b120c',Math.max(1,left-34-(n?10:0)))
+ if(n){
+  for(let i=0;i<n;i++){
+   const x=left+(i+.5)*pitch,y=boxY+16,v=[]
+   circ(x,y,d/2+.5,k.rank?'#16121a':'#7f240e',rim,1.5)
+   for(let j=0;j<10;j++){const a=Math.PI*j/5,r=d*(j%2?.21:.44);v.push(atNum(x+r*Math.sin(a))+' '+atNum(y-r*Math.cos(a)))}
+   // gwiazdka poziomu: źródło wycina ją ze skanu karty; tutaj wektor w barwach gwiazdki z karty
+   path('M'+v.join('L')+'Z',k.rank?'#ffd12b':'#ffc53d',k.rank?'#e59318':'#fff0b8',k.rank?.8:.9)
+  }
+ }
  path('M34 '+atNum(boxY+30)+'H596','none','#b98966')
  if(k.monster){
   path('M35 '+atNum(H-54)+'H595','none','#332118',1.65)

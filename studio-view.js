@@ -482,16 +482,17 @@ function psctFill(box,x){
  box.psctCard=x
  box.replaceChildren()
  // psctData: gotowa struktura tłumaczenia (bloki i typy z oryginału); psctLabels: etykiety plakietek w języku tłumaczenia
- const info=psctInfo(),r=box.psctData||parsePsct(x?.text||'',x?.type||0),names=box.psctLabels||null
+ const info=psctInfo(),r=box.psctData||parsePsct(x?.text||'',x?.type||0),names=box.psctLabels||TR_PSCT_EN,english=names===TR_PSCT_EN
  const part=new Map(info.parts.map(p=>[p[0],p])),cat=new Map(info.cats.map(k=>[k[0],k]))
  const catName=k=>names?.cats?.[k]||cat.get(k)[1]
+ if(english)for(const [id,[mark,label]] of Object.entries(C2_MARK_EN))part.set(id,[id,label,mark,label])
  if(!x?.text){el(box,'p','Brak opisu w bazie.','muted');return}
  if(r.speed&&!psctOff.has('quick')){
    const note=el(box,'p',null,'psct-note')
    el(note,'span','⚡ '+(names?.speed?.[r.speed]||{trap:'Karta pułapka',counter:'Counter Trap',quickplay:'Quick-Play Spell'}[r.speed]),'psct-chip c-quick')
-   note.append(r.speed==='counter'?' Spell Speed 3: odpowiedzieć może tylko inna Counter Trap.':' Spell Speed 2: można aktywować w odpowiedzi, także w turze rywala'+(r.speed==='trap'?' (po turze, w której została zakryta).':' (z ręki tylko we własnej turze).'))
+   note.append(english?(r.speed==='counter'?' Spell Speed 3':' Spell Speed 2'):r.speed==='counter'?' Spell Speed 3: odpowiedzieć może tylko inna Counter Trap.':' Spell Speed 2: można aktywować w odpowiedzi, także w turze rywala'+(r.speed==='trap'?' (po turze, w której została zakryta).':' (z ręki tylko we własnej turze).'))
  }
- if(r.legacy)el(box,'p','Tekst sprzed PSCT: bez dwukropków i średników nie da się pewnie rozdzielić warunku, kosztu i efektu, więc zdania aktywowane zostają bez koloru.','psct-note')
+ if(r.legacy)el(box,'p',english?'Pre-PSCT text. Effect parts may be ambiguous.':'Tekst sprzed PSCT: bez dwukropków i średników nie da się pewnie rozdzielić warunku, kosztu i efektu, więc zdania aktywowane zostają bez koloru.','psct-note')
  const groups=new Map()
  let extra=0
  for(const s of r.segments){
@@ -506,13 +507,13 @@ function psctFill(box,x){
    const b=r.blocks.find(b=>b.id===id)
    const used=id===box.psctUsed
    const node=el(box,'div',null,'psct-block'+(b?' k-'+b.kind:'')+(used?' used':''))
-   if(used)el(node,'span','UŻYTY W TYM KROKU','psct-used')
+   if(used)el(node,'span',english?'USED IN THIS STEP':'UŻYTY W TYM KROKU','psct-used')
    const cats=(b?.cats||[]).filter(k=>k!=='conj'&&!psctOff.has(k))
    if(cats.length){
      const tags=el(node,'span',null,'psct-tags')
      for(const k of cats){
        const chip=el(tags,'span',cat.get(k)[2]+' '+catName(k),'psct-chip c-'+k)
-       chip.title=cat.get(k)[3]
+       chip.title=english?catName(k):cat.get(k)[3]
      }
    }
    const line=el(node,'p')
@@ -531,7 +532,7 @@ function psctFill(box,x){
      last=p
      marks.forEach((k,i)=>{
        host=el(host,'span',null,'pc c-'+k+' u'+Math.min(i,2))
-       title.push(catName(k)+': '+cat.get(k)[3])
+       title.push(english?catName(k):catName(k)+': '+cat.get(k)[3])
      })
      host.append(s.text)
      ;(p?line.lastElementChild:host).title=title.join('\n')
@@ -585,8 +586,7 @@ function cardPanel(parent,id,roomy,used){
  const x=cardOf(id)
  el(parent,'span','KARTA · ID '+id,'tag')
  card2Switch(parent,id,roomy,used)
- el(parent,'h2',nm(id))
- if(x)el(parent,'p',typeLine(x),'muted')
+ trHeading(parent,id,x)
  if(statNote)el(parent,'p',statNote,'statnote')
  const top=el(parent,'div',null,'cardtop'+(roomy?' roomy':''))
  const src=cardImage(id,true)
@@ -655,8 +655,12 @@ function stepRow(parent,label,note,cls){
    text.title=x.detail.join('\n')
    const more=el(row,'details',null,'stepmore')
    el(more,'summary','Pełny opis')
-   for(const s of x.detail)el(more,'p',s)
+   for(const s of x.detail){
+     const p=el(more,'p',s)
+     if(/^(pełny tekst efektu|Warunek przywołania|Opcja .*tekst karty):/.test(s))trDescription(p,x.card,x.block)
+   }
  }
+ trStep(text,x,note)
  return row
 }
 // Starsze zapisy bez notatek: odtwarza decyzje w silniku (w tle, jedna partia naraz) i dopisuje notatki do linii.

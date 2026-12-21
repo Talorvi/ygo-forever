@@ -30,19 +30,19 @@ function safe(svg){
  assert.deepEqual([...svg.matchAll(/https?:\/\/[^"]+/g)].map(m=>m[0]).filter(u=>u!=='http://www.w3.org/2000/svg'),[])
 }
 
-test('Atelier: potwór z efektem (Mementotlan Tatsunootoshigo) — pasek nazwy z inicjałami, ZIEMIA, 5 gwiazdek, typ i ATK / DEF',()=>{
+test('Atelier: potwór z efektem (Mementotlan Tatsunootoshigo) — pasek nazwy w DM Sans, ZIEMIA, 5 gwiazdek, typ i ATK / DEF',()=>{
  const {k,svg,all}=frame(81677154)
  assert.deepEqual(k,{base:'effect',group:'monster',monster:true,pend:false,rank:false,link:false,icon:null})
- assert.match(svg.top,/>M<\/tspan>EMENTOTLAN&#160;&#160;<tspan[^>]*>T<\/tspan>ATSUNOOTOSHIGO</)
+ assert.match(svg.top,/class="at-name"[^>]*font-family="DM Sans, sans-serif"[^>]*font-weight="700"[^>]*>Mementotlan&#160;Tatsunootoshigo</)
  assert.match(svg.top,/>EARTH<\/text>/)
  assert.match(svg.top,/>地<\/text>/)
  assert.equal(count(svg.top,'fill="#7f240e"'),5)
  assert.match(svg.top,/\[&#160;BEAST&#160;\/&#160;EFEKT&#160;\]/)
  assert.match(svg.top,/ATK&#160;\/&#160;1350&#160;&#160;&#160;&#160;DEF&#160;\/&#160;1600/)
- // ilustracja w stałym prostokącie, gwiazdki przy prawej krawędzi na górze ilustracji
+ // ilustracja w stałym prostokącie, gwiazdki obok typu potwora pod ilustracją
  assert.ok(svg.base.includes(rect(AT_BOX.art)+' fill="#130f14"'))
  const stars=[...svg.top.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="[\d.]+" fill="#7f240e"/g)].map(m=>[+m[1],+m[2]])
- assert.ok(stars.every(([x,y])=>x>AT_W/2&&x<AT_BOX.art.x+AT_BOX.art.w&&y>AT_BOX.art.y&&y<AT_BOX.art.y+50))
+ assert.ok(stars.every(([x,y])=>x>AT_W/2&&x<AT_BOX.text.x+AT_BOX.text.w&&y===AT_BOX.paper.y+16))
  ids(svg.base,'t81677154b-');ids(svg.top,'t81677154t-');safe(all)
 })
 
@@ -223,17 +223,17 @@ test('Atelier: stan z silnika (ATK ▲▼ z przekreśloną wartością z bazy), 
  const bad=atFrame({uid:'x"><script>',k,name:'<b onload="alert(1)">Zła & "nazwa"',attr:'FIRE',level:4,atk:'<i>',def:'1"',category:'</text><script>'})
  const all=bad.base+bad.top
  assert.ok(!all.includes('<script')&&!all.includes('<b ')&&!all.includes('<i>'))
- assert.ok(all.includes('&lt;</tspan>B')&&all.includes('&amp;')&&all.includes('&quot;')&&all.includes('&lt;I&gt;')===false&&all.includes('&lt;i&gt;'))
+ assert.ok(all.includes('&lt;b')&&all.includes('&amp;')&&all.includes('&quot;')&&all.includes('&lt;I&gt;')===false&&all.includes('&lt;i&gt;'))
  assert.match(bad.base,/id="xscriptb-/)
  safe(all)
  const a=frame(81677154,{uid:'c2a1'}).all,b=frame(81677154,{uid:'c2a2'}).all
  const idsOf=s=>new Set([...s.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]))
  const shared=[...idsOf(a)].filter(x=>idsOf(b).has(x))
  assert.deepEqual(shared,[])
- // długa nazwa: dwa wiersze jak w Atelier
+ // Długie nazwy dzielimy na dwa wiersze.
  const two=atFrame({uid:'n',k,name:'Number C1000: Numeronius Numeronia the Overlord of Infinite Long Names',attr:'DARK',level:12,atk:'5000',def:'5000',category:'Fiend / Efekt'})
- assert.ok(two.top.includes('translate(31 42)')&&two.top.includes('translate(31 66)'))
- assert.ok(atMeasure('NUMBER C1000: NUMERONIUS NUMERONIA THE OVERLORD OF INFINITE LONG NAMES',40)>900)
+ assert.ok(two.top.includes('translate(31 41)')&&two.top.includes('translate(31 65)'))
+ assert.equal(count(two.top,'class="at-name"'),4)
 })
 
 test('Atelier w pakiecie strony: moduł bez node:* i bez sieci, fonty z licencją OFL tylko jako data:, zakryta karta bez ramki',()=>{
@@ -262,4 +262,37 @@ test('Atelier w pakiecie strony: moduł bez node:* i bez sieci, fonty z licencj�
  assert.ok(card2.indexOf('if(f.hidden){')<card2.indexOf('atKind('))
  assert.ok(card2.slice(0,card2.indexOf('atKind(')).includes('return {card}'))
  assert.ok(existsSync('card-atelier.js'))
+})
+
+test('Stars share the monster type row, clear of zoom and art at every Level and Rank',()=>{
+ for(const frame of ['effect','xyz']){
+  const k=atKind({frame},frame==='xyz'?0x800021:33)
+  for(const n of [1,4,8,12,13])for(const metaW of [0,38]){
+   const {top}=atFrame({uid:'stars',k,name:'Monster',category:'Dragon / Synchro / Tuner / Effect',level:n,metaW})
+   const stars=[...top.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="#(?:16121a|7f240e)"/g)]
+   assert.equal(stars.length,n)
+   let last=AT_BOX.text.x+210
+   for(const [,xx,yy,rr] of stars){
+    const x=+xx,y=+yy,r=+rr
+    assert.ok(x-r>last&&x+r<=596-metaW)
+    assert.ok(y-r>AT_BOX.paper.y&&y+r<AT_BOX.paper.y+30)
+    last=x+r
+   }
+  }
+ }
+})
+
+
+test('Atelier: nazwa zachowuje pisownię, dopasowuje rozmiar i nie wchodzi na klejnot',()=>{
+ const k=atKind({frame:'synchro'})
+ const names=name=>atFrame({k,name,attr:'LIGHT'}).top.match(/<text class="at-name"[^>]*>.*?<\/text>/g)
+ const short=names('Łowca   Żmij – XYZ')
+ assert.equal(short.length,1)
+ assert.match(short[0],/font-size="38".*>Łowca&#160;Żmij&#160;–&#160;XYZ</)
+ assert.equal(names('Fallen of the White Dragon').length,1)
+ assert.equal(names('W'.repeat(50)).length,1)
+ assert.match(names('W'.repeat(50))[0],/scale\(0\.\d+ 1\)/)
+ const long=names('WWWWWWWW WWWWWWWW iiiiiiiiiiiiiiiiiiiiii')
+ assert.equal(long.length,2)
+ assert.match(long[0],/>WWWWWWWW<\/text>/)
 })

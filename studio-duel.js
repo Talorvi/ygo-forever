@@ -72,7 +72,7 @@ function duelDialog(work,g,options,answer,drop=null){
    for(const [i,x] of s.chain.entries())el(chain,'div','CL'+(i+1)+' · '+(x.player?'Ty':'AI')+' · '+(x.code?nm(x.code):'Zakryta karta'))
    const last=s.chain.at(-1),text=last.code&&cardOf(last.code)?.text
    if(text){
-     const d=el(chain,'details');el(d,'summary','Tekst ostatniej karty');el(d,'p',text)
+     const d=el(chain,'details');el(d,'summary','Tekst ostatniej karty');trDescription(el(d,'p',text),last.code)
    }
  }
  const choices=options.filter(o=>!o.pass)
@@ -87,7 +87,10 @@ function duelDialog(work,g,options,answer,drop=null){
  }
  const effects=choices.map(duelEffect)
  const common=effects.length>1&&effects[0]&&effects.every(t=>t===effects[0])
- if(common)el(dialog,'p',effects[0],'decisioncommon')
+ if(common){
+   const x=explainStep(choices[0].label,choices[0].note,trainCard)
+   trDescription(el(dialog,'p',effects[0],'decisioncommon'),x.card||choices[0].code,x.block)
+ }
  const list=el(dialog,'div',null,'decisionlist')
  sideList(list,choices,(box,o)=>{
    const i=choices.indexOf(o)
@@ -101,10 +104,13 @@ function duelDialog(work,g,options,answer,drop=null){
    // Opcja efektu i pytanie: krótki tytuł (co wybierasz), pełny tekst pod spodem albo raz nad listą.
    const caption=action?action[0]:o.note?.k==='y'?((o.note.a?'Tak':'Nie')+' · '+(x.short||x.text||o.label)):o.note?.k==='o'?x.short||o.label:o.label
    el(body,'strong',caption+suffix)
-   if(o.note?.k==='o'&&x.about)el(body,'span',x.about,'decisioneffect')
+   if(o.note?.k==='o'&&x.about)trDescription(el(body,'span',x.about,'decisioneffect'),x.card||o.note.q?.[0],x.block)
    else{
      const note=effects[i]||action?.[1]||((x?.text&&x.text!==caption&&o.note?.k!=='y')?x.text:'')
-     if(!common&&note)el(body,'span',note,'decisioneffect')
+     if(!common&&note){
+       const desc=el(body,'span',note,'decisioneffect')
+       if(effects[i]&&['a','y','j','o'].includes(o.note?.k))trDescription(desc,x?.card||o.code,x?.block)
+     }
    }
    if(x?.detail.length)b.title=x.detail.join('\n')
    return b

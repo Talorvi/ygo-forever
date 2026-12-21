@@ -114,3 +114,13 @@ const TR_PART_NAMES={W:'warunek',K:'koszt',E:'efekt',T:'tekst',C:'cel',L:'łącz
 export function trProblem(p){return String(p??'').replace(/⟦(\/?)([A-Z])(\d*)⟧/g,(m,end,k,n)=>'['+(end?'koniec: ':'')+(TR_PART_NAMES[k]||k)+(n?' '+n:'')+']')}
 // Kody do zapytania o tłumaczenie: tylko pokazywana karta i tylko gdy filtr widoczności ją dopuszcza (bez wstępnego pobierania talii).
 export function trAsk(ids,allowed){return [...new Set(ids.map(Number))].filter(id=>id>0&&(!allowed||allowed(id)))}
+
+// Match the original PSCT block by id. Do not guess from a sentence position.
+export function trExcerpt(item,block){
+ if(!item?.text)return ''
+ const view=block==null?null:trPsctView(item)
+ const text=view?.segments.filter(s=>s.effect===block&&s.kind!=='mark').map(s=>s.text).join('').trim()
+ return text||item.text
+}
+export const TR_PSCT_EN={cats:{conj:'Conjunction',hopt:'Hard once per turn',sopt:'Soft once per turn',restrict:'Restriction',summon:'Summoning condition',continuous:'Continuous Effect',target:'Target',quick:'Quick Effect',trigger:'Trigger Effect',timing:'When… you can'},
+ speed:{trap:'Trap Card',counter:'Counter Trap',quickplay:'Quick-Play Spell'}}

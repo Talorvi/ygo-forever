@@ -1,8 +1,10 @@
 import {openTable,flipView,humanSide,mirror} from './human.generated.js'
+import {setRuleset} from './engine.js'
 import {shuffle} from './trials.js'
 import {parse} from './cards.js'
 let current
-function match({lists,seed,first,code}){
+function match({lists,seed,first,code,ruleset='tcg'}){
+ setRuleset(ruleset)
  const decks=lists.map((list,i)=>{const d=parse(list);shuffle(d.main,seed[i],2,i);return d})
  const setup={sides:decks,seed:seed[2],turns:100,swap:first===1}
  const history=[],played=[],logs=[[],[]],events=[[],[]]
@@ -54,7 +56,7 @@ function match({lists,seed,first,code}){
   result={sides:views,actor,winner:over?(views[1].info.winner??2):null}
  }
  try{advance()}catch(e){table.close();throw e}
- return {code,played,close:()=>table.close(),run(moves){
+ return {code,ruleset,played,close:()=>table.close(),run(moves){
    for(const move of moves.slice(played.length)){
      if(over)throw Error('Koniec meczu')
      const r=sides[actor].move(move)
@@ -64,7 +66,7 @@ function match({lists,seed,first,code}){
  }}
 }
 export function update(job){
- if(!current||current.code!==job.code||!current.played.every((m,i)=>JSON.stringify(job.moves[i])===m)){current?.close();current=match(job)}
+ if(!current||current.code!==job.code||current.ruleset!==(job.ruleset||'tcg')||!current.played.every((m,i)=>JSON.stringify(job.moves[i])===m)){current?.close();current=match(job)}
  return current.run(job.moves)
 }
 if(typeof self!=='undefined'){

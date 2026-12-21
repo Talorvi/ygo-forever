@@ -1,7 +1,7 @@
 // Private one-way sync. No shell, browser or log ever receives credentials in arguments.
 import {execFileSync} from 'node:child_process'
 import {createHash,randomBytes} from 'node:crypto'
-import {readdirSync,readFileSync,writeFileSync,renameSync,statSync} from 'node:fs'
+import {existsSync,lstatSync,readdirSync,readFileSync,writeFileSync,renameSync,statSync} from 'node:fs'
 import {join,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 const here=dirname(fileURLToPath(import.meta.url)),file=join(here,'status.json')
@@ -63,7 +63,13 @@ async function run(){
   if(!running.split(/\s+/).includes(folder.split('\\')[3]))return
  }
  const data=snapshot(folder)
- const stamp=digest(JSON.stringify(data))
+ const dir=join(dirname(folder),'profiles'),profiles=[]
+ if(existsSync(dir))for(const name of readdirSync(dir)){
+  if(!/^[a-z0-9-]{1,64}\.json$/.test(name)||!lstatSync(join(dir,name)).isFile())continue
+  const p=JSON.parse(readFileSync(join(dir,name),'utf8'))
+  if(name===p.id+'.json')profiles.push(p)
+ }
+ const stamp=digest(JSON.stringify([data,profiles]))
  let state={}
  if(!test)try{state=JSON.parse(readFileSync(file))}catch{}
  if(process.argv.includes('--scheduled')&&state.ok&&state.stamp===stamp&&Date.now()-Date.parse(state.checked)<3600000)return
@@ -99,7 +105,11 @@ async function run(){
   }
   structured+=entries.filter(e=>e.result.psct&&after.get(e.result.code)===e.at).length
  }
- const result={ok:verified+skipped===data.length,total:data.length,changed,skipped,verified,structured}
+ for(const p of profiles){
+  const r=await post({op:'pushProfile',code:p.id,entries:p})
+  if(r.profile?.updated!==p.updated)throw Error('readback')
+ }
+ const result={profiles:profiles.length,ok:verified+skipped===data.length,total:data.length,changed,skipped,verified,structured}
  if(!test)status({...result,stamp})
  console.log(JSON.stringify(result))
  if(!result.ok)process.exitCode=1

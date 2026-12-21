@@ -385,7 +385,8 @@ function ownEditor(){
      const twin=texts.filter(t=>t===texts[i]).length>1&&o.cards.length===1
      const body=el(b,'span',texts[i]+(twin?' · '+(OWN_ZONE[o.cards[0][1]]||'strefa')+' nr '+(o.cards[0][2]+1):''))
      // Opcja efektu: pod opisem z bazy pełny punkt tekstu karty, gdy pasuje jednoznacznie.
-     if(o.note?.k==='o'&&x.about)el(body,'span',x.about,'decisioneffect')
+     trStep(body,x,o.note)
+     if(o.note?.k==='o'&&x.about)trDescription(el(body,'span',x.about,'decisioneffect'),x.card||o.note.q?.[0],x.block)
      if(x.detail.length)b.title=x.detail.join('\n')
      return b
    })

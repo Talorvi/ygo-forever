@@ -43,7 +43,7 @@ async function onlineRender(r){
     const events=(g.recent||[]).filter(x=>x.step>prev).flatMap(x=>x.events)
     motionRequest({before:motionDuel(old.view,old.info.lp),events:events.length?events:g.events,prev:'train'+trainMoves,key:'train'+(++trainMoves)})
  }
- trainGame={...g,state,info,over:end,me:human,other,log:g.rows||[],lines:[],replies:[],rival:human,decisionSeen:false,comboProgress:old?.comboProgress||{},comboTurn:old?.comboTurn,comboHand:old?.comboHand}
+ trainGame={...g,ruleset:r.ruleset||'tcg',state,info,over:end,me:human,other,log:g.rows||[],lines:[],replies:[],rival:human,decisionSeen:false,comboProgress:old?.comboProgress||{},comboTurn:old?.comboTurn,comboHand:old?.comboHand}
  if(state.prompt==='SELECT_IDLECMD'&&trainGame.comboTurn!==info.turn){
    trainGame.comboTurn=info.turn;trainGame.comboHand=g.view.you.cards.slice();trainGame.comboProgress={}
  }
@@ -56,7 +56,7 @@ async function onlineRender(r){
  content()
  if(r.invalidSet)toast(trainIssue)
  const st=v.querySelector('.trainstatus')
- if(st)st.textContent=r.solo?'Próba solo · '+human:r.owner?'Prowadzisz pokój · '+other:'Gospodarz · '+other
+ if(st)st.textContent=(r.ruleset==='genesys'?'Genesys · '+r.cap+' pkt · ':'TCG · ')+(r.solo?'Próba solo · '+human:r.owner?'Prowadzisz pokój · '+other:'Gospodarz · '+other)
  const where=duelPlace(state,target)
  if(where)motionIdle().then(()=>{if(onlineRev===r.rev&&!trainBusy)onlineMove({id:where.id})})
 }

@@ -131,7 +131,11 @@ function viewOf(lib,h,mode='tcg'){
       .map(c=>c?[c.code,c.position]:null)
     return {m:mode==='genesys'?slots(4).slice(0,5):slots(4),s:slots(8),x:zone(64,1,p).map(c=>c.code),d:zone(1,1,p).length}
   }
-  const query=(controller,location,flags=3)=>lib.duelQueryLocation(h,{controller,location,flags})
+  const query=(controller,location,flags=3)=>{
+    const cards=lib.duelQueryLocation(h,{controller,location,flags})
+    // OCGCore reports two unused slots even with EMZONE disabled.
+    return mode==='genesys'&&location===4?cards.slice(0,5):cards
+  }
   const hand=controller=>query(controller,2).filter(Boolean).map(c=>c.code)
   return {zone,snapshot,layout,query,hand}
 }

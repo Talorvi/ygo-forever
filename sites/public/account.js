@@ -11,14 +11,19 @@ body:not(.playing) .headtools{flex-wrap:wrap}
 body.playing #accountStatus:not([data-error]){display:none}
 #accountStatus{max-width:176px;color:#edc783;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
 #accountStatus[data-error]{color:#ffb5a2;max-width:320px}
-#studioQuick{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px}
+#studioQuick{display:contents}
+#accountStatus:empty{display:none}
+body:not(.playing) header #tabs{justify-content:flex-start}
+#studioSidebar .deckActionsRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#studioSidebar .deckActionsRow #import{color:var(--fg);background:var(--pane);border-color:var(--line)}
+#studioSidebar .deckActionsRow button{margin:0;min-width:0}
 #studioQuick button{flex:auto;font-size:12px}
 #studioQuick button:first-child{color:#ffdb97;border-color:#ad8e55}
 body:not(.playing) header{background:#10171f}
 body:not(.playing) #tabs button.on{color:#ffdfaa;background:#322b22;border-color:#746143}
 `
 function accountNote(msg,error=false){
- accountStatus.textContent=msg
+ accountStatus.textContent=error||!msg.endsWith('✓')?msg:''
  accountStatus.toggleAttribute('data-error',error)
  if(error)toast(msg)
 }
@@ -167,14 +172,15 @@ function accountEditorArt(host){
 const accountQuick=el($('decks').parentElement,'div',null)
 accountQuick.id='studioQuick'
 button(accountQuick,'Szukaj combo',()=>accountCombo(deck))
-$('deckinfo').parentElement.after(accountQuick)
-button(accountQuick,'Graj online',()=>{
+deckActionsRow.prepend(accountQuick)
+button(accountQuick,'Arena 1 na 1',()=>{
  const id=deck.preset||deck.cloud?.id
  if(id&&!deck.cloud?.studioOnly)accountSend('arena',id)
  else if(!id&&deck!==base)manage()
- else toast('Wybierz w galerii talię zgodną z TCG.')
+ else toast('Wybierz w galerii talię zgodną z TCG lub Genesys.')
 })
-async function accountOpen({mode,id,scope}){
+async function accountOpen({mode,id,scope,lineKey}){
+ try{c2Pref=c2Prefs(window.tcgStorage.getItem(C2_KEY))}catch{}
  if(scope&&scope!==window.arenaScope)throw Error('Zmieniono konto. Odśwież stronę.')
  if(mode==='resume'){if(!$('modal').open&&!trainGame?.state)await accountRefresh();return}
  if($('modal').open){
@@ -184,6 +190,18 @@ async function accountOpen({mode,id,scope}){
  }
  await accountRefresh()
  if(mode==='editor'){await accountLoadDrafts();editorShow();return}
+ if(mode==='featured'){
+  if(trainGame?.state&&!confirm('Zakończyć bieżący trening z AI i otworzyć combo?'))return
+  const pack=(await presetData())[id]?.lines
+  const src=pack&&[...pack.own,...pack.lines].find(l=>l.key===lineKey)
+  if(!src)throw Error('To combo nie jest już dostępne.')
+  await presetOpen(id,d=>{
+   const l=d.lines.find(l=>l.key===lineKey)||d.lines.find(l=>l.opening.join()===src.opening.join()&&l.picks?.join()===src.picks?.join())
+   chooseDeck(d)
+   if(l)openLine(l);else toast('To combo nie jest już dostępne.')
+  })
+  return
+ }
  if(mode==='new'){editorOpen(null);return}
  let d=[...library.values()].find(x=>x.cloud?.id===id||x.preset===id)
  if(!d&&presetIndex().some(p=>p.id===id))await presetOpen(id,x=>{d=x})

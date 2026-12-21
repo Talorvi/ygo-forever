@@ -110,7 +110,7 @@ function showList(){
  const list=$('list'),scroll=list.scrollTop
  list.replaceChildren()
  for(const l of rows){
-  const b=button(list,'',()=>openLine(l),l===line?'on':'')
+  const b=button(list,'',()=>{studioPanel(false);openLine(l)},l===line?'on':'')
   thumbs(b,l.opening)
   el(b,'b',(fav(l)?'★  ':'')+names(l.opening))
   const t=goal(l)
@@ -310,7 +310,8 @@ function player(){
    const b=button(group,'',()=>navigate(i),i===frame?'on':'')
    if(i===frame)b.setAttribute('aria-current','step')
    el(b,'small',i===max?isRivalLine(line)?'PO TURZE RYWALA':isEndLine(line)?'WYNIK PO END PHASE':isBattleLine(line)?(isWinLine(line)?'WYGRANA W TURZE 2':'WYNIK PO BATTLE PHASE'):isWinLine(line)?'WYGRANA W TURZE 1':'WYNIK W MAIN PHASE':(f.phase==='end'?'END PHASE':f.phase==='rival'?'TURA RYWALA':f.phase==='battle'?'BATTLE PHASE':'ETAP '+i+' → '+(i+1))+(f.moves.length>1?' · decyzje: '+f.moves.length:'')+(stageDamage(line,i)?' · obrażenia '+stageDamage(line,i):''))
-   el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):i===max?goal(line):f.phase==='rival'?(f.rivalMoves?.[0]?.label||'Bez odpowiedzi w turze rywala'):'Bez decyzji w End Phase')
+   const moveTitle=el(b,'b',f.moves.length?i===frame?f.moves[0]:stepText(f.moves[0],f.notes?.[0],80):i===max?goal(line):f.phase==='rival'?(f.rivalMoves?.[0]?.label||'Bez odpowiedzi w turze rywala'):'Bez decyzji w End Phase')
+   if(f.moves.length&&i!==frame)trStep(moveTitle,stepInfo(f.moves[0],f.notes?.[0],80),f.notes?.[0])
    // Etap tury rywala: zagrania rywala (według scenariusza) przeplecione z odpowiedziami gracza w kolejności pojedynku.
    const theirs=i===frame&&f.phase==='rival'?f.rivalMoves||[]:[]
    if(i===frame&&(f.moves.length||theirs.length)){
@@ -413,6 +414,7 @@ function practice(){
      msg.textContent='Silnik oferował ten wybór, ale nagrana linia prowadzi inną drogą. Spróbuj ponownie.'
     }
    },'answer')
+   trStep(b,info,at?q.notes?.[at-1]:bare(f.notes?.[q.at]))
    answers.set(at,b)
    if(info.detail.length)b.title=info.detail.join('\n')
  }
@@ -629,32 +631,62 @@ async function archive(){
   iframe.srcdoc=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
  }catch{toast('Do otwarcia raportu potrzebna jest nowsza przeglądarka.')}
 }
+function studioView(label){
+ if(tab===ED_TAB&&label!==ED_TAB&&!editorLeave())return
+ stop();tab=label;quiz=null
+ if(tab==='Quiz Toon'){
+  if(deck!==base){deck=base;decks();toast('Trening handtrapów korzysta z przykładowej talii Toon Tri-Brigade.')}
+  filter='Wszystkie';$('query').value=''
+  if(!line?.probes)line=base.lines[0]
+ }
+ if(tab==='Trening'||tab==='Quiz Toon')frame=0
+ studioPanel(false)
+ draw()
+}
+function studioPanel(open){
+ $('layout').classList.toggle('showLibrary',open)
+ $('studioLibrary')?.setAttribute('aria-expanded',String(open))
+}
+function studioNav(){
+ const nav=$('tabs')
+ nav.replaceChildren()
+ nav.setAttribute('aria-label','Widoki Studio')
+ const primary=['Odtwarzacz','Trening',OWN_TAB,TRAIN_TAB,ED_TAB]
+ const groups=[['Linia combo',['Drzewo','Strategia','Próby','Analiza']],['Talia',['Endboardy','Nauka','Test talii']],['Pozostałe',['Quiz Toon',...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]
+ const title=label=>label==='Trening'?'Ćwicz combo':label
+ for(const label of primary){
+  const b=button(nav,title(label),()=>studioView(label),tab===label?'on':'')
+  if(label===tab)b.setAttribute('aria-current','page')
+ }
+ for(const mobile of [false,true]){
+  const menu=el(nav,'select',null,mobile?'allViews':'otherViews')
+  menu.setAttribute('aria-label',mobile?'Widok Studio':'Więcej widoków')
+  if(!mobile){const more=el(menu,'option','Więcej');more.value='';more.disabled=true}
+  for(const [name,labels] of mobile?[['Studio',primary],...groups]:groups){
+   const g=el(menu,'optgroup');g.label=name
+   for(const label of labels)el(g,'option',title(label)).value=label
+  }
+  menu.value=!mobile&&primary.includes(tab)?'':tab
+  menu.classList.toggle('on',!!menu.value)
+  menu.onchange=()=>{
+   const value=menu.value
+   menu.value=!mobile&&primary.includes(tab)?'':tab
+   studioView(value)
+  }
+ }
+ const toggle=button(nav,'Talia i linie',()=>studioPanel(!$('layout').classList.contains('showLibrary')),'libraryToggle')
+ toggle.id='studioLibrary'
+ toggle.setAttribute('aria-controls','studioSidebar')
+ toggle.setAttribute('aria-expanded',String($('layout').classList.contains('showLibrary')))
+ toggle.hidden=[TRAIN_TAB,ED_TAB,'Raport 0.5'].includes(tab)
+}
 function draw(){
  const old=tab==='Raport 0.5'
  if(old)document.body.classList.remove('training','playing')
  $('duelArt').hidden=tab!==TRAIN_TAB
  $('leaveTable').hidden=tab!==TRAIN_TAB||!trainGame?.state
  $('layout').hidden=old;$('previous').hidden=!old
- $('tabs').replaceChildren()
- // Dwie grupy: praca z wybraną linią i widoki całej talii.
- for(const [group,labels] of [['LINIA',['Odtwarzacz','Drzewo','Trening','Strategia','Próby','Analiza','Quiz Toon']],['TALIA',['Endboardy','Nauka',OWN_TAB,TRAIN_TAB,'Test talii',ED_TAB,...(window.tcgToken?['Kolejka']:[]),'Raport 0.5']]]){
- const set=el($('tabs'),'div',null,'navgroup')
- el(set,'span',group,'navlabel')
- for(const label of labels){
-  const b=button(set,label,()=>{
-   if(tab===ED_TAB&&label!==ED_TAB&&!editorLeave())return
-   stop();tab=label;quiz=null
-   if(tab==='Quiz Toon'){
-    if(deck!==base){deck=base;decks();toast('Trening handtrapów korzysta z przykładowej talii Toon Tri-Brigade.')}
-    filter='Wszystkie';$('query').value=''
-    if(!line?.probes)line=base.lines[0]
-   }
-   if(tab==='Trening'||tab==='Quiz Toon')frame=0
-   draw()
-  },tab===label?'on':'')
-  if(label==='Quiz Toon')b.title='Ćwiczenia Toon Tri-Brigade'
-  if(label===TRAIN_TAB)b.title='Wybierz talie dla siebie i AI, przejrzyj combo i rozegraj pojedynek'
- }}
+ studioNav()
  artButton()
  if(old){archive();return}
  const extraOpen=ownOpenings(deck).length
@@ -695,7 +727,9 @@ function draw(){
    el(head,'p','Cel • '+goal(line)+(isRivalLine(line)?' (pole po turze rywala)   ·   Tura rywala: '+rivalScenario(line.rival)+'   ·   usunięte karty rywala: '+(line.removed||0)+', na jego polu: '+line.theirs+', własne karty (pole + ręka): '+line.kept+'   ·   LP '+line.lps.join(' / '):isEndLine(line)?' (pole po End Phase)':'')+(isBattleLine(line)?'   ·   Jako drugi, pole rywala: '+battleScenario(line.battle)+(isWinLine(line)?'   ·   OTK: LP rywala '+line.frames[0].lp+' → 0, obrażenia '+line.damage:'   ·   Obrażenia rywala: '+(line.damage||0)+' (LP '+line.frames[0].lp+' → '+line.lp+')'):isWinLine(line)?'   ·   FTK: LP rywala '+line.frames[0].lp+' → 0, obrażenia '+line.damage:line.damage>0?'   ·   Obrażenia rywala: '+line.damage+' (LP '+line.frames[0].lp+' → '+line.lp+')':'')+(line.draws?.length?'   ·   Dobrania w linii: '+names(line.draws):''))
    // Pochodzenie linii ręcznej lub wariantu oraz akcje, które zaczynają od zapisanych decyzji.
    if(line.source||line.picks){
-     const origin=el(head,'div',null,'flex lineorigin')
+     const details=el(head,'details',null,'lineDetails')
+     el(details,'summary','Źródło i narzędzia linii')
+     const origin=el(details,'div',null,'flex lineorigin')
      if(line.source)el(origin,'span','Pochodzenie • '+lineOrigin(line),'chip')
      const from=line.source?.kind==='variant'&&deck.lines.find(l=>l.key===line.source.from)
      if(from)button(origin,'Linia źródłowa',()=>openLine(from),'plain')
@@ -756,7 +790,7 @@ $('art').onclick=artDialog
 $('duelArt').onclick=()=>trainArt()
 $('leaveTable').onclick=()=>trainExit(true)
 $('about').onclick=()=>{
- modal('Duel Atelier • 1.6.0')
+ modal('Duel Atelier • 1.7.0')
  el(c,'p','Obliczenia są lokalne. Jedyny wyjątek to pobieranie obrazków kart z YGOPRODeck w aplikacji z kolejką, uruchamiane wyłącznie przyciskiem „Pobierz obrazki talii” lub „Pobierz obrazek tej karty”. Pliki trafiają do folderu danych na tym komputerze. Aplikacja nie zawiera ilustracji kart.')
  el(c,'p','Kolorowanie tekstu kart (PSCT) to nieoficjalna, heurystyczna pomoc w czytaniu, nie orzeczenie rulingowe.')
  el(c,'p','Lokalny analizator talii TCG. Dane Project Ignis 2026.10 oraz korekty kart z listy Nathana Oh. Gra jako pierwszy, ręka minimalna, stałe ziarno, przeciwnik pasuje. Nie wszystkie decyzje są obsługiwane. Brak wyniku przy limicie nie wyklucza combo.')
@@ -927,6 +961,13 @@ window.addEventListener('keydown',e=>{
  if($('modal').open||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||tab!=='Odtwarzacz'||!line)return
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();navigate(frame+(e.key==='ArrowLeft'?-1:1))}
 })
+const studioSidebar=document.querySelector('#layout>aside')
+studioSidebar.id='studioSidebar'
+const deckActionsRow=el(studioSidebar,'div',null,'deckActionsRow')
+$('deckinfo').parentElement.after(deckActionsRow)
+deckActionsRow.append($('presetsBtn'),$('import'))
+$('presetsBtn').textContent='Gotowe talie'
+$('import').textContent='Importuj YDK'
 if(location.hash==='#trening')tab=TRAIN_TAB
 decks();draw()
 if(window.tcgToken)artRefresh().then(r=>{if(r)draw()})

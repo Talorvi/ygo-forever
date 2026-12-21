@@ -1,4 +1,5 @@
 import {env} from 'cloudflare:workers'
+import presets from '../../../lib/presets.json'
 import hashes from '../../../lib/card-sources.json'
 export const dynamic='force-dynamic'
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
@@ -22,6 +23,21 @@ export async function POST(req){
   const {op,lang='pl',code,entries}=JSON.parse(raw)
   if(!langOk(lang))return bad()
   const sql=(q,...v)=>env.DB.prepare(q).bind(...v)
+  if(op==='profile'||op==='pushProfile'){
+   if(!presets.some(d=>d.id===code))return bad()
+   if(op==='pushProfile'&&!service)return bad(403)
+   await env.DB.prepare('CREATE TABLE IF NOT EXISTS deck_profiles(id TEXT PRIMARY KEY, updated INTEGER, payload TEXT)').run()
+   if(op==='pushProfile'){
+    const p=entries
+    if(p?.id!==code||!Number.isSafeInteger(p.updated)||p.updated<=0||p.updated>Date.now()+300000||
+       !['description','strategy','lore'].every(k=>typeof p[k]==='string'&&p[k].length<=12000)||
+       typeof p.banner!=='string'||p.banner.length>320000||p.banner&&!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(p.banner)||
+       !Array.isArray(p.featured)||p.featured.length>12||!p.featured.every(x=>typeof x?.key==='string'&&typeof x.name==='string'&&x.name.length<=100))return bad()
+    await sql('INSERT INTO deck_profiles VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,payload=excluded.payload WHERE excluded.updated>deck_profiles.updated',code,p.updated,JSON.stringify(p)).run()
+   }
+   const row=await sql('SELECT payload FROM deck_profiles WHERE id=?',code).first()
+   return reply({profile:row?JSON.parse(row.payload):null})
+  }
   if(op==='push'){
    if(!service)return bad(403)
    if(!Array.isArray(entries)||!entries.length||entries.length>24)return bad()

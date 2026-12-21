@@ -3,16 +3,17 @@
 // który już jest w jawnych danych gry (trShown). Talii AI nie pobieramy z wyprzedzeniem.
 let trPref=trPrefs((()=>{try{return localStorage.getItem(TR_KEY)}catch{return null}})())
 const trMemo=new Map()
+const trMissing=new Map()
 function trSavePrefs(){try{localStorage.setItem(TR_KEY,trPrefsText(trPref))}catch{toast('Ustawienie tłumaczenia tylko w tej sesji')}}
-function trSet(on,lang){
+function trSet(on,lang,save=true){
  trPref={...trPref,on,...(lang?{lang,name:trLangName(lang)}:{})}
- trSavePrefs()
- for(const box of document.querySelectorAll('.trbox'))box.trRender?.()
+ if(save)trSavePrefs()
+ for(const box of document.querySelectorAll('.trbox,.trbound')){box.c2orig=false;box.trRender?.()}
  // legenda PSCT podaje etykiety w języku tłumaczenia (plakietki po polsku)
  for(const node of document.querySelectorAll('.psct-legend'))psctLegendFill(node)
 }
 // Etykiety plakietek PSCT dla bieżącego trybu: po polsku przy tłumaczeniu na polski, inaczej null (etykiety oryginału).
-function trPsctNames(){return window.tcgToken&&trPref.on?trPsctLabels(trPref.lang):null}
+function trPsctNames(){return window.tcgToken&&trPref.on?trPsctLabels(trPref.lang)||TR_PSCT_EN:TR_PSCT_EN}
 function trAllowed(){
  if(tab===TRAIN_TAB&&trainGame){const shown=trShown(trainGame);return id=>shown.has(id)}
  return null
@@ -43,13 +44,14 @@ function trCardText(parent,id,x,original,translated){
    const labels=trToggleLabels(trPref)
    const a=button(bar,labels.original,()=>trSet(false),'trtab'),b=button(bar,labels.translated,()=>trSet(true),'trtab')
    a.setAttribute('aria-pressed',String(!trPref.on));b.setAttribute('aria-pressed',String(trPref.on))
+   trLanguageControl(bar)
    const body=el(box,'div',null,'trbody')
    if(!trPref.on){original(body);return}
    if(!trAsk([id],trAllowed()).length){el(body,'p','Tłumaczenie tej karty nie jest dostępne w tym widoku.','muted');original(body);return}
    const wait=el(body,'p','Wczytywanie tłumaczenia…','muted')
    const lang=trPref.lang
-   trFetch(id,lang).then(item=>{
-     if(!box.isConnected||lang!==trPref.lang)return
+   trRead(id,lang).then(item=>{
+     if(!body.isConnected||!trPref.on||lang!==trPref.lang)return
      wait.remove()
      if(!item){
        el(body,'p','Brak tłumaczenia tej karty ('+trLangName(lang)+'). Użyj przycisku „Przetłumacz talię” w edytorze talii albo w bibliotece talii.','muted')
@@ -197,7 +199,7 @@ async function trForm(area,title,d,status){
    try{
      await desktopAPI('translate-settings',{save:{lang:l,...(info.ok&&model.value?{model:model.value}:{})}})
      await desktopAPI('translate-start',{codes:trDeckCodes(d),lang:l,model:info.ok?model.value:null,names:names.checked,again:again.checked,title})
-     trPref={...trPref,lang:l,name:trLangName(l)};trSavePrefs()
+     trSet(true,l)
      trWatch(area,title,d)
    }catch(e){start.disabled=false;msg.textContent=e.message}
  }
@@ -228,13 +230,101 @@ function trWatch(area,title,d){
      bar.show(trProgress(s))
      text.textContent=trStatusText(s)
      // nowe karty w pamięci: wyczyść zapamiętane braki, żeby panel karty pokazał świeże tłumaczenie
-     if(s.done!==last){last=s.done;trMemo.clear()}
+     if(s.done!==last){last=s.done;trMemo.clear();trMissing.clear()}
      const running=s.state==='running'
      cancel.hidden=!running;show.hidden=s.state!=='done'||!s.done;again.hidden=running
      done=s
      if(running)setTimeout(tick,1000)
-     else if(s.lang){trPref={...trPref,lang:s.lang,name:trLangName(s.lang)};trSavePrefs()}
+     else if(s.lang){trSet(trPref.on,s.lang)}
    }catch(e){text.textContent=e.message;setTimeout(tick,3000)}
  }
  tick()
+}
+
+// Update only text nodes. A language change must not replay a turn or reset an open decision.
+const trPending=new Map()
+function trRead(id,lang){
+ const key=lang+':'+id
+ if(trMissing.get(key)>Date.now())return Promise.resolve(null)
+ if(!trPending.has(key))trPending.set(key,trFetch(id,lang).then(item=>{
+   if(!item)trMissing.set(key,Date.now()+15000)
+   return item
+ }).finally(()=>trPending.delete(key)))
+ return trPending.get(key)
+}
+function trBind(node,id,paint){
+ if(!id||!(window.tcgToken||window.arenaScope))return
+ node.classList.add('trbound')
+ let revision=0
+ node.trRender=()=>{
+   const n=++revision,lang=trPref.lang
+   const allowed=()=>trAsk([id],trAllowed()).length!==0
+   if(!trPref.on||!allowed()){paint(null);return}
+   const cached=trMemo.get(lang+':'+id)
+   paint(cached||null)
+   if(cached)return
+   trRead(Number(id),lang).then(item=>{
+    if(item&&node.isConnected&&n===revision&&trPref.on&&lang===trPref.lang&&allowed())paint(item)
+   }).catch(()=>{}) // retain original when offline
+ }
+ node.trRender()
+}
+function trDescription(node,id,block){
+ const original=node.textContent
+ trBind(node,id,item=>{
+  node.textContent=trExcerpt(item,block)||original
+  node.lang=item?trPref.lang:'en'
+  if(item?.review)node.title='Tłumaczenie do sprawdzenia'
+  else node.removeAttribute('title')
+ })
+ return node
+}
+function trStep(node,x,note){
+ if(!['a','j','p','o','y'].includes(note?.k)||!x?.card||x.block==null)return
+ // Preserve action, card links, answer, zone suffix and distinct option numbers.
+ const tail=x.parts.at(-1)
+ if(typeof tail!=='string')return
+ const part=[...node.childNodes].findLast(n=>n.nodeType===3&&n.data.includes(tail))
+ if(!part)return
+ const before=part.data,tooltip=node.closest('button')||node
+ const tip=x.detail.join('\n')
+ trBind(node,x.card,item=>{
+   const excerpt=trExcerpt(item,x.block)
+   const suffix=note.k==='y'?' · '+(note.a?'Tak':'Nie'):note.k==='o'?' · opcja '+(note.i+1):''
+   if(tip&&['a','p','j','y','o'].includes(note.k))tooltip.title=excerpt||tip
+   part.data=excerpt?before.replace(tail,()=>': '+stepCut(excerpt,150)+suffix):before
+ })
+}
+function trSyncPref(raw){
+ const p=trPrefs(raw)
+ if(p.on===trPref.on&&p.lang===trPref.lang)return
+ trSet(p.on,p.lang,false)
+}
+window.addEventListener('storage',e=>{
+ const key=(window.arenaScope?window.arenaScope+':':'')+TR_KEY
+ if(e.key===key)trSyncPref(e.newValue)
+})
+
+function trTypeLine(x,lang){
+ const face=c2Language(c2Face(x),lang)
+ return face.type?[face.type,face.stat?.label,face.foot?'ATK '+face.foot.atk+(face.foot.def!=null?' / DEF '+face.foot.def:''):''].filter(Boolean).join(' · '):typeLine(x)
+}
+function trHeading(parent,id,x){
+ const name=el(parent,'h2',nm(id))
+ if(!x)return
+ const meta=el(parent,'p',typeLine(x),'muted')
+ trBind(name,id,item=>{
+  name.textContent=item?.name||nm(id)
+  meta.textContent=item?trTypeLine(x,trPref.lang):typeLine(x)
+ })
+}
+
+function trLanguageControl(bar){
+ const options=TR_LANGS.map(([code,label])=>[code,code.toUpperCase()+' · '+label])
+ if(!options.some(([k])=>k===trPref.lang))options.push([trPref.lang,trPref.lang])
+ const pick=select(bar,options,'Język tekstu kart')
+ pick.value=trPref.lang
+ pick.title='Język kart we wszystkich widokach'
+ pick.style.cssText='max-width:7em;padding:3px 4px;font-size:12px'
+ pick.onchange=()=>trSet(true,pick.value)
 }

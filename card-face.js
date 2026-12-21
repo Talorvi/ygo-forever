@@ -36,6 +36,35 @@ const C2_KINDS=[[C2T.FUSION,'Fuzja'],[C2T.SYNCHRO,'Synchro'],[C2T.XYZ,'Xyz'],[C2
 const c2Stat=n=>Number.isFinite(n)&&n>=0?String(n):'?'
 // Strzałki Link (bity link_marker) w kolejności siatki 3 × 3 od lewego górnego rogu; środek pusty.
 export const C2_ARROWS=[[64,'↖','lewo-góra'],[128,'↑','góra'],[256,'↗','prawo-góra'],[8,'←','lewo'],[0,'',''],[32,'→','prawo'],[1,'↙','lewo-dół'],[2,'↓','dół'],[4,'↘','prawo-dół']]
+// Printed metadata follows the text actually displayed, including original fallback.
+const C2_TYPES={
+ en:['Normal Spell','Quick-Play Spell','Continuous Spell','Equip Spell','Field Spell','Ritual Spell','Normal Trap','Counter Trap','Continuous Trap','Fusion','Ritual','Effect','Normal'],
+ de:['Normale Zauberkarte','Schnellzauberkarte','Permanente Zauberkarte','Ausrüstungszauberkarte','Spielfeldzauberkarte','Ritualzauberkarte','Normale Falle','Konterfalle','Permanente Falle','Fusion','Ritual','Effekt','Normal'],
+ fr:['Magie Normale','Magie Jeu-Rapide','Magie Continue','Magie d’Équipement','Magie de Terrain','Magie Rituelle','Piège Normal','Contre-Piège','Piège Continu','Fusion','Rituel','Effet','Normal'],
+ it:['Magia Normale','Magia Rapida','Magia Continua','Magia Equipaggiamento','Magia Terreno','Magia Rituale','Trappola Normale','Contro-Trappola','Trappola Continua','Fusione','Rituale','Effetto','Normale'],
+ pt:['Magia Normal','Magia Rápida','Magia Contínua','Magia de Equipamento','Magia de Campo','Magia de Ritual','Armadilha Normal','Armadilha de Resposta','Armadilha Contínua','Fusão','Ritual','Efeito','Normal'],
+ es:['Magia Normal','Magia de Juego Rápido','Magia Continua','Magia de Equipo','Magia de Campo','Magia de Ritual','Trampa Normal','Trampa de Contraefecto','Trampa Continua','Fusión','Ritual','Efecto','Normal']
+}
+const C2_RACE_PL=['Wojownik','Mag','Wróżka','Demon','Zombie','Maszyna','Wodny','Ognisty','Skała','Skrzydlata Bestia','Roślina','Owad','Piorun','Smok','Bestia','Bestia-Wojownik','Dinozaur','Ryba','Wąż Morski','Gad','Psychiczny','Boska Bestia','Bóg Stwórca','Wyrm','Cyberse','Iluzja']
+const C2_TYPE_PL=['Zaklęcie Normalne',...C2_SPELL.map(a=>a[1]),'Pułapka Normalna',...C2_TRAP.map(a=>a[1]),'Fuzja','Rytuał','Efekt','Normalny']
+export function c2Language(face,lang){
+ if(face.hidden)return face
+ const code=lang.toLowerCase().split(/[-_]/)[0],pl=code==='pl'
+ const labels=Object.hasOwn(C2_TYPES,code)?C2_TYPES[code]:C2_TYPES.en
+ const type=face.type.split(' / ').map(t=>{
+   const index=C2_TYPE_PL.indexOf(t)
+   if(pl)return C2_RACE_PL[ED_RACES.findIndex(([,name])=>name===t)]||t
+   return index<0?t:labels[index]
+ }).join(' / ')
+ const stat=face.stat&&{...face.stat}
+ if(stat&&!pl){
+  stat.label=stat.label.replace('Poziom','Level').replace('Ranga','Rank')
+  stat.text=stat.text.replace('Ranga','Rank')
+ }
+ const attr=face.attr&&{...face.attr}
+ if(attr&&!pl)attr.label=attr.key
+ return {...face,stat,attr,type}
+}
 // Opis karty bez tekstu efektu. x: dane karty ze strony; scale: skala Pendulum [lewa, prawa] z bazy; markers: strzałki Link.
 // Karta bez danych (zakryta karta rywala, karta spoza bazy) daje tylko rewers: żadnej nazwy, typu ani statystyk.
 export function c2Face(x,{scale=null,markers=0}={}){
