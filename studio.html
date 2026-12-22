@@ -13892,6 +13892,7 @@ function edCopyTitle(title,taken=[]){
 }
 // Kopia pozycji biblioteki do edycji: nowy identyfikator, bez powiązania z talią wbudowaną, własne kopie list i linii.
 // Oryginał (także talia wbudowana) nie dzieli z kopią żadnej tablicy.
+function edBuiltin(entry){return !!entry?.preset||typeof entry?.id==='string'&&entry.id.startsWith('preset-')}
 function edCopyEntry(entry,id,taken=[]){
  const {preset,...rest}=JSON.parse(JSON.stringify(entry))
  return {...rest,id,title:edCopyTitle(entry.title,taken),deck:edLists(rest.deck),copyOf:entry.preset||entry.id}
@@ -13964,7 +13965,7 @@ function edIllegalLabel(pool){return 'nielegalna w '+(pool.rules?dfLabel(pool.ru
 // Talia z problemami tylko z illegal:true (wyraźne potwierdzenie „Zapisz mimo to”): dostaje entry.illegal z oznaczeniem i listą problemów.
 // Pula z formatem zapisuje entry.rules (format, data listy, limit punktów).
 function edSave(entry,state,pool,{id,title,illegal=false}={}){
- if(entry?.preset)throw Error('Talia wbudowana jest tylko do odczytu: zapisz ją jako kopię.')
+ if(edBuiltin(entry))throw Error('Talia wbudowana jest tylko do odczytu: zapisz ją jako kopię.')
  const problems=edProblems(state.deck,pool)
  if(problems.length&&!illegal)throw Error('Talia ma błędy i nie może być zapisana jako gotowa do analizy bez potwierdzenia „Zapisz mimo to”:\n'+problems.slice(0,8).map(p=>p.text).join('\n'))
  const deck=edLists(state.deck)
@@ -14113,7 +14114,7 @@ function editorShow(){stop();quiz=null;tab=ED_TAB;close();draw()}
 function editorOpen(entry,draft){
  if(!editorDiscard())return
  let target=entry||null,fresh=false
- if(entry&&(entry.preset||entry===base)){target=edCopyEntry(entry,editorId(),editorTitles());fresh=true}
+ if(entry&&(edBuiltin(entry)||entry===base)){target=edCopyEntry(entry,editorId(),editorTitles());fresh=true}
  // Zasady (format, data listy, limit punktów) z talii albo szkicu; uzupełnia je editorRulesSync po wczytaniu list.
  const state=draft?edState(draft.deck,{header:draft.header||null,title:draft.title,rules:draft.rules||null}):edState(target?.deck,{header:target?.header||null,title:target?.title||'Nowa talia',rules:target?.rules||null})
  // Szkic różni się od talii w bibliotece, więc od razu liczy się jako niezapisany.
@@ -14128,7 +14129,7 @@ function editorOpen(entry,draft){
 async function editorPreset(id){
  const p=presetIndex().find(x=>x.id===id)
  if(!p)return
- const home=[...library.values()].find(d=>d.preset===id)
+ const home=[...library.values()].find(d=>edBuiltin(d)&&(d.preset===id||d.id==='preset-'+id))
  let all
  try{all=await presetData()}catch(e){toast('Nie udało się odczytać talii wbudowanej. '+e.message);return}
  // Nagłówek „#created by …” z pliku talii wbudowanej idzie do kopii (eksport YDK go zachowa).

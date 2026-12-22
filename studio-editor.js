@@ -94,7 +94,7 @@ function editorShow(){stop();quiz=null;tab=ED_TAB;close();draw()}
 function editorOpen(entry,draft){
  if(!editorDiscard())return
  let target=entry||null,fresh=false
- if(entry&&(entry.preset||entry===base)){target=edCopyEntry(entry,editorId(),editorTitles());fresh=true}
+ if(entry&&(edBuiltin(entry)||entry===base)){target=edCopyEntry(entry,editorId(),editorTitles());fresh=true}
  // Zasady (format, data listy, limit punktów) z talii albo szkicu; uzupełnia je editorRulesSync po wczytaniu list.
  const state=draft?edState(draft.deck,{header:draft.header||null,title:draft.title,rules:draft.rules||null}):edState(target?.deck,{header:target?.header||null,title:target?.title||'Nowa talia',rules:target?.rules||null})
  // Szkic różni się od talii w bibliotece, więc od razu liczy się jako niezapisany.
@@ -109,7 +109,7 @@ function editorOpen(entry,draft){
 async function editorPreset(id){
  const p=presetIndex().find(x=>x.id===id)
  if(!p)return
- const home=[...library.values()].find(d=>d.preset===id)
+ const home=[...library.values()].find(d=>edBuiltin(d)&&(d.preset===id||d.id==='preset-'+id))
  let all
  try{all=await presetData()}catch(e){toast('Nie udało się odczytać talii wbudowanej. '+e.message);return}
  // Nagłówek „#created by …” z pliku talii wbudowanej idzie do kopii (eksport YDK go zachowa).

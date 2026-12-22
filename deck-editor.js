@@ -380,6 +380,7 @@ export function edCopyTitle(title,taken=[]){
 }
 // Kopia pozycji biblioteki do edycji: nowy identyfikator, bez powiązania z talią wbudowaną, własne kopie list i linii.
 // Oryginał (także talia wbudowana) nie dzieli z kopią żadnej tablicy.
+export function edBuiltin(entry){return !!entry?.preset||typeof entry?.id==='string'&&entry.id.startsWith('preset-')}
 export function edCopyEntry(entry,id,taken=[]){
  const {preset,...rest}=JSON.parse(JSON.stringify(entry))
  return {...rest,id,title:edCopyTitle(entry.title,taken),deck:edLists(rest.deck),copyOf:entry.preset||entry.id}
@@ -452,7 +453,7 @@ export function edIllegalLabel(pool){return 'nielegalna w '+(pool.rules?dfLabel(
 // Talia z problemami tylko z illegal:true (wyraźne potwierdzenie „Zapisz mimo to”): dostaje entry.illegal z oznaczeniem i listą problemów.
 // Pula z formatem zapisuje entry.rules (format, data listy, limit punktów).
 export function edSave(entry,state,pool,{id,title,illegal=false}={}){
- if(entry?.preset)throw Error('Talia wbudowana jest tylko do odczytu: zapisz ją jako kopię.')
+ if(edBuiltin(entry))throw Error('Talia wbudowana jest tylko do odczytu: zapisz ją jako kopię.')
  const problems=edProblems(state.deck,pool)
  if(problems.length&&!illegal)throw Error('Talia ma błędy i nie może być zapisana jako gotowa do analizy bez potwierdzenia „Zapisz mimo to”:\n'+problems.slice(0,8).map(p=>p.text).join('\n'))
  const deck=edLists(state.deck)

@@ -2,13 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
-import {Script as PageScript} from 'node:vm'
+import {Script as PageScript,runInNewContext} from 'node:vm'
 import {ids,card,tcgIssue,tcgProblems,format,parse} from './cards.js'
 import {presetManifest,presetLoad} from './presets.js'
 import {unpackLine,presetMerge} from './preset-data.js'
 import {isOwn} from './manual-data.js'
 import {ED_SECTIONS,ED_SIZE,ED_PAGE,ED_STALE,ED_SUBTYPES,edPool,edHome,edStatus,edState,edDirty,edMarkSaved,edUndo,edRedo,edCopies,edRefusal,edAdd,edRemove,edMove,
-  edClear,edReplace,edSort,edProblems,edStats,edYdkRead,edYdkText,edFileName,edSetNames,edInSet,edIndex,edQuery,edSearch,edCards,edCopyTitle,edCopyEntry,
+  edClear,edReplace,edSort,edProblems,edStats,edYdkRead,edYdkText,edFileName,edSetNames,edInSet,edIndex,edQuery,edSearch,edCards,edCopyTitle,edCopyEntry,edBuiltin,
   edLineNeeds,edLineMissing,edRefit,edRefitText,edSave,edAdopt,edCheck,edLax,edMark,edMarkText,edIllegalLabel} from './deck-editor.js'
 import {dfPack,dfLists,dfRules,dfFormatOf,dfChoices,dfDefault,dfPointsText} from './deck-format.js'
 import {deckLabels} from './studio-analysis.js'
@@ -311,6 +311,28 @@ function presetEntry(id){
  return {id:'preset-'+id,title:p.name,preset:id,deck:JSON.parse(JSON.stringify(lines.deck)),cards:{...lines.cards},format:lines.cardFormat,coverage:JSON.parse(JSON.stringify(lines.coverage)),
   lines:[...lines.own,...lines.lines].map(unpackLine),budget:12,scope:'solo',deep:true}
 }
+test('Stary preset po ID otwiera kopię, a zapis oryginału jest zablokowany',async()=>{
+ const original={...presetEntry('memento'),id:'preset-mcp-x'}
+ delete original.preset
+ const normal={...original,id:'user-x'},marked={...normal,preset:'memento'}
+ const source=readFileSync('studio-editor.js','utf8')
+ const functions=source.slice(source.indexOf('function editorOpen('),source.indexOf('function editorFile('))
+ const editor={work:null,lists:null},library=new Map([[original.id,original]])
+ const context={editor,library,base:null,edBuiltin,edCopyEntry,edState,editorDiscard:()=>true,editorId:()=> 'copy-x',editorTitles:()=>[],editorShow:()=>{},
+  presetIndex:()=>[{id:'mcp-x',name:'MCP'}],presetData:async()=>({'mcp-x':{lines:{},ydk:'',expected:0}}),edYdkRead}
+ runInNewContext(functions,context)
+ assert.throws(()=>edSave(original,edState(original.deck),pool),/tylko do odczytu/)
+ context.editorOpen(original)
+ let copy=editor.work.target
+ assert.notEqual(copy,original);assert.equal(copy.id,'copy-x');assert.equal('preset' in copy,false);assert.equal(editor.work.fresh,true)
+ assert.equal(edSave(copy,edState(copy.deck),pool).entry,copy)
+ context.editorOpen(normal);assert.equal(editor.work.target,normal);assert.equal(editor.work.fresh,false)
+ assert.equal(edSave(normal,edState(normal.deck),pool).entry,normal)
+ context.editorOpen(marked);assert.notEqual(editor.work.target,marked);assert.equal('preset' in editor.work.target,false)
+ assert.throws(()=>edSave(marked,edState(marked.deck),pool),/tylko do odczytu/)
+ await context.editorPreset('mcp-x')
+ assert.equal(editor.work.target.copyOf,'preset-mcp-x');assert.equal(editor.work.target.id,'copy-x')
+})
 test('Talia wbudowana otwiera się w edytorze tylko jako kopia; oryginał i pliki presets nie zmieniają się',()=>{
  const original=presetEntry('memento'),frozen=JSON.stringify(original)
  const file=readFileSync('presets/memento.lines.json','utf8'),ydk=readFileSync('memento.ydk','utf8')
