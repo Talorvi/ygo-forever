@@ -1,4 +1,5 @@
 import {boardEffects,boardEffectsShown} from './board-effects.js'
+import {planPotential} from './plan-cards.js'
 import {fieldKeys} from './studio-analysis.js'
 import {isOwn,isEndLine,isWinLine,originShort} from './manual-data.js'
 
@@ -14,7 +15,8 @@ export function lineFacts(l,lookup,value=null){
  if(hit&&hit.lookup===lookup&&(!value||hit.facts.value!=null))return hit.facts
  const end=l.frames.at(-1),fx=boardEffectsShown(l,lookup)
  const handInteractions=fx.interactions.filter(x=>x.zone==='ręka').length
- const facts={own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions,towers:fx.towers.length,protection:fx.protection.length,
+ const potential=planPotential({...end,extra:end.extra??end.x},lookup).map(p=>({...p,label:(p.kind==='plan'?'+1 warunkowo: Cosmo Neos przez Favorite Contact':'Quick Effect z Citrinitas: '+(lookup(p.code)?.name||'#'+p.code))+(p.missing.length?' · braki: '+p.missing.join(', '):'')}))
+ const facts={potential,own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions,towers:fx.towers.length,protection:fx.protection.length,
   conditions:fx.conditions.map(c=>({id:c.id,ok:c.ok,label:c.label})),field:fieldKeys(end).join(' '),hand:lineHand(l),size:l.opening.length,
   end:isEndLine(l),win:isWinLine(l),damage:Number.isInteger(l.damage)?l.damage:0,decisions:l.picks?.length??null,
   ...(value?{value:value(end)}:{})}
@@ -49,5 +51,5 @@ export function handMatches(lines,hand,lookup,max=3){
  for(const id of hand)left.set(id,(left.get(id)||0)+1)
  const fits=l=>{const m=new Map(left);for(const id of l.opening){const n=m.get(id)||0;if(!n)return false;m.set(id,n-1)}return true}
  return lines.filter(l=>Array.isArray(l.picks)&&l.picks.length&&!l.battle&&!l.rival&&l.opening.length<=hand.length&&fits(l))
-  .map(l=>({l,rate:lineRateShown(l,lookup)})).sort((a,b)=>b.rate-a.rate||b.l.opening.length-a.l.opening.length||a.l.picks.length-b.l.picks.length).slice(0,max)
+  .map(l=>({l,rate:lineRateShown(l,lookup)})).sort((a,b)=>lineFacts(b.l,lookup).interactions-lineFacts(a.l,lookup).interactions||lineFacts(b.l,lookup).towers-lineFacts(a.l,lookup).towers||lineFacts(b.l,lookup).potential.filter(p=>!p.missing.length).length-lineFacts(a.l,lookup).potential.filter(p=>!p.missing.length).length||b.l.opening.length-a.l.opening.length||a.l.picks.length-b.l.picks.length).slice(0,max)
 }

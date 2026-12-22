@@ -178,3 +178,17 @@ test('Dystopia: wyświetlana interakcja wymaga zmienionego ATK, trening bez zmia
  assert.equal(lineRateShown(up,card),10)
  assert.equal(handMatches([same,up],[id],card)[0].l,up)
 })
+
+test('Potencjał Favorite Contact jest osobny i rozstrzyga remis bez zmiany treningu',()=>{
+ const contact=75047173,cosmo=90050480,neos=89943723
+ const db={[contact]:{name:'Favorite Contact',type:4,text:''},[neos]:{name:'Elemental HERO Neos',type:1,text:''},1:{name:'Neo-Spacian Aqua Dolphin',attribute:2,type:1,text:''},2:{name:'Neo-Spacian Air Hummingbird',attribute:8,type:1,text:''},3:{name:'Neo-Spacian Grand Mole',attribute:1,type:1,text:''}}
+ const lookup=id=>db[id]
+ const board={monsters:[],spells:[contact],facedown:[contact],hand:[neos,1,2,3],grave:[],banished:[],x:[cosmo]}
+ const make=f=>({opening:[contact],picks:[0],frames:[f]})
+ const full=make(board),missing=make({...board,hand:[]}),plain=make({...board,spells:[],facedown:[]})
+ assert.match(lineFacts(full,lookup).potential[0].label,/Cosmo Neos przez Favorite Contact/)
+ assert.match(lineFacts(missing,lookup).potential[0].label,/braki: Elemental HERO Neos/)
+ assert.equal(lineFacts(full,lookup).interactions,lineFacts(plain,lookup).interactions)
+ assert.equal(handMatches([plain,full],[contact],lookup)[0].l,full)
+ assert.equal(lineRate(full,lookup),lineRate(plain,lookup))
+})

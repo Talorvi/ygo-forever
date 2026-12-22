@@ -127,6 +127,7 @@ function showList(){
   // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
   const fx=lineFacts(l,look)
   el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
+  for(const p of fx.potential)el(b,'small',p.label,'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
   b.title=t
  }

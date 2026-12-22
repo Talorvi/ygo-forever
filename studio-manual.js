@@ -241,6 +241,7 @@ function ownSaved(){
    }
    const fx=lineFacts(l,id=>deck.cards[id])
    el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
+   for(const p of fx.potential)el(card,'p',p.label,'muted')
    const from=l.source.kind==='variant'&&deck.lines.find(x=>x.key===l.source.from)
    if(from)button(card,'Linia źródłowa • '+lineCost(from)+' decyzji',()=>ownOpen(from,'Odtwarzacz'),'plain')
    const bar=el(card,'div',null,'flex')

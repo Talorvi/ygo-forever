@@ -813,6 +813,7 @@ function effectCount(parent,l,label,range){
  }
  el(box,'p',names(l.opening)+' · '+endRoute(l)+' · #'+l.key)
  el(box,'p','Tura rywala. Silnik potwierdził pole, nie aktywacje. Koszty i cele mogą się wykluczać.','muted')
+ for(const p of lineFacts(l,id=>deck.cards[id]).potential)el(box,'p',p.label,'muted')
  for(const [title,items] of [['Zakłócenia',interactions],['Wieże',towers],['Inna ochrona',protection],['Nie doliczono',notes]]){
    if(!items.length)continue
    el(box,'strong',title)

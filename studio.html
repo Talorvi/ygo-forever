@@ -9138,6 +9138,7 @@ function effectCount(parent,l,label,range){
  }
  el(box,'p',names(l.opening)+' · '+endRoute(l)+' · #'+l.key)
  el(box,'p','Tura rywala. Silnik potwierdził pole, nie aktywacje. Koszty i cele mogą się wykluczać.','muted')
+ for(const p of lineFacts(l,id=>deck.cards[id]).potential)el(box,'p',p.label,'muted')
  for(const [title,items] of [['Zakłócenia',interactions],['Wieże',towers],['Inna ochrona',protection],['Nie doliczono',notes]]){
    if(!items.length)continue
    el(box,'strong',title)
@@ -10416,6 +10417,54 @@ function undoPicks(state){
  return state.picks.slice(0,Math.max(0,i))
 }
 
+const planPotential=(()=>{const CITRINITAS=37279096,CONTACT=75047173,COSMO=90050480,NEOS=89943723
+const LINK=0x4000000
+
+// view uses boardEffects' code arrays; lookup resolves those codes like its second argument.
+function planPotential(view={},lookup=view.lookup){
+ const resolve=typeof lookup==='function'?lookup:()=>null
+ const down=[...(view.facedown||[])]
+ const field={}
+ for(const zone of ['monsters','spells'])field[zone]=(view[zone]||[]).map(code=>{
+  const i=down.indexOf(code),set=i!==-1
+  if(set)down.splice(i,1)
+  return {code,set,card:resolve(code)}
+ })
+ const out=[]
+ const monsters=field.monsters.filter(x=>!x.set)
+ if(monsters.some(x=>x.code===CITRINITAS)&&monsters.some(x=>x.card&&(x.card.type&LINK)&&/Power Patron/i.test(x.card.name||''))){
+  for(const {code,card} of monsters){
+   if(!card||!/Ars Magna/i.test(card.name||''))continue
+   for(const sentence of (card.text||'').split(/(?<=\.)\s+|\n+/)){
+    if(!/[:;]/.test(sentence)||/During your Main Phase|Quick Effect|once per opponent's turn/i.test(sentence))continue
+    if(/this card (?:from|is (?:sent |added )?(?:to|in)) (?:your |the )?(?:hand|GY|graveyard|banished|banishment|extra deck)|while this card is banished/i.test(sentence))continue
+    out.push({code,kind:'granted',text:sentence.trim(),sure:false,missing:[]})
+   }
+  }
+ }
+ if(field.spells.some(x=>x.code===CONTACT&&x.set)){
+  const zones=['hand','monsters','spells','grave','banished']
+  const complete=zones.every(z=>Array.isArray(view[z]))&&Array.isArray(view.extra)&&Array.isArray(view.facedown)
+  const ids=zones.flatMap(z=>view[z]||[])
+  const cards=ids.map(code=>({code,card:resolve(code)}))
+  const unknown=!complete||cards.some(x=>!x.card)
+  const neos=cards.some(x=>x.code===NEOS||x.card?.name==='Elemental HERO Neos')
+  const spacians=cards.filter(x=>/Neo-Spacian/i.test(x.card?.name||''))
+  const attrs=new Set(spacians.map(x=>Number(x.card.attribute)).filter(x=>Number.isInteger(x)&&x>0&&(x&(x-1))===0))
+  const missing=[]
+  if(unknown||spacians.some(x=>!Number(x.card.attribute)))missing.push('nieznane')
+  else{
+   if(!neos)missing.push('Elemental HERO Neos')
+   if(attrs.size<3)missing.push('3 różne atrybuty Neo-Spacian')
+  }
+  if(!Array.isArray(view.extra)){if(!missing.includes('nieznane'))missing.push('nieznane')}
+  else if(!view.extra.includes(COSMO))missing.push('Elemental HERO Cosmo Neos w Extra Decku')
+  out.push({code:CONTACT,kind:'plan',text:'Cosmo Neos w turze rywala',sure:false,missing})
+ }
+ return out
+}
+;return planPotential})()
+
 
 
 
@@ -10432,7 +10481,8 @@ function lineFacts(l,lookup,value=null){
  if(hit&&hit.lookup===lookup&&(!value||hit.facts.value!=null))return hit.facts
  const end=l.frames.at(-1),fx=boardEffectsShown(l,lookup)
  const handInteractions=fx.interactions.filter(x=>x.zone==='ręka').length
- const facts={own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions,towers:fx.towers.length,protection:fx.protection.length,
+ const potential=planPotential({...end,extra:end.extra??end.x},lookup).map(p=>({...p,label:(p.kind==='plan'?'+1 warunkowo: Cosmo Neos przez Favorite Contact':'Quick Effect z Citrinitas: '+(lookup(p.code)?.name||'#'+p.code))+(p.missing.length?' · braki: '+p.missing.join(', '):'')}))
+ const facts={potential,own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions,towers:fx.towers.length,protection:fx.protection.length,
   conditions:fx.conditions.map(c=>({id:c.id,ok:c.ok,label:c.label})),field:fieldKeys(end).join(' '),hand:lineHand(l),size:l.opening.length,
   end:isEndLine(l),win:isWinLine(l),damage:Number.isInteger(l.damage)?l.damage:0,decisions:l.picks?.length??null,
   ...(value?{value:value(end)}:{})}
@@ -10467,7 +10517,7 @@ function handMatches(lines,hand,lookup,max=3){
  for(const id of hand)left.set(id,(left.get(id)||0)+1)
  const fits=l=>{const m=new Map(left);for(const id of l.opening){const n=m.get(id)||0;if(!n)return false;m.set(id,n-1)}return true}
  return lines.filter(l=>Array.isArray(l.picks)&&l.picks.length&&!l.battle&&!l.rival&&l.opening.length<=hand.length&&fits(l))
-  .map(l=>({l,rate:lineRateShown(l,lookup)})).sort((a,b)=>b.rate-a.rate||b.l.opening.length-a.l.opening.length||a.l.picks.length-b.l.picks.length).slice(0,max)
+  .map(l=>({l,rate:lineRateShown(l,lookup)})).sort((a,b)=>lineFacts(b.l,lookup).interactions-lineFacts(a.l,lookup).interactions||lineFacts(b.l,lookup).towers-lineFacts(a.l,lookup).towers||lineFacts(b.l,lookup).potential.filter(p=>!p.missing.length).length-lineFacts(a.l,lookup).potential.filter(p=>!p.missing.length).length||b.l.opening.length-a.l.opening.length||a.l.picks.length-b.l.picks.length).slice(0,max)
 }
 
 
@@ -10813,6 +10863,7 @@ function ownSaved(){
    }
    const fx=lineFacts(l,id=>deck.cards[id])
    el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
+   for(const p of fx.potential)el(card,'p',p.label,'muted')
    const from=l.source.kind==='variant'&&deck.lines.find(x=>x.key===l.source.from)
    if(from)button(card,'Linia źródłowa • '+lineCost(from)+' decyzji',()=>ownOpen(from,'Odtwarzacz'),'plain')
    const bar=el(card,'div',null,'flex')
@@ -15359,6 +15410,7 @@ function showList(){
   // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
   const fx=lineFacts(l,look)
   el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
+  for(const p of fx.potential)el(b,'small',p.label,'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
   b.title=t
  }
