@@ -133,3 +133,14 @@ test('Interakcje w ręce nie podnoszą oceny ani miejsca linii',()=>{
  assert.equal(lineFacts(grave,card).interactions,0)
  assert.equal(handMatches([inHand,onField],[ash,DARK],card)[0].l,onField)
 })
+
+test('Odtworzona linia ma statystyki końcowego pola poza etapami',async()=>{
+ const {annotate}=await import('./studio-engine.js')
+ const {fingerprint}=await import('./discovery.js')
+ const raw=discover(memento,[DARK],{budget:1,method:'deep'}).lines[0]
+ const line=lesson(memento,[DARK],raw)
+ assert.ok(Array.isArray(line.endStats.m))
+ assert.ok(line.endStats.m.some(st=>Array.isArray(st?.atk)))
+ assert.deepEqual(annotate(memento,line).endStats,line.endStats)
+ assert.equal(fingerprint(raw),fingerprint({...raw,endStats:line.endStats}))
+})

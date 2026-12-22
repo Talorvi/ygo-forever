@@ -4,6 +4,7 @@ import {runnerFor} from './battle.js'
 import {rivalTracker,rivalField,rivalSummary} from './rival.js'
 import {card} from './cards.js'
 import {stepTracker} from './step-notes.js'
+import {boardStats,boardFlags} from './board-motion.js'
 export function lookup(ids){
   const cards={}
   for(const id of new Set(ids)){
@@ -19,7 +20,8 @@ export function lookup(ids){
 const shown=s=>! /^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label)
 export function lesson(deck,opening,line,settings={},onChoice){
   const frames=[],draws=[],picks=[]
-  let pos=0,ok=false
+  let pos=0,ok=false,endStats
+  const readStats=query=>boardStats([{m:query(0,4,boardFlags()),s:query(0,8,boardFlags())}],card)[0]
   const track=stepTracker()
   // Linia do końca tury (line.end: indeks kroku „Zakończ turę”): etap z polem na końcu Main Phase dostaje phase 'end'
   // i decyzje End Phase, a ostatni etap to pole po End Phase, na początku tury rywala.
@@ -40,9 +42,10 @@ export function lesson(deck,opening,line,settings={},onChoice){
   const seen=battle||rivalLine
   const close=()=>{if(!ok&&win&&winFrame&&pos===line.steps.length&&equal(burn.won,line.board)){frames.push(winFrame);lps.push(burn.lp);ok=true}}
   runnerFor(line,{onRival:label=>{const f=frames.at(-1);if(f?.phase==='rival')f.rivalMoves.push({at:f.moves.length,label})}})(deck,opening,(m,snapshot,extra,layout,query)=>{
-    if(win&&burn.won){close();return}
+    if(win&&burn.won){close();if(ok)endStats=readStats(query);return}
     if(!m){
       ok=end&&pos===line.steps.length&&equal(snapshot(),line.board)
+      if(ok)endStats=readStats(query)
       frames.push({...layout(),...snapshot(),...(seen?{rival:layout(1).m}:{}),moves:[],notes:[],quizzes:[]})
       lps.push(burn.lp)
       if(rv){both.push(rv.lps.slice());theirs=rivalField(query)}
@@ -60,6 +63,7 @@ export function lesson(deck,opening,line,settings={},onChoice){
     }
     if(!step){
       ok=!end&&!win&&m.type===M.SELECT_IDLECMD&&equal(snapshot(),line.board)
+      if(ok)endStats=readStats(query)
       return
     }
     if(end&&pos===line.end){
@@ -127,7 +131,7 @@ export function lesson(deck,opening,line,settings={},onChoice){
   // Pola obrażeń tylko w linii, która je zadaje: zapis pozostałych linii bez zmian.
   if(burn.dealt||battle)frames.forEach((f,i)=>{f.lp=lps[i]})
   if(rv)frames.forEach((f,i)=>{f.lps=both[i]})
-  return {opening,frames,draws,picks,score:line.score,...(end?{end:line.end}:{}),...(battle?{battle:line.battle,...(bp>=0?{bp}:{})}:{}),...(burn.dealt||battle?{damage:burn.dealt,lp:burn.lp}:{}),...(win?{win:true}:{}),
+  return {opening,frames,draws,picks,score:line.score,...(endStats?{endStats}:{}),...(end?{end:line.end}:{}),...(battle?{battle:line.battle,...(bp>=0?{bp}:{})}:{}),...(burn.dealt||battle?{damage:burn.dealt,lp:burn.lp}:{}),...(win?{win:true}:{}),
     ...(rv?{rival:line.rival,...rivalSummary(frames.at(-1),theirs,rv)}:{})}
 }
 // Notatki do linii zapisanej bez nich: odtwarza zapisane decyzje i sprawdza, że etykiety są te same.
@@ -147,5 +151,5 @@ export function annotate(deck,line){
   if(!board)throw Error('Brak zapisanej decyzji')
   const fresh=lesson(deck,line.opening,{steps,board,...(end?{end:line.end}:{}),...(typeof line.rival==='string'?{rival:line.rival}:{}),...(battle?{battle:line.battle,...(Number.isInteger(line.bp)?{bp:line.bp}:{})}:{}),...(win?{win:true}:{})})
   if(fresh.frames.length!==line.frames.length||fresh.frames.some((f,i)=>!equal(f.moves,line.frames[i].moves)))throw Error('Zapis linii różni się od odtworzenia')
-  return {notes:fresh.frames.map(f=>f.notes),alts:fresh.frames.map(f=>f.quizzes.map(q=>q.notes))}
+  return {notes:fresh.frames.map(f=>f.notes),alts:fresh.frames.map(f=>f.quizzes.map(q=>q.notes)),...(fresh.endStats?{endStats:fresh.endStats}:{})}
 }
