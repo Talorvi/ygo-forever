@@ -1,4 +1,5 @@
 import {boardEffects,boardEffectsShown} from './board-effects.js'
+import {usesDraw} from './hand-data.js'
 import {planPotential} from './plan-cards.js'
 import {fieldKeys} from './studio-analysis.js'
 import {isOwn,isEndLine,isWinLine,originShort} from './manual-data.js'
@@ -22,6 +23,20 @@ export function lineFacts(l,lookup,value=null){
   ...(value?{value:value(end)}:{})}
  factCache.set(l,{lookup,facts})
  return facts
+}
+export function drawNote(line,names){
+ const draws=line?.draws,board=line?.frames?.at(-1)??line?.board
+ if(!Array.isArray(draws)||!draws.length||!Array.isArray(board?.hand))return ''
+ if(!usesDraw(draws,board))return 'Dobiera, ale nie zależy od dobrania'
+ const remaining=new Map()
+ for(const id of board.hand)remaining.set(id,(remaining.get(id)||0)+1)
+ const used=[]
+ for(const id of draws){
+  const n=remaining.get(id)||0
+  if(n)remaining.set(id,n-1)
+  else used.push(id)
+ }
+ return 'Zależna od dobrania: '+names(used)
 }
 // Klucz ręki: karty otwarcia rosnąco (ta sama ręka niezależnie od kolejności zapisu).
 export function lineHand(l){return l.opening.slice().sort((a,b)=>a-b).join('-')}

@@ -238,6 +238,8 @@ function showStudy(study){
                const fx=lineFacts(l,k=>deck.cards[k])
                const row=el(box,'div',null,'flex')
                el(row,'span',list(l.opening)+' → '+(l.title||goal(l)).slice(0,60)+' · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:''))
+               const note=drawNote(l,list)
+               if(note)el(row,'span',note,'err')
                if(fx.own)el(row,'span','Własne · '+fx.origin,'chip ownchip')
                button(row,'Otwórz',()=>{tab='Odtwarzacz';openLine(l)},'plain')
              }

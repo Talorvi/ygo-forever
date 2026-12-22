@@ -239,6 +239,8 @@ function ownSaved(){
      el(notes,'summary','Notatki · '+l.remarks.length)
      for(const [i,t] of l.remarks)el(notes,'p','Krok '+(i+1)+': '+t)
    }
+   const note=drawNote(l,names)
+   if(note)el(card,'p',note,'err')
    const fx=lineFacts(l,id=>deck.cards[id])
    el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
    for(const p of fx.potential)el(card,'p',p.label,'muted')

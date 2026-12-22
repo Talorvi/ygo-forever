@@ -3272,6 +3272,8 @@ function showStudy(study){
                const fx=lineFacts(l,k=>deck.cards[k])
                const row=el(box,'div',null,'flex')
                el(row,'span',list(l.opening)+' → '+(l.title||goal(l)).slice(0,60)+' · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:''))
+               const note=drawNote(l,list)
+               if(note)el(row,'span',note,'err')
                if(fx.own)el(row,'span','Własne · '+fx.origin,'chip ownchip')
                button(row,'Otwórz',()=>{tab='Odtwarzacz';openLine(l)},'plain')
              }
@@ -10473,6 +10475,7 @@ function planPotential(view={},lookup=view.lookup){
 
 
 
+
 // Te same wyliczenia dla każdej linii biblioteki, niezależnie od pochodzenia (solver albo własne combo: ręczne, import pliku
 // lub tekstu, wariant, droga do celu): interakcje, wieże i ochrona z board-effects.js (z warunkami i licznikiem aktywacji),
 // klucz pola (fieldKeys ostatniego etapu), klucz ręki (karty otwarcia, 1–6), znaczniki End Phase / FTK i obrażenia.
@@ -10492,6 +10495,20 @@ function lineFacts(l,lookup,value=null){
   ...(value?{value:value(end)}:{})}
  factCache.set(l,{lookup,facts})
  return facts
+}
+function drawNote(line,names){
+ const draws=line?.draws,board=line?.frames?.at(-1)??line?.board
+ if(!Array.isArray(draws)||!draws.length||!Array.isArray(board?.hand))return ''
+ if(!usesDraw(draws,board))return 'Dobiera, ale nie zależy od dobrania'
+ const remaining=new Map()
+ for(const id of board.hand)remaining.set(id,(remaining.get(id)||0)+1)
+ const used=[]
+ for(const id of draws){
+  const n=remaining.get(id)||0
+  if(n)remaining.set(id,n-1)
+  else used.push(id)
+ }
+ return 'Zależna od dobrania: '+names(used)
 }
 // Klucz ręki: karty otwarcia rosnąco (ta sama ręka niezależnie od kolejności zapisu).
 function lineHand(l){return l.opening.slice().sort((a,b)=>a-b).join('-')}
@@ -10865,6 +10882,8 @@ function ownSaved(){
      el(notes,'summary','Notatki · '+l.remarks.length)
      for(const [i,t] of l.remarks)el(notes,'p','Krok '+(i+1)+': '+t)
    }
+   const note=drawNote(l,names)
+   if(note)el(card,'p',note,'err')
    const fx=lineFacts(l,id=>deck.cards[id])
    el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
    for(const p of fx.potential)el(card,'p',p.label,'muted')
@@ -12171,6 +12190,8 @@ function handResults(out,owner,m){
  for(const l of m.lines){
    const card=el(out,'article',null,'rankcard')
    el(card,'strong',names([...end(l).monsters,...end(l).spells]))
+   const note=drawNote(l,ids=>ids.map(name).join(' + '))
+   if(note)el(card,'p',note,'err')
    const fx=lineFacts(l,id=>d.cards[id])
    el(card,'p','Interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce · '+(l.frames.length-1)+' et. · porównanie solvera (z ręką): '+handGainText(l.hand.gain,l.hand.base,name),l.hand.gain?.interactions>0?'ok':'')
    button(card,'Odtwórz',()=>{close();if(deck!==d)chooseDeck(d);filter='Ręce 3–5';openLine(d.lines.find(x=>x.key===l.key))},'plain')
@@ -15419,6 +15440,8 @@ function showList(){
   if(burn)el(b,'small',burn,'ok ownbadge')
   if(l.source)el(b,'small','Własne · '+(l.source.kind==='variant'?'wariant linii ręcznej':l.source.kind==='goal'?'droga do celu':originShort(l))+(merged.twins.has(l)?' · także solver':''),'ok ownbadge')
   if(l.source?.lax)el(b,'small',l.source.lax,'err ownbadge').title='Linia z magazynu combo dla talii oznaczonej jako nielegalna'
+  const note=drawNote(l,names)
+  if(note)el(b,'small',note,'err ownbadge')
   // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
   const fx=lineFacts(l,look)
   el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')

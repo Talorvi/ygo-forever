@@ -8,6 +8,7 @@ import {handSeeds} from './hand-lines.js'
 import {handOrder,handRest,handTriples,handGainText,isHandLine,usesDraw} from './hand-data.js'
 import {plan,unitGroups,tripleRanking} from './desktop-plan.js'
 import {selectLine} from './simulator.js'
+import {drawNote} from './line-facts.js'
 
 const toonText=readFileSync('toon.ydk','utf8'),toon=parse(toonText)
 const big=(k,v)=>typeof v==='bigint'?'n'+v:v
@@ -174,4 +175,16 @@ test('Pot of Greed: niewykorzystane dobrania nie obniżają rankingu 0.8 i 1.3',
    assert.ok(r.lines.slice(firstUsed).every(l=>usesDraw(l.draws,l.board)))
   }
  }
+})
+
+
+test('Opis zależności od dobrania uwzględnia kopie i brak danych',()=>{
+ const names=ids=>ids.map(id=>({1:'Alfa',2:'Beta'}[id]||'#'+id)).join(' + ')
+ const line=(draws,hand)=>({draws,frames:[{hand}]})
+ assert.equal(drawNote(line([1,1,2],[1]),names),'Zależna od dobrania: Alfa + Beta')
+ assert.equal(drawNote(line([1,1],[1,1,2]),names),'Dobiera, ale nie zależy od dobrania')
+ assert.equal(drawNote(line([],[]),names),'')
+ assert.equal(drawNote({frames:[{hand:[]}]},names),'')
+ assert.equal(drawNote({draws:[1],frames:[{}]},names),'')
+ assert.equal(drawNote({draws:[2],board:{hand:[]}},names),'Zależna od dobrania: Beta')
 })
