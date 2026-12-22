@@ -1293,6 +1293,46 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     }
     return policy(m,legal,value,tired,online)
   }
+  // Własna tura przed Main Phase 1 (Draw i Standby Phase): planu tury jeszcze nie ma, bo powstaje w pierwszej swobodnej decyzji Main Phase.
+  // Gdy biblioteka ma linię dla kart AI (lined: te same linie, które plan weźmie na kandydatów), efekt opcjonalny, który silnik zaoferuje
+  // także wtedy, czeka na plan: aktywowany wcześniej zabiera linii kartę (np. szybki efekt z ręki z kosztem z ręki). Bez takiej linii AI gra
+  // jak dotąd. mainOffers: efekty oferowane w tej swobodnej decyzji, gdy AI teraz spasuje (kopia pojedynku; rywal pasuje, wybory obowiązkowe
+  // jak w symulacjach); null, gdy kopia do niej nie dochodzi. Efekt, którego tam nie ma (tylko Draw albo Standby Phase), AI aktywuje jak dotąd.
+  const offer=c=>c.code+':'+String(c.description??'')
+  function lined(value){
+    const b=value.snapshot(),near=new Set([...value.hand(0),...b.monsters,...b.spells,...b.grave])
+    return library.some(l=>l?.picks?.length&&Array.isArray(l.opening)&&l.opening.some(id=>near.has(id)))
+  }
+  function mainOffers(){
+    let alive=true
+    const f=fork(ms=>{for(const x of ms)if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false})
+    try{
+      let v=f.value
+      for(let n=0;n<64&&v&&!v.over&&alive;n++){
+        const q=v.msg
+        if(q.player===0&&q.type===M.SELECT_IDLECMD)return new Set(q.activates.map(offer))
+        const r=q.player===1?autoRival(q):q.type===M.SELECT_BATTLECMD?null:offPlan(q,searchChoices(choices(q,deck)),v)
+        if(!r)return null
+        v=f.next(r)
+      }
+      return null
+    }catch{return null}finally{f.close()}
+  }
+  // Wyjątek: linia biblioteki pasująca do ręki ma tę aktywację przed swoją pierwszą czynnością Main Phase (nagrana z krokiem w Draw albo
+  // Standby Phase). Plan zaczyna linię od czynności Main Phase, więc bez tego kroku jej dalsze kroki nie byłyby legalne.
+  function lineOpens(m,c,src,hand){
+    const id=key(m,c)
+    let fresh=0
+    for(const l of library){
+      if(!l?.picks?.length||!Array.isArray(l.opening)||!l.opening.includes(src.code)||!fits(hand,l.opening))continue
+      if(!plans.has(l)&&++fresh>LINE_COMPILES)break
+      for(const g of plan(l)??[]){
+        if(String(g.id).startsWith(IDLE_TYPE+':'))break
+        if(!g.pass&&g.id===id)return true
+      }
+    }
+    return false
+  }
   // Polityka zapasowa z wersji 3edfd53: rozwijaj według rankingu solvera, atakuj silniejszym potworem albo w puste pole, zakończ turę.
   // tired: limit decyzji albo czasu na turę minął, więc zostaje tylko najkrótsza droga do końca tury.
   function policy(m,legal,value,tired,online){
@@ -1327,15 +1367,25 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(hit)return hit
       if(!tired&&links.at(-1)?.player!==1){
         // Własne efekty opcjonalne (bez negacji i usuwania, które czekają na turę rywala), według rankingu solvera.
-        let best=null
+        // early: okno własnej tury przed Main Phase 1 (wersje odniesienia bez zmian); later: co silnik zaoferuje w Main Phase 1
+        // (null: bez linii w bibliotece albo bez Main Phase); held: efekty wstrzymane do planu tury.
+        const early=!old&&own&&Number(phase)<4,held=new Set()
+        let best=null,later
         for(const c of legal){
           const src=m.selects[c.response.index]
           if(!src)continue
           const id='chain:'+src.code+':'+String(src.description??''),rank=priority(m,c)
           if(rank<=5||(used.get(id)||0)>=2||replyKind(effectText(src.code,src.location,src.description)))continue
-          if(!best||rank>best.rank)best={c,id,rank}
+          if(best&&rank<=best.rank)continue
+          if(early){
+            if(later===undefined)later=lined(value)?mainOffers():null
+            if(later?.has(offer(src))&&!lineOpens(m,c,src,value.hand(0))){held.add(c);mark('hold',{code:src.code,phase});continue}
+          }
+          best={c,id,rank}
         }
         if(best){used.set(best.id,(used.get(best.id)||0)+1);return move(best.c)}
+        // Okno wymuszone: efekt obowiązkowy przed wstrzymanym opcjonalnym.
+        if(m.forced&&held.size)return move(legal.find(c=>!held.has(c))??legal[0])
       }
       return move(m.forced?legal[0]:legal.find(c=>c.response.index===null))
     }

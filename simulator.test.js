@@ -1389,3 +1389,109 @@ test('Trening z AI: zestaw kart spoza 48 gotowych opcji (Pot of Prosperity, 6 z 
     assert.throws(()=>game.answerSet(set),/Nieprawidłowy wybór kart/)
   }finally{game.close()}
 })
+
+// Własna tura przed Main Phase 1 (Draw i Standby Phase): plan tury powstaje dopiero w pierwszej swobodnej decyzji Main Phase, więc gdy
+// biblioteka ma linię dla ręki, efekt opcjonalny, który silnik zaoferuje także wtedy, czeka na plan. Mini-talia: Elfnote Lucina, Regina i Fortuna, reszta to potwory Normalne,
+// w Extra Decku Evolzar Lars. Regina ma szybki efekt z ręki (koszt: inna karta „Elfnote” z ręki), oferowany już w Draw Phase.
+const LUCINA=13597785,REGINA=56651978,FORTUNA=85976588,LARS=35103106,LAVA=102380,FROG=12538374,TYPHOON=5318639,GRIFFOH=97462632
+const elf={main:[LUCINA,LUCINA,LUCINA,REGINA,REGINA,REGINA,FORTUNA,FORTUNA,FORTUNA,...Array(31).fill(CELTIC)],extra:[LARS]}
+// Linia gracza „Lucina + Regina → Evolzar Lars”: Regina aktywowana w Main Phase, po wyszukaniu Fortuny na jej koszt.
+function elfLine(){
+  const l=manualLine(elf,[LUCINA,REGINA],[1,1,1,0,0,0,0,1,0,1,0,1,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0],{kind:'manual'},undefined,null,{lenient:true}).line
+  assert.deepEqual(l.frames.at(-1).monsters,[LARS])
+  return {key:l.key,opening:l.opening,picks:l.picks,score:10,source:l.source}
+}
+// Jedna tura AI; gracz pasuje, chyba że answer(stan, gra) wskaże opcję. early: wpisy AI sprzed Main Phase 1, main: z Main Phase 1 (bez wpisu o planie).
+function earlyTurn(more,answer=()=>null){
+  const game=createTraining({ai:elf,player:{main:Array(40).fill(CELTIC),extra:[]},seed:1,library:[],turns:1,first:'ai',untimed:true,shuffle:2,level:'fast',...more})
+  try{
+    game.begin()
+    let state=game.step()
+    for(let n=0;n<900&&state.status!=='handed'&&state.status!=='unsupported';n++){
+      if(state.status!=='reaction'){state=game.step();continue}
+      const o=answer(state,game)??state.options.find(x=>x.pass)??state.options.find(x=>/Zakończ|Koniec/.test(x.label))??state.options[0]
+      state=game.answer(o.id)
+    }
+    const trace=game.trace(),log=game.log(),mine=log.filter(e=>!e.rival&&!/^AI planuje/.test(e.label))
+    return {state,fault:game.fault(),hand:trace.find(e=>e.ev==='hand').hand.slice().sort((a,b)=>a-b),held:trace.filter(e=>e.ev==='hold').map(e=>[e.code,e.phase]),
+      board:game.board(),lp:game.info().lp,lines:game.lines(),log,early:mine.filter(e=>e.phase<4).map(e=>e.label),main:mine.filter(e=>e.phase===4).map(e=>e.label)}
+  }finally{game.close()}
+}
+const handed=r=>assert.deepEqual([r.state,r.fault],[{status:'handed',issue:null},null])
+const elfHand=[LUCINA,REGINA,CELTIC,CELTIC,CELTIC].sort((a,b)=>a-b)
+
+test('Przed planem tury: szybki efekt z ręki czeka do Main Phase 1, AI zaczyna linią gracza i kończy z jej polem',()=>{
+  const line=elfLine()
+  // Ziarno 33: w ręce Lucina i dwie Reginy. Dotąd AI aktywowało Reginę w Draw Phase (koszt: Lucina) i linia przestawała być legalna.
+  const r=earlyTurn({seed:33,library:[line],level:'normal'})
+  handed(r)
+  assert.deepEqual(r.hand,[LUCINA,REGINA,REGINA,CELTIC,CELTIC].sort((a,b)=>a-b))
+  assert.deepEqual(r.early,[])
+  // Silnik oferował efekt Reginy w Draw i w Standby Phase; oba razy wstrzymany.
+  assert.ok(r.held.length>=2&&r.held.every(([code,phase])=>code===REGINA&&phase<4))
+  assert.deepEqual([...new Set(r.held.map(h=>h[1]))],[1,2])
+  assert.equal(r.main[0],'Special Summon · Elfnote Lucina')
+  assert.deepEqual(r.lines.map(l=>[l.line.key,l.end,l.plan,l.executed===l.total]),[[line.key,'complete',true,true]])
+  assert.ok(r.board.monsters.includes(LARS))
+})
+test('Przed planem tury: efekt obowiązkowy w Standby Phase rozstrzyga się, a efekt opcjonalny z tego samego okna czeka',()=>{
+  // Lava Golem na polu AI: obowiązkowe 1000 obrażeń w Standby Phase. Silnik pyta w oknie wymuszonym, w którym jest też efekt Reginy.
+  const r=earlyTurn({library:[elfLine()],placed:[{code:LAVA,player:0,location:4,sequence:0,position:1}]})
+  handed(r)
+  assert.deepEqual(r.hand,elfHand)
+  assert.deepEqual(r.early,['Dołącz do łańcucha · Lava Golem'])
+  assert.deepEqual(r.lp,[7000,8000])
+  assert.ok(r.held.length>=2&&r.held.every(([code])=>code===REGINA)&&r.held.some(([,phase])=>phase===2))
+  // Regina została w ręce do planu tury: AI gra nią w Main Phase.
+  assert.equal(r.main[0],'Special Summon · Elfnote Lucina')
+  assert.ok(r.main.some(l=>/Elfnote Regina/.test(l)))
+})
+test('Przed planem tury: odpowiedź na aktywację rywala w Draw Phase działa jak dotąd',()=>{
+  // Gracz ma zakryty Mystical Space Typhoon i aktywuje go w Draw Phase AI; AI odpowiada zakrytym Solemn Judgment.
+  let used=null
+  const r=earlyTurn({library:[elfLine()],placed:[{code:TYPHOON,player:1,location:8,sequence:0,position:8},{code:SOLEMN,player:0,location:8,sequence:2,position:8}]},
+    (state,game)=>{
+      const o=used==null&&state.prompt==='SELECT_CHAIN'&&state.options.find(x=>x.code===TYPHOON)
+      if(o)used=game.info().phase
+      return o||null
+    })
+  handed(r)
+  assert.equal(used,1)
+  const at=r.log.findIndex(e=>e.rival&&/Mystical Space Typhoon/.test(e.label))
+  assert.deepEqual(r.log.slice(at,at+3).map(e=>[!!e.rival,e.phase,e.label]),[[true,1,'Dołącz do łańcucha · Mystical Space Typhoon'],
+    [false,1,'Dołącz do łańcucha · Solemn Judgment'],[false,1,'Aktywacja zanegowana · Mystical Space Typhoon · przez Solemn Judgment']])
+  assert.deepEqual(r.lp,[4000,8000])
+  // Poza odpowiedzią AI nie aktywuje przed Main Phase 1 niczego własnego.
+  assert.ok(!r.early.some(l=>/Elfnote/.test(l)))
+  assert.equal(r.main[0],'Special Summon · Elfnote Lucina')
+})
+test('Przed planem tury: efekt dostępny tylko w Standby Phase AI aktywuje jak dotąd',()=>{
+  // Treeborn Frog w cmentarzu AI: opcjonalne przywołanie wyłącznie w Standby Phase, w tym samym oknie co efekt Reginy.
+  const r=earlyTurn({library:[elfLine()],placed:[{code:FROG,player:0,location:16,sequence:0,position:5}]})
+  handed(r)
+  assert.deepEqual(r.hand,elfHand)
+  assert.deepEqual(r.early,['Dołącz do łańcucha · Treeborn Frog'])
+  assert.ok(r.held.length&&r.held.every(([code])=>code===REGINA))
+})
+test('Przed planem tury: bez linii w bibliotece AI gra jak dotąd',()=>{
+  // Pusta biblioteka: nie ma linii, którą wcześniejsza aktywacja mogłaby zepsuć, więc Regina idzie w Draw Phase jak przed zmianą.
+  const bare=earlyTurn({})
+  handed(bare)
+  assert.deepEqual(bare.hand,elfHand)
+  assert.deepEqual([bare.early[0],bare.held],['Dołącz do łańcucha · Elfnote Regina',[]])
+})
+test('Przed planem tury: krok linii biblioteki nagrany w Draw Phase AI nadal wykonuje, a przy linii bez tego kroku ten sam efekt czeka',()=>{
+  // Wbudowana Ars Magna: linie solvera dla Griffoh zaczynają się jego szybkim efektem z ręki w Draw Phase (ziarno 12: Griffoh w ręce);
+  // własna linia „Griffoh → Mind Shuffle i Black Chaos” zaczyna od czynności Main Phase.
+  const magna=parse(readFileSync('ars-magna.ydk','utf8')),deck={main:magna.main,extra:magna.extra}
+  const file=JSON.parse(readFileSync('presets/ars-magna.lines.json','utf8')),slim=l=>({key:l.key,opening:l.opening,picks:l.picks,score:l.score,...(l.source?{source:l.source}:{})})
+  const lines=file.lines.filter(l=>String(l.key).startsWith(GRIFFOH+'_')).map(slim),own=file.own.filter(l=>l.opening.join()===String(GRIFFOH)).map(slim)
+  assert.deepEqual([lines.length,own.length],[5,1])
+  const withLine=earlyTurn({ai:deck,seed:12,library:lines}),alone=earlyTurn({ai:deck,seed:12,library:own})
+  handed(withLine);handed(alone)
+  assert.ok(withLine.hand.includes(GRIFFOH))
+  assert.equal(withLine.early[0],'Dołącz do łańcucha · Griffoh')
+  assert.deepEqual(withLine.held,[])
+  assert.deepEqual(alone.early,[])
+  assert.ok(alone.held.length&&alone.held.every(([code])=>code===GRIFFOH))
+})
