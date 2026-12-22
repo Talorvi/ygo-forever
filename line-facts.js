@@ -1,4 +1,4 @@
-import {boardEffects} from './board-effects.js'
+import {boardEffects,boardEffectsShown} from './board-effects.js'
 import {fieldKeys} from './studio-analysis.js'
 import {isOwn,isEndLine,isWinLine,originShort} from './manual-data.js'
 
@@ -12,7 +12,7 @@ const factCache=new WeakMap()
 export function lineFacts(l,lookup,value=null){
  const hit=factCache.get(l)
  if(hit&&hit.lookup===lookup&&(!value||hit.facts.value!=null))return hit.facts
- const end=l.frames.at(-1),fx=boardEffects(end,lookup)
+ const end=l.frames.at(-1),fx=boardEffectsShown(l,lookup)
  const handInteractions=fx.interactions.filter(x=>x.zone==='ręka').length
  const facts={own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions,towers:fx.towers.length,protection:fx.protection.length,
   conditions:fx.conditions.map(c=>({id:c.id,ok:c.ok,label:c.label})),field:fieldKeys(end).join(' '),hand:lineHand(l),size:l.opening.length,
@@ -40,7 +40,8 @@ export function mergeOwn(lines,lookup){
  return {lines:out,twins}
 }
 // Ocena linii do wyboru (trening, ziarna, dopasowanie ręki): 10 × interakcje + wieże, jak w całej aplikacji.
-export function lineRate(l,lookup){const f=lineFacts(l,lookup);return f.interactions*10+f.towers}
+export function lineRate(l,lookup){const f=boardEffects(l.frames.at(-1),lookup);return f.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length*10+f.towers.length}
+export function lineRateShown(l,lookup){const f=lineFacts(l,lookup);return f.interactions*10+f.towers}
 // Najlepsze linie biblioteki zawarte w ręce (karty otwarcia ⊆ ręka, także cała ręka), od najwyżej ocenionej;
 // remis: więcej kart ręki użytych, potem krótsza linia. Bez linii OTK i przez turę rywala (nie są liniami tury 1).
 export function handMatches(lines,hand,lookup,max=3){
@@ -48,5 +49,5 @@ export function handMatches(lines,hand,lookup,max=3){
  for(const id of hand)left.set(id,(left.get(id)||0)+1)
  const fits=l=>{const m=new Map(left);for(const id of l.opening){const n=m.get(id)||0;if(!n)return false;m.set(id,n-1)}return true}
  return lines.filter(l=>Array.isArray(l.picks)&&l.picks.length&&!l.battle&&!l.rival&&l.opening.length<=hand.length&&fits(l))
-  .map(l=>({l,rate:lineRate(l,lookup)})).sort((a,b)=>b.rate-a.rate||b.l.opening.length-a.l.opening.length||a.l.picks.length-b.l.picks.length).slice(0,max)
+  .map(l=>({l,rate:lineRateShown(l,lookup)})).sort((a,b)=>b.rate-a.rate||b.l.opening.length-a.l.opening.length||a.l.picks.length-b.l.picks.length).slice(0,max)
 }

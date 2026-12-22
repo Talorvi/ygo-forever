@@ -5884,6 +5884,131 @@ function probe(deck, opening, line, spell, respond = true) {
   return result;
 }
 
+// board-motion.js
+function boardFlags() {
+  return 9129971;
+}
+function boardStat(c, base, loc = 4) {
+  if (!c || c.position & 10) return null;
+  const out = {};
+  if (loc === 4) {
+    const real = !!(base && base.type & 1), printed = (v2) => real && v2 >= 0 ? v2 : null;
+    out.k = c.link?.rating ? "link" : c.rank ? "rank" : "lv";
+    out.atk = [c.attack, printed(base?.attack)];
+    if (out.k !== "link") out.def = [c.defense, printed(base?.defense)];
+    out.lv = [out.k === "link" ? c.link.rating : out.k === "rank" ? c.rank : c.level, real && base.level ? base.level : null];
+    if (real && c.attribute && c.attribute !== base.attribute) out.attr = [c.attribute, base.attribute];
+    if (real && c.race != null && Number(c.race) && Number(c.race) !== Number(base.race)) out.race = [Number(c.race), Number(base.race)];
+  }
+  if (c.status & 1) out.neg = true;
+  const cnt = Object.entries(c.counters || {}).filter((x2) => x2[1] > 0).map((x2) => [Number(x2[0]), x2[1]]);
+  if (cnt.length) out.cnt = cnt;
+  if (c.overlayCards?.length) out.mat = c.overlayCards.slice();
+  if (c.equipCard) out.eq = [c.equipCard.controller, c.equipCard.location, c.equipCard.sequence];
+  return loc === 4 || Object.keys(out).length ? out : null;
+}
+function boardStats(sides, lookup2) {
+  const out = sides.map((side) => ({ m: side.m.map((c) => boardStat(c, c && lookup2(c.code), 4)), s: side.s.map((c) => boardStat(c, c && lookup2(c.code), 8)) }));
+  for (const side of out) for (const st of side.s) if (st?.eq) {
+    const t = st.eq[1] === 4 ? out[st.eq[0]]?.m[st.eq[2]] : null;
+    if (t) t.eqn = (t.eqn || 0) + 1;
+  }
+  return out;
+}
+function motionRecorder(M2) {
+  let list2 = [];
+  const at2 = (x2) => [x2.controller, x2.location, x2.sequence, x2.position ?? 0];
+  function feed(messages) {
+    for (const m2 of messages) {
+      switch (m2.type) {
+        case M2.MOVE:
+          list2.push({ t: "move", c: m2.card, f: at2(m2.from), to: at2(m2.to), r: m2.reason });
+          break;
+        case M2.SUMMONING:
+          list2.push({ t: "summon", k: "n", c: m2.code, at: at2(m2) });
+          break;
+        case M2.SPSUMMONING:
+          list2.push({ t: "summon", k: "p", c: m2.code, at: at2(m2) });
+          break;
+        case M2.FLIPSUMMONING:
+          list2.push({ t: "summon", k: "f", c: m2.code, at: at2(m2) });
+          break;
+        case M2.SET:
+          list2.push({ t: "set", c: m2.code, at: at2(m2) });
+          break;
+        case M2.POS_CHANGE:
+          list2.push({ t: "pos", c: m2.code, at: at2(m2), prev: m2.prev_position });
+          break;
+        case M2.CHAINING:
+          list2.push({ t: "chain", c: m2.code, at: at2(m2), cl: m2.chain_size, p: m2.triggering_controller });
+          break;
+        case M2.CHAIN_SOLVING:
+          list2.push({ t: "solve", cl: m2.chain_size });
+          break;
+        case M2.CHAIN_NEGATED:
+        case M2.CHAIN_DISABLED:
+          list2.push({ t: "negate", cl: m2.chain_size });
+          break;
+        case M2.CHAIN_END:
+          list2.push({ t: "chainend" });
+          break;
+        case M2.BECOME_TARGET:
+          list2.push({ t: "target", cards: m2.cards.map(at2) });
+          break;
+        case M2.DRAW:
+          list2.push({ t: "draw", p: m2.player, cards: m2.drawn.map((c) => c.code) });
+          break;
+        case M2.DAMAGE:
+        case M2.PAY_LPCOST:
+          list2.push({ t: "lp", p: m2.player, d: -m2.amount });
+          break;
+        case M2.RECOVER:
+          list2.push({ t: "lp", p: m2.player, d: m2.amount });
+          break;
+        case M2.LPUPDATE:
+          if (Number.isFinite(m2.lp)) list2.push({ t: "lp", p: m2.player, set: m2.lp });
+          break;
+        case M2.ATTACK:
+          list2.push({ t: "attack", f: at2(m2.card), to: m2.target && m2.target.location ? at2(m2.target) : null });
+          break;
+        case M2.ATTACK_DISABLED:
+          list2.push({ t: "noattack" });
+          break;
+        case M2.NEW_TURN:
+          list2.push({ t: "turn", p: m2.player });
+          break;
+        case M2.NEW_PHASE:
+          list2.push({ t: "phase", ph: m2.phase });
+          break;
+        case M2.SHUFFLE_DECK:
+          list2.push({ t: "shuffle", p: m2.player });
+          break;
+      }
+    }
+  }
+  return { feed, mark: (row) => list2.push({ t: "mark", row }), take() {
+    const out = list2;
+    list2 = [];
+    return out;
+  }, reset() {
+    list2 = [];
+  } };
+}
+function motionPublic(events, viewer) {
+  const secret = (a) => a[0] !== viewer && !(a[1] & 128) && (!!(a[1] & 67) || !!(a[1] & 44) && !!(a[3] & 10));
+  const blur = (a) => a[0] !== viewer && a[1] & 67 ? [a[0], a[1], -1, a[3]] : a;
+  return events.map((e2) => {
+    if (e2.t === "move") {
+      const c = secret(e2.f) && secret(e2.to) ? 0 : e2.c;
+      return { ...e2, c, f: blur(e2.f), to: blur(e2.to) };
+    }
+    if (e2.t === "set") return e2.at[0] !== viewer ? { ...e2, c: 0 } : e2;
+    if (e2.t === "summon" || e2.t === "pos") return secret(e2.at) ? { ...e2, c: 0 } : e2;
+    if (e2.t === "draw") return e2.p !== viewer ? { ...e2, cards: e2.cards.map(() => 0) } : e2;
+    return e2;
+  });
+}
+
 // studio-engine.js
 function lookup(ids2) {
   const cards = {};
@@ -5899,7 +6024,8 @@ function lookup(ids2) {
 var shown2 = (s) => !/^(Pas$|Przeciwnik pasuje|Strefa |Pozycja )/.test(s.label);
 function lesson(deck, opening, line, settings = {}, onChoice) {
   const frames = [], draws = [], picks = [];
-  let pos = 0, ok2 = false;
+  let pos = 0, ok2 = false, endStats;
+  const readStats = (query) => boardStats([{ m: query(0, 4, boardFlags()), s: query(0, 8, boardFlags()) }], card)[0];
   const track = stepTracker();
   const end = line.end != null;
   const win = line.win === true, burn = burnTracker(settings.rivalLP);
@@ -5923,10 +6049,12 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
   } })(deck, opening, (m2, snapshot, extra, layout, query) => {
     if (win && burn.won) {
       close();
+      if (ok2) endStats = readStats(query);
       return;
     }
     if (!m2) {
       ok2 = end && pos === line.steps.length && equal(snapshot(), line.board);
+      if (ok2) endStats = readStats(query);
       frames.push({ ...layout(), ...snapshot(), ...seen ? { rival: layout(1).m } : {}, moves: [], notes: [], quizzes: [] });
       lps.push(burn.lp);
       if (rv) {
@@ -5946,6 +6074,7 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
     }
     if (!step) {
       ok2 = !end && !win && m2.type === z.SELECT_IDLECMD && equal(snapshot(), line.board);
+      if (ok2) endStats = readStats(query);
       return;
     }
     if (end && pos === line.end) {
@@ -6019,6 +6148,7 @@ function lesson(deck, opening, line, settings = {}, onChoice) {
     draws,
     picks,
     score: line.score,
+    ...endStats ? { endStats } : {},
     ...end ? { end: line.end } : {},
     ...battle2 ? { battle: line.battle, ...bp >= 0 ? { bp } : {} } : {},
     ...burn.dealt || battle2 ? { damage: burn.dealt, lp: burn.lp } : {},
@@ -6051,7 +6181,7 @@ function annotate(deck, line) {
   if (!board) throw Error("Brak zapisanej decyzji");
   const fresh = lesson(deck, line.opening, { steps, board, ...end ? { end: line.end } : {}, ...typeof line.rival === "string" ? { rival: line.rival } : {}, ...battle2 ? { battle: line.battle, ...Number.isInteger(line.bp) ? { bp: line.bp } : {} } : {}, ...win ? { win: true } : {} });
   if (fresh.frames.length !== line.frames.length || fresh.frames.some((f, i) => !equal(f.moves, line.frames[i].moves))) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia");
-  return { notes: fresh.frames.map((f) => f.notes), alts: fresh.frames.map((f) => f.quizzes.map((q2) => q2.notes)) };
+  return { notes: fresh.frames.map((f) => f.notes), alts: fresh.frames.map((f) => f.quizzes.map((q2) => q2.notes)), ...fresh.endStats ? { endStats: fresh.endStats } : {} };
 }
 
 // studio-probe.js
@@ -6835,131 +6965,6 @@ function pickSpec(type, m2, me3, hide, owners, cut) {
   if (kind === "tribute") return { kind, min: 1, max: m2.max, amount: m2.min, cut: !!cut, cards };
   if (kind === "sum") return { kind, min: m2.select_max ? 0 : m2.min, max: m2.select_max ? cards.length : m2.max, amount: m2.amount, atLeast: !!m2.select_max, cut: !!cut, cards, must };
   return { kind, min: m2.min, max: m2.max, cut: !!cut, cards };
-}
-
-// board-motion.js
-function boardFlags() {
-  return 9129971;
-}
-function boardStat(c, base, loc = 4) {
-  if (!c || c.position & 10) return null;
-  const out = {};
-  if (loc === 4) {
-    const real = !!(base && base.type & 1), printed = (v2) => real && v2 >= 0 ? v2 : null;
-    out.k = c.link?.rating ? "link" : c.rank ? "rank" : "lv";
-    out.atk = [c.attack, printed(base?.attack)];
-    if (out.k !== "link") out.def = [c.defense, printed(base?.defense)];
-    out.lv = [out.k === "link" ? c.link.rating : out.k === "rank" ? c.rank : c.level, real && base.level ? base.level : null];
-    if (real && c.attribute && c.attribute !== base.attribute) out.attr = [c.attribute, base.attribute];
-    if (real && c.race != null && Number(c.race) && Number(c.race) !== Number(base.race)) out.race = [Number(c.race), Number(base.race)];
-  }
-  if (c.status & 1) out.neg = true;
-  const cnt = Object.entries(c.counters || {}).filter((x2) => x2[1] > 0).map((x2) => [Number(x2[0]), x2[1]]);
-  if (cnt.length) out.cnt = cnt;
-  if (c.overlayCards?.length) out.mat = c.overlayCards.slice();
-  if (c.equipCard) out.eq = [c.equipCard.controller, c.equipCard.location, c.equipCard.sequence];
-  return loc === 4 || Object.keys(out).length ? out : null;
-}
-function boardStats(sides, lookup2) {
-  const out = sides.map((side) => ({ m: side.m.map((c) => boardStat(c, c && lookup2(c.code), 4)), s: side.s.map((c) => boardStat(c, c && lookup2(c.code), 8)) }));
-  for (const side of out) for (const st of side.s) if (st?.eq) {
-    const t = st.eq[1] === 4 ? out[st.eq[0]]?.m[st.eq[2]] : null;
-    if (t) t.eqn = (t.eqn || 0) + 1;
-  }
-  return out;
-}
-function motionRecorder(M2) {
-  let list2 = [];
-  const at2 = (x2) => [x2.controller, x2.location, x2.sequence, x2.position ?? 0];
-  function feed(messages) {
-    for (const m2 of messages) {
-      switch (m2.type) {
-        case M2.MOVE:
-          list2.push({ t: "move", c: m2.card, f: at2(m2.from), to: at2(m2.to), r: m2.reason });
-          break;
-        case M2.SUMMONING:
-          list2.push({ t: "summon", k: "n", c: m2.code, at: at2(m2) });
-          break;
-        case M2.SPSUMMONING:
-          list2.push({ t: "summon", k: "p", c: m2.code, at: at2(m2) });
-          break;
-        case M2.FLIPSUMMONING:
-          list2.push({ t: "summon", k: "f", c: m2.code, at: at2(m2) });
-          break;
-        case M2.SET:
-          list2.push({ t: "set", c: m2.code, at: at2(m2) });
-          break;
-        case M2.POS_CHANGE:
-          list2.push({ t: "pos", c: m2.code, at: at2(m2), prev: m2.prev_position });
-          break;
-        case M2.CHAINING:
-          list2.push({ t: "chain", c: m2.code, at: at2(m2), cl: m2.chain_size, p: m2.triggering_controller });
-          break;
-        case M2.CHAIN_SOLVING:
-          list2.push({ t: "solve", cl: m2.chain_size });
-          break;
-        case M2.CHAIN_NEGATED:
-        case M2.CHAIN_DISABLED:
-          list2.push({ t: "negate", cl: m2.chain_size });
-          break;
-        case M2.CHAIN_END:
-          list2.push({ t: "chainend" });
-          break;
-        case M2.BECOME_TARGET:
-          list2.push({ t: "target", cards: m2.cards.map(at2) });
-          break;
-        case M2.DRAW:
-          list2.push({ t: "draw", p: m2.player, cards: m2.drawn.map((c) => c.code) });
-          break;
-        case M2.DAMAGE:
-        case M2.PAY_LPCOST:
-          list2.push({ t: "lp", p: m2.player, d: -m2.amount });
-          break;
-        case M2.RECOVER:
-          list2.push({ t: "lp", p: m2.player, d: m2.amount });
-          break;
-        case M2.LPUPDATE:
-          if (Number.isFinite(m2.lp)) list2.push({ t: "lp", p: m2.player, set: m2.lp });
-          break;
-        case M2.ATTACK:
-          list2.push({ t: "attack", f: at2(m2.card), to: m2.target && m2.target.location ? at2(m2.target) : null });
-          break;
-        case M2.ATTACK_DISABLED:
-          list2.push({ t: "noattack" });
-          break;
-        case M2.NEW_TURN:
-          list2.push({ t: "turn", p: m2.player });
-          break;
-        case M2.NEW_PHASE:
-          list2.push({ t: "phase", ph: m2.phase });
-          break;
-        case M2.SHUFFLE_DECK:
-          list2.push({ t: "shuffle", p: m2.player });
-          break;
-      }
-    }
-  }
-  return { feed, mark: (row) => list2.push({ t: "mark", row }), take() {
-    const out = list2;
-    list2 = [];
-    return out;
-  }, reset() {
-    list2 = [];
-  } };
-}
-function motionPublic(events, viewer) {
-  const secret = (a) => a[0] !== viewer && !(a[1] & 128) && (!!(a[1] & 67) || !!(a[1] & 44) && !!(a[3] & 10));
-  const blur = (a) => a[0] !== viewer && a[1] & 67 ? [a[0], a[1], -1, a[3]] : a;
-  return events.map((e2) => {
-    if (e2.t === "move") {
-      const c = secret(e2.f) && secret(e2.to) ? 0 : e2.c;
-      return { ...e2, c, f: blur(e2.f), to: blur(e2.to) };
-    }
-    if (e2.t === "set") return e2.at[0] !== viewer ? { ...e2, c: 0 } : e2;
-    if (e2.t === "summon" || e2.t === "pos") return secret(e2.at) ? { ...e2, c: 0 } : e2;
-    if (e2.t === "draw") return e2.p !== viewer ? { ...e2, cards: e2.cards.map(() => 0) } : e2;
-    return e2;
-  });
 }
 
 // combo-text.js

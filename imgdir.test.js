@@ -123,7 +123,7 @@ test('Katalog: pierwszeństwo – pojedyncze pliki, potem katalog, potem obrazki
  assert.equal(imgdirPick(idx,3,['art']),null)
  assert.equal(imgdirPick(null,1,['full']),null)
  // kod widoków ze strony: cardImage (studio-view.js) i arenaImage (studio-arena.js) w piaskownicy
- const view=readFileSync('studio-view.js','utf8'),arena=readFileSync('studio-arena.js','utf8')
+ const view=readFileSync('studio-view.js','utf8').replaceAll('\r\n','\n'),arena=readFileSync('studio-arena.js','utf8').replaceAll('\r\n','\n')
  const cut=(src,start)=>{const a=src.indexOf(start);return src.slice(a,src.indexOf('\n}\n',a)+3)}
  const s={photos:new Map(),art:{small:new Set([1,2,3,4]),full:new Set([1,2,3,4]),cropped:new Set([1,2,3,4]),illustrations:new Map()},imgdir:idx,
    imgdirPick,imgdirUrl:{get:f=>'blob:'+f.webkitRelativePath},sources:[]}

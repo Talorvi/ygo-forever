@@ -279,3 +279,17 @@ export function boardEffects(frame,lookup){
  }
  return {interactions,towers,protection,notes,conditions}
 }
+
+// Wyłącznie prezentacja: bez metadanych zachowujemy historyczne oszacowanie.
+export function boardEffectsShown(line,lookup){
+ const frame=line.frames.at(-1),fx=boardEffects(frame,lookup),stats=line.endStats
+ if(!stats)return fx
+ const id=90579153,slots=frame.m||[],values=stats.m||[]
+ const matches=slots.map((slot,i)=>slot?.[0]===id&&!(slot[1]&10)?values[i]?.atk:null).filter(Boolean)
+ const ok=matches.some(a=>Number.isFinite(a[0])&&Number.isFinite(a[1])&&a[0]!==a[1])
+ if(!ok&&fx.interactions.some(x=>x.id===id&&x.zone==='pole')){
+  fx.interactions=fx.interactions.filter(x=>x.id!==id||x.zone!=='pole')
+  fx.notes.push({id,zone:'pole',kind:'poza licznikiem',condition:'Dystopia wymaga bieżącego ATK różnego od oryginalnego; brak potwierdzenia w statystykach końcowych.'})
+ }
+ return fx
+}

@@ -159,3 +159,22 @@ test('Endboardy: wbudowana talia Toon • nowe sortowania są deterministyczne i
  }
  assert.ok(endboardFilter(groups,'guard').length>=endboardFilter(groups,'tower').length)
 })
+
+import {lineFacts,lineRate,lineRateShown,handMatches} from './line-facts.js'
+import {boardEffectsShown} from './board-effects.js'
+test('Dystopia: wyświetlana interakcja wymaga zmienionego ATK, trening bez zmian',()=>{
+ const id=90579153,board={...frame([id]),m:[[id,1],null,null,null,null,null,null],hand:[],grave:[],banished:[]}
+ const make=atk=>({key:String(atk),opening:[id],picks:[0],frames:[board],...(atk?{endStats:{m:[{atk},null,null,null,null,null,null],s:[]}}:{})})
+ const old=make(null),same=make([2800,2800]),up=make([3000,2800]),down=make([2700,2800]),unknown=make([null,2800])
+ assert.equal(boardEffects(board,card).interactions.filter(x=>x.id===id).length,1)
+ assert.equal(lineFacts(old,card).interactions,1)
+ assert.equal(lineFacts(same,card).interactions,0)
+ assert.equal(lineFacts(up,card).interactions,1)
+ assert.equal(lineFacts(down,card).interactions,1)
+ assert.equal(lineFacts(unknown,card).interactions,0)
+ assert.equal(boardEffectsShown(same,card).interactions.filter(x=>x.id===id).length,0)
+ for(const l of [old,same,up,down,unknown])assert.equal(lineRate(l,card),10)
+ assert.equal(lineRateShown(same,card),0)
+ assert.equal(lineRateShown(up,card),10)
+ assert.equal(handMatches([same,up],[id],card)[0].l,up)
+})

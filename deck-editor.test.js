@@ -421,7 +421,7 @@ test('Edytor: zapis nowej talii jako pozycji biblioteki; talia z błędami tylko
 })
 test('Moduł edytora wchodzi do strony: jedyny import (deck-format.js, wycinany w stronie), bez DOM i bez zegara',()=>{
  const src=readFileSync('deck-editor.js','utf8')
- assert.deepEqual(src.match(/^\s*import\b.*$/gm),["import {dfFormat,dfCardIssue,dfLimit,dfCardPoints,dfCheck,dfLabel,dfUpcomingReason} from './deck-format.js'"])
+ assert.deepEqual(src.match(/^[ \t]*import\b.*$/gm),["import {dfFormat,dfCardIssue,dfLimit,dfCardPoints,dfCheck,dfLabel,dfUpcomingReason} from './deck-format.js'"])
  assert.equal(/\b(document|window|localStorage|Date\.now|performance\.now|Math\.random|require)\b/.test(src),false)
  // studio-build.js zamienia tylko „export function” i „export const”
  assert.deepEqual(src.match(/^export (?!function |const )/gm),null)

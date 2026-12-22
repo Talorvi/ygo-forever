@@ -756,9 +756,9 @@ function boards(origin='all'){
    // Liczby z board-effects.js zależą też od ręki, cmentarza i wygnanych, więc liczymy je dla każdej linii (raz na ten sam stan).
    const seen=new Map()
    const count=l=>{
-     const f=end(l),id=JSON.stringify([f.monsters,f.spells,f.facedown,f.hand,f.grave,f.banished])
+     const f=end(l),id=JSON.stringify([f.monsters,f.spells,f.facedown,f.hand,f.grave,f.banished,f.m,l.endStats])
      if(!seen.has(id)){
-       const r=boardEffects(f,k=>deck.cards[k])
+       const r=boardEffectsShown(l,k=>deck.cards[k])
        seen.set(id,{interactions:r.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions:r.interactions.filter(x=>x.zone==='ręka').length,towers:r.towers.length,protection:r.protection.length})
      }
      return seen.get(id)
@@ -770,7 +770,7 @@ function boards(origin='all'){
 }
 function openingBoards(opening){
  const hit=boards(),id=opening.join()
- if(!hit.byOpening.has(id))hit.byOpening.set(id,endboards(deck.lines.filter(l=>l.opening.join()===id),hit.scores))
+ if(!hit.byOpening.has(id))hit.byOpening.set(id,endboards(deck.lines.filter(l=>l.opening.join()===id),hit.scores,hit.count))
  return hit.byOpening.get(id)
 }
 const endMatches=l=>!endFilter||boardKey(end(l))===endFilter.key&&(!endFilter.opening||l.opening.join()===endFilter.opening)
@@ -799,7 +799,7 @@ function effectCount(parent,l,label,range){
  if(isRivalLine(l))label+=' · po turze rywala'
  else if(isEndLine(l))label+=' · po End Phase'
  else if(isBattleLine(l))label+=' · po Battle Phase'
- const {interactions,towers,protection,notes,conditions}=boardEffects(end(l),id=>deck.cards[id])
+ const {interactions,towers,protection,notes,conditions}=boardEffectsShown(l,id=>deck.cards[id])
  const box=el(parent,'details',null,'effect-count')
  condChips(parent,conditions)
  const summary=el(box,'summary')
