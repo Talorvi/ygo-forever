@@ -453,3 +453,19 @@ test('Podgląd stosu: Kitt na cmentarzu po Foolish Burial ma „Aktywuj efekt”
  assert.equal(notePlace({k:'s',ids:[KITT],z:16,sd:[1]}),null)
  assert.deepEqual(['Special Summon · X','Aktywuj · X','Dołącz do łańcucha · X','Wybierz · X · z cmentarza rywala'].map(l=>pileVerb(l)),['Przywołaj specjalnie','Aktywuj efekt','Aktywuj efekt','Wybierz'])
 })
+
+// Rzeczywiste linie kolejki: picks obejmują Draw Phase, ramki zaczynają się w Main Phase.
+test('Import linii z ruchami przed Main Phase zachowuje picks i sprawdza etykiety',()=>{
+ const examples={"branded":{"key":"62962630-36637374_0","origin":"solver","opening":[62962630,36637374],"picks":[0,0,0,0,0,1,1,0,0,0,0,1,0,0,0,0,0,0,1,3,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,0,0,0,0,0,1,0,0],"moves":["Aktywuj · Branded Fusion","Wybierz · Rindbrumm the Striking Dragon","Wybierz · Tri-Brigade Springans Kitt","Wybierz · Fallen of the White Dragon","Tri-Brigade Springans Kitt · Tak","Wybierz · Fallen of the White Dragon","Fallen of the White Dragon · Tak","Wybierz · Dogmatika Ecclesia, the Virtuous","Dogmatika Ecclesia, the Virtuous · Tak","Wybierz · Dogmatika Fleurdelis, the Knighted","Dołącz do łańcucha · Dogmatika Fleurdelis, the Knighted","Nie"],"cards":[62962630,44362883,36637374,51409648,73819701,60303688,69680031,19304410],"field":{"monsters":[51409648,60303688,62962630,69680031,73819701],"spells":[]}},"ars-magna":{"key":"97462632-2729965_0","origin":"solver","opening":[97462632,2729965],"picks":[0,1,0,0,0,0,1,0,1,1,1,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,1,0,0,1,0,0,0,0,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,5,1,0,0,0,0,0,1,0,0,0,0],"moves":["Aktywuj · Mind Shuffle","Mind Shuffle · Tak","Wybierz · Skull Archfiend of Chaos","Wybierz · Skull Archfiend of Chaos","Skull Archfiend of Chaos · Tak","Wybierz · Light and Darkness Ritual","Wybierz · Magician of Dark Chaos - Black Chaos","Aktywuj · Light and Darkness Ritual","Wybierz · Griffoh","Aktywuj · Light and Darkness Ritual","Wybierz · Magician of Dark Chaos - Black Chaos","Wybierz · Griffoh + Skull Archfiend of Chaos (suma 14)","Magician of Dark Chaos - Black Chaos · Tak","Wybierz · Light and Darkness Ritual","Special Summon · Dark Magician of Destruction","Wybierz · Magician of Dark Chaos - Black Chaos","Dark Magician of Destruction · Tak","Wybierz · Kuriboh - Multiply!","Normal Summon · Kuriboh - Multiply!","Special Summon · S:P Little Knight","Wybierz · Kuriboh - Multiply!","Wybierz · Dark Magician of Destruction","S:P Little Knight · Tak","Wybierz · Mind Shuffle"],"cards":[24749710,2729965,97462632,44001993,24088928,33599853,59400890,14965712,29301450],"field":{"monsters":[29301450],"spells":[]}}}
+ const index=JSON.parse(readFileSync('presets/index.json','utf8'))
+ for(const [id,line] of Object.entries(examples)){
+  const entry=index.decks.find(d=>d.id===id),deck=parse(readFileSync(entry.ydk,'utf8'))
+  const file={app:'TCG Explorer',kind:'lines',version:2,deck:{main:deck.main,extra:deck.extra},lines:[line]}
+  const result=manualImportList(deck,file).results[0]
+  assert.ok(result.ok,id+': '+result.reason)
+  assert.equal(result.how,'exact')
+  assert.deepEqual(result.line.picks,line.picks)
+  const bad={...file,lines:[{...line,moves:['Nieprawidłowy ruch',...line.moves.slice(1)]}]}
+  assert.equal(manualImportList(deck,bad).results[0].ok,false)
+ }
+})

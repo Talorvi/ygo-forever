@@ -7341,12 +7341,16 @@ function seenCounts(b2) {
   }
   return counts;
 }
-function manualSteps(deck, opening, picks, end = null, finish = false) {
+function manualSteps(deck, opening, picks, end = null, finish = false, onMain) {
   checkPicks(picks);
   end = endOf(picks, end);
   const steps = [], burn = burnTracker();
-  let board;
+  let board, main = false;
   run(deck, opening, (m2, snapshot) => {
+    if (m2?.type === z.SELECT_IDLECMD && !main) {
+      main = true;
+      onMain?.(steps.length);
+    }
     if (burn.won) {
       if (steps.length < picks.length) throw Error("Linia wygrywa przed decyzj\u0105 " + (steps.length + 1) + ".");
       board = burn.won;
@@ -7812,15 +7816,17 @@ function importEntry(deck, e2, fileDeck, mode) {
   }
   const moves = Array.isArray(e2.moves) ? e2.moves : Array.isArray(e2.frames) ? e2.frames.flatMap((f2) => f2?.moves || []) : null;
   const differs = fileDeck && !(equal(fileDeck.main, deck.main) && equal(fileDeck.extra, deck.extra));
-  let raw, how = "exact";
+  let raw, how = "exact", main = Infinity;
   try {
     try {
-      raw = manualSteps(deck, opening, e2.picks, e2.end ?? null);
+      raw = manualSteps(deck, opening, e2.picks, e2.end ?? null, false, (i) => {
+        main = i;
+      });
     } catch (err) {
       throw refuse("illegal", err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/, "decyzja nielegalna w kroku $1"));
     }
     if (moves) {
-      const mine = raw.steps.filter((s, i2) => shown3(s) && i2 !== raw.end), i = mine.findIndex((s, i2) => s.label !== moves[i2]);
+      const mine = raw.steps.filter((s, i2) => i2 >= main && shown3(s) && i2 !== raw.end), i = mine.findIndex((s, i2) => s.label !== moves[i2]);
       if (i >= 0 || mine.length !== moves.length) {
         const j2 = i < 0 ? Math.min(mine.length, moves.length) : i;
         throw refuse("illegal", "decyzja nielegalna w kroku " + (mine[j2] ? raw.steps.indexOf(mine[j2]) + 1 : raw.steps.length) + " \u2022 w tej talii znaczy \u201E" + (mine[j2]?.label ?? "koniec") + "\u201D, w pliku \u201E" + (moves[j2] ?? "koniec") + "\u201D");

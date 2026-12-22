@@ -168,12 +168,13 @@ function seenCounts(b){
 export {undoPicks as manualUndo}
 // Kroki i pole z zapisu wyborów. Linia musi kończyć się w swobodnej decyzji, a linia do końca tury (end: indeks kroku
 // „Zakończ turę” w picks) razem z turą: pole to stan po End Phase. finish: brakujące decyzje End Phase dogrywa odmowa.
-export function manualSteps(deck,opening,picks,end=null,finish=false){
+export function manualSteps(deck,opening,picks,end=null,finish=false,onMain){
  checkPicks(picks)
  end=endOf(picks,end)
  const steps=[],burn=burnTracker()
- let board
+ let board,main=false
  run(deck,opening,(m,snapshot)=>{
+   if(m?.type===M.SELECT_IDLECMD&&!main){main=true;onMain?.(steps.length)}
    // Zwycięstwo (LP rywala 0) kończy linię; dalsze wybory w zapisie byłyby po końcu pojedynku.
    if(burn.won){
      if(steps.length<picks.length)throw Error('Linia wygrywa przed decyzją '+(steps.length+1)+'.')
@@ -600,12 +601,12 @@ function importEntry(deck,e,fileDeck,mode){
  try{opening=manualHand(deck,e.opening)}catch(err){throw refuse('card','brak karty w talii • '+err.message)}
  const moves=Array.isArray(e.moves)?e.moves:Array.isArray(e.frames)?e.frames.flatMap(f=>f?.moves||[]):null
  const differs=fileDeck&&!(equal(fileDeck.main,deck.main)&&equal(fileDeck.extra,deck.extra))
- let raw,how='exact'
+ let raw,how='exact',main=Infinity
  try{
-   try{raw=manualSteps(deck,opening,e.picks,e.end??null)}catch(err){throw refuse('illegal',err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/,'decyzja nielegalna w kroku $1'))}
+   try{raw=manualSteps(deck,opening,e.picks,e.end??null,false,i=>{main=i})}catch(err){throw refuse('illegal',err.message.replace(/^Decyzja (\d+) nie jest legalna w silniku\.$/,'decyzja nielegalna w kroku $1'))}
    if(moves){
      // Krok przejścia do End Phase nie jest pokazywanym krokiem zapisu.
-     const mine=raw.steps.filter((s,i)=>shown(s)&&i!==raw.end),i=mine.findIndex((s,i)=>s.label!==moves[i])
+     const mine=raw.steps.filter((s,i)=>i>=main&&shown(s)&&i!==raw.end),i=mine.findIndex((s,i)=>s.label!==moves[i])
      if(i>=0||mine.length!==moves.length){
        const j=i<0?Math.min(mine.length,moves.length):i
        throw refuse('illegal','decyzja nielegalna w kroku '+(mine[j]?raw.steps.indexOf(mine[j])+1:raw.steps.length)+' • w tej talii znaczy „'+(mine[j]?.label??'koniec')+'”, w pliku „'+(moves[j]??'koniec')+'”')
