@@ -7,12 +7,12 @@ function handLineScore(d,l){
 }
 // Linia biblioteki jako ziarno (zapis ręki i wyborów). Linie OTK i przez turę rywala nie są liniami tury 1.
 const handSeedable=l=>Array.isArray(l?.picks)&&l.picks.length&&l.picks.length<=512&&Array.isArray(l.opening)&&l.opening.length<=5&&!isBattleLine(l)&&!isRivalLine(l)
-const handBrief=l=>({key:String(l.key),opening:l.opening,picks:l.picks,...(Number.isInteger(l.end)?{end:l.end}:{})})
+const handBrief=l=>({key:String(l.key),opening:l.opening,picks:l.picks,...(Array.isArray(l.draws)?{draws:l.draws}:{}),...(Number.isInteger(l.end)?{end:l.end}:{})})
 // Najlepsze linie biblioteki zawarte w ręce (także z całą ręką: własne combo z tymi kartami), najwyżej dwie z tego samego otwarcia.
 function handSeedLines(d,hand,max=8){
  const per=new Map(),out=[]
  const fit=d.lines.filter(l=>handSeedable(l)&&l.opening.length<=hand.length&&handContains(hand,l.opening))
-   .map(l=>({l,s:handLineScore(d,l)})).sort((a,b)=>b.s-a.s)
+   .map(l=>({l,s:handLineScore(d,l)})).sort((a,b)=>Number(!!a.l.draws?.length)-Number(!!b.l.draws?.length)||b.s-a.s)
  for(const {l} of fit){
    const k=l.opening.join()
    if((per.get(k)||0)>=2)continue
@@ -28,9 +28,9 @@ function handPairLines(d,top){
  for(const l of d.lines){
    if(!handSeedable(l)||l.opening.length>2)continue
    const k=l.opening.join(),s=handLineScore(d,l)
-   if(!best.has(k)||best.get(k).s<s)best.set(k,{l,s})
+   if(!best.has(k)||Number(!!l.draws?.length)<Number(!!best.get(k).l.draws?.length)||(!!l.draws?.length===!!best.get(k).l.draws?.length&&best.get(k).s<s))best.set(k,{l,s})
  }
- const all=[...best.values()].sort((a,b)=>b.s-a.s)
+ const all=[...best.values()].sort((a,b)=>Number(!!a.l.draws?.length)-Number(!!b.l.draws?.length)||b.s-a.s)
  const pairs=all.filter(x=>x.l.opening.length===2).slice(0,top),solos=all.filter(x=>x.l.opening.length===1)
  const out=pairs.map(x=>handBrief(x.l))
  for(const x of solos){

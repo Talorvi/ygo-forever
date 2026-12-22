@@ -11237,7 +11237,7 @@ function handSeeds(deck, hand, library, max = HAND_SEEDS) {
     const full = moved.complete && moved.board;
     known.push({ line: l3, steps: moved.steps, complete: !!full, ...handScore(full ? moved.board : handBoard(raw.board, handRest(hand, l3.opening))) });
   }
-  known.sort((a, b2) => Number(b2.complete) - Number(a.complete) || b2.value - a.value || b2.interactions - a.interactions);
+  known.sort((a, b2) => Number(!!a.line.draws?.length) - Number(!!b2.line.draws?.length) || Number(b2.complete) - Number(a.complete) || b2.value - a.value || b2.interactions - a.interactions);
   const seeds = [], per = /* @__PURE__ */ new Map();
   for (const k of known) {
     if (seeds.length >= max) break;

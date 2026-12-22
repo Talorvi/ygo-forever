@@ -133,7 +133,8 @@ function handLibrary(list,deck){
    try{handOrder(deck.main,l.opening,1,5)}catch{throw Error('Linia z biblioteki spoza tej talii')}
    if(!l.picks.length||l.picks.length>512||l.picks.some(x=>!pickOk(x)))throw Error('Nieprawidłowy zapis decyzji linii z biblioteki')
    if(l.end!=null&&(!Number.isInteger(l.end)||l.end<0||l.end>=l.picks.length))throw Error('Nieprawidłowy krok End Phase linii z biblioteki')
-   return {key:l.key,opening:l.opening,picks:l.picks,...(l.end!=null?{end:l.end}:{})}
+   if(l.draws!=null&&(!Array.isArray(l.draws)||l.draws.length>512||l.draws.some(x=>!Number.isSafeInteger(x)||x<=0)))throw Error('Nieprawidłowy zapis dobranych kart')
+   return {key:l.key,opening:l.opening,picks:l.picks,...(l.draws!=null?{draws:l.draws}:{}),...(l.end!=null?{end:l.end}:{})}
  })
 }
 // Zadanie „Ręka: wybierz 3–6 kart” (jedna ręka) albo „Najlepsze trójki” (N najlepszych par z biblioteki, kolejność strony = od

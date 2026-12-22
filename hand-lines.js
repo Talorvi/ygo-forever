@@ -41,7 +41,7 @@ export function handSeeds(deck,hand,library,max=HAND_SEEDS){
    const full=moved.complete&&moved.board
    known.push({line:l,steps:moved.steps,complete:!!full,...handScore(full?moved.board:handBoard(raw.board,handRest(hand,l.opening)))})
  }
- known.sort((a,b)=>Number(b.complete)-Number(a.complete)||b.value-a.value||b.interactions-a.interactions)
+ known.sort((a,b)=>Number(!!a.line.draws?.length)-Number(!!b.line.draws?.length)||Number(b.complete)-Number(a.complete)||b.value-a.value||b.interactions-a.interactions)
  const seeds=[],per=new Map()
  for(const k of known){
    if(seeds.length>=max)break

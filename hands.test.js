@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,openings} from './cards.js'
 import {deepen} from './discovery.js'
+import {handSeeds} from './hand-lines.js'
 import {handOrder,handRest,handTriples,handGainText,isHandLine} from './hand-data.js'
 import {plan,unitGroups,tripleRanking} from './desktop-plan.js'
 import {selectLine} from './simulator.js'
@@ -64,6 +65,10 @@ test('Zadanie ręki w workerze: linie ręki 3 kart z ziarnem pary z biblioteki, 
     assert.ok(index>=0)
     const found=await call({type:'job',index,budget:2,scope:'all',target:0,deep:true})
     assert.ok(found.lines.length)
+    const seed=found.lines[0],draw={...seed,key:'draw',draws:[toon.main[0]]},safe={...seed,key:'safe',draws:[]}
+    assert.equal(handSeeds(toon,pair,[draw,safe]).base.key,'safe')
+    assert.equal(handSeeds(toon,pair,[draw]).base.key,'draw')
+    assert.deepEqual(handSeeds(toon,pair,[draw]).seeds[0].line.draws,draw.draws)
     const solo=[45536531],soloIndex=all.findIndex(o=>String(o)===String(solo))
     for(const deep of [false,true]){
       const ordinary=await call({type:'job',index:soloIndex,budget:2,scope:'solo',target:0,deep})
@@ -104,6 +109,9 @@ test('Kolejka: zadanie „ręka” i „najlepsze trójki” (tylko 1.3 albo 0.8
   assert.equal(p.total,1)
   assert.deepEqual(p.hands,[[ids[0],ids[1],ids[3]]])
   assert.equal(p.origin,'deck-1')
+  const withDraw=plan({...base,scope:'hand',hand:[ids[0]],library:[{...line([ids[0]],'draw'),draws:[ids[1]]}]})
+  assert.deepEqual(withDraw.library[0].draws,[ids[1]])
+  assert.throws(()=>plan({...base,scope:'hand',hand:[ids[0]],library:[{...line([ids[0]],'draw'),draws:['bad']}]}),/dobranych kart/)
   assert.deepEqual(unitGroups(p),[{kind:'hand',from:0,to:1,weight:1}])
   for(const hand of [[ids[0]],[ids[1],ids[0]]]){
     const short=plan({...base,scope:'hand',hand})
