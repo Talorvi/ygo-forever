@@ -14960,12 +14960,12 @@ async function presetData(){
 // Pozycja biblioteki z tą talią: wcześniej wczytana talia wbudowana albo talia użytkownika z identyczną listą (bez Toon tylko do odczytu
 // i bez talii zapisanych w edytorze: kopia talii wbudowanej zostaje osobną talią użytkownika).
 function presetHome(id,list){
- const all=[...library.values()].filter(d=>d!==base&&!d.edited)
+ const all=[...library.values()].filter(d=>d!==base&&!d.edited&&!d.preset?.startsWith('mcp-'))
  return all.find(d=>d.preset===id)||(list?all.find(d=>sameDeck(d.deck,list)):null)||null
 }
 function presetTiles(parent,heading=true){
  const items=presetIndex()
- if(!items.length)return
+ if(!items.length&&!window.tcgToken)return
  if(heading)el(parent,'h3','Talie wbudowane')
  el(parent,'p','Gotowe talie z liniami solvera i własnymi combo. Kliknięcie wczytuje talię od razu, bez liczenia; Twoje linie i combo tej talii zostają, a brakujące dochodzą.','muted')
  const grid=el(parent,'div',null,'presets')
@@ -14985,6 +14985,33 @@ function presetTiles(parent,heading=true){
   button(cell,'O talii',()=>presetProfile(p),'plain')
   button(cell,'Edytuj kopię',()=>editorPreset(p.id),'plain').title='Otwiera kopię talii „'+p.name+'” w edytorze talii; talia wbudowana się nie zmienia'
  }
+ if(window.tcgToken)builtinTiles(grid)
+}
+async function builtinTiles(grid){
+ try{
+  const {decks}=await desktopAPI('builtin-list')
+  for(const p of decks){
+   const cell=el(grid,'div',null,'presetcell')
+   const b=button(cell,'',()=>builtinOpen(p),'preset')
+   el(b,'b',p.name)
+   el(b,'small','MCP','muted')
+   el(b,'span','Talia z MCP')
+   // ui-design: keep middot-join — oznaczenie linii jak na kaflach presetów.
+   el(el(b,'span',null,'flex'),'small','Linie • '+p.lines,'chip')
+   button(cell,'Edytuj kopię',()=>editorOpen(builtinEntry(p)),'plain').title='Otwiera kopię talii „'+p.name+'” w edytorze talii; talia wbudowana się nie zmienia'
+  }
+ }catch{}
+}
+function builtinEntry(p){
+ const id='preset-'+p.id,old=library.get(id)
+ if(old&&old.builtinUpdated===p.updated)return old
+ const home={id,title:p.name,preset:p.id,builtinUpdated:p.updated,deck:p.deck,cards:{},format:'',coverage:[],lines:[],budget:12,scope:'hands'}
+ saveDeck(home)
+ return home
+}
+function builtinOpen(p){
+ const home=builtinEntry(p)
+ close();chooseDeck(home)
 }
 function presetBox(){modal('Talie wbudowane');presetTiles(c,false)}
 // then: co zrobić z wczytaną talią (domyślnie otworzyć ją w odtwarzaczu).

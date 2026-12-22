@@ -195,3 +195,44 @@ test('Talie wbudowane: strona zawiera kafle i dane, skrypt kompiluje się, każd
   assert.doesNotThrow(()=>new PageScript(js))
   assert.ok(card(24224830))
 })
+
+test('Talie MCP: kafle, otwieranie i odświeżanie bez starej analizy',async()=>{
+ const source=readFileSync('studio-presets.js','utf8')
+ const {runInNewContext}=await import('node:vm')
+ const entry={id:'mcp-test',name:'Talia MCP',deck:{main:[1],extra:[],side:[]},updated:1,lines:2}
+ const make=token=>{
+  const library=new Map(),calls=[],base={},window={tcgToken:token}
+  const el=(parent,tag,text,cls)=>{const n={tag,text,cls,children:[]};parent.children.push(n);return n}
+  const button=(parent,text,fn,cls)=>Object.assign(el(parent,'button',text,cls),{click:fn})
+  const context={window,library,base,el,button,$:()=>({textContent:JSON.stringify([{id:'toon',name:'Toon',lines:3}])}),
+   desktopAPI:async action=>{calls.push(action);return {decks:[entry]}},presetMethod:()=>'',sameDeck:()=>false,
+   saveDeck:d=>library.set(d.id,d),close:()=>{},chooseDeck:d=>calls.push(d),editorOpen:()=>{},editorPreset:()=>{}}
+  runInNewContext(source,context)
+  return {context,library,calls}
+ }
+ const parent={children:[]},yes=make('token')
+ yes.context.presetTiles(parent)
+ await new Promise(resolve=>setImmediate(resolve))
+ const grid=parent.children.at(-1)
+ assert.equal(grid.children.length,2)
+ assert.equal(grid.children[0].children[0].children[0].text,'Toon')
+ assert.equal(grid.children[1].children[0].children[1].text,'MCP')
+ assert.equal(grid.children[1].children[0].children[3].children[0].text,'Linie • 2')
+ grid.children[1].children[0].click()
+ const first=yes.library.get('preset-mcp-test')
+ assert.equal(first.preset,'mcp-test');assert.equal(first.deck.main[0],1)
+ first.lines.push({key:'stare'});first.coverage.push({});first.cards[1]={}
+ entry.updated=2;entry.deck={main:[2],extra:[],side:[]}
+ grid.children[1].children[0].click()
+ const next=yes.library.get('preset-mcp-test')
+ assert.notEqual(next,first);assert.equal(next.deck.main[0],2);assert.equal(next.lines.length,0);assert.equal(next.coverage.length,0);assert.equal(Object.keys(next.cards).length,0)
+ assert.equal(yes.context.builtinEntry(entry),next)
+ yes.context.sameDeck=()=>true
+ assert.equal(yes.context.presetHome('toon',entry.deck),null)
+ const no=make(''),standalone={children:[]};no.context.presetTiles(standalone)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(standalone.children.at(-1).children.length,1);assert.equal(no.calls.length,0)
+ const bad=make('token'),failed={children:[]};bad.context.desktopAPI=async()=>{throw Error('offline')}
+ bad.context.presetTiles(failed);await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(failed.children.at(-1).children.length,1)
+})
