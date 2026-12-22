@@ -3,7 +3,7 @@ import {duelSteps,run,twin} from './engine.js'
 import {choices,searchChoices,equal,optionAtEnd,placeAbout,choicesCut,cardSetAnswer} from './decisions.js'
 import {pickSpec} from './card-pick.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
-import {scoutModel,blockPick,blindPick,starterPick,replyPick,handPeek,revealsHand,declaresName} from './scout.js'
+import {scoutModel,blockPick,blindPick,starterPick,replyPick,handPeek,revealsHand,declaresName,lineThreat} from './scout.js'
 import {key as matchKey} from './match.js'
 import {isOwn,isEndLine} from './manual-data.js'
 import {shuffle,SHUFFLES,generator} from './trials.js'
@@ -16,7 +16,7 @@ import {priority,deepen} from './discovery.js'
 import {traits} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
 import {knowledge,fieldBonus,lineBonus,boardRecord,choiceKnowledge,choosePick,startersOf,CHOICE_N} from './learn.js'
-import {STRATEGIES,LEVELS,deckProfile,pickStrategy,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,respondsFast,threat as otkThreat} from './sim-ai.js'
+import {STRATEGIES,LEVELS,deckProfile,pickStrategy,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,respondsFast,isHandtrap,threat as otkThreat} from './sim-ai.js'
 
 // Trening z AI. Tura 1: AI prowadzi linię z biblioteki, gracz odpowiada w oknach reakcji.
 // Tury parzyste: gracz prowadzi swoją turę przez legalne opcje silnika, a AI odpowiada interakcjami.
@@ -382,6 +382,11 @@ function lpFeed(lp,m){
   else if(m.type===M.LPUPDATE&&Number.isFinite(m.lp))lp[m.player]=m.lp
 }
 const IDLE_TYPE=String(M.SELECT_IDLECMD),SIM_CHECKS=4,SEARCH_DEPTH=40,SEARCHES=2
+// Odpowiedź na aktywację rywala z modelem jego linii (scout.js lineThreat). Do wartości z tekstu dochodzi share × próg negacji strategii:
+// karta zrywająca wszystkie pasujące linie przekracza próg nawet przy tekście wartym 1, karta spoza linii zostaje przy wartości z tekstu.
+// SAVE_MARGIN: o ile share późniejszej karty tych linii musi przewyższać bieżącą, żeby jedyna pasująca odpowiedź na nią poczekała;
+// SAVE_TEXT: od tej wartości tekstu (starter, Extra Deck, usuwanie karty AI) AI nie czeka, bo sam efekt jest wart zatrzymania.
+const SAVE_MARGIN=0.3,SAVE_TEXT=3
 // Koszt w tekście efektu (część przed „;”): efekty odsłaniające rękę i deklaracje nazwy AI aktywuje z własnej inicjatywy tylko bez niego.
 const SCOUT_COST=/\b(?:discard|pay|send|banish|tribute|detach|destroy|shuffle|return)\b/i
 // Najgorszy przypadek: ile okien (aktywacji AI) i jawnych opcji w oknie sprawdza, ile innych sekwencji porównuje i od jakiej różnicy oceny zmienia decyzję.
@@ -456,7 +461,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Liczniki do pomiaru (npm run test:duel): przeszukiwania, ile razy dały coś lepszego niż zachłanny przebieg, sprawdzenia reakcji w silniku.
   // wary*: ile razy sprawdzono najgorszy przypadek, ile kopii pojedynku to kosztowało, ile razy zmieniło to decyzję (wabienie, inna linia), czas.
   const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
-    waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0,endChecks:0,endRuns:0,endGains:0,endMs:0,
+    // saved: odpowiedzi wstrzymane, bo model linii rywala widzi później cenniejszy cel (osobno od held: wstrzymanych progiem).
+    saved:0,waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0,endChecks:0,endRuns:0,endGains:0,endMs:0,
     learnedRates:0,learnedRounds:0,learnedSwitches:0,guardRates:0,guardDefense:0,scanFlips:0,scanActs:0,scanDeclares:0,scanSights:0,scanTurns:0}
   let spent=0,began=now(),lineRounds=0,linesOpen=true
   // Limit czasu tury dotyczy czasu myślenia AI (suma czasu jego decyzji w tej turze), a nie zegara: między decyzjami interfejs odtwarza
@@ -477,6 +483,9 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // i choke pointy z analizy), nigdy o kartach tej gry. Poza tym zasada ukrytej informacji bez zmian.
   const insight=scan&&!baseline&&!previous
   const peeked=handPeek(M),scans=[],actedNow=new Set()
+  // scouted: model linii rywala wycenia też jego aktywacje w jego turze (stake, counterNew), wyłącznie z kart jawnych.
+  // seenNow: karty, które rywal pokazał w tej turze (aktywowane i przywołane).
+  const scouted=!!scout&&!baseline&&!previous,seenNow=[]
   let sighted=false,sightTurn=0,flipping=0,flipTried=0
   // Karty ręki rywala znane AI: jawne według silnika albo pokazane AI i nieprzetasowane. Reszta ręki zostaje nieznana.
   const openHand=v=>insight?v.query(1,2).map((c,i)=>c?(c.isPublic?c.code:peeked.at(i)):0).filter(Boolean):[]
@@ -531,6 +540,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         aim=strike=focus=bait=null
         flipping=0
         actedNow.clear()
+        seenNow.length=0
         searches=checks=theirActs=0
         planned=false
         clock=now()
@@ -541,9 +551,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(m.type===M.BATTLE||m.type===M.ATTACK_DISABLED||m.type===M.DAMAGE_STEP_START)strike=null
       if(m.type===M.NEW_PHASE){phase=m.phase;summoned=null}
       if(m.type===M.CHAINING){
-        links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description,size:m.chain_size})
+        // again: rywal aktywował już tę nazwę wcześniej w tej turze.
+        links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description,size:m.chain_size,again:m.triggering_controller===1&&actedNow.has(mainName(m.code))})
         // Odpowiedź rywala w Main Phase tury AI: plan tury zostanie przeliczony przy najbliższej swobodnej decyzji.
-        if(m.triggering_controller===1){theirActs++;show(m.code);actedNow.add(mainName(m.code));if(own&&phase===4&&(drafted||personal.length&&current))replan=true}
+        if(m.triggering_controller===1){theirActs++;show(m.code);seenNow.push(m.code);actedNow.add(mainName(m.code));if(own&&phase===4&&(drafted||personal.length&&current))replan=true}
         // Wpis o wabieniu pojawia się dopiero, gdy karta-przynęta jest aktywowana, czyli jawna.
         else if(bait){
           if(bait.code===m.code)thoughts.push(bait.label)
@@ -551,7 +562,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         }
       }
       if(m.type===M.CHAIN_END){links.length=0;focus=null;flipping=0}
-      if((m.type===M.SUMMONING||m.type===M.SPSUMMONING||m.type===M.FLIPSUMMONING)&&m.controller===1){summoned={code:m.code};show(m.code)}
+      if((m.type===M.SUMMONING||m.type===M.SPSUMMONING||m.type===M.FLIPSUMMONING)&&m.controller===1){summoned={code:m.code};show(m.code);seenNow.push(m.code)}
     }
   }
   function plan(line){
@@ -1693,12 +1704,30 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     use(m.selects[best.index],best.kind,on)
     return {step,off:true,against:on.code,why:on.why}
   }
-  // Ile warte jest to, na co AI może odpowiedzieć: aktywacja według tekstu efektu, atak według obrażeń i strat, przywołanie według potwora.
+  // Aktywacja rywala na tle linii jego archetypu (scout.js lineThreat): jawne są karty pokazane w tej turze, odkryte pole i karta
+  // na łańcuchu; ukryta ręka nie wchodzi. reach(kod): czy odpowiedź AI sięga takiej karty (do pytania o późniejszy cel). Bez modelu null.
+  function lineView(on,value,reach){
+    if(!scouted||!on.top)return null
+    const up=location=>value.query(1,location).filter(c=>c&&!(c.position&10)).map(c=>c.code)
+    const spent=new Set(actedNow)
+    if(!on.top.again)spent.delete(mainName(on.top.code))
+    return lineThreat(scout,{open:[...seenNow,...up(4),...up(8)],spent,reach},on.top.code,mainName)
+  }
+  // Negacja aktywacji sięga karty według jej typu; usuwanie i negacja efektów tylko karty, która zostaje na polu.
+  // Handtrap w otwarciu linii to wypełniacz ręki: rywal nie aktywuje go w swojej turze, więc nie ma na co czekać.
+  const reaches=(profile,id)=>{
+    const c=card(id)||{},type=c.type||0
+    if(isHandtrap(c))return false
+    return profile.negActivation?replyFits(profile,{link:{type}}):!!(type&0xe0001)
+  }
+  // Ile warte jest to, na co AI może odpowiedzieć: aktywacja według tekstu efektu i tego, jaką część linii rywala zrywa (model scout),
+  // atak według obrażeń i strat, przywołanie według potwora. text: wartość z samego tekstu.
   function stake(on,value){
     if(on.top){
       const c=card(on.top.code)||{},mine=value.query(0,4).filter(Boolean).length+value.query(0,8).filter(Boolean).length
       const v=activationValue(effectText(on.top.code,on.top.location,on.top.description).text,{mine,first:theirActs<=1,extra:!!(c.type&0x4802040)&&on.top.location===4})
-      return {value:v.value,why:v.kind}
+      const share=lineView(on,value)?.share??0
+      return share>0?{value:v.value+share*w.negate,why:share>=0.5?'kluczowa karta linii':v.kind,text:v.value}:{value:v.value,why:v.kind,text:v.value}
     }
     if(on.attack){
       const hit=on.from?.attack??0
@@ -1769,6 +1798,17 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(s.value<limit){stats.held++;continue}
       const step=ask?legal.find(c=>c.response.yes):legal.find(c=>c.response.index===x.index)
       if(!step)continue
+      // Jedyna pasująca odpowiedź czeka, gdy te same linie rywala aktywują później wyraźnie cenniejszą kartę, której ta odpowiedź sięga.
+      // Nie czeka przy zapasie odpowiedzi, na ostatniej aktywacji linii, gdy sam tekst efektu jest wart zatrzymania ani przy kolejnej
+      // aktywacji tej samej nazwy (model nie rozróżnia efektów jednej karty); atak tu nie trafia.
+      if(on.top&&fitting.length===1&&s.text<SAVE_TEXT&&!on.top.again){
+        const t=lineView(on,value,id=>reaches(x.profile,id))
+        if(t&&!t.last&&t.later>=t.share+SAVE_MARGIN){
+          stats.saved++
+          mark('save',{code:on.top.code,share:t.share,later:t.later,next:t.next})
+          continue
+        }
+      }
       if(fork&&checks<SIM_CHECKS&&elapsed()<turnMs){
         checks++
         stats.checks++

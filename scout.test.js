@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 import {OcgMessageType as M,OcgOpCode as O} from 'ocgcore-wasm'
 import {parse,card,name} from './cards.js'
 import {createTraining} from './simulator.js'
-import {scoutModel,scoutClean,blockPick,blindPick,starterPick,replyPick,handDrops,handPeek,lineActs,revealsHand,declaresName} from './scout.js'
+import {scoutModel,scoutClean,blockPick,blindPick,starterPick,replyPick,handDrops,handPeek,lineActs,revealsHand,declaresName,lineThreat} from './scout.js'
+import {STRATEGIES,activationValue} from './sim-ai.js'
 import {declareGuess,declareStep} from './declare.js'
 
 // AI przy jawnej ręce rywala: aktywacja Mind Scan po dobraniu rywala, wybór nazwy według linii talii rywala (wiedza o archetypie)
@@ -269,4 +270,69 @@ test('Talia rywala bez biblioteki i analizy: AI deklaruje starter z jawnej ręki
   assert.ok(code&&r.hand.map(canon).includes(code),'deklaracja spoza jawnej ręki')
   assert.equal(code,starterPick(r.hand,()=>true,card,canon).code)
   assert.ok(r.log.some(e=>e.declared===code&&e.label==='AI deklaruje · '+name(code)))
+})
+
+// Tura rywala bez wglądu w rękę (lineThreat): wycena aktywacji rywala na tle linii jego archetypu, wyłącznie z kart jawnych.
+const SARC=branded.main.find(id=>name(id)==='Gold Sarcophagus'),MERC=branded.main.find(id=>name(id)==='Tri-Brigade Mercourier')
+test('Aktywacja rywala na tle jego linii: karta o słabym tekście zrywająca obie linie przekracza próg negacji, karta spoza linii zostaje przy tekście',()=>{
+  // Dwie linie zaczynające się od Gold Sarcophagus (tekst bez wyszukiwania i przywołania: „drobny efekt”).
+  const two={v:1,chokes:{},lines:[{o:[SARC],s:10,a:[SARC,MERC,WHITE]},{o:[SARC,CARTESIA],s:30,a:[SARC,CARTESIA,FUSION]}]}
+  const text=activationValue(card(SARC).text,{mine:0,first:false})
+  assert.deepEqual(text,{value:1,kind:'drobny efekt'})
+  const hit=lineThreat(two,{open:[SARC]},SARC,canon)
+  assert.equal(hit.share,1)
+  assert.equal(hit.lines,2)
+  // Sam tekst nie przekracza progu żadnej strategii; po dodaniu share × próg negacji (simulator.js stake) przekracza każdy.
+  for(const w of Object.values(STRATEGIES)){
+    assert.ok(text.value<w.negate,w.name)
+    assert.ok(text.value+hit.share*w.negate>=w.negate,w.name)
+  }
+  // Karta spoza linii: zero z modelu, czyli sama wartość z tekstu; tak samo karta linii, której otwarcia rywal nie pokazał.
+  assert.equal(lineThreat(two,{open:[SARC]},POLY,canon).share,0)
+  assert.equal(lineThreat(two,{open:[POLY]},FUSION,canon).share,0)
+  assert.equal(lineThreat(two,{open:[POLY]},FUSION,canon).lines,0)
+  // Krok linii jest wart mniej niż jej otwarcie i tym mniej, im później pada.
+  const step=lineThreat(two,{open:[SARC,CARTESIA]},FUSION,canon).share
+  assert.ok(step>0&&step<0.5,String(step))
+  // Nazwa aktywowana już wcześniej w tej turze jest warta ułamek.
+  assert.ok(lineThreat(two,{open:[SARC],spent:new Set([SARC])},SARC,canon).share<=0.25)
+  // Wersja karty z aliasem liczy się pod nazwą główną.
+  const ash={v:1,chokes:{},lines:[{o:[ASH],s:5,a:[ASH]}]}
+  assert.equal(lineThreat(ash,{open:[]},ASH_MAIN,canon).share,1)
+})
+
+test('Aktywacja rywala na tle jego linii: later wskazuje cenniejszy późniejszy cel, spent i zasięg odpowiedzi go wykluczają; pusty model daje zera',()=>{
+  // Mocna linia Aluber → Branded Fusion → Albaz i słaba linia Gold Sarcophagus → Mercourier. Rywal pokazał oba otwarcia.
+  const m={v:1,chokes:{},lines:[{o:[ALUBER],s:30,a:[ALUBER,FUSION,ALBAZ]},{o:[SARC],s:5,a:[SARC,MERC]}]}
+  const open=[ALUBER,SARC]
+  // Gold Sarcophagus na łańcuchu: zrywa tylko słabą linię (mocna zostaje cała), a w mocnej linii czeka jeszcze Aluber.
+  const weak=lineThreat(m,{open},SARC,canon)
+  assert.equal(weak.share,0)
+  assert.deepEqual([weak.next,weak.last],[ALUBER,false])
+  assert.ok(weak.later>0.8)
+  // Aluber już aktywowany: następny cel to Branded Fusion, potem Fallen of Albaz, potem nic.
+  const second=lineThreat(m,{open,spent:new Set([ALUBER])},SARC,canon)
+  assert.equal(second.next,FUSION)
+  assert.ok(second.later>0.3&&second.later<weak.later)
+  assert.equal(lineThreat(m,{open,spent:new Set([ALUBER,FUSION])},SARC,canon).next,ALBAZ)
+  // Wszystko, co linie mają dalej, już padło: nie ma na co czekać, a Gold Sarcophagus zamyka swoją linię.
+  assert.deepEqual(lineThreat(m,{open,spent:new Set([ALUBER,FUSION,ALBAZ,MERC])},SARC,canon),{share:0,later:0,next:0,last:true,lines:2})
+  // Odpowiedź, która nie sięga Branded Fusion (np. negacja efektów potwora), czeka najwyżej na Fallen of Albaz.
+  assert.equal(lineThreat(m,{open,spent:new Set([ALUBER]),reach:id=>id!==FUSION},SARC,canon).next,ALBAZ)
+  // Karta na łańcuchu liczy się tylko względem kart PÓŹNIEJSZYCH w swojej linii: Branded Fusion nie czeka na Aluber, Albaz zamyka linię.
+  const mid=lineThreat({v:1,chokes:{},lines:[m.lines[0]]},{open:[ALUBER]},FUSION,canon)
+  assert.equal(mid.next,ALBAZ)
+  assert.ok(mid.share>mid.later)
+  const end=lineThreat({v:1,chokes:{},lines:[m.lines[0]]},{open:[ALUBER]},ALBAZ,canon)
+  assert.deepEqual([end.later,end.next,end.last],[0,0,true])
+  // Choke point z analizy podnosi późny krok ponad jego miejsce w linii.
+  const choked={v:1,chokes:{[ALBAZ]:[9,10]},lines:[m.lines[0]]}
+  assert.ok(lineThreat(choked,{open:[ALUBER]},FUSION,canon).later>=0.9)
+  // Pusty albo nieużywalny model i brak karty: zera, czyli zachowanie bez modelu.
+  const zero={share:0,later:0,next:0,last:false,lines:0}
+  for(const bad of [null,undefined,false,{},{lines:[]},{lines:'x'}])assert.deepEqual(lineThreat(bad,{open},ALUBER,canon),zero)
+  assert.deepEqual(lineThreat(m,{open},0,canon),zero)
+  assert.deepEqual(lineThreat(m,undefined,POLY),zero)
+  // Linia z oceną 0 (pole bez interakcji) nadal jest linią rywala.
+  assert.equal(lineThreat({v:1,chokes:{},lines:[{o:[ALUBER],s:0,a:[ALUBER,FUSION]}]},{open:[]},ALUBER,canon).share,1)
 })

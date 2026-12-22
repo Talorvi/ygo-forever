@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import {parse} from './cards.js'
 import {discover} from './discovery.js'
 import {lesson} from './studio-engine.js'
@@ -17,6 +18,7 @@ import {openReplies,firstTurn,mirror,createTraining,selectLine,defaultResponse,d
 import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,battlePlan,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,looseKey} from './sim-ai.js'
 import {card} from './cards.js'
+import {scoutModel} from './scout.js'
 import {boardEffects} from './board-effects.js'
 import {pickFree,pickCheck} from './card-pick.js'
 
@@ -1494,4 +1496,88 @@ test('Przed planem tury: krok linii biblioteki nagrany w Draw Phase AI nadal wyk
   assert.deepEqual(withLine.held,[])
   assert.deepEqual(alone.early,[])
   assert.ok(alone.held.length&&alone.held.every(([code])=>code===GRIFFOH))
+})
+
+// Tura rywala z modelem linii jego archetypu (scout.js lineThreat): wybór celu negacji. Bez zegara ściennego (untimed), stałe ziarna.
+// Scenariusz na kartach położonych przed rozdaniem: AI ma zakryty Magic Jammer; gracz ma odkrytego Mystical Elf (otwarcie linii
+// z modelu), zakryte Monster Reborn i Pot of Greed oraz potwora w cmentarzu. W turze 2 gracz aktywuje Monster Reborn, potem Pot of Greed.
+const ELF=15025844
+const jamPlaced=[{code:JAMMER,player:0,location:8,sequence:2,position:8},{code:ELF,player:1,location:4,sequence:2,position:1},
+  {code:REBORN,player:1,location:8,sequence:0,position:8},{code:POT,player:1,location:8,sequence:1,position:8},{code:CELTIC,player:1,location:16,sequence:0,position:5}]
+function jamTurn(scout){
+  const deck={main:Array(40).fill(CELTIC),extra:[]}
+  const game=createTraining({ai:deck,player:deck,seed:1,library:[],turns:2,first:'ai',untimed:true,shuffle:2,level:'fast',strategy:'midrange',placed:jamPlaced,scout})
+  try{
+    game.begin()
+    let state=game.step()
+    const done=new Set()
+    for(let n=0;n<400&&state.status!=='handed'&&state.status!=='unsupported';n++){
+      if(state.status!=='reaction'){state=game.step();continue}
+      let o=null
+      if(state.prompt==='SELECT_IDLECMD'&&game.info().turn===2)for(const [k,re] of [['reborn',/^Aktywuj · Monster Reborn/],['pot',/^Aktywuj · Pot of Greed/]]){
+        if(done.has(k))continue
+        o=state.options.find(x=>re.test(x.label))
+        if(o){done.add(k);break}
+      }
+      o??=state.options.find(x=>x.pass)??state.options.find(x=>/Zakończ|Koniec/.test(x.label))??state.options[0]
+      state=game.answer(o.id)
+    }
+    const log=game.log(),labels=log.map(e=>(e.rival?'G ':'A ')+e.turn+' '+e.label),stats=game.stats().ai
+    return {state,fault:game.fault(),labels,t2:labels.filter(l=>l[2]==='2'),replies:game.replies().map(r=>[r.code,r.kind,r.against,r.why]),
+      saved:stats.saved,held:stats.held,saves:game.trace().filter(t=>t.ev==='save').map(t=>[t.code,t.next]),view:game.view(),log}
+  }finally{game.close()}
+}
+test('Tura rywala: bez modelu linii AI odpowiada jak dotąd, z modelem jedyna negacja czeka na kartę linii i w nią trafia',()=>{
+  const plain=jamTurn(false),empty=jamTurn({v:1,lines:[],chokes:{}}),lined=jamTurn({v:1,chokes:{},lines:[{o:[ELF],s:10,a:[POT]}]})
+  for(const r of [plain,empty,lined])assert.deepEqual([r.state,r.fault],[{status:'handed',issue:null},null])
+  // Bez modelu: przebieg tury 2 zapisany z kopii simulator.js sprzed zmiany (4dc0fae). Monster Reborn (tekst: przywołanie, 2)
+  // przekracza próg strategii Midrange i zabiera jedyną negację; Pot of Greed przechodzi.
+  assert.deepEqual(plain.t2,['G 2 Aktywuj · Monster Reborn','A 2 Dołącz do łańcucha · Magic Jammer','A 2 Wybierz · Celtic Guardian',
+    'A 2 Aktywacja zanegowana · Monster Reborn · przez Magic Jammer','G 2 Aktywuj · Pot of Greed','G 2 Zakończ turę (End Phase)','G 2 Wybierz · Celtic Guardian + Celtic Guardian'])
+  assert.deepEqual(plain.replies,[[JAMMER,'negacja',REBORN,'przywołanie']])
+  assert.deepEqual([plain.saved,plain.saves],[0,[]])
+  // Pusty (nieużywalny) model: cały przebieg gry identyczny z grą bez modelu.
+  assert.deepEqual(empty.labels,plain.labels)
+  assert.deepEqual([empty.replies,empty.saved],[plain.replies,0])
+  // Model: rywal pokazał otwarcie linii (odkryty Mystical Elf), a linia aktywuje dalej Pot of Greed. Monster Reborn jest spoza linii,
+  // więc negacja czeka (stats.saved, ślad „save” ze wskazaniem późniejszego celu) i pada na Pot of Greed, choć jego tekst jest wart mniej.
+  assert.deepEqual(lined.t2,['G 2 Aktywuj · Monster Reborn','G 2 Aktywuj · Pot of Greed','A 2 Dołącz do łańcucha · Magic Jammer','A 2 Wybierz · Celtic Guardian',
+    'A 2 Aktywacja zanegowana · Pot of Greed · przez Magic Jammer','G 2 Zakończ turę (End Phase)'])
+  assert.deepEqual(lined.replies,[[JAMMER,'negacja',POT,'kluczowa karta linii']])
+  assert.deepEqual([lined.saved,lined.saves],[1,[[REBORN,POT]]])
+  // Tura 1 (własna tura AI) nie zależy od modelu.
+  assert.deepEqual(lined.labels.filter(l=>l[2]==='1'),plain.labels.filter(l=>l[2]==='1'))
+  // Wpis o odpowiedzi podaje tylko jawne karty; model ani wstrzymanie nie trafiają do widoku gracza.
+  assert.ok(!/share|later|scout|"saved"/.test(JSON.stringify([lined.view,lined.log],(k,v)=>typeof v==='bigint'?String(v):v)))
+})
+test('Tura rywala: w grze dwóch AI bez modelu decyzje są identyczne jak przed zmianą, z modelem odpowiedź trafia w kartę linii rywala',()=>{
+  // Wbudowane talie Branded (AI) i Memento (drugie AI), ziarno 3, poziom Szybki. Skrót przebiegu bez modelu po obu stronach pochodzi
+  // z kopii simulator.js sprzed zmiany (4dc0fae): ta sama gra, wpis po wpisie.
+  const read=id=>{const d=parse(readFileSync(id+'.ydk','utf8'));return {main:d.main,extra:d.extra}}
+  const full=id=>JSON.parse(readFileSync('presets/'+id+'.lines.json','utf8')).lines
+  const slim=lines=>lines.filter(l=>l.picks?.length).map(l=>({key:l.key,opening:l.opening,picks:l.picks,score:l.score}))
+  const branded=read('branded'),memento=read('memento'),named=n=>[...memento.main,...memento.extra].find(id=>card(id).name===n)
+  const VEILER=97268402,SHLEEPY=named('Mementotlan Shleepy'),GOBLIN=named('Mementotlan Goblin')
+  function duel(scout){
+    const game=createTraining({ai:branded,player:memento,seed:3,library:slim(full('branded')),turns:2,first:'ai',level:'fast',untimed:true,shuffle:2,
+      rival:{library:slim(full('memento')),level:'fast',scout:false},scout})
+    try{
+      let state=game.begin()
+      for(let n=0;n<200&&state.status!=='handed'&&state.status!=='unsupported';n++)state=game.step()
+      const labels=game.log().map(e=>(e.rival?'R ':'A ')+e.turn+' '+e.label)
+      return {state,labels,hash:createHash('sha1').update(JSON.stringify(labels)).digest('hex').slice(0,12),replies:game.replies().map(r=>[r.turn,r.code,r.kind,r.against,r.why])}
+    }finally{game.close()}
+  }
+  const plain=duel(false)
+  assert.deepEqual(plain.state,{status:'handed',issue:null})
+  assert.deepEqual([plain.labels.length,plain.hash],[30,'02f0e6a0c66b'])
+  assert.deepEqual(plain.replies,[[2,VEILER,'negacja',SHLEEPY,'przywołanie z Extra Decku']])
+  // Model archetypu z biblioteki Memento (linie z notatkami kroków, jak w aplikacji): ta sama negacja pada na kartę linii rywala
+  // (jej tekst sam nie przekraczał progu), zamiast czekać na pierwszy efekt z mocnym tekstem.
+  const model=scoutModel(full('memento')),lined=duel(model)
+  assert.deepEqual(lined.state,{status:'handed',issue:null})
+  assert.deepEqual(lined.replies,[[2,VEILER,'negacja',GOBLIN,'kluczowa karta linii']])
+  assert.ok(model.lines.some(l=>l.a.includes(GOBLIN)))
+  // Tura 1 (własna tura AI) nie zależy od modelu.
+  assert.deepEqual(lined.labels.filter(l=>l.startsWith('A 1 ')),plain.labels.filter(l=>l.startsWith('A 1 ')))
 })

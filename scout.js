@@ -89,6 +89,40 @@ export function blindPick(model,allowed=()=>true,canon=same){
   const ranked=[...mass].filter(([id])=>allowed(id)).map(([code,drop])=>({code,drop,lines:known.count.get(code)||0,seen:false,copies:0})).sort(order)
   return ranked[0]&&ranked[0].drop>EPS?{...ranked[0],how:'biblioteka',ranked}:null
 }
+// Tura rywala BEZ wglądu w rękę: ile linii archetypu zrywa zatrzymanie karty, którą rywal właśnie aktywował, i czy w tych samych
+// liniach czeka jeszcze cenniejszy cel. open: wyłącznie jawne karty rywala (pokazane w tej turze, odkryte pole, karta na łańcuchu),
+// nigdy ukryta ręka; spent: nazwy aktywowane wcześniej w tej turze; reach(kod): czy odpowiedź AI w ogóle sięga takiej karty.
+// Linia pasuje, gdy rywal pokazał choć jedną kartę jej otwarcia; liczy się częścią otwarcia, którą widać (reszta może być w ręce),
+// a linia z oceną 0 (pole bez interakcji) nadal jest linią, którą rywal chce dograć (LINE_BASE).
+// share: jaką część najlepszej pasującej linii zrywa ta karta (0 dla karty spoza linii), later: największy share karty, którą te
+// linie aktywują PÓŹNIEJ (next: jej kod), last: karta zamyka pasującą linię. Pusty model albo brak pasujących linii: same zera.
+const LINE_BASE=1
+export function lineThreat(model,{open=[],spent=null,reach=null}={},code,canon=same){
+  const none={share:0,later:0,next:0,last:false,lines:0}
+  if(!usable(model)||!code)return none
+  const known=named(model,canon),id=canon(code),seen=new Set([...open.map(canon),id])
+  const fit=[]
+  for(const l of known.lines){
+    const hits=l.o.filter(x=>seen.has(canon(x))).length
+    if(hits)fit.push({l,w:(Math.max(0,l.s)+LINE_BASE)*hits/l.o.length})
+  }
+  if(!fit.length)return none
+  const best=Math.max(...fit.map(f=>f.w))
+  const cut=x=>(best-Math.max(...fit.map(f=>f.w*(1-breaks(known,f.l,x)))))/best
+  const ahead=new Set()
+  let last=false
+  for(const {l} of fit){
+    const at=l.a.indexOf(id),rest=l.a.slice(at+1).filter(x=>x!==id&&!spent?.has(x))
+    if(at>=0&&!rest.length)last=true
+    for(const x of rest)if(!reach||reach(x))ahead.add(x)
+  }
+  let later=0,next=0
+  for(const x of ahead){
+    const v=cut(x)
+    if(v>later+EPS){later=v;next=x}
+  }
+  return {share:cut(id)*(spent?.has(id)?SPENT:1),later,next,last,lines:fit.length}
+}
 // Zapas dla talii bez biblioteki i analizy: starter z jawnej ręki według tekstu („dodaj z talii”, Special Summon) i liczby widocznych kopii.
 // Liczą się wyłącznie karty widoczne; karta odpowiadająca z ręki w turze przeciwnika (handtrap) nie jest starterem.
 export function starterPick(hand,allowed=()=>true,lookup=()=>null,canon=same){
