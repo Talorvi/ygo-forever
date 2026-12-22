@@ -46,3 +46,11 @@ export function handGainText(gain,base,name){
  // partial: ta linia z pozostałymi kartami ręki nie odtwarza się w całości (np. wyszukuje kartę, która jest w ręce).
  return what+v+' względem '+(base.opening.length===1?'solo ':'pary ')+base.opening.map(name).join(' + ')+(base.partial?' (ta linia nie przechodzi w całości z tą ręką)':'')
 }
+
+export function usesDraw(draws,board){
+ if(!Array.isArray(draws)||!Array.isArray(board?.hand))return false
+ const counts=new Map()
+ for(const c of draws)counts.set(c,(counts.get(c)||0)+1)
+ for(const c of board.hand)if(counts.has(c))counts.set(c,counts.get(c)-1)
+ return [...counts.values()].some(n=>n>0)
+}

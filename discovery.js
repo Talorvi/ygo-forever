@@ -8,11 +8,12 @@ import {effectPlaceMatters,effectPlaceValue} from './board-effects.js'
 import {burnSource} from './psct.js'
 import {runSecond,attackPotential,attackOrder,fight,isScenario} from './battle.js'
 import {runRival,isRivalScenario,rivalTracker,rivalField,rivalSummary,rivalEdge} from './rival.js'
+import {usesDraw} from './hand-data.js'
 import {createHash} from 'node:crypto'
 
 export const fingerprint=line=>createHash('sha256').update(JSON.stringify([line.steps,line.board])).digest('hex')
 const sum=(list,fn)=>list.reduce((n,x)=>n+fn(x),0)
-const drawOrder=(a,b)=>Number(!!a.draws.length)-Number(!!b.draws.length)
+const drawOrder=(a,b)=>Number(usesDraw(a.draws,a.board))-Number(usesDraw(b.draws,b.board))
 const preferLine=(line,old)=>!old||drawOrder(line,old)<0||drawOrder(line,old)===0&&(line.actions<old.actions||line.actions===old.actions&&line.steps.length<old.steps.length)
 const features=new Map()
 function info(id){

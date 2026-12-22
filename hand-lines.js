@@ -2,7 +2,7 @@ import {manualHand,manualSteps} from './manual.js'
 import {run} from './engine.js'
 import {choices,equal} from './decisions.js'
 import {fieldValue,interactions} from './evaluate.js'
-import {handOrder,handRest,handContains} from './hand-data.js'
+import {handOrder,handRest,handContains,usesDraw} from './hand-data.js'
 
 // Linie dla ręki 1–6 kart: cała ręka jest otwarciem (wszystkie karty prawdziwe, bez wypełniaczy). 6 kart to ręka
 // gracza jako drugiego, grana jak tura 1 (bez Battle Phase). Ziarnem przeszukiwania 1.3 są znane linie zawarte w ręce.
@@ -39,9 +39,10 @@ export function handSeeds(deck,hand,library,max=HAND_SEEDS){
    let raw,moved
    try{raw=manualSteps(deck,manualHand(deck,l.opening),l.picks);moved=carry(deck,hand,raw.steps)}catch{continue}
    const full=moved.complete&&moved.board
-   known.push({line:l,steps:moved.steps,complete:!!full,...handScore(full?moved.board:handBoard(raw.board,handRest(hand,l.opening)))})
+   const board=full?moved.board:handBoard(raw.board,handRest(hand,l.opening))
+   known.push({line:l,steps:moved.steps,complete:!!full,usesDraw:usesDraw(l.draws,board),...handScore(board)})
  }
- known.sort((a,b)=>Number(!!a.line.draws?.length)-Number(!!b.line.draws?.length)||Number(b.complete)-Number(a.complete)||b.value-a.value||b.interactions-a.interactions)
+ known.sort((a,b)=>Number(a.usesDraw)-Number(b.usesDraw)||Number(b.complete)-Number(a.complete)||b.value-a.value||b.interactions-a.interactions)
  const seeds=[],per=new Map()
  for(const k of known){
    if(seeds.length>=max)break

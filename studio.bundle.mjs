@@ -4553,9 +4553,39 @@ function position(board, layout, actions, used) {
   ]);
 }
 
+// hand-data.js
+var HAND_PICK_MAX = 6;
+function handOrder(main, ids2, min = 1, max = HAND_PICK_MAX) {
+  if (!Array.isArray(ids2) || ids2.length < min || ids2.length > max) throw Error("R\u0119ka ma od " + min + " do " + max + " kart.");
+  const order2 = [...new Set(main)], left = main.slice();
+  for (const id of ids2) {
+    const i = left.indexOf(id);
+    if (i < 0) throw Error("Main Deck nie ma tylu kopii karty " + id + ".");
+    left.splice(i, 1);
+  }
+  return ids2.slice().sort((a, b2) => order2.indexOf(a) - order2.indexOf(b2));
+}
+function handRest(hand, opening) {
+  const left = hand.slice();
+  for (const id of opening) {
+    const i = left.indexOf(id);
+    if (i < 0) return null;
+    left.splice(i, 1);
+  }
+  return left;
+}
+var handContains = (hand, opening) => Array.isArray(opening) && !!handRest(hand, opening);
+function usesDraw(draws, board) {
+  if (!Array.isArray(draws) || !Array.isArray(board?.hand)) return false;
+  const counts = /* @__PURE__ */ new Map();
+  for (const c of draws) counts.set(c, (counts.get(c) || 0) + 1);
+  for (const c of board.hand) if (counts.has(c)) counts.set(c, counts.get(c) - 1);
+  return [...counts.values()].some((n2) => n2 > 0);
+}
+
 // discovery.js
 var sum = (list2, fn) => list2.reduce((n2, x2) => n2 + fn(x2), 0);
-var drawOrder = (a, b2) => Number(!!a.draws.length) - Number(!!b2.draws.length);
+var drawOrder = (a, b2) => Number(usesDraw(a.draws, a.board)) - Number(usesDraw(b2.draws, b2.board));
 var preferLine = (line, old) => !old || drawOrder(line, old) < 0 || drawOrder(line, old) === 0 && (line.actions < old.actions || line.actions === old.actions && line.steps.length < old.steps.length);
 var features = /* @__PURE__ */ new Map();
 function info(id) {
@@ -11186,29 +11216,6 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   };
 }
 
-// hand-data.js
-var HAND_PICK_MAX = 6;
-function handOrder(main, ids2, min = 1, max = HAND_PICK_MAX) {
-  if (!Array.isArray(ids2) || ids2.length < min || ids2.length > max) throw Error("R\u0119ka ma od " + min + " do " + max + " kart.");
-  const order2 = [...new Set(main)], left = main.slice();
-  for (const id of ids2) {
-    const i = left.indexOf(id);
-    if (i < 0) throw Error("Main Deck nie ma tylu kopii karty " + id + ".");
-    left.splice(i, 1);
-  }
-  return ids2.slice().sort((a, b2) => order2.indexOf(a) - order2.indexOf(b2));
-}
-function handRest(hand, opening) {
-  const left = hand.slice();
-  for (const id of opening) {
-    const i = left.indexOf(id);
-    if (i < 0) return null;
-    left.splice(i, 1);
-  }
-  return left;
-}
-var handContains = (hand, opening) => Array.isArray(opening) && !!handRest(hand, opening);
-
 // hand-lines.js
 var HAND_SEEDS = 6;
 var HAND_LIBRARY = 40;
@@ -11245,9 +11252,10 @@ function handSeeds(deck, hand, library, max = HAND_SEEDS) {
       continue;
     }
     const full = moved.complete && moved.board;
-    known.push({ line: l3, steps: moved.steps, complete: !!full, ...handScore(full ? moved.board : handBoard(raw.board, handRest(hand, l3.opening))) });
+    const board = full ? moved.board : handBoard(raw.board, handRest(hand, l3.opening));
+    known.push({ line: l3, steps: moved.steps, complete: !!full, usesDraw: usesDraw(l3.draws, board), ...handScore(board) });
   }
-  known.sort((a, b2) => Number(!!a.line.draws?.length) - Number(!!b2.line.draws?.length) || Number(b2.complete) - Number(a.complete) || b2.value - a.value || b2.interactions - a.interactions);
+  known.sort((a, b2) => Number(a.usesDraw) - Number(b2.usesDraw) || Number(b2.complete) - Number(a.complete) || b2.value - a.value || b2.interactions - a.interactions);
   const seeds = [], per = /* @__PURE__ */ new Map();
   for (const k of known) {
     if (seeds.length >= max) break;

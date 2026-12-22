@@ -1,10 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import {parse,openings} from './cards.js'
-import {deepen} from './discovery.js'
+import {discover,deepen} from './discovery.js'
 import {handSeeds} from './hand-lines.js'
-import {handOrder,handRest,handTriples,handGainText,isHandLine} from './hand-data.js'
+import {handOrder,handRest,handTriples,handGainText,isHandLine,usesDraw} from './hand-data.js'
 import {plan,unitGroups,tripleRanking} from './desktop-plan.js'
 import {selectLine} from './simulator.js'
 
@@ -65,7 +66,7 @@ test('Zadanie ręki w workerze: linie ręki 3 kart z ziarnem pary z biblioteki, 
     assert.ok(index>=0)
     const found=await call({type:'job',index,budget:2,scope:'all',target:0,deep:true})
     assert.ok(found.lines.length)
-    const seed=found.lines[0],draw={...seed,key:'draw',draws:[toon.main[0]]},safe={...seed,key:'safe',draws:[]}
+    const seed=found.lines[0],draw={...seed,key:'draw',draws:[99999999]},safe={...seed,key:'safe',draws:[]}
     assert.equal(handSeeds(toon,pair,[draw,safe]).base.key,'safe')
     assert.equal(handSeeds(toon,pair,[draw]).base.key,'draw')
     assert.deepEqual(handSeeds(toon,pair,[draw]).seeds[0].line.draws,draw.draws)
@@ -142,4 +143,35 @@ test('AI: linia z ręki 3 kart zawartej w ręce AI ma pierwszeństwo przed parą
   assert.equal(selectLine([1,2,3,4,5],[solo,pair,{...three,score:4}]).key,'p')
   assert.equal(selectLine([1,2,3,4,5,6],[pair,{...three,opening:[1,2,3,4,5,6],score:9}]).key,'h')
   assert.equal(selectLine([1,2,3,4,5],[solo,pair]).key,'p')
+})
+
+ test('Użycie dobranej karty liczy kopie w końcowej ręce',()=>{
+  assert.equal(usesDraw([1],{hand:[1]}),false)
+  assert.equal(usesDraw([1],{hand:[]}),true)
+  assert.equal(usesDraw([1],{hand:[1]}),false) // otwarta kopia i dobrana, jedna zużyta
+  assert.equal(usesDraw([1,1],{hand:[1]}),true)
+  assert.equal(usesDraw(undefined,{hand:[]}),false)
+  assert.equal(usesDraw([1],{}),false)
+ })
+
+test('Pot of Greed: niewykorzystane dobrania nie obniżają rankingu 0.8 i 1.3',()=>{
+ const deck=parse(readFileSync('demo.ydk','utf8')),pot=55144522,rabbit=85138716
+ deck.main.push(pot)
+ const cases=[
+  {method:undefined,runs:3,hash:'c356352c7228da62520aaa57eda6e7a5171a4ec0d44cdc4659880caa2af66628'},
+  {method:'deep',runs:24,hash:'6fcfa8723d2626f21f749194ab4418eb4044a9bacc368e9aba1dc3b4940aba6e'}
+ ]
+ for(const c of cases){
+  const r=discover(deck,[pot,rabbit],{budget:3,width:3,method:c.method,settings:{seed:[1n,2n,3n,4n]}})
+  assert.equal(r.runs,c.runs)
+  assert.equal(createHash('sha256').update(JSON.stringify(r.hashes)).digest('hex'),c.hash)
+  assert.ok(r.lines[0].draws.length>0&&!usesDraw(r.lines[0].draws,r.lines[0].board))
+  const plain=r.lines.find(l=>!l.draws.length)
+  assert.ok(plain&&r.lines[0].score>plain.score)
+  const firstUsed=r.lines.findIndex(l=>usesDraw(l.draws,l.board))
+  if(c.method==='deep'){
+   assert.ok(firstUsed>0)
+   assert.ok(r.lines.slice(firstUsed).every(l=>usesDraw(l.draws,l.board)))
+  }
+ }
 })

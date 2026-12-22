@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,openings} from './cards.js'
 import {search,replay} from './search.js'
+import {usesDraw} from './hand-data.js'
 const raw=readFileSync('demo.ydk','utf8').replaceAll('\r\n','\n')
 const deck=parse(raw),rabbit=85138716,dai=911883,target=84013237
 test('Otwarcia bez permutacji i duplikatów',()=>{
@@ -430,7 +431,7 @@ test('Metoda 1.3 dochodzi na Fraktallu do pola z co najmniej dwiema interakcjami
  assert.equal(deep.runs,16)
  const best=deep.lines.toSorted((a,b)=>b.value-a.value)[0]
  assert.ok(count(best)>=2,`interakcje ${count(best)}`)
- assert.ok(deep.lines.every((l,i)=>i===0||Number(!!deep.lines[i-1].draws.length)<Number(!!l.draws.length)||!!deep.lines[i-1].draws.length===!!l.draws.length&&l.value<=deep.lines[i-1].value))
+ assert.ok(deep.lines.every((l,i)=>i===0||Number(usesDraw(deep.lines[i-1].draws,deep.lines[i-1].board))<Number(usesDraw(l.draws,l.board))||usesDraw(deep.lines[i-1].draws,deep.lines[i-1].board)===usesDraw(l.draws,l.board)&&l.value<=deep.lines[i-1].value))
  assert.ok(deep.lines.slice(0,5).every(l=>replay(deck,opening,l)))
  assert.deepEqual(discover(deck,opening,{budget:2,method:'deep'}).hashes,deep.hashes)
 })
@@ -793,18 +794,16 @@ vm.runInThisContext(workerData)`,{eval:true,workerData:source})
   }finally{await thread.terminate()}
 })
 
-test('Odkrywanie stawia linie bez dobrania przed mocniejszymi zależnymi od talii',()=>{
+test('Odkrywanie stawia linie niezależne od dobranych kart przed zależnymi',()=>{
  const d=parse(readFileSync('demo.ydk','utf8')),pot=55144522
  d.main.push(pot)
- for(const method of [undefined,'deep']){
-  const r=discover(d,[pot,rabbit],{budget:3,width:3,method,settings:{seed:[1n,2n,3n,4n]}})
-  assert.deepEqual(r.issues,[])
-  const plain=r.lines.filter(l=>!l.draws.length),drawn=r.lines.filter(l=>l.draws.length)
-  assert.ok(plain.length&&drawn.length)
-  assert.ok(r.lines.indexOf(plain.at(-1))<r.lines.indexOf(drawn[0]))
-  assert.ok(drawn.some(l=>plain.some(p=>method==='deep'?l.value>p.value:l.score>p.score)))
-  assert.ok(drawn.every(l=>l.draws.every(Number.isInteger)))
- }
+ const r=discover(d,[pot,rabbit],{budget:3,width:3,method:'deep',settings:{seed:[1n,2n,3n,4n]}})
+ assert.deepEqual(r.issues,[])
+ const independent=r.lines.filter(l=>!usesDraw(l.draws,l.board)),used=r.lines.filter(l=>usesDraw(l.draws,l.board))
+ assert.ok(independent.length&&used.length)
+ assert.ok(r.lines.indexOf(independent.at(-1))<r.lines.indexOf(used[0]))
+ assert.ok(used.some(l=>independent.some(p=>l.value>p.value)))
+ assert.ok(used.every(l=>l.draws.every(Number.isInteger)))
 })
 test('Odkrywanie zachowuje jedyną dostępną linię z dobraniem',()=>{
  const d=parse(readFileSync('demo.ydk','utf8')),pot=55144522
