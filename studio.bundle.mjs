@@ -11335,6 +11335,7 @@ function analyze(deck, opening, budget, target, reference, dual = false, simulat
 
 // studio-worker.js
 var send = (message) => self.postMessage(message);
+var lineRates = (lines, reduced) => Object.fromEntries([...lines, ...reduced ? [reduced.line] : []].map((l3) => [l3.key, handScore(l3.frames.at(-1))]));
 var progress = (m2) => send({ type: "progress", ...m2 });
 var session;
 var training = null;
@@ -11612,7 +11613,7 @@ self.onmessage = async ({ data }) => {
       if (!opening) throw Error("Brak otwarcia");
       const found = analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate, data.deep === true, data.end === true, data.burn === true, data.deep === true && data.battle != null ? data.battle : null, data.deep === true && data.rival != null ? data.rival : null);
       const reduced = opening.length === 2 ? handReduced(deck, opening, found.lines) : null;
-      return send({ type: "result", index: data.index, ...found, ...reduced ? { reduced } : {} });
+      return send({ type: "result", index: data.index, ...found, ...reduced ? { reduced } : {}, rates: lineRates(found.lines, reduced) });
     }
     if (data.type !== "go") throw Error("Nieznane zadanie");
     const jobs = all2.filter((h) => scope === "all" || scope === "solo" && h.length === 1 || scope === "pairs" && h.length === 2);
@@ -11620,7 +11621,7 @@ self.onmessage = async ({ data }) => {
     let done = 0;
     for (const opening of jobs) {
       const found = analyze(deck, opening, budget, target, false), reduced = opening.length === 2 ? handReduced(deck, opening, found.lines) : null;
-      send({ type: "result", done: ++done, total: jobs.length, ...found, ...reduced ? { reduced } : {} });
+      send({ type: "result", done: ++done, total: jobs.length, ...found, ...reduced ? { reduced } : {}, rates: lineRates(found.lines, reduced) });
     }
     send({ type: "complete" });
   } catch (e2) {

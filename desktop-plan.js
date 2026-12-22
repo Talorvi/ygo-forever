@@ -5,7 +5,8 @@ import {comparePair} from './studio-analysis.js'
 import {tallyHands,pairedHands} from './studio-lab-data.js'
 import {insightReport,insightReason} from './insight-data.js'
 import {etaOpenings} from './studio-eta.js'
-import {handOrder,handTriples,HAND_PICK_MAX,HAND_TOP,HAND_TOP_MAX} from './hand-data.js'
+import {handOrder,handTriples,mergeReduced,HAND_PICK_MAX,HAND_TOP,HAND_TOP_MAX} from './hand-data.js'
+import {fieldValue,interactions} from './evaluate.js'
 import {availableParallelism,freemem,totalmem} from 'node:os'
 import {readFileSync} from 'node:fs'
 import {dfCheck,dfFormat,dfPoints,dfReleased} from './deck-format.js'
@@ -189,6 +190,8 @@ function markOf(input){
   problems:(Array.isArray(i.problems)?i.problems:[]).slice(0,30).map(t=>String(t).slice(0,200))}
  return out
 }
+// Ocena linii jak handScore (hand-lines.js) w workerze: interakcje i wartość pola końcowego.
+const lineRate=l=>{const b=l.frames.at(-1);return {value:fieldValue(b),interactions:interactions(b).length}}
 export function reopen(id,p,records){
  const cards={}
  for(const code of new Set(Object.values(p.deck).flat())){
@@ -199,7 +202,8 @@ export function reopen(id,p,records){
  const solos=new Map(references.map(r=>[r.opening[0],r]))
  const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,...(p.rules?{rules:p.rules}:{}),...(p.illegal?{illegal:p.illegal}:{}),...(p.hands?{hands:p.scope,...(p.origin?{origin:p.origin}:{})}:{}),
    budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,...(p.end?{end:true}:{}),...(p.burn?{burn:true}:{}),...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{}),threads:p.threads,simulate:p.simulate,...(p.target?{target:p.target}:{})}
- for(const r of records){
+ // Skrócona linia pary albo ręki trafia do krótszej ręki (hand-data.js: mergeReduced).
+ for(const r of mergeReduced(records,lineRate)){
    if(p.scope==='pairs'&&r.coverage.opening.length===1)continue
    // Linia ręczna nie jest przeszukanym otwarciem: dochodzi do linii, nie do listy otwarć.
    if(!r.coverage.manual)result.coverage.push(r.coverage)

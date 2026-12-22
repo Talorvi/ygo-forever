@@ -80,6 +80,21 @@ test('Pauza, kolejka, ponowne otwarcie SQLite i wznowienie bez powtórzeń',asyn
    assert.equal(q.db.prepare('select count(*) as n from steps where job=?').get(a).n,0)
  }finally{q.close()}
 })
+test('Kolejka: ręka 3 kart zapisuje reduced, a wynik ma skróconą linię z oznaczeniem from',async()=>{
+ const path=file()
+ let q=new Queue(path)
+ try{
+   const id=q.add({title:'Ręka',ydk:readFileSync('toon.ydk','utf8'),kind:'scan',scope:'hand',hand:[34314989,8915275,14558127],threads:1,budget:2,deep:true})
+   await until(q,id,j=>j.state==='done')
+   const saved=JSON.parse(q.db.prepare('SELECT result FROM steps WHERE job=?').get(id).result)
+   assert.deepEqual(saved.reduced.opening,[34314989])
+   const {data}=q.result(id)
+   assert.deepEqual(data.lines.filter(l=>!l.from).map(l=>l.key),saved.lines.map(l=>l.key))
+   assert.deepEqual(data.lines.filter(l=>l.from).map(l=>[l.key,l.opening,l.from.opening]),[[saved.reduced.line.key,[34314989],saved.coverage.opening]])
+   q.close();q=new Queue(path)
+   assert.deepEqual(q.result(id).data,data)
+ }finally{q.close()}
+})
 test('Kolejka: zadanie „Przeszukaj otwarcia” z filtrem wymaganej karty zapisuje tylko pola z tą kartą',async()=>{
  const UTOPIA=84013237
  assert.equal(plan({...scan,target:UTOPIA}).target,UTOPIA)

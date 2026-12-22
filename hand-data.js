@@ -54,3 +54,61 @@ export function usesDraw(draws,board){
  for(const c of board.hand)if(counts.has(c))counts.set(c,counts.get(c)-1)
  return [...counts.values()].some(n=>n>0)
 }
+// Skrócona linia pary albo ręki 3+ kart (reduced {opening, line} z workera, hand-lines.js: handReduced) przy scalaniu wyników:
+// kolejka (desktop-plan.js: reopen) i analiza na stronie. Porządek linii jak w solverze: najpierw bez zużytego dobrania, potem
+// interakcje i wartość pola; rate(linia) → {interactions, value} (evaluate.js poza stroną). Najlepsza skrócona linia ręki, gdy
+// jest lepsza od najlepszej linii tej ręki albo ręka nie ma linii, trafia na początek jej linii z from: {opening: ręka źródła}.
+// Ręka spoza wyników (np. ręka 3+ kart z kolejki): linia dochodzi za liniami źródła. Linia źródła zostaje przy nim. Wejście
+// bez zmian; wynik nie zależy od kolejności wyników na wejściu (remis: mniejsza ręka źródła, potem klucz linii).
+export function mergeReduced(results,rate){
+ const hand=o=>o.slice().sort((a,b)=>a-b),key=o=>hand(o).join()
+ const at=new Map()
+ results.forEach((r,i)=>{
+   const o=r?.coverage?.opening
+   if(Array.isArray(o)&&!r.coverage.manual&&!at.has(key(o)))at.set(key(o),i)
+ })
+ const rated=new Map()
+ const score=l=>{
+   if(!rated.has(l)){
+     const s=Array.isArray(l?.frames)&&l.frames.length?rate(l):null
+     rated.set(l,s&&Number.isFinite(s.interactions)&&Number.isFinite(s.value)?{draw:usesDraw(l.draws,l.frames.at(-1)),interactions:s.interactions,value:s.value}:null)
+   }
+   return rated.get(l)
+ }
+ const order=(a,b)=>Number(a.draw)-Number(b.draw)||b.interactions-a.interactions||b.value-a.value
+ const ids=(a,b)=>{
+   for(let i=0;i<Math.max(a.length,b.length);i++)if((a[i]??-1)!==(b[i]??-1))return (a[i]??-1)-(b[i]??-1)
+   return 0
+ }
+ const best=new Map()
+ results.forEach((r,i)=>{
+   const red=r?.reduced,from=r?.coverage?.opening
+   if(!Array.isArray(from)||!Array.isArray(red?.opening)||!red.opening.length||red.opening.length>=from.length)return
+   const s=score(red.line)
+   if(!s)return
+   const c={line:red.line,from,source:i,s},k=key(red.opening),was=best.get(k)
+   if(!was||(order(s,was.s)||ids(hand(from),hand(was.from))||String(red.line.key).localeCompare(String(was.line.key)))<0)best.set(k,c)
+ })
+ const out=results.slice()
+ for(const k of [...best.keys()].sort()){
+   const c=best.get(k),moved={...c.line,from:{opening:c.from.slice()}},i=at.get(k)
+   if(i==null){
+     out[c.source]={...out[c.source],lines:[...(out[c.source].lines||[]),moved]}
+     continue
+   }
+   const lines=out[i].lines||[]
+   let top=null,known=true
+   for(const l of lines){
+     const s=score(l)
+     if(!s){known=false;break}
+     if(!top||order(s,top)<0)top=s
+   }
+   if(known&&(!top||order(c.s,top)<0))out[i]={...out[i],lines:[moved,...lines]}
+ }
+ return out
+}
+// Strona nie ma evaluate.js: oceny linii przysyła worker (pole rates wyniku: klucz linii → {interactions, value}).
+export function mergeReducedRates(results){
+ const rated=new Map(results.flatMap(r=>Object.entries(r?.rates||{})))
+ return mergeReduced(results,l=>rated.get(l.key))
+}

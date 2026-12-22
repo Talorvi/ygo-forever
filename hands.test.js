@@ -6,10 +6,11 @@ import {parse,openings} from './cards.js'
 import {discover,deepen} from './discovery.js'
 import {handSeeds,handReduced} from './hand-lines.js'
 import {analyze} from './opening-analysis.js'
-import {handOrder,handRest,handTriples,handGainText,isHandLine,usesDraw} from './hand-data.js'
-import {plan,unitGroups,tripleRanking} from './desktop-plan.js'
+import {handOrder,handRest,handTriples,handGainText,isHandLine,usesDraw,mergeReduced,mergeReducedRates} from './hand-data.js'
+import {plan,unitGroups,tripleRanking,reopen} from './desktop-plan.js'
+import {interactions} from './evaluate.js'
 import {selectLine} from './simulator.js'
-import {drawNote} from './line-facts.js'
+import {drawNote,fromNote} from './line-facts.js'
 
 const toonText=readFileSync('toon.ydk','utf8'),toon=parse(toonText)
 const big=(k,v)=>typeof v==='bigint'?'n'+v:v
@@ -234,4 +235,89 @@ test('Wynik pary i ręki 3+ kart w workerze: najlepsza linia z ręką skróconą
     const full=await call({type:'hand',hand:[81439173,72921536,45536531],budget:2,deep:true,library:[]})
     assert.ok(full.lines.length&&!('reduced' in full))
   }finally{globalThis.self.postMessage=before}
+})
+
+test('Scalanie wyników: skrócona linia pary albo ręki trafia do krótszej ręki (mergeReduced)',()=>{
+ const A=1,B=2,C=3,D=4,rates={}
+ const line=(key,opening,interactions,value,extra={})=>{rates[key]={interactions,value};return {key,opening,frames:[{hand:[]},{hand:[]}],tags:[],...extra}}
+ const rate=l=>rates[l.key]
+ const result=(opening,lines,reduced)=>({coverage:{opening,runs:1,issues:[]},lines,cards:{},...(reduced?{reduced}:{})})
+ const moved=(l,from)=>({...l,from:{opening:from}})
+ // Lepsza linia pary przechodzi na początek linii ręki 1-kartowej; linia pary zostaje przy parze, wejście bez zmian.
+ const solo=result([A],[line('1_0',[A],1,2),line('1_1',[A],0,1)])
+ const red=line('1-2_0~r',[A],2,3)
+ const pair=result([A,B],[line('1-2_0',[A,B],2,3.5)],{opening:[A],line:red})
+ const input=[solo,pair],copy=structuredClone(input)
+ const out=mergeReduced(input,rate)
+ assert.deepEqual(input,copy)
+ assert.deepEqual(out[0].lines,[moved(red,[A,B]),...solo.lines])
+ assert.equal(out[1],pair)
+ // Ręka bez linii: skrócona linia zostaje jej jedyną linią.
+ assert.deepEqual(mergeReduced([result([A],[]),pair],rate)[0].lines,[moved(red,[A,B])])
+ // Słabsza albo równa linia nie wypiera lepszej (remis: zostaje linia ręki).
+ for(const [n,v] of [[1,1.5],[0,9],[1,2]]){
+   const weak=line('1-2_0~r'+n+v,[A],n,v)
+   const same=mergeReduced([solo,result([A,B],pair.lines,{opening:[A],line:weak})],rate)
+   assert.equal(same[0],solo)
+ }
+ // Linia ze zużytym dobraniem nie wypiera linii bez niego, nawet z większą liczbą interakcji; odwrotnie wypiera.
+ const drawn=line('1-2_0~d',[A],5,9,{draws:[7]})
+ assert.equal(mergeReduced([solo,result([A,B],pair.lines,{opening:[A],line:drawn})],rate)[0],solo)
+ const greedy=result([A],[line('1_g',[A],5,9,{draws:[7]})])
+ assert.deepEqual(mergeReduced([greedy,pair],rate)[0].lines,[moved(red,[A,B]),...greedy.lines])
+ // Dobrana karta, która zostaje w ręce, nie jest zużyta.
+ const kept=line('1-2_0~k',[A],5,9,{draws:[7],frames:[{hand:[]},{hand:[7]}]})
+ assert.deepEqual(mergeReduced([solo,result([A,B],pair.lines,{opening:[A],line:kept})],rate)[0].lines[0],moved(kept,[A,B]))
+ // Kolejność wyników na wejściu nie ma znaczenia: najlepsza skrócona linia ręki, remis rozstrzyga mniejsza ręka źródła.
+ const tie=result([A,C],[line('1-3_0',[A,C],3,3)],{opening:[A],line:line('1-3_0~r',[A],3,3)})
+ const first=result([A,B],[line('1-2_1',[A,B],3,3)],{opening:[A],line:line('1-2_1~r',[A],3,3)})
+ const low=result([A,D],[line('1-4_0',[A,D],2,9)],{opening:[A],line:line('1-4_0~r',[A],2,9)})
+ const hand3=result([B,C,D],[line('2-3-4_h0',[B,C,D],4,4)],{opening:[B,C],line:line('2-3-4_h0~r',[B,C],4,4)})
+ const other=result([B,C,D,D],[line('2-3-4-4_h0',[B,C,D,D],4,5)],{opening:[C,B],line:line('2-3-4-4_h0~r',[C,B],4,5)})
+ const all=[solo,tie,first,low,hand3,other],shape=rs=>Object.fromEntries(rs.map(r=>[r.coverage.opening.join(),r.lines]))
+ const want=shape(mergeReduced(all,rate))
+ assert.deepEqual(want['1'],[moved(first.reduced.line,[A,B]),...solo.lines])
+ // Ręka spoza wyników (para z ręki 3+ kart): najlepsza skrócona linia dochodzi za liniami swojego źródła.
+ assert.deepEqual(want['2,3,4,4'],[...other.lines,moved(other.reduced.line,[B,C,D,D])])
+ assert.deepEqual(want['2,3,4'],hand3.lines)
+ for(const [x,y] of [[0,5],[1,4],[2,3],[0,2],[1,5]]){
+   const order=all.slice();[order[x],order[y]]=[order[y],order[x]]
+   assert.deepEqual(shape(mergeReduced(order,rate)),want)
+   assert.deepEqual(shape(mergeReduced(order.slice().reverse(),rate)),want)
+ }
+ // Bez oceny którejś linii ręki nic nie przechodzi; wynik bez reduced zostaje tym samym obiektem.
+ assert.equal(mergeReduced([solo,pair],l=>l.key==='1_1'?null:rate(l))[0],solo)
+ const plain=[solo,result([A,B],pair.lines)]
+ assert.deepEqual(mergeReduced(plain,rate),plain)
+ // Strona: oceny z pola rates wyników workera.
+ const rated=[{...solo,rates:{'1_0':rates['1_0'],'1_1':rates['1_1']}},{...pair,rates:{'1-2_0':rates['1-2_0'],'1-2_0~r':rates['1-2_0~r']}}]
+ assert.deepEqual(mergeReducedRates(rated)[0].lines,[moved(red,[A,B]),...solo.lines])
+ assert.equal(mergeReducedRates([solo,pair])[0],solo)
+ // Dopisek przy linii przeniesionej.
+ const names=ids=>ids.map(id=>({1:'Alfa',2:'Beta',3:'Gamma'}[id])).join(' + ')
+ assert.equal(fromNote(moved(red,[A,B]),names),'Znaleziona przy parze z Beta')
+ assert.equal(fromNote(moved(red,[A,B,C]),names),'Znaleziona przy ręce z Beta + Gamma')
+ assert.equal(fromNote(red,names),'')
+})
+
+test('Kolejka: reopen scala skróconą linię z zapisanych wyników (reduced po zapisie i odczycie)',()=>{
+ const ids=[...new Set(toon.main)],a=ids[0],b=ids[1]
+ const empty={monsters:[],spells:[],hand:[],grave:[],banished:[],facedown:[]}
+ const id=[...toon.extra,...toon.main].find(x=>interactions({...empty,monsters:[x]}).length)
+ assert.ok(id)
+ const strong={...empty,monsters:[id]},frames=end=>[{...empty,hand:[a]},end]
+ const line=(key,opening,end)=>({key,opening,frames:frames(end),picks:[],tags:[]})
+ const records=JSON.parse(JSON.stringify([
+   {coverage:{opening:[a],runs:1,issues:[],fields:[]},lines:[line(a+'_0',[a],empty)],cards:{}},
+   {coverage:{opening:[b],runs:1,issues:[],fields:[]},lines:[],cards:{}},
+   {coverage:{opening:[a,b],runs:1,issues:[]},lines:[line(a+'-'+b+'_0',[a,b],{...strong,hand:[b]})],cards:{},
+    reduced:{opening:[a],line:line(a+'-'+b+'_0~r',[a],strong)}}
+ ]))
+ const data=reopen('x',plan({title:'Próba',ydk:toonText,kind:'scan',scope:'all',threads:1,budget:2}),records)
+ assert.deepEqual(data.lines.map(l=>[l.key,l.from?.opening??null]),[[a+'-'+b+'_0~r',[a,b]],[a+'_0',null],[a+'-'+b+'_0',null]])
+ assert.equal(data.coverage.length,3)
+ assert.ok(!('from' in records[2].reduced.line))
+ // Zakres „pary”: solo to tylko punkt odniesienia, więc linia przeniesiona do solo nie trafia do wyniku.
+ const pairs=reopen('y',plan({title:'Próba',ydk:toonText,kind:'scan',scope:'pairs',threads:1,budget:2}),records)
+ assert.deepEqual(pairs.lines.map(l=>l.key),[a+'-'+b+'_0'])
 })

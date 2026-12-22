@@ -20,11 +20,12 @@ parentPort.on('message',async({idx,winner})=>{
    let result
    if(p.kind==='scan'&&p.hands){
      // Ręka 3–6 kart (zadanie „ręka” albo jedna z „najlepszych trójek”): linie biblioteki jako ziarna i punkt odniesienia.
-     const {coverage,lines,cards}=await call({type:'hand',hand:p.hands[idx],budget:p.budget,deep:p.deep,simulate:p.simulate,library:p.library})
-     result={coverage,lines,cards}
+     const {coverage,lines,cards,reduced}=await call({type:'hand',hand:p.hands[idx],budget:p.budget,deep:p.deep,simulate:p.simulate,library:p.library})
+     result={coverage,lines,cards,...(reduced?{reduced}:{})}
    }else if(p.kind==='scan'){
-     const {coverage,lines,cards}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,target:p.target||0,dual:p.dual,deep:p.deep,end:p.end===true,...(p.burn?{burn:true}:{}),...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{}),simulate:p.simulate})
-     result={coverage,lines,cards}
+     // reduced: najlepsza linia z ręką skróconą do użytych kart; scala ją reopen (desktop-plan.js).
+     const {coverage,lines,cards,reduced}=await call({type:'job',index:idx,budget:p.budget,scope:p.scope,target:p.target||0,dual:p.dual,deep:p.deep,end:p.end===true,...(p.burn?{burn:true}:{}),...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{}),simulate:p.simulate})
+     result={coverage,lines,cards,...(reduced?{reduced}:{})}
    }else if(p.kind==='insight'){
      const options={traps:p.traps,routes:p.routes,search:p.search,defense:p.defense}
      // Ostatnie jednostki zadania to linie ręczne dołączone do rankingu.

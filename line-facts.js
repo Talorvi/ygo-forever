@@ -1,5 +1,5 @@
 import {boardEffects,boardEffectsShown} from './board-effects.js'
-import {usesDraw} from './hand-data.js'
+import {usesDraw,handRest} from './hand-data.js'
 import {planPotential} from './plan-cards.js'
 import {fieldKeys} from './studio-analysis.js'
 import {isOwn,isEndLine,isWinLine,originShort} from './manual-data.js'
@@ -37,6 +37,12 @@ export function drawNote(line,names){
   else used.push(id)
  }
  return 'Zależna od dobrania: '+names(used)
+}
+// Linia przeniesiona przy scalaniu wyników z pary albo ręki 3+ kart (hand-data.js: mergeReduced): karty, bez których ją znaleziono.
+export function fromNote(line,names){
+ const from=line?.from?.opening,rest=Array.isArray(from)&&Array.isArray(line.opening)?handRest(from,line.opening):null
+ if(!rest?.length)return ''
+ return 'Znaleziona przy '+(from.length===2?'parze':'ręce')+' z '+names(rest)
 }
 // Klucz ręki: karty otwarcia rosnąco (ta sama ręka niezależnie od kolejności zapisu).
 export function lineHand(l){return l.opening.slice().sort((a,b)=>a-b).join('-')}

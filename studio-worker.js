@@ -27,6 +27,8 @@ import {analyze} from './opening-analysis.js'
 import {setRuleset,DUEL_FLAGS} from './engine.js'
 
 const send=message=>self.postMessage(message)
+// Oceny linii wyniku (jak handScore) dla scalania skróconych linii na stronie (hand-data.js: mergeReducedRates).
+const lineRates=(lines,reduced)=>Object.fromEntries([...lines,...(reduced?[reduced.line]:[])].map(l=>[l.key,handScore(l.frames.at(-1))]))
 // Wspólny komunikat postępu: {stage,done,total,early,detail}.
 const progress=m=>send({type:'progress',...m})
 let session,training=null,trainRuleset='tcg'
@@ -284,7 +286,7 @@ self.onmessage=async({data})=>{
     if(!opening)throw Error('Brak otwarcia')
     const found=analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true,data.end===true,data.burn===true,data.deep===true&&data.battle!=null?data.battle:null,data.deep===true&&data.rival!=null?data.rival:null)
     const reduced=opening.length===2?handReduced(deck,opening,found.lines):null
-    return send({type:'result',index:data.index,...found,...(reduced?{reduced}:{})})
+    return send({type:'result',index:data.index,...found,...(reduced?{reduced}:{}),rates:lineRates(found.lines,reduced)})
   }
   if(data.type!=='go')throw Error('Nieznane zadanie')
   const jobs=all.filter(h=>scope==='all'||scope==='solo'&&h.length===1||scope==='pairs'&&h.length===2)
@@ -292,7 +294,7 @@ self.onmessage=async({data})=>{
   let done=0
   for(const opening of jobs){
     const found=analyze(deck,opening,budget,target,false),reduced=opening.length===2?handReduced(deck,opening,found.lines):null
-    send({type:'result',done:++done,total:jobs.length,...found,...(reduced?{reduced}:{})})
+    send({type:'result',done:++done,total:jobs.length,...found,...(reduced?{reduced}:{}),rates:lineRates(found.lines,reduced)})
   }
   send({type:'complete'})
  }catch(e){send({type:'error',message:e.message})}
