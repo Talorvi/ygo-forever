@@ -1,4 +1,6 @@
-import {manualHand,manualSteps} from './manual.js'
+import {manualHand,manualSteps,trimHand} from './manual.js'
+import {lesson} from './studio-engine.js'
+import {score} from './discovery.js'
 import {run} from './engine.js'
 import {choices,equal} from './decisions.js'
 import {fieldValue,interactions} from './evaluate.js'
@@ -58,4 +60,24 @@ export function handSeeds(deck,hand,library,max=HAND_SEEDS){
 export function handGain(found,base){
  if(!base)return null
  return {interactions:found.interactions-base.interactions,value:Math.round((found.value-base.value)*100)/100}
+}
+// Najlepsza linia pary albo ręki (interakcje, potem wartość pola; remis: kolejność solvera) z ręką skróconą do użytych kart
+// (manual.js: trimHand). {opening, line} w formacie linii wyniku, gdy coś zdjęto, a ani ta linia, ani skrócona nie zużywa
+// dobranej karty; inaczej null. Scalanie wyników nie ma silnika, więc skrót liczy worker.
+export function handReduced(deck,opening,lines){
+ if(opening.length<2||!lines?.length)return null
+ let best=null,top=null
+ for(const l of lines){
+   const s=l.hand??handScore(l.frames.at(-1))
+   if(!top||s.interactions>top.interactions||s.interactions===top.interactions&&s.value>top.value){best=l;top=s}
+ }
+ // Linie OTK jako drugi i przez turę rywala: trimHand odtwarza tylko turę 1.
+ if(best.battle||best.rival||usesDraw(best.draws,best.frames.at(-1)))return null
+ try{
+   const t=trimHand(deck,opening,manualSteps(deck,opening,best.picks,best.end??null))
+   if(!t.cut.length)return null
+   const {draws,...line}=lesson(deck,t.opening,{...t.raw,score:score(t.raw.board)})
+   if(usesDraw(draws,line.frames.at(-1)))return null
+   return {opening:t.opening,line:{...line,...(draws.length?{draws}:{}),key:best.key+'~r',tags:[]}}
+ }catch{return null}
 }

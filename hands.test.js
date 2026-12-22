@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {parse,openings} from './cards.js'
 import {discover,deepen} from './discovery.js'
-import {handSeeds} from './hand-lines.js'
+import {handSeeds,handReduced} from './hand-lines.js'
+import {analyze} from './opening-analysis.js'
 import {handOrder,handRest,handTriples,handGainText,isHandLine,usesDraw} from './hand-data.js'
 import {plan,unitGroups,tripleRanking} from './desktop-plan.js'
 import {selectLine} from './simulator.js'
@@ -187,4 +188,50 @@ test('Opis zależności od dobrania uwzględnia kopie i brak danych',()=>{
  assert.equal(drawNote({frames:[{hand:[]}]},names),'')
  assert.equal(drawNote({draws:[1],frames:[{}]},names),'')
  assert.equal(drawNote({draws:[2],board:{hand:[]}},names),'Zależna od dobrania: Beta')
+})
+
+test('Wynik pary i ręki 3+ kart w workerze: najlepsza linia z ręką skróconą do użytych kart (reduced)',async()=>{
+  let out
+  globalThis.self??={}
+  const before=globalThis.self.postMessage
+  globalThis.self.postMessage=m=>{out=m}
+  try{
+    await import('./studio-worker.js')
+    const call=async data=>{out=null;await self.onmessage({data});if(out?.type==='error')throw Error(out.message);return out}
+    await call({type:'parse',ydk:toonText})
+    const all=openings(toon.main),index=o=>all.findIndex(x=>String(x)===String(o)),sorted=a=>a.slice().sort((x,y)=>x-y)
+    // Para, w której druga karta tylko leży w ręce: skrócona linia z ręką jednej karty i tym samym polem bez tej karty w ręce.
+    const pair=[34314989,8915275]
+    const r=await call({type:'job',index:index(pair),budget:2,scope:'all',target:0})
+    // Przebiegi, linie (z odciskami) i karty wyniku są te same co bez redukcji.
+    assert.deepEqual({coverage:r.coverage,lines:r.lines,cards:r.cards},analyze(toon,pair,2,0,false))
+    assert.deepEqual(r.reduced.opening,[34314989])
+    const line=r.reduced.line,best=r.lines.find(l=>l.key+'~r'===line.key)
+    assert.ok(best)
+    assert.deepEqual(line.opening,[34314989])
+    assert.deepEqual(line.tags,[])
+    assert.ok(line.picks.length&&line.frames.length>1&&Number.isFinite(line.score)&&!('draws' in line))
+    const a=best.frames.at(-1),b=line.frames.at(-1)
+    for(const k of ['monsters','spells','grave','banished','facedown'])assert.deepEqual(sorted(b[k]),sorted(a[k]))
+    assert.deepEqual(sorted(b.hand),sorted(handRest(a.hand,[8915275])))
+    assert.deepEqual(handReduced(toon,pair,[best]),r.reduced)
+    // Dobrana karta, która zostaje w ręce, nie przeszkadza; zużyta dobrana karta: bez reduced.
+    assert.deepEqual(handReduced(toon,pair,[{...best,draws:a.hand.slice(0,1)}]),r.reduced)
+    assert.equal(handReduced(toon,pair,[{...best,draws:[99999999]}]),null)
+    // Linia wymagająca obu kart (żadna nie zostaje w ręce) i otwarcie solo: bez reduced.
+    const both=await call({type:'job',index:index([45536531,72921536]),budget:2,scope:'all',target:0})
+    assert.ok(both.lines.length&&both.lines.every(l=>!l.frames.at(-1).hand.length))
+    assert.ok(!('reduced' in both))
+    assert.ok(!('reduced' in await call({type:'job',index:index([34314989]),budget:2,scope:'all',target:0})))
+    // Ręka 3 kart: najlepsza linia ręki (jak coverage.hand.best) skrócona do jednej karty.
+    const hand=[34314989,8915275,14558127]
+    const h=await call({type:'hand',hand,budget:2,deep:true,library:[]})
+    assert.deepEqual(h.reduced.opening,[34314989])
+    const top=h.lines.find(l=>l.key+'~r'===h.reduced.line.key)
+    assert.ok(top)
+    assert.deepEqual([top.hand.interactions,top.hand.value],[h.coverage.hand.best.interactions,h.coverage.hand.best.value])
+    assert.deepEqual(sorted(h.reduced.line.frames.at(-1).hand),sorted(handRest(top.frames.at(-1).hand,[8915275,14558127])))
+    const full=await call({type:'hand',hand:[81439173,72921536,45536531],budget:2,deep:true,library:[]})
+    assert.ok(full.lines.length&&!('reduced' in full))
+  }finally{globalThis.self.postMessage=before}
 })

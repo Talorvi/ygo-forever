@@ -22,7 +22,7 @@ import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
 import {boardEffects} from './board-effects.js'
 import {card} from './cards.js'
 import {declareNames} from './declare.js'
-import {handCards,handSeeds,handScore,handGain} from './hand-lines.js'
+import {handCards,handSeeds,handScore,handGain,handReduced} from './hand-lines.js'
 import {analyze} from './opening-analysis.js'
 import {setRuleset,DUEL_FLAGS} from './engine.js'
 
@@ -244,7 +244,9 @@ self.onmessage=async({data})=>{
     })
     const best=found.lines.map(l=>l.hand).sort((a,b)=>b.interactions-a.interactions||b.value-a.value)[0]??null
     found.coverage.hand={base:known.base,known:known.known,complete:known.complete,seeds:deep?known.seeds.length:0,budget:data.budget,method,best:best&&{value:best.value,interactions:best.interactions,gain:best.gain}}
-    return send({type:'handLines',...found})
+    // reduced: najlepsza linia ręki z ręką skróconą do użytych kart (hand-lines.js: handReduced).
+    const reduced=hand.length>=3?handReduced(deck,hand,found.lines):null
+    return send({type:'handLines',...found,...(reduced?{reduced}:{})})
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,full,progress)})
   if(data.type==='rank'){
@@ -280,13 +282,18 @@ self.onmessage=async({data})=>{
   if(data.type==='job'){
     const opening=all[data.index]
     if(!opening)throw Error('Brak otwarcia')
-    return send({type:'result',index:data.index,...analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true,data.end===true,data.burn===true,data.deep===true&&data.battle!=null?data.battle:null,data.deep===true&&data.rival!=null?data.rival:null)})
+    const found=analyze(deck,opening,budget,target,scope==='pairs'&&opening.length===1,data.dual,data.simulate,data.deep===true,data.end===true,data.burn===true,data.deep===true&&data.battle!=null?data.battle:null,data.deep===true&&data.rival!=null?data.rival:null)
+    const reduced=opening.length===2?handReduced(deck,opening,found.lines):null
+    return send({type:'result',index:data.index,...found,...(reduced?{reduced}:{})})
   }
   if(data.type!=='go')throw Error('Nieznane zadanie')
   const jobs=all.filter(h=>scope==='all'||scope==='solo'&&h.length===1||scope==='pairs'&&h.length===2)
   if(!jobs.length)throw Error('Brak otwarć')
   let done=0
-  for(const opening of jobs)send({type:'result',done:++done,total:jobs.length,...analyze(deck,opening,budget,target,false)})
+  for(const opening of jobs){
+    const found=analyze(deck,opening,budget,target,false),reduced=opening.length===2?handReduced(deck,opening,found.lines):null
+    send({type:'result',done:++done,total:jobs.length,...found,...(reduced?{reduced}:{})})
+  }
   send({type:'complete'})
  }catch(e){send({type:'error',message:e.message})}
 }

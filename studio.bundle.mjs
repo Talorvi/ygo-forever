@@ -11271,6 +11271,27 @@ function handGain(found, base) {
   if (!base) return null;
   return { interactions: found.interactions - base.interactions, value: Math.round((found.value - base.value) * 100) / 100 };
 }
+function handReduced(deck, opening, lines) {
+  if (opening.length < 2 || !lines?.length) return null;
+  let best = null, top = null;
+  for (const l3 of lines) {
+    const s = l3.hand ?? handScore(l3.frames.at(-1));
+    if (!top || s.interactions > top.interactions || s.interactions === top.interactions && s.value > top.value) {
+      best = l3;
+      top = s;
+    }
+  }
+  if (best.battle || best.rival || usesDraw(best.draws, best.frames.at(-1))) return null;
+  try {
+    const t = trimHand(deck, opening, manualSteps(deck, opening, best.picks, best.end ?? null));
+    if (!t.cut.length) return null;
+    const { draws, ...line } = lesson(deck, t.opening, { ...t.raw, score: score(t.raw.board) });
+    if (usesDraw(draws, line.frames.at(-1))) return null;
+    return { opening: t.opening, line: { ...line, ...draws.length ? { draws } : {}, key: best.key + "~r", tags: [] } };
+  } catch {
+    return null;
+  }
+}
 
 // opening-analysis.js
 function analyze(deck, opening, budget, target, reference, dual = false, simulate3 = false, deep = false, endTurn = false, burn = false, battle2 = null, rival = null, seeds = null) {
@@ -11551,7 +11572,8 @@ self.onmessage = async ({ data }) => {
       });
       const best = found.lines.map((l3) => l3.hand).sort((a, b2) => b2.interactions - a.interactions || b2.value - a.value)[0] ?? null;
       found.coverage.hand = { base: known.base, known: known.known, complete: known.complete, seeds: deep ? known.seeds.length : 0, budget: data.budget, method, best: best && { value: best.value, interactions: best.interactions, gain: best.gain } };
-      return send({ type: "handLines", ...found });
+      const reduced = hand.length >= 3 ? handReduced(deck, hand, found.lines) : null;
+      return send({ type: "handLines", ...found, ...reduced ? { reduced } : {} });
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, full, progress) });
     if (data.type === "rank") {
@@ -11588,13 +11610,18 @@ self.onmessage = async ({ data }) => {
     if (data.type === "job") {
       const opening = all2[data.index];
       if (!opening) throw Error("Brak otwarcia");
-      return send({ type: "result", index: data.index, ...analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate, data.deep === true, data.end === true, data.burn === true, data.deep === true && data.battle != null ? data.battle : null, data.deep === true && data.rival != null ? data.rival : null) });
+      const found = analyze(deck, opening, budget, target, scope === "pairs" && opening.length === 1, data.dual, data.simulate, data.deep === true, data.end === true, data.burn === true, data.deep === true && data.battle != null ? data.battle : null, data.deep === true && data.rival != null ? data.rival : null);
+      const reduced = opening.length === 2 ? handReduced(deck, opening, found.lines) : null;
+      return send({ type: "result", index: data.index, ...found, ...reduced ? { reduced } : {} });
     }
     if (data.type !== "go") throw Error("Nieznane zadanie");
     const jobs = all2.filter((h) => scope === "all" || scope === "solo" && h.length === 1 || scope === "pairs" && h.length === 2);
     if (!jobs.length) throw Error("Brak otwar\u0107");
     let done = 0;
-    for (const opening of jobs) send({ type: "result", done: ++done, total: jobs.length, ...analyze(deck, opening, budget, target, false) });
+    for (const opening of jobs) {
+      const found = analyze(deck, opening, budget, target, false), reduced = opening.length === 2 ? handReduced(deck, opening, found.lines) : null;
+      send({ type: "result", done: ++done, total: jobs.length, ...found, ...reduced ? { reduced } : {} });
+    }
     send({ type: "complete" });
   } catch (e2) {
     send({ type: "error", message: e2.message });
