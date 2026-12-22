@@ -96,7 +96,8 @@ export function plan(input){
      const kind=['manual','import'].includes(l.source?.kind)?l.source.kind:'manual'
      // end: linia do końca tury (indeks kroku przejścia do End Phase w picks).
      if(l.end!=null&&(!Number.isInteger(l.end)||l.end<0||l.end>=l.picks.length))throw Error('Nieprawidłowy krok End Phase linii ręcznej')
-     return {key:l.key,opening:l.opening,picks:l.picks,source:{kind},...(l.end!=null?{end:l.end}:{})}
+     if(l.draws!=null&&(!Array.isArray(l.draws)||l.draws.length>512||l.draws.some(x=>!Number.isSafeInteger(x)||x<=0)))throw Error('Nieprawidłowy zapis dobranych kart')
+     return {key:l.key,opening:l.opening,picks:l.picks,source:{kind},...(l.draws?.length?{draws:l.draws.slice()}:{}),...(l.end!=null?{end:l.end}:{})}
    })
    if(manual.length>12||new Set(manual.map(l=>l.key)).size!==manual.length)throw Error('Najwyżej 12 różnych linii ręcznych w jednym zadaniu')
    return {...p,scope,total:found+manual.length,traps,routes,search,defense:input.defense!==false,...(input.end?{end:true}:{}),...(manual.length?{manual}:{})}

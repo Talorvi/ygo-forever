@@ -8,7 +8,9 @@ import {tmpdir} from 'node:os'
 import {comboHash,comboDeckKey,comboDeckInfo,comboKeyOk,comboSourceOk,comboLineId,comboCheckLine,comboCheckFile,comboPlan,comboSyncable,comboTag,comboFile,COMBO_LIMITS,
  COMBO_TRIM,COMBO_STORE_VERSION,comboView,comboJobs,comboApply,comboStoreId,comboStoreIds,comboCardsKey} from './combo-store.js'
 import {ComboStore,threadCheck,COMBO_LOCK} from './desktop-combos.js'
-import {listFile,lineOrigin,originShort} from './manual-data.js'
+import {listFile,lineFile,manualBrief,lineOrigin,originShort} from './manual-data.js'
+import {discover,fingerprint} from './discovery.js'
+import {lesson} from './studio-engine.js'
 import {parse,card} from './cards.js'
 import {manualLine,manualImportList,manualCarry,manualSteps,manualHand,trimHand} from './manual.js'
 import {handMatches} from './line-facts.js'
@@ -547,4 +549,52 @@ test('Jeden zapis dla obu kluczy talii: talia z datą listy czyta linie MCP spod
  // Katalog z nagłówkiem innej talii niż jego klucz nie jest wariantem.
  writeSource(dir,'tcg-00000000000000ff','chatgpt',[mcpEntry(good)])
  assert.deepEqual(s.variants(key),[dated])
+})
+
+
+test('Eksport i magazyn zachowują niepuste draws bez zmiany odcisków i odczytują stare wpisy',async()=>{
+ const deck=parse(ydkOf(mDeck)),[imported]=manualImportList(deck,{...memento,lines:[good]}).results
+ assert.equal(imported.ok,true)
+ const base=imported.line, draws=[mDeck.main[0],mDeck.main[0]],withDraw={...base,draws}
+ const [exported]=listFile(mDeck,'Memento',[withDraw]).lines
+ assert.deepEqual(exported.draws,draws)
+ assert.deepEqual(lineFile(mDeck,withDraw).draws,draws)
+ assert.deepEqual(manualBrief([withDraw])[0].draws,draws)
+ const noDraw={...base};delete noDraw.draws
+ const [old]=listFile(mDeck,'Memento',[noDraw]).lines
+ assert.equal(Object.hasOwn(old,'draws'),false)
+ assert.equal(Object.hasOwn(comboCheckLine({...old,draws:[]}), 'draws'),false)
+ assert.throws(()=>comboCheckLine({...old,draws:['bad']}),/draws/)
+ assert.equal(comboLineId(exported),comboLineId(old))
+ const raw={steps:[{response:0}],board:{hand:[]}}
+ assert.equal(fingerprint(raw),fingerprint({...raw,draws}))
+ const dir=home(),s=store(dir),key=comboDeckKey(mDeck)
+ await s.save({deck:{deck:mDeck},line:exported})
+ assert.deepEqual(s.list(key).entries[0].line.draws,draws)
+ assert.deepEqual(JSON.parse(readFileSync(join(dir,'combos',key,'app.json'),'utf8')).entries[0].line.draws,draws)
+ await s.save({deck:{deck:mDeck},line:old})
+ assert.equal(Object.hasOwn(s.list(key).entries[0].line,'draws'),false)
+ const checked=manualImportList(deck,{...memento,lines:[exported]}).results[0]
+ assert.equal(checked.ok,true)
+ assert.ok(Array.isArray(checked.line.draws))
+})
+
+
+test('Solver → eksport → magazyn → replay i biblioteka zachowuje rzeczywiste dobrania',async()=>{
+ const deck=parse(readFileSync('demo.ydk','utf8')),pot=55144522
+ deck.main.push(pot)
+ const raw=discover(deck,[pot],{budget:1}).lines[0]
+ assert.ok(raw.draws.length)
+ const route=lesson(deck,[pot],raw)
+ assert.deepEqual(route.draws,raw.draws)
+ const exported=listFile(deck,'Demo',[route]).lines[0]
+ assert.deepEqual(exported.draws,raw.draws)
+ const dir=home(),s=store(dir),key=comboDeckKey(deck)
+ await s.save({deck:{deck},line:exported})
+ const listed=s.list(key),plan=comboPlan({lines:[],...listed})
+ const results=manualImportList(deck,{kind:'lines',version:2,deck,lines:comboJobs(plan).map(j=>j.entry.line)},{lenient:true}).results
+ assert.equal(results[0].ok,true)
+ const library=[]
+ assert.equal(comboApply(library,plan,results).added,1)
+ assert.deepEqual(library[0].draws,raw.draws)
 })

@@ -74,6 +74,10 @@ export function comboCheckLine(line){
  if(typeof line.key==='string')out.key=line.key.slice(0,120)
  if(typeof line.origin==='string')out.origin=line.origin.slice(0,40)
  out.opening=line.opening.slice();out.picks=line.picks.slice()
+ if(line.draws!=null){
+   if(!comboInts(line.draws)||line.draws.length>512||line.draws.some(x=>x<=0))throw Error('nieprawidłowe dobrane karty (draws)')
+   if(line.draws.length)out.draws=line.draws.slice()
+ }
  if(line.end!=null){
    if(!Number.isInteger(line.end)||line.end<0||line.end>=line.picks.length)throw Error('nieprawidłowy krok End Phase (end)')
    out.end=line.end

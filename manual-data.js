@@ -90,7 +90,7 @@ export function listFile(deck,title,lines){
  return {app:'TCG Explorer',kind:'lines',version:2,deck:{title:cleanText(title,120),main:deck.main,extra:deck.extra},
    lines:lines.filter(l=>l.picks).map(l=>{
      const end=l.frames.at(-1),name=cleanText(l.title,120)
-     return {key:l.key,...(name?{name}:{}),origin:l.source?.kind||'solver',opening:l.opening,picks:l.picks,
+     return {key:l.key,...(name?{name}:{}),origin:l.source?.kind||'solver',opening:l.opening,picks:l.picks,...(Array.isArray(l.draws)&&l.draws.length?{draws:l.draws.slice()}:{}),
        ...(isEndLine(l)?{end:l.end,endMove:l.frames.slice(0,-2).reduce((n,f)=>n+f.moves.length,0)}:{}),...burnFields(l),moves:l.frames.flatMap(f=>f.moves),
        cards:flat(l.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]).filter(Boolean)),
        field:{monsters:end.monsters.filter(Boolean).sort((a,b)=>a-b),spells:end.spells.filter(Boolean).sort((a,b)=>a-b)},
@@ -103,7 +103,7 @@ export function isManual(l){return !!l?.tags?.includes('manual')}
 // Plik linii do eksportu i importu: ręka, wybory i etykiety etapów do kontroli. Resztę odtwarza silnik.
 export function lineFile(deck,l){
  // Linia do końca tury zachowuje pole end; etapy z pliku obejmują wtedy etap End Phase i pole po niej.
- return {app:'TCG Explorer',kind:'line',version:1,key:l.key,origin:lineOrigin(l)||'znaleziona przez solver',opening:l.opening,picks:l.picks,
+ return {app:'TCG Explorer',kind:'line',version:1,key:l.key,origin:lineOrigin(l)||'znaleziona przez solver',opening:l.opening,picks:l.picks,...(Array.isArray(l.draws)&&l.draws.length?{draws:l.draws.slice()}:{}),
    ...(isEndLine(l)?{end:l.end}:{}),...burnFields(l),
    ...(l.title?{name:l.title}:{}),...(l.remarks?{remarks:cleanRemarks(l.remarks)}:{}),
    frames:l.frames.map(f=>({moves:f.moves})),deck:{main:deck.main,extra:deck.extra}}
@@ -111,7 +111,7 @@ export function lineFile(deck,l){
 // Własne combo talii (ręczne, import, warianty, drogi do celu) w zwartej postaci dla zadania „Ranking linii” w kolejce.
 export function manualBrief(lines,limit=12){
  // Linia do końca tury idzie w całości (z `end`): ranking ocenia pole po End Phase.
- return lines.filter(l=>isOwn(l)&&(isManual(l)||l.tags?.includes('variant'))).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:l.picks,source:l.source,...(isEndLine(l)?{end:l.end}:{})}))
+ return lines.filter(l=>isOwn(l)&&(isManual(l)||l.tags?.includes('variant'))).slice(0,limit).map(l=>({key:l.key,opening:l.opening,picks:l.picks,source:l.source,...(Array.isArray(l.draws)&&l.draws.length?{draws:l.draws.slice()}:{}),...(isEndLine(l)?{end:l.end}:{})}))
 }
 // Liczba kopii każdej karty Main Decku wolnych po odjęciu wybranej ręki.
 export function handLeft(main,hand){
