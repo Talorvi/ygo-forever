@@ -37,7 +37,7 @@ test('API combo: zapis, lista i oznaczenie usunięcia z tokenem; bez tokenu 403,
    const ok=async body=>{const r=await api(body,{headers:{'X-TCG':token}});assert.equal(r.status,200,r.text);return JSON.parse(r.text)}
    const key=comboDeckKey(mDeck),line=memento.lines[9],id=comboLineId(line)
    assert.ok(existsSync(join(home,'combos-inbox')))
-   assert.deepEqual(await ok({action:'combos-list',key}),{key,deck:null,entries:[],deleted:[],inbox:0})
+   assert.deepEqual(await ok({action:'combos-list',key}),{key,deck:null,entries:[],deleted:[],retired:[],variants:[],broken:[],inbox:0})
    // Bez tokenu: 403 jak reszta API; urządzenie z sieci bez sesji: 401.
    assert.equal((await api({action:'combos-list',key})).status,403)
    assert.equal((await api({action:'combos-save',deck:{deck:mDeck},line},{headers:{'X-TCG':'0'.repeat(32)}})).status,403)

@@ -139,6 +139,37 @@ function ownRemove(l){
  if(line===l)line=deck.lines[0]
  saveDeck(deck);draw()
 }
+// „Skróć rękę”: linia gracza z ręką bez kart, które leżą w niej do końca. Stary zapis znika z magazynu jak przy „Usuń”.
+function ownTrimmable(l){return !l.source.sync&&['manual','text','import'].includes(l.source.kind)&&l.opening.length>1&&!l.battle&&!l.rival&&!(l.source.trim>=COMBO_TRIM)}
+async function ownTrim(l){
+ if(ownBusy)return
+ const owner=deck
+ ownBusy=true;ownIssue='';ownImporting=false;ownPaint()
+ try{
+   const m=await ownCall({type:'manualTrim',line:{opening:l.opening,picks:l.picks,...(isEndLine(l)?{end:l.end}:{}),title:l.title,remarks:l.remarks,source:l.source}})
+   const at=owner.lines.indexOf(l)
+   if(deck!==owner||library.get(owner.id)!==owner||at<0)return
+   if(!m.cut){
+     l.source={...l.source,trim:COMBO_TRIM,...(m.stuck?{stuck:m.stuck}:{})}
+     toast(m.stuck?'Ręki nie da się skrócić: karty, które w niej zostają, są potrzebne, żeby linia się odtworzyła.':'Wszystkie karty tej ręki są używane w linii.')
+   }else if(owner.lines.some(x=>x!==l&&x.picks&&x.opening.join()===m.line.opening.join()&&x.picks.join()===m.line.picks.join())){
+     toast('Linia z krótszą ręką już jest w bibliotece talii.')
+     return
+   }else{
+     comboForget(owner,l)
+     for(const [id,c] of Object.entries(m.cards||{}))owner.cards[id]??=c
+     owner.lines[at]=m.line;comboStar(owner,l,m.line)
+     if(line===l)line=m.line
+     ownFresh=m.line.key
+     toast('Ręka skrócona z '+l.opening.length+' do '+m.line.opening.length+' • '+names(m.line.opening))
+   }
+   saveDeck(owner);comboSync(owner)
+ }catch(e){if(deck===owner)ownIssue=e.message}
+ finally{
+   ownBusy=false
+   if(tab===OWN_TAB)draw()
+ }
+}
 function ownOpen(l,mode){tab=mode;openLine(l)}
 function ownView(){
  if(typeof Worker!=='function'){
@@ -190,6 +221,8 @@ function ownSaved(){
  const box=el(v,'section',null,'box inspect ownlock')
  el(box,'span','BIBLIOTEKA TALII','tag')
  el(box,'h2','Linie ręczne i ich warianty · '+mine.length)
+ const synced=comboState.changes.get(deck.id)
+ if(synced)el(box,'p','Synchronizacja combo • '+comboChanged(synced)+'.','muted').setAttribute('role','status')
  if(!mine.length){el(box,'p','Jeszcze nic tu nie ma. Zakończona linia pojawi się tutaj, na liście linii po lewej (filtr „Własne”) i we wszystkich widokach talii.');return}
  button(box,'Eksport listy JSON',()=>download('wlasne-combo.json',JSON.stringify(listFile(deck.deck,deck.title,mine))))
  for(const l of mine){
@@ -199,6 +232,8 @@ function ownSaved(){
    if(l.title)el(card,'p',names(l.opening))
    if(l.source.note)el(card,'p','Opis • '+l.source.note,'muted')
    if(l.source.lax)el(card,'p',l.source.lax+' · linia z magazynu combo dla talii oznaczonej jako nielegalna','err')
+   if(l.source.hand)el(card,'p','Ręka skrócona do użytych kart · w zapisie źródłowym: '+names(l.source.hand),'muted')
+   if(l.source.stuck)el(card,'p','Pełna ręka • nie udało się skrócić: '+l.source.stuck+' z kart, które zostają w ręce do końca, są potrzebne, żeby linia się odtworzyła.','muted')
    if(l.remarks?.length){
      const notes=el(card,'details')
      el(notes,'summary','Notatki · '+l.remarks.length)
@@ -213,6 +248,7 @@ function ownSaved(){
    button(bar,'Trening',()=>ownOpen(l,'Trening'))
    button(bar,'Szukaj wariantów',()=>runVariants(l))
    if(isManual(l))button(bar,'Prowadź dalej',()=>ownStep(l.picks,l.opening,null,isEndLine(l)?l.end:null)).title='Wczytaj tę linię do edycji: cofnij decyzje albo dograj kolejne'
+   if(ownTrimmable(l))button(bar,'Skróć rękę',()=>ownTrim(l)).title='Skróć rękę do użytych kart: zdejmij karty, które leżą w ręce do końca linii'
    button(bar,'Eksport JSON',()=>ownExport(l))
    button(bar,'Usuń',()=>ownRemove(l),'plain')
  }
@@ -253,7 +289,8 @@ async function ownImport(text){
  const owner=deck
  ownBusy=true;ownIssue='';ownImporting=true;ownReport=null;ownPaint()
  try{
-   const {results}=await ownCall({type:'manualList',text})
+   // Ręka linii z pliku jest skracana do użytych kart; linie, które gracz prowadził sam, i linie solvera zostają bez zmian.
+   const {results}=await ownCall({type:'manualList',text,trim:'file'})
    if(deck!==owner)return
    const {d,added,skipped,kinds}=await ownAppend(owner,results)
    if(added)library.set(d.id,d)

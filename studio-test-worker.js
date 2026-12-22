@@ -105,6 +105,15 @@ await send({type:'manualSave',text:JSON.stringify({opening:kept.line.opening,pic
 assert.equal(results.at(-1).line.source.kind,'import')
 await send({type:'manualList',text:JSON.stringify({kind:'lines',version:2,lines:[kept.line,null]})})
 assert.deepEqual(results.at(-1).results.map(x=>x.ok),[true,false])
+assert.equal(results.at(-1).results[0].line.source.trim,undefined)
+// Skracanie ręki w pakiecie strony: import z trim (każda linia, plik gracza, linia po linii) i „Skróć rękę” (manualTrim).
+// Ręka z jednej karty nie ma czego zdejmować: zostaje sama próba w pochodzeniu linii, zapis decyzji bez zmian.
+for(const [trim,mark] of [[true,[1,1]],['file',[1,undefined]],[[false,true],[undefined,1]]]){
+ await send({type:'manualList',text:JSON.stringify({kind:'lines',version:2,lines:[{opening:kept.line.opening,picks:kept.line.picks},{opening:kept.line.opening,picks:kept.line.picks,origin:'manual'}]}),trim})
+ assert.deepEqual(results.at(-1).results.map(x=>[x.ok,x.line.opening,x.line.picks,x.line.source.trim,x.line.source.hand]),mark.map(m=>[true,kept.line.opening,kept.line.picks,m,undefined]),String(trim))
+}
+await send({type:'manualTrim',line:{opening:kept.line.opening,picks:kept.line.picks,title:'Królik',source:kept.line.source}})
+assert.deepEqual([results.at(-1).type,results.at(-1).cut,results.at(-1).stuck,results.at(-1).line.source,results.at(-1).line.title,results.at(-1).line.picks],['manualTrim',0,0,{kind:'manual',trim:1},'Królik',kept.line.picks])
 const assisted={type:'manualText',hand:[45536531,45536531],text:`Królik
 1. Funny Dark Rabbit`}
 await send(assisted)

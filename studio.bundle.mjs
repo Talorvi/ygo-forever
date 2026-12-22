@@ -2694,12 +2694,12 @@ function parsePsct(text, type = 0) {
       push(-1, [{ text: line, part: null, cats: [], kind: "break" }]);
       continue;
     }
-    const trimmed = line.trim();
-    if (!trimmed) {
+    const trimmed2 = line.trim();
+    if (!trimmed2) {
       push(-1, [{ text: line, part: null, cats: [] }]);
       continue;
     }
-    const head = trimmed.match(/^\[\s*(Pendulum Effect|Monster Effect|Flavor Text)\s*\]$/i);
+    const head = trimmed2.match(/^\[\s*(Pendulum Effect|Monster Effect|Flavor Text)\s*\]$/i);
     if (head) {
       section = /pendulum/i.test(head[1]) ? "pendulum" : /flavor/i.test(head[1]) ? "flavor" : type & T2.NORMAL ? "flavor" : "main";
       first = true;
@@ -2707,12 +2707,12 @@ function parsePsct(text, type = 0) {
       plain("header", line);
       continue;
     }
-    if (/^-{5,}$/.test(trimmed)) {
+    if (/^-{5,}$/.test(trimmed2)) {
       plain("header", line);
       open = null;
       continue;
     }
-    if (/^\*/.test(trimmed)) {
+    if (/^\*/.test(trimmed2)) {
       plain("note", line);
       continue;
     }
@@ -2721,7 +2721,7 @@ function parsePsct(text, type = 0) {
       continue;
     }
     const { q: q2, p: p2 } = scan(line);
-    const dot = trimmed.match(/^(?:●|•|[①-⑳])\s*/);
+    const dot = trimmed2.match(/^(?:●|•|[①-⑳])\s*/);
     if (dot) {
       const at3 = line.indexOf(dot[0]) + dot[0].length, body = line.slice(at3);
       const id2 = block("bullet", open?.id);
@@ -2747,12 +2747,12 @@ function parsePsct(text, type = 0) {
       }
       continue;
     }
-    if (extra && first && section === "main" && !/[:;]/.test(p2) && !/\.\s/.test(p2.trim()) && !/^\(/.test(trimmed)) {
+    if (extra && first && section === "main" && !/[:;]/.test(p2) && !/\.\s/.test(p2.trim()) && !/^\(/.test(trimmed2)) {
       first = false;
       push(block("materials"), pieces(line, [], [[line.length - line.trimStart().length, line.trimEnd().length, "summon"]]));
       continue;
     }
-    if (!/^\(/.test(trimmed)) first = false;
+    if (!/^\(/.test(trimmed2)) first = false;
     let at2 = 0, id = null, lineStart = true;
     for (const [a, b2] of sentences(q2, p2)) {
       if (a > at2) push(id ?? -1, [{ text: line.slice(at2, a), part: null, cats: [] }]);
@@ -3927,16 +3927,16 @@ function replyFits(profile, on2) {
 var looseKey = (id) => String(id).replace(/(\d+)\/([01])\/\d+\//g, "$1/$2/");
 function matchPlan(plan, offset, keys, { idle: idle2 = false, idleType = "", window: window2 = 6 } = {}) {
   const isIdle = (g) => !g.pass && String(g.id).startsWith(idleType + ":");
-  const find = (id, loose) => loose ? keys.findIndex((k) => looseKey(k) === looseKey(id)) : keys.indexOf(id);
+  const find = (id, loose2) => loose2 ? keys.findIndex((k) => looseKey(k) === looseKey(id)) : keys.indexOf(id);
   const end = idle2 ? plan.length : Math.min(plan.length, offset + window2);
-  for (const loose of [false, true]) {
+  for (const loose2 of [false, true]) {
     for (let at2 = offset; at2 < end; at2++) {
       const g = plan[at2];
       if (g.pass) continue;
       if (idle2 && !isIdle(g)) continue;
       if (!idle2 && idleType && isIdle(g) && at2 > offset) break;
-      const index2 = find(g.id, loose);
-      if (index2 >= 0) return { index: index2, at: at2, skipped: at2 - offset, loose };
+      const index2 = find(g.id, loose2);
+      if (index2 >= 0) return { index: index2, at: at2, skipped: at2 - offset, loose: loose2 };
     }
   }
   return null;
@@ -7169,6 +7169,9 @@ function parseComboText(text) {
   });
 }
 
+// combo-store.js
+var COMBO_TRIM = 1;
+
 // manual.js
 var MANUAL_HAND = 5;
 var MANUAL_STEPS = 512;
@@ -7408,6 +7411,146 @@ function record(deck, opening, raw, tag, source, extra) {
     cards: lookup([...ids2].filter((id) => !known.has(id)))
   };
 }
+var loose = (label2) => {
+  const x2 = /^(.*? · )(.+)$/.exec(label2 || "");
+  return x2 ? x2[1] + x2[2].split(" + ").sort().join(" + ") : label2;
+};
+function namedSet(m2, label2) {
+  if (m2.type !== z.SELECT_CARD || m2.player || !/^Wybierz · /.test(label2 || "")) return null;
+  const taken = /* @__PURE__ */ new Set();
+  for (const n2 of label2.slice(10).split(" + ")) {
+    const i = m2.selects.findIndex((c, i2) => i2 < CARD_SET_MAX && !taken.has(i2) && name(c.code) === n2);
+    if (i < 0) return null;
+    taken.add(i);
+  }
+  return cardSetStep(m2, [...taken]);
+}
+function retrace(deck, opening, raw, first = false) {
+  const want = raw.steps, steps = [], nth = [], burn = burnTracker();
+  let board, j2 = 0, end = null, won = false;
+  run(deck, opening, (m2, snapshot) => {
+    if (burn.won) {
+      if (j2 === want.length) {
+        board = burn.won;
+        won = true;
+      }
+      return;
+    }
+    if (!m2) {
+      if (raw.end != null && j2 === want.length) board = snapshot();
+      return;
+    }
+    if (steps.length >= MANUAL_STEPS) return;
+    const options = choices(m2, deck);
+    for (; ; ) {
+      if (j2 === want.length) {
+        if (raw.end == null && m2.type === z.SELECT_IDLECMD) board = snapshot();
+        return;
+      }
+      const w2 = want[j2];
+      let step = null, k = 0;
+      if (raw.end === j2) {
+        if (canEnd(m2)) {
+          step = END_STEP;
+          end = steps.length;
+        }
+      } else {
+        let same2 = options.filter((c) => c.label === w2.label);
+        if (!same2.length) same2 = options.filter((c) => loose(c.label) === loose(w2.label));
+        k = first ? 0 : Math.min(raw.nth?.[j2] ?? 0, same2.length - 1);
+        step = same2[k] ?? namedSet(m2, w2.label) ?? (m2.type === z.ANNOUNCE_CARD && !m2.player && /^Zadeklaruj · /.test(w2.label ?? "") ? declareNamed(m2, w2.label.slice(13)) : null);
+        if (!same2.length) k = 0;
+      }
+      if (step) j2++;
+      else if (raw.end !== j2 && !shown3(w2)) {
+        j2++;
+        continue;
+      } else {
+        step = options.find((c) => !shown3(c));
+        k = 0;
+      }
+      if (!step) return;
+      steps.push(step);
+      nth.push(k);
+      return step.response;
+    }
+  }, { ...raw.end != null ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => burn.feed(ms, snapshot) });
+  if (!board && burn.won && j2 === want.length) {
+    board = burn.won;
+    won = true;
+  }
+  if (!board || j2 !== want.length || won !== !!raw.win || (burn.dealt || 0) !== (raw.damage || 0)) return null;
+  return { steps, nth, board, ...end != null ? { end } : {}, ...burn.dealt ? { damage: burn.dealt } : {}, ...won ? { win: true } : {} };
+}
+function sameLabelOrder(deck, opening, raw) {
+  const nth = [];
+  run(deck, opening, (m2) => {
+    const step = raw.steps[nth.length];
+    if (!m2 || !step) return;
+    nth.push(raw.end === nth.length ? 0 : Math.max(0, choices(m2, deck, step).filter((c) => c.label === step.label).findIndex((c) => equal(c, step))));
+    return step.response;
+  }, raw.end != null ? { stopOnTurn: 1 } : void 0);
+  return nth;
+}
+var sortedIds = (ids2) => ids2.slice().sort((a, b2) => a - b2);
+function trimHand(deck, opening, raw) {
+  const left = raw.board.hand.slice(), same2 = (a, b2) => equal(sortedIds(a), sortedIds(b2));
+  let pending = opening.filter((id) => {
+    const i = left.indexOf(id);
+    if (i < 0) return false;
+    left.splice(i, 1);
+    return true;
+  });
+  let cur = { opening, raw: pending.length && opening.length > 1 ? { ...raw, nth: sameLabelOrder(deck, opening, raw) } : raw };
+  const cut = [], fits3 = (n2, b2, hand) => !!n2 && ["monsters", "spells", "grave", "banished", "facedown"].every((k) => same2(n2[k], b2[k])) && (same2(n2.hand, hand) || same2(n2.hand, b2.hand)) && equal(n2.zones ?? null, b2.zones ?? null);
+  for (let progress2 = true; progress2 && pending.length && cur.opening.length > 1; ) {
+    progress2 = false;
+    const failed = [];
+    for (const id of pending) {
+      if (cur.opening.length < 2) {
+        failed.push(id);
+        continue;
+      }
+      const at2 = cur.opening.indexOf(id), rest = cur.opening.slice(0, at2).concat(cur.opening.slice(at2 + 1));
+      const b2 = cur.raw.board, hand = b2.hand.slice();
+      hand.splice(hand.indexOf(id), 1);
+      let next = null;
+      for (const first of [false, true]) {
+        try {
+          next = retrace(deck, rest, cur.raw, first);
+        } catch {
+          next = null;
+        }
+        if (fits3(next?.board, b2, hand)) break;
+        next = null;
+      }
+      if (next) {
+        cur = { opening: rest, raw: next };
+        cut.push(id);
+        progress2 = true;
+      } else failed.push(id);
+    }
+    pending = failed;
+  }
+  const { nth, ...out } = cur.raw;
+  return { opening: cur.opening, raw: out, cut, stuck: cur.opening.length > 1 ? pending : [] };
+}
+function trimmed(deck, opening, raw) {
+  let t;
+  try {
+    t = trimHand(deck, opening, raw);
+  } catch {
+    t = { opening, raw, cut: [], stuck: opening.filter((id) => raw.board.hand.includes(id)) };
+  }
+  return { opening: t.opening, raw: t.raw, meta: { trim: COMBO_TRIM, ...t.cut.length ? { hand: opening.slice() } : {}, ...t.stuck.length ? { stuck: t.stuck.length } : {} } };
+}
+function manualTrim(deck, line, mode) {
+  ownDeck(deck, mode);
+  const opening = manualHand(deck, line.opening), end = Number.isInteger(line.end) ? line.end : null;
+  const t = trimmed(deck, opening, manualSteps(deck, opening, line.picks, end));
+  const { hand, stuck, trim, ...source } = line.source || { kind: "manual" };
+  return { ...record(deck, t.opening, t.raw, "m", { ...source, ...t.meta }, { title: line.title, remarks: line.remarks }), cut: opening.length - t.opening.length, stuck: t.meta.stuck || 0 };
+}
 function tcgDeck(deck) {
   const problems = tcgProblems(deck);
   if (problems.length) throw Object.assign(Error("Talia nie przechodzi kontroli TCG (lista " + format + "), wi\u0119c w\u0142asnego combo nie mo\u017Cna zapisa\u0107 ani zaimportowa\u0107: " + problems.slice(0, 3).join("; ") + (problems.length > 3 ? " i " + (problems.length - 3) + " innych" : "") + "."), { code: "tcg" });
@@ -7419,7 +7562,24 @@ function manualLine(deck, hand, picks, source = { kind: "manual" }, extra, end =
   ownDeck(deck, mode);
   const opening = manualHand(deck, hand);
   if (!picks.length) throw Error("Linia nie ma \u017Cadnej decyzji.");
-  return record(deck, opening, manualSteps(deck, opening, picks, end, true), "m", source, extra);
+  const raw = manualSteps(deck, opening, picks, end, true);
+  if (!mode?.trim) return record(deck, opening, raw, "m", source, extra);
+  const t = trimmed(deck, opening, raw);
+  return record(deck, t.opening, t.raw, "m", { ...source, ...t.meta }, t.meta.hand && extra?.marks ? { ...extra, marks: remark(raw, t.raw, extra.marks) } : extra);
+}
+function remark(from, to, marks) {
+  const index2 = (raw) => {
+    const at2 = [];
+    raw.steps.forEach((s, i) => {
+      if (shown3(s) && i !== raw.end) at2.push(i);
+    });
+    return at2;
+  };
+  const a = index2(from), b2 = index2(to);
+  return cleanRemarks(marks, from.steps.length).map(([i, t]) => {
+    const k = a.findIndex((x2) => x2 >= i);
+    return [b2[k < 0 ? b2.length - 1 : k] ?? 0, t];
+  });
 }
 function manualImport(deck, text, mode) {
   ownDeck(deck, mode);
@@ -7679,7 +7839,8 @@ function importEntry(deck, e2, fileDeck, mode) {
   const f = e2.field;
   if (f && !(equal(sorted(raw.board.monsters), sorted(f.monsters || [])) && equal(sorted(raw.board.spells), sorted(f.spells || [])))) throw refuse("illegal", "po odtworzeniu w tej talii powstaje inne pole ko\u0144cowe ni\u017C w pliku");
   const was = ["manual", "import", "text", "variant"].includes(e2.origin) ? e2.origin : void 0;
-  return { ...record(deck, opening, raw, "m", { kind: "import", ...typeof e2.key === "string" ? { from: e2.key.slice(0, 120) } : {}, ...was ? { was } : {} }, { title: e2.name ?? e2.title, remarks: e2.remarks }), how };
+  const cut = mode?.trim === true || mode?.trim === "file" && !["manual", "solver", "variant", "goal"].includes(e2.origin) ? trimmed(deck, opening, raw) : null;
+  return { ...record(deck, cut?.opening ?? opening, cut?.raw ?? raw, "m", { kind: "import", ...typeof e2.key === "string" ? { from: e2.key.slice(0, 120) } : {}, ...was ? { was } : {}, ...cut?.meta }, { title: e2.name ?? e2.title, remarks: e2.remarks }), how };
 }
 function manualImportList(deck, text, mode) {
   ownDeck(deck, mode);
@@ -7698,8 +7859,9 @@ function manualImportList(deck, text, mode) {
   const results = entries.map((e2, i) => {
     const name2 = typeof (e2?.name ?? e2?.title) === "string" ? String(e2.name ?? e2.title).slice(0, 120) : "";
     const label2 = name2 || (Array.isArray(e2?.opening) && e2.opening.length <= 5 && e2.opening.every(Number.isInteger) ? e2.opening.map((id) => card(id)?.name ?? "#" + id).join(" + ") : "linia " + (i + 1));
+    const one2 = Array.isArray(mode?.trim) ? { ...mode, trim: mode.trim[i] === true } : mode;
     try {
-      return { ok: true, label: label2, ...importEntry(deck, e2, data.deck ?? e2?.deck, mode) };
+      return { ok: true, label: label2, ...importEntry(deck, e2, data.deck ?? e2?.deck, one2) };
     } catch (err) {
       return { ok: false, label: label2, code: err.code || "illegal", reason: err.message };
     }
@@ -11092,9 +11254,11 @@ self.onmessage = async ({ data }) => {
     }
     if (data.type === "manual") return send({ type: "manual", state: manualState(deck, data.hand, data.picks, data.end ?? null) });
     const mode = { lenient: session.lenient };
-    if (data.type === "manualList") return send({ type: "manualList", ...manualImportList(deck, data.text, mode) });
+    const trim = data.trim === true || data.trim === "file" || Array.isArray(data.trim) && data.trim.length <= 500 ? data.trim : null;
+    if (data.type === "manualList") return send({ type: "manualList", ...manualImportList(deck, data.text, trim ? { ...mode, trim } : mode) });
+    if (data.type === "manualTrim") return send({ type: "manualTrim", ...manualTrim(deck, data.line, mode) });
     if (data.type === "manualText") return send({ type: "manualText", ...assistedCombo(deck, data.hand, data.text, data.progress) });
-    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text, mode) : manualLine(deck, data.hand, data.picks, data.extra ? { kind: "text" } : void 0, data.extra, data.end ?? null, mode) });
+    if (data.type === "manualSave") return send({ type: "manualSaved", ...data.text != null ? manualImport(deck, data.text, mode) : manualLine(deck, data.hand, data.picks, data.extra ? { kind: "text" } : void 0, data.extra, data.end ?? null, data.extra ? { ...mode, trim: true } : mode) });
     if (data.type === "names") {
       if (!Array.isArray(data.opcodes) || data.opcodes.length > 400 || !data.opcodes.every((x2) => /^\d{1,20}$/.test(x2))) throw Error("Nieprawid\u0142owy filtr deklaracji.");
       const list2 = declareNames(data.opcodes.map(BigInt), String(data.query ?? "").slice(0, 80), 20);

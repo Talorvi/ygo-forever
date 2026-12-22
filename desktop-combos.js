@@ -7,17 +7,18 @@ import {readFileSync,writeFileSync,renameSync,mkdirSync,readdirSync,statSync,rmS
 import {randomBytes} from 'node:crypto'
 import {join} from 'node:path'
 import {Worker} from 'node:worker_threads'
-import {COMBO_LIMITS,comboDeckInfo,comboDeckKey,comboKeyOk,comboSourceOk,comboIdOk,comboLineId,comboCheckLine,comboCheckFile,comboFile,comboSource,comboDescription} from './combo-store.js'
+import {COMBO_LIMITS,comboDeckInfo,comboDeckKey,comboCardsKey,comboKeyOk,comboSourceOk,comboIdOk,comboLineId,comboCheckLine,comboCheckFile,comboFile,comboSource,comboDescription,comboView,comboReplaces} from './combo-store.js'
 
 const INBOX_NAME=/^[\w.-]{1,120}\.json$/
 // Blokada zapisu jak w MCP z ygo-ai (mcp/tcg-combo-store.mjs): <źródło>.json.lock obok pliku źródła, open(…,'wx') z pid procesu,
 // czekanie najwyżej waitMs co pollMs; blokada starsza (mtime) niż staleMs zostaje po awarii procesu i jest przejmowana.
 export const COMBO_LOCK={waitMs:5000,staleMs:30000,pollMs:50}
 const iso=ms=>new Date(ms).toISOString()
-// Walidacja w wątku z tym samym pakietem silnika co strona: {ydk, lenient, ruleset, text} → wynik manualList.
-export function threadCheck({ydk,lenient,ruleset,text},timeout=300000){
+// Walidacja w wątku z tym samym pakietem silnika co strona: {ydk, lenient, ruleset, text, trim} → wynik manualList.
+// trim: ręka linii skracana do użytych kart (manual.js: trimHand): true = każdej, tablica = linia po linii.
+export function threadCheck({ydk,lenient,ruleset,text,trim},timeout=300000){
  return new Promise((resolve,reject)=>{
-   const w=new Worker(new URL('./desktop-combo-check.js',import.meta.url),{workerData:{ydk,lenient,ruleset,text}})
+   const w=new Worker(new URL('./desktop-combo-check.js',import.meta.url),{workerData:{ydk,lenient,ruleset,text,trim:trim===true||Array.isArray(trim)?trim:false}})
    const timer=setTimeout(()=>{w.terminate();reject(Error('Przekroczony czas sprawdzania linii'))},timeout)
    w.once('message',m=>{clearTimeout(timer);w.terminate();m?.type==='error'?reject(Error(m.message)):resolve(m)})
    w.once('error',e=>{clearTimeout(timer);reject(e)})
@@ -39,7 +40,7 @@ export class ComboStore{
  constructor({dir,clock={now:()=>Date.now()},check=threadCheck,engine=()=>({}),toLine,log=()=>{},sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
    Object.assign(this,{clock,check,engine,toLine,log,sleep})
    this.root=join(dir,'combos');this.inboxDir=join(dir,'combos-inbox')
-   this.running=null
+   this.running=null;this.known=new Map()
  }
  path(key,source){
    if(!comboKeyOk(key))throw Error('Nieprawidłowy klucz talii')
@@ -101,21 +102,53 @@ export class ComboStore{
  sources(key){
    try{return readdirSync(this.path(key)).filter(f=>f.endsWith('.json')).map(f=>f.slice(0,-5)).filter(comboSourceOk).sort()}catch{return []}
  }
- // Wszystkie wpisy talii ze wszystkich źródeł ({...wpis, file}) i id usunięte w aplikacji (deleted w app.json).
- list(key){
-   if(!comboKeyOk(key))throw Error('Nieprawidłowy klucz talii')
-   const entries=[],deleted=[]
-   let deck=null
-   for(const source of this.sources(key)){
-     const f=this.read(key,source)
-     if(!f)continue
-     deck??=f.deck
-     for(const e of f.entries){
-       if(e.deleted){if(source==='app')deleted.push(e.id);continue}
-       entries.push({...e,file:source})
-     }
+ // Odcisk listy kart katalogu talii z nagłówka pliku źródła (nagłówek musi dawać klucz katalogu); pamiętany do zmiany plików.
+ cards(key){
+   const names=this.sources(key)
+   const stamp=names.map(s=>{try{const st=statSync(this.path(key,s));return s+':'+st.mtimeMs+':'+st.size}catch{return s}}).join('|')
+   const hit=this.known.get(key)
+   if(hit?.stamp===stamp)return hit.cards
+   let cards=null
+   for(const source of names){
+     const d=this.read(key,source)?.deck
+     if(!d||!Array.isArray(d.main)||!Array.isArray(d.extra))continue
+     const rules={format:d.format,date:d.date??undefined,cap:d.cap}
+     if(comboDeckKey({main:d.main,extra:d.extra,rules})===key){cards=comboCardsKey({main:d.main,extra:d.extra,rules});break}
    }
-   return {key,deck,entries,deleted}
+   this.known.set(key,{stamp,cards})
+   return cards
+ }
+ // Klucze wariantów talii: ta sama lista kart i format, inna data listy (albo limit punktów). Talia z pliku YDK i ta sama
+ // lista zapisana w edytorze z datą czytają dzięki temu te same linie źródeł innych niż app; zapis idzie pod jeden klucz.
+ // deck: lista kart od strony (gdy katalogu talii jeszcze nie ma); bez niej odcisk z nagłówka własnego katalogu.
+ variants(key,deck){
+   if(!comboKeyOk(key))throw Error('Nieprawidłowy klucz talii')
+   const want=deck?comboCardsKey(deck):this.cards(key)
+   if(!want)return []
+   let dirs=[]
+   try{dirs=readdirSync(this.root)}catch{return []}
+   return dirs.filter(k=>k!==key&&comboKeyOk(k)&&k.split('-')[0]===key.split('-')[0]&&this.cards(k)===want).sort()
+ }
+ // Widok magazynu dla talii (combo-store.js: comboView): wpisy ze wszystkich źródeł ({...wpis, file, from?}), id usunięte
+ // w aplikacji (deleted w app.json tej talii), retired (linie źródeł innych niż app zastąpione albo z nagrobkiem),
+ // variants (klucze tej samej listy kart z inną datą, czytane razem; z nich tylko źródła inne niż app) i broken
+ // (pliki źródeł, których nie dało się odczytać: strona nie usuwa wtedy linii z biblioteki).
+ // deck: opcjonalny opis talii od strony; musi dawać ten sam klucz.
+ list(key,deck){
+   if(!comboKeyOk(key))throw Error('Nieprawidłowy klucz talii')
+   const info=deck!=null?this.deckOf(deck):null
+   if(info&&info.key!==key)throw Error('Klucz talii nie pasuje do listy kart')
+   const variants=this.variants(key,info&&{main:info.main,extra:info.extra,rules:{format:info.format}})
+   const files=[],broken=[]
+   let head=null
+   for(const k of [key,...variants])for(const source of this.sources(k)){
+     if(k!==key&&source==='app')continue
+     const data=this.read(k,source)
+     if(!data){broken.push(source);continue}
+     if(k===key)head??=data.deck
+     files.push({key:k,source,data})
+   }
+   return {key,deck:head,...comboView(files,key),variants,broken:[...new Set(broken)]}
  }
  // Opis talii od strony albo z pliku listy: klucz zawsze liczony z kart i formatu, nigdy przyjęty z zewnątrz.
  deckOf(input){
@@ -176,8 +209,9 @@ export class ComboStore{
      if(statSync(file).size>COMBO_LIMITS.inboxBytes)return fail(['plik większy niż '+COMBO_LIMITS.inboxBytes+' bajtów'])
      data=JSON.parse(readFileSync(file,'utf8'))
    }catch(e){return fail(['nie da się odczytać pliku JSON • '+e.message.slice(0,200)])}
-   const lines=Array.isArray(data)?data:Array.isArray(data?.lines)?data.lines:data?.opening?[data]:null
-   if(!lines?.length)return fail(['plik nie zawiera linii (lines)'])
+   // Plik samych nagrobków (delete: [id, …], bez linii) też jest poprawny.
+   const lines=Array.isArray(data)?data:Array.isArray(data?.lines)?data.lines:data?.opening?[data]:Array.isArray(data?.delete)?[]:null
+   if(!lines||!lines.length&&!(Array.isArray(data.delete)&&data.delete.length))return fail(['plik nie zawiera linii (lines)'])
    if(lines.length>COMBO_LIMITS.inboxLines)return fail(['plik ma więcej niż '+COMBO_LIMITS.inboxLines+' linii'])
    let deck
    try{deck=this.deckOf({...(data.deck||{}),title:data.deck?.title??data.title})}catch(e){return fail(['brak talii albo nieprawidłowa lista kart (deck.main, deck.extra) • '+e.message])}
@@ -186,14 +220,14 @@ export class ComboStore{
    if(typeof data.model==='string'&&!source.model)Object.assign(source,comboSource({kind:source.kind,model:data.model}))
    const reasons=[],checked=[]
    lines.forEach((l,i)=>{
-     try{checked.push({at:i,line:comboCheckLine(l),description:l?.description??data.description})}
+     try{checked.push({at:i,line:comboCheckLine(l),description:l?.description??data.description,replaces:l?.replaces})}
      catch(e){reasons.push((i+1)+'. '+(l?.name||'linia')+': '+e.message)}
    })
    let results=[]
    if(checked.length){
      try{
        const text=JSON.stringify({app:'TCG Explorer',kind:'lines',version:2,deck:{title:deck.name,main:deck.main,extra:deck.extra},lines:checked.map(c=>c.line)})
-       results=(await this.check({ydk:ydkOf(deck),lenient:deck.lenient,ruleset:deck.format==='genesys'?'genesys':null,text})).results||[]
+       results=(await this.check({ydk:ydkOf(deck),lenient:deck.lenient,ruleset:deck.format==='genesys'?'genesys':null,text,trim:true})).results||[]
      }catch(e){return fail([...reasons,'silnik nie sprawdził pliku • '+e.message])}
    }
    const now=iso(this.clock.now()),engine=this.engine(),accepted=[]
@@ -202,13 +236,22 @@ export class ComboStore{
      if(!r?.ok){reasons.push((c.at+1)+'. '+(r?.label||c.line.name||'linia')+': '+(r?.reason||'brak wyniku silnika'));return}
      let line=c.line
      try{if(this.toLine)line=comboCheckLine({...this.toLine(deck,r.line),...(c.line.name?{name:c.line.name}:{})})}catch{}
-     accepted.push({id:comboLineId(line),line,source,at:now,
+     // Silnik skrócił rękę do użytych kart: wpis trzyma skróconą linię, a rękę z pliku w polu hand.
+     const hand=Array.isArray(r.line?.source?.hand)&&r.line.source.hand.length>line.opening.length?r.line.source.hand:null
+     const id=comboLineId(line),replaces=comboReplaces(c.replaces,id)
+     accepted.push({id,line,source,at:now,...(replaces.length?{replaces}:{}),...(hand?{hand}:{}),
        ...(comboDescription(c.description)?{description:comboDescription(c.description)}:{}),
        validation:{ok:true,by:'inbox',how:r.how||'exact',ruleset:deck.format,engine,field:fieldOf(r.line),at:now}})
    })
-   if(accepted.length){
+   // delete: id linii tego źródła do usunięcia (nagrobki); przyjęta linia z tego samego pliku zdejmuje swój nagrobek.
+   const tombs=Array.isArray(data.delete)?[...new Set(data.delete.filter(comboIdOk))].slice(0,COMBO_LIMITS.entries):[]
+   if(accepted.length||tombs.length){
      try{
        await this.update(deck,source.kind,f=>{
+         for(const id of tombs){
+           const e=f.entries.find(x=>x.id===id)
+           if(e)e.deleted=now;else f.entries.push({id,source,at:now,deleted:now})
+         }
          for(const e of accepted){
            const at=f.entries.findIndex(x=>x.id===e.id)
            if(at>=0)f.entries[at]=e;else f.entries.push(e)
@@ -218,7 +261,7 @@ export class ComboStore{
    }
    if(reasons.length)return fail(reasons,{added:accepted.length})
    rmSync(file,{force:true})
-   this.log('Combo • skrzynka • '+name+': przyjęto '+accepted.length+' (talia '+deck.key+(deck.name?' • '+deck.name:'')+')')
+   this.log('Combo • skrzynka • '+name+': przyjęto '+accepted.length+(tombs.length?', nagrobki '+tombs.length:'')+' (talia '+deck.key+(deck.name?' • '+deck.name:'')+')')
    return {name,added:accepted.length,failed:0,reasons:[],key:deck.key}
  }
  // Plik z odrzuconymi liniami: combos-inbox/failed/<nazwa> (bez nadpisywania) i obok <nazwa>.log z powodami.

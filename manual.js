@@ -1,6 +1,6 @@
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {run} from './engine.js'
-import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout,burnTracker,cardSetCut,choicesCut} from './decisions.js'
+import {choices,equal,replay,optionAt,optionAtEnd,END_STEP,canEnd as canTurn,placeAbout,burnTracker,cardSetCut,cardSetStep,choicesCut,CARD_SET_MAX} from './decisions.js'
 import {pickSpec} from './card-pick.js'
 import {pickOk,declareNamed,declareSeen} from './declare.js'
 import {lesson,lookup} from './studio-engine.js'
@@ -14,6 +14,7 @@ import {card,name,tcgIssue,tcgProblems,format} from './cards.js'
 import {fieldKeys} from './studio-analysis.js'
 import {undoPicks,cleanRemarks} from './manual-data.js'
 import {parseComboText,cardMatcher,comboSteps,stepChoice,stepMatches} from './combo-text.js'
+import {COMBO_TRIM} from './combo-store.js'
 
 // Tryb „Własne combo”. Linię prowadzi gracz: stan to ręka startowa i lista
 // wyborów (indeksy opcji z choices(), jak `picks` w zapisie linii). Każdy stan
@@ -239,6 +240,126 @@ function record(deck,opening,raw,tag,source,extra){
  return {line:{...route,key:opening.join('-')+'_'+tag+route.picks.length+'-'+hash(route.picks),tags:[source.kind==='variant'?'variant':'manual'],source},
    cards:lookup([...ids].filter(id=>!known.has(id)))}
 }
+// Etykieta bez kolejności kart: „Wybierz · A + B” i „Wybierz · B + A” to ten sam wybór (kolejność zależy od układu talii).
+const loose=label=>{const x=/^(.*? · )(.+)$/.exec(label||'');return x?x[1]+x[2].split(' + ').sort().join(' + '):label}
+// Te same kroki z krótszej ręki. Karta zdjęta z ręki wraca do talii, więc numery opcji się przesuwają i znikają pytania
+// o łańcuch z jej efektem: każdy krok zapisu jest szukany po etykiecie, a przy kilku opcjach o tej samej etykiecie (kopie
+// karty) po numerze wśród nich (raw.nth; first: zawsze pierwsza). Pas, strefa albo pozycja, o które silnik już nie pyta,
+// są pomijane, a nowe takie pytanie dostaje pierwszą ukrytą opcję. Zestaw kart spoza obciętej listy opcji jest składany
+// z nazw w etykiecie, deklaracja nazwy idzie po nazwie.
+// null, gdy któregoś pokazywanego kroku nie da się zagrać albo linia nie kończy się tak samo.
+function namedSet(m,label){
+ if(m.type!==M.SELECT_CARD||m.player||!/^Wybierz · /.test(label||''))return null
+ const taken=new Set()
+ for(const n of label.slice(10).split(' + ')){
+   const i=m.selects.findIndex((c,i)=>i<CARD_SET_MAX&&!taken.has(i)&&name(c.code)===n)
+   if(i<0)return null
+   taken.add(i)
+ }
+ return cardSetStep(m,[...taken])
+}
+function retrace(deck,opening,raw,first=false){
+ const want=raw.steps,steps=[],nth=[],burn=burnTracker()
+ let board,j=0,end=null,won=false
+ run(deck,opening,(m,snapshot)=>{
+   if(burn.won){if(j===want.length){board=burn.won;won=true}return}
+   if(!m){if(raw.end!=null&&j===want.length)board=snapshot();return}
+   if(steps.length>=MANUAL_STEPS)return
+   const options=choices(m,deck)
+   for(;;){
+     if(j===want.length){if(raw.end==null&&m.type===M.SELECT_IDLECMD)board=snapshot();return}
+     const w=want[j]
+     let step=null,k=0
+     if(raw.end===j){if(canTurn(m)){step=END_STEP;end=steps.length}}
+     else{
+       let same=options.filter(c=>c.label===w.label)
+       if(!same.length)same=options.filter(c=>loose(c.label)===loose(w.label))
+       k=first?0:Math.min(raw.nth?.[j]??0,same.length-1)
+       step=same[k]??namedSet(m,w.label)??(m.type===M.ANNOUNCE_CARD&&!m.player&&/^Zadeklaruj · /.test(w.label??'')?declareNamed(m,w.label.slice(13)):null)
+       if(!same.length)k=0
+     }
+     if(step)j++
+     else if(raw.end!==j&&!shown(w)){j++;continue}
+     else{step=options.find(c=>!shown(c));k=0}
+     if(!step)return
+     steps.push(step);nth.push(k)
+     return step.response
+   }
+ },{...(raw.end!=null?{stopOnTurn:1}:{}),onMessages:(ms,snapshot)=>burn.feed(ms,snapshot)})
+ if(!board&&burn.won&&j===want.length){board=burn.won;won=true}
+ if(!board||j!==want.length||won!==!!raw.win||(burn.dealt||0)!==(raw.damage||0))return null
+ return {steps,nth,board,...(end!=null?{end}:{}),...(burn.dealt?{damage:burn.dealt}:{}),...(won?{win:true}:{})}
+}
+// Numer wybranej opcji wśród opcji o tej samej etykiecie, dla każdego kroku zapisu (0, gdy etykieta jest jedna).
+function sameLabelOrder(deck,opening,raw){
+ const nth=[]
+ run(deck,opening,m=>{
+   const step=raw.steps[nth.length]
+   if(!m||!step)return
+   nth.push(raw.end===nth.length?0:Math.max(0,choices(m,deck,step).filter(c=>c.label===step.label).findIndex(c=>equal(c,step))))
+   return step.response
+ },raw.end!=null?{stopOnTurn:1}:undefined)
+ return nth
+}
+const sortedIds=ids=>ids.slice().sort((a,b)=>a-b)
+// Najkrótsza ręka, z którą linia odtwarza się identycznie: te same pokazywane kroki w tej samej kolejności, to samo pole,
+// cmentarz, wygnane i zakryte karty, a w ręce zostaje to samo bez zdjętej karty (albo to samo, gdy linia sama dobiera
+// tę kartę z talii). Kandydaci: karty otwarcia, które leżą
+// w ręce do końca linii. Zdejmowane po jednej, każda próba to pełne odtworzenie w silniku; nieudane wracają do kolejki,
+// dopóki coś ubywa. Zwraca {opening, raw, cut: zdjęte karty, stuck: karty z ręki końcowej, bez których linia się nie odtwarza}.
+export function trimHand(deck,opening,raw){
+ const left=raw.board.hand.slice(),same=(a,b)=>equal(sortedIds(a),sortedIds(b))
+ let pending=opening.filter(id=>{const i=left.indexOf(id);if(i<0)return false;left.splice(i,1);return true})
+ let cur={opening,raw:pending.length&&opening.length>1?{...raw,nth:sameLabelOrder(deck,opening,raw)}:raw}
+ const cut=[],fits=(n,b,hand)=>!!n&&['monsters','spells','grave','banished','facedown'].every(k=>same(n[k],b[k]))&&(same(n.hand,hand)||same(n.hand,b.hand))&&equal(n.zones??null,b.zones??null)
+ for(let progress=true;progress&&pending.length&&cur.opening.length>1;){
+   progress=false
+   const failed=[]
+   for(const id of pending){
+     if(cur.opening.length<2){failed.push(id);continue}
+     const at=cur.opening.indexOf(id),rest=cur.opening.slice(0,at).concat(cur.opening.slice(at+1))
+     const b=cur.raw.board,hand=b.hand.slice()
+     hand.splice(hand.indexOf(id),1)
+     let next=null
+     for(const first of [false,true]){
+       try{next=retrace(deck,rest,cur.raw,first)}catch{next=null}
+       if(fits(next?.board,b,hand))break
+       next=null
+     }
+     if(next){cur={opening:rest,raw:next};cut.push(id);progress=true}
+     else failed.push(id)
+   }
+   pending=failed
+ }
+ // Ręka jednej karty nie ma czego zdejmować: karta, która w niej zostaje, nie jest nieudaną próbą.
+ const {nth,...out}=cur.raw
+ return {opening:cur.opening,raw:out,cut,stuck:cur.opening.length>1?pending:[]}
+}
+// Pochodzenie linii po próbie skrócenia ręki: hand = ręka z pliku (gdy została skrócona), stuck = ile kart z ręki końcowej
+// zostało w otwarciu, bo bez nich linia się nie odtwarza (linia z pełną ręką i oznaczeniem). trim: numer metody (COMBO_TRIM).
+function trimmed(deck,opening,raw){
+ let t
+ try{t=trimHand(deck,opening,raw)}catch{t={opening,raw,cut:[],stuck:opening.filter(id=>raw.board.hand.includes(id))}}
+ return {opening:t.opening,raw:t.raw,meta:{trim:COMBO_TRIM,...(t.cut.length?{hand:opening.slice()}:{}),...(t.stuck.length?{stuck:t.stuck.length}:{})}}
+}
+// Ta sama linia z innej ręki (dłuższej albo krótszej: te same pokazywane kroki), zapisana jak import; null, gdy się nie da.
+// line: {opening, picks, end?}; pole końcowe może się różnić (sprawdza je wołający).
+export function manualCarry(deck,line,hand,source={kind:'import'},extra){
+ const from=manualHand(deck,line.opening),opening=manualHand(deck,hand)
+ const raw=manualSteps(deck,from,line.picks,Number.isInteger(line.end)?line.end:null)
+ const next=retrace(deck,opening,{...raw,nth:sameLabelOrder(deck,from,raw)})
+ if(!next)return null
+ const {nth,...out}=next
+ return record(deck,opening,out,'m',source,extra)
+}
+// Linia biblioteki z ręką skróconą do użytych kart („Skróć rękę” we „Własnym combo”): rodzaj, nazwa i notatki zostają.
+export function manualTrim(deck,line,mode){
+ ownDeck(deck,mode)
+ const opening=manualHand(deck,line.opening),end=Number.isInteger(line.end)?line.end:null
+ const t=trimmed(deck,opening,manualSteps(deck,opening,line.picks,end))
+ const {hand,stuck,trim,...source}=line.source||{kind:'manual'}
+ return {...record(deck,t.opening,t.raw,'m',{...source,...t.meta},{title:line.title,remarks:line.remarks}),cut:opening.length-t.opening.length,stuck:t.meta.stuck||0}
+}
 // Własne combo zapisujemy i importujemy tylko dla talii zgodnej z TCG (pula, limity kopii, lista zakazanych, rozmiar).
 export function tcgDeck(deck){
  const problems=tcgProblems(deck)
@@ -251,11 +372,22 @@ export function ownDeck(deck,mode){
  if(!mode?.lenient)tcgDeck(deck)
 }
 // end: indeks kroku „Zakończ turę” w picks; linia przerwana w trakcie End Phase jest dogrywana odmową do końca tury.
+// mode.trim: ręka skracana do użytych kart (import z tekstu); linia prowadzona ręcznie zostaje z ręką gracza.
 export function manualLine(deck,hand,picks,source={kind:'manual'},extra,end=null,mode){
  ownDeck(deck,mode)
  const opening=manualHand(deck,hand)
  if(!picks.length)throw Error('Linia nie ma żadnej decyzji.')
- return record(deck,opening,manualSteps(deck,opening,picks,end,true),'m',source,extra)
+ const raw=manualSteps(deck,opening,picks,end,true)
+ if(!mode?.trim)return record(deck,opening,raw,'m',source,extra)
+ const t=trimmed(deck,opening,raw)
+ // Notatki importu z tekstu są przypięte do numerów decyzji, a te po skróceniu ręki mogą się przesunąć.
+ return record(deck,t.opening,t.raw,'m',{...source,...t.meta},t.meta.hand&&extra?.marks?{...extra,marks:remark(raw,t.raw,extra.marks)}:extra)
+}
+// Notatki [[numer decyzji, tekst]] przeniesione na zapis po skróceniu ręki: decyzja → numer pokazywanego kroku → decyzja.
+function remark(from,to,marks){
+ const index=raw=>{const at=[];raw.steps.forEach((s,i)=>{if(shown(s)&&i!==raw.end)at.push(i)});return at}
+ const a=index(from),b=index(to)
+ return cleanRemarks(marks,from.steps.length).map(([i,t])=>{const k=a.findIndex(x=>x>=i);return [b[k<0?b.length-1:k]??0,t]})
 }
 // Import pliku linii (lineFile z manual-data.js albo pełny zapis linii): wszystko sprawdza silnik na bieżącej talii.
 export function manualImport(deck,text,mode){
@@ -489,7 +621,10 @@ function importEntry(deck,e,fileDeck,mode){
  const f=e.field
  if(f&&!(equal(sorted(raw.board.monsters),sorted(f.monsters||[]))&&equal(sorted(raw.board.spells),sorted(f.spells||[]))))throw refuse('illegal','po odtworzeniu w tej talii powstaje inne pole końcowe niż w pliku')
  const was=['manual','import','text','variant'].includes(e.origin)?e.origin:undefined
- return {...record(deck,opening,raw,'m',{kind:'import',...(typeof e.key==='string'?{from:e.key.slice(0,120)}:{}),...(was?{was}:{})},{title:e.name??e.title,remarks:e.remarks}),how}
+ // mode.trim: true = ręka zawsze skracana do użytych kart (linia z magazynu combo, źródło inne niż app), 'file' = plik
+ // wczytany we „Własnym combo”: bez linii, które gracz prowadził sam (origin manual) i linii solvera, wariantów i dróg do celu.
+ const cut=mode?.trim===true||mode?.trim==='file'&&!['manual','solver','variant','goal'].includes(e.origin)?trimmed(deck,opening,raw):null
+ return {...record(deck,cut?.opening??opening,cut?.raw??raw,'m',{kind:'import',...(typeof e.key==='string'?{from:e.key.slice(0,120)}:{}),...(was?{was}:{}),...cut?.meta},{title:e.name??e.title,remarks:e.remarks}),how}
 }
 export function manualImportList(deck,text,mode){
  ownDeck(deck,mode)
@@ -504,7 +639,9 @@ export function manualImportList(deck,text,mode){
  const results=entries.map((e,i)=>{
    const name=typeof (e?.name??e?.title)==='string'?String(e.name??e.title).slice(0,120):''
    const label=name||(Array.isArray(e?.opening)&&e.opening.length<=5&&e.opening.every(Number.isInteger)?e.opening.map(id=>card(id)?.name??'#'+id).join(' + '):'linia '+(i+1))
-   try{return {ok:true,label,...importEntry(deck,e,data.deck??e?.deck,mode)}}
+   // mode.trim może być tablicą: osobna decyzja dla każdej linii pliku (synchronizacja: tylko wpisy źródeł innych niż app).
+   const one=Array.isArray(mode?.trim)?{...mode,trim:mode.trim[i]===true}:mode
+   try{return {ok:true,label,...importEntry(deck,e,data.deck??e?.deck,one)}}
    catch(err){return {ok:false,label,code:err.code||'illegal',reason:err.message}}
  })
  return {version:Number(data.version)||1,title:typeof data.deck?.title==='string'?data.deck.title.slice(0,120):'',results}

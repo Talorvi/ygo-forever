@@ -5,11 +5,13 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {spawn} from 'node:child_process'
 import {tmpdir} from 'node:os'
-import {comboHash,comboDeckKey,comboDeckInfo,comboKeyOk,comboSourceOk,comboLineId,comboCheckLine,comboCheckFile,comboPlan,comboSyncable,comboTag,comboFile,COMBO_LIMITS} from './combo-store.js'
+import {comboHash,comboDeckKey,comboDeckInfo,comboKeyOk,comboSourceOk,comboLineId,comboCheckLine,comboCheckFile,comboPlan,comboSyncable,comboTag,comboFile,COMBO_LIMITS,
+ COMBO_TRIM,COMBO_STORE_VERSION,comboView,comboJobs,comboApply,comboStoreId,comboStoreIds,comboCardsKey} from './combo-store.js'
 import {ComboStore,threadCheck,COMBO_LOCK} from './desktop-combos.js'
 import {listFile,lineOrigin,originShort} from './manual-data.js'
-import {parse} from './cards.js'
-import {manualLine} from './manual.js'
+import {parse,card} from './cards.js'
+import {manualLine,manualImportList,manualCarry,manualSteps,manualHand,trimHand} from './manual.js'
+import {handMatches} from './line-facts.js'
 
 // Zegar wstrzyknięty: każdy odczyt o sekundę później, bez zegara ściennego.
 const clock=(start=Date.UTC(2026,11,20,12))=>{let t=start;return {now:()=>(t+=1000)}}
@@ -22,7 +24,7 @@ const toLine=(deck,line)=>listFile(deck,'',[line]).lines[0]
 const store=(dir,extra={})=>new ComboStore({dir,clock:clock(),toLine,engine:()=>({build:'test',list:'2026.10 TCG'}),...extra})
 const ydkOf=d=>['#main',...d.main,'#extra',...d.extra,'!side',''].join('\n')
 // Ta sama ścieżka co strona (studio-combosync.js: comboCheck): pakiet silnika i import listy na talii w jej trybie.
-const pageCheck=(deck,entries,{lenient=false,ruleset=null}={})=>threadCheck({ydk:ydkOf(deck),lenient,ruleset,
+const pageCheck=(deck,entries,{lenient=false,ruleset=null,trim}={})=>threadCheck({ydk:ydkOf(deck),lenient,ruleset,trim,
  text:JSON.stringify({app:'TCG Explorer',kind:'lines',version:2,deck,lines:entries.map(e=>e.line)})}).then(r=>r.results)
 
 test('Klucz talii: stały, niezależny od kolejności i nazwy, zależny od formatu, daty listy i limitu punktów',()=>{
@@ -260,4 +262,289 @@ for(let i=0;i<40;i++){const line={opening:[from+i],picks:[0]};await s.update(dec
  await Promise.all([run(1000),run(2000)])
  assert.equal(ids('chatgpt.json').length,82)
  assert.deepEqual(readdirSync(deckDir).sort(),['app.json','chatgpt.json'])
+})
+
+// ───── Skracanie ręki do użytych kart, replaces i nagrobki źródeł innych niż app, warianty klucza talii ─────
+const ASH=14558127,IMPERM=10045474
+const listOf=lines=>({app:'TCG Explorer',kind:'lines',version:2,deck:{title:'Memento',...mDeck},lines})
+// Linia Memento z dołożonymi handtrapami, które leżą w ręce do końca (jak linie z MCP), w formacie pliku listy.
+const padded=(deck,l,fill=[ASH,IMPERM])=>toLine(deck,manualCarry(deck,l,[...l.opening,...fill],{kind:'import'},{title:l.name}).line)
+const mcpEntry=(l,extra={})=>({id:comboLineId(l),line:comboCheckLine(l),source:{kind:'chatgpt'},at:'2026-12-20T10:00:00.000Z',validation:{ok:true,by:'mcp'},...extra})
+const mInfo=(rules)=>comboDeckInfo({title:'Memento',main:mDeck.main,extra:mDeck.extra,...(rules?{rules}:{})})
+const writeSource=(dir,key,source,entries,deck=mInfo())=>{
+ mkdirSync(join(dir,'combos',key),{recursive:true})
+ writeFileSync(join(dir,'combos',key,source+'.json'),JSON.stringify({...comboFile(deck,source),entries}))
+}
+// Jedna synchronizacja biblioteki jak na stronie (studio-combosync.js: comboSync): lista z magazynu, plan, sprawdzenie
+// w silniku (ręka skracana tylko wpisom źródeł innych niż app) i zmiana biblioteki.
+async function sync(s,key,lib,{rules=null,rejected=[]}={}){
+ const r=s.list(key,{deck:mDeck,...(rules?{rules}:{})})
+ const plan=comboPlan({lines:lib,entries:r.entries,deleted:r.deleted,rejected,broken:r.broken,trim:COMBO_TRIM})
+ const jobs=comboJobs(plan)
+ const results=jobs.length?await pageCheck(mDeck,jobs.map(j=>j.entry),{lenient:!!rules,trim:jobs.map(j=>j.entry.file!=='app')}):[]
+ return {r,plan,...comboApply(lib,plan,results)}
+}
+const sorted=ids=>ids.filter(Boolean).sort((a,b)=>a-b)
+// Kroki linii; karty w „Wybierz · A + B” bez kolejności (zależy od układu talii po zdjęciu karty z ręki).
+const movesOf=l=>l.frames.flatMap(f=>f.moves).map(m=>{const x=/^(.*? · )(.+)$/.exec(m);return x?x[1]+x[2].split(' + ').sort().join(' + '):m})
+
+test('Skracanie ręki: linia z wypełniaczami dostaje rękę z użytych kart, te same decyzje i to samo pole; ręka z pliku zostaje w pochodzeniu',()=>{
+ const deck=parse(ydkOf(mDeck)),full=padded(deck,good)
+ assert.deepEqual([full.opening.length,full.opening.includes(ASH),full.opening.includes(IMPERM)],[3,true,true])
+ const [plain]=manualImportList(deck,listOf([full])).results
+ const [cut]=manualImportList(deck,listOf([full]),{trim:true}).results
+ assert.deepEqual([plain.ok,plain.line.opening.length,plain.line.source.trim,plain.line.source.hand],[true,3,undefined,undefined])
+ // Ręka z jednej karty, zapis decyzji jak w linii bez wypełniaczy (numery opcji przeliczone), kroki i pole bez zmian.
+ assert.deepEqual([cut.ok,cut.line.opening,cut.line.source.hand,cut.line.source.trim,cut.line.source.stuck],[true,good.opening,full.opening,COMBO_TRIM,undefined])
+ assert.deepEqual(cut.line.picks,good.picks)
+ assert.notDeepEqual(plain.line.picks,good.picks)
+ assert.deepEqual(movesOf(cut.line),movesOf(plain.line))
+ const a=plain.line.frames.at(-1),b=cut.line.frames.at(-1)
+ for(const k of ['monsters','spells','grave','banished'])assert.deepEqual(sorted(b[k]),sorted(a[k]),k)
+ assert.deepEqual(sorted([...b.hand,ASH,IMPERM]),sorted(a.hand))
+ assert.deepEqual(toLine(deck,cut.line).field,good.field)
+ // Linia bez wypełniaczy zostaje, jaka była; próba jest odnotowana, żeby nie powtarzać jej przy każdej synchronizacji.
+ const [same]=manualImportList(deck,listOf([good]),{trim:true}).results
+ assert.deepEqual([same.line.opening,same.line.picks,same.line.source.hand,same.line.source.trim],[good.opening,good.picks,undefined,COMBO_TRIM])
+ // Plik wczytany we „Własnym combo” ('file'): linia prowadzona ręcznie i linia solvera zostają z ręką z pliku.
+ const file=manualImportList(deck,listOf([{...full,origin:'manual'},full,{...full,origin:'solver'}]),{trim:'file'}).results
+ assert.deepEqual(file.map(r=>r.line.opening.length),[3,1,3])
+ // Synchronizacja: decyzja linia po linii (wpis z pliku app nie jest skracany).
+ const each=manualImportList(deck,listOf([full,full]),{trim:[false,true]}).results
+ assert.deepEqual(each.map(r=>[r.line.opening.length,r.line.source.trim]),[[3,undefined],[1,COMBO_TRIM]])
+ // trimHand wprost: zdjęte karty i brak kart, których nie dało się zdjąć.
+ const hand=manualHand(deck,full.opening),t=trimHand(deck,hand,manualSteps(deck,hand,full.picks))
+ assert.deepEqual([t.opening,sorted(t.cut),t.stuck],[good.opening,sorted([ASH,IMPERM]),[]])
+})
+
+test('Skracanie ręki nieudane: karta leży w ręce do końca, ale bez niej linia się nie odtwarza; zostaje pełna ręka z oznaczeniem',()=>{
+ // Branded: Aluber + Blazing Cartesia do końca tury. Cartesia zostaje w ręce, a jej efekt z ręki jest krokiem linii.
+ const deck=parse(readFileSync('branded.ydk','utf8'))
+ const preset=JSON.parse(readFileSync('presets/branded.lines.json','utf8'))
+ const line=[...preset.own,...preset.lines].find(l=>l.key==='62962630-95515789_0')
+ const data={app:'TCG Explorer',kind:'lines',version:2,deck:{title:'Branded',main:deck.main,extra:deck.extra},lines:[{name:'Aluber + Cartesia',opening:line.opening,picks:line.picks,end:line.end}]}
+ const [plain]=manualImportList(deck,data).results
+ assert.deepEqual([plain.ok,plain.line.opening.length,plain.line.frames.at(-1).hand.includes(95515789)],[true,2,true])
+ const [r]=manualImportList(deck,data,{trim:true}).results
+ assert.deepEqual([r.ok,r.line.opening,r.line.picks,r.line.end],[true,plain.line.opening,plain.line.picks,plain.line.end])
+ assert.deepEqual([r.line.source.trim,r.line.source.stuck,r.line.source.hand],[COMBO_TRIM,1,undefined])
+ const entry=toLine(deck,plain.line)
+ assert.deepEqual(toLine(deck,r.line).field,entry.field)
+ const hand=manualHand(deck,line.opening),t=trimHand(deck,hand,manualSteps(deck,hand,line.picks,line.end))
+ assert.deepEqual([t.opening,t.cut,t.stuck],[hand,[],[95515789]])
+ // Oznaczenie przechodzi do pochodzenia linii z magazynu.
+ const tag=comboTag(r.line.source,{id:comboLineId(entry),file:'chatgpt',source:{kind:'chatgpt'}},'')
+ assert.deepEqual([tag.sync,tag.stuck,tag.trim,tag.hand],['mcp',1,COMBO_TRIM,undefined])
+})
+
+test('Dopasowanie do ręki po skróceniu: linia z wypełniaczami pasuje tylko do swojej ręki, skrócona do każdej ręki ze starterem',()=>{
+ const deck=parse(ydkOf(mDeck)),full=padded(deck,good)
+ const [plain]=manualImportList(deck,listOf([full])).results
+ const [cut]=manualImportList(deck,listOf([full]),{trim:true}).results
+ // Zwykła ręka: starter i cztery inne karty talii (bez Ash Blossom i Infinite Impermanence).
+ const rest=[...new Set(mDeck.main)].filter(id=>id!==ASH&&id!==IMPERM&&!good.opening.includes(id)).slice(0,4)
+ const hand=[...good.opening,...rest]
+ assert.equal(hand.length,5)
+ assert.deepEqual(handMatches([plain.line],hand,card),[])
+ assert.deepEqual(handMatches([cut.line],hand,card).map(m=>m.l),[cut.line])
+ // Ręka z tymi samymi wypełniaczami pasuje do obu, a ręka bez startera do żadnej.
+ assert.equal(handMatches([plain.line,cut.line],[...full.opening,...rest.slice(0,2)],card).length,2)
+ assert.deepEqual(handMatches([plain.line,cut.line],[ASH,IMPERM,...rest.slice(0,3)],card),[])
+})
+
+test('Skrzynka skraca rękę: wpis trzyma skróconą linię i rękę z pliku (hand); stara linia z MCP w bibliotece jest wymieniana, ręczna zostaje',async()=>{
+ const dir=home(),s=store(dir),key=comboDeckKey(mDeck),deck=parse(ydkOf(mDeck)),full=padded(deck,good)
+ mkdirSync(join(dir,'combos-inbox'))
+ writeFileSync(join(dir,'combos-inbox','mcp.json'),JSON.stringify({...listOf([full]),source:'chatgpt'}))
+ assert.deepEqual((await s.inbox()).map(r=>[r.added,r.failed]),[[1,0]])
+ const [e]=s.list(key).entries
+ assert.deepEqual([e.id,e.line.opening,e.line.picks,e.hand,e.validation.field],[comboLineId(good),good.opening,good.picks,full.opening,good.field])
+ // MCP zapisał też pełną rękę wprost do pliku źródła (tak powstały linie sprzed tej zmiany), a biblioteka urządzenia ma ją
+ // z poprzedniej wersji aplikacji: z pełną ręką i bez znacznika próby. Obok leży linia ręczna gracza o tych samych decyzjach.
+ const other2=padded(deck,other)
+ writeSource(dir,key,'chatgpt',[mcpEntry(other2)])
+ const [old]=manualImportList(deck,listOf([other2])).results
+ old.line.source=(({trim,hand,stuck,...x})=>x)(comboTag(old.line.source,{id:comboLineId(other2),file:'chatgpt',source:{kind:'chatgpt'}},''))
+ const mine={...manualLine(deck,other2.opening,other2.picks).line}
+ assert.deepEqual([mine.source,mine.picks],[{kind:'manual'},old.line.picks])
+ const lib=[{key:'s1',opening:[54550967],picks:[0,0],tags:[],frames:[]},mine,old.line]
+ const out=await sync(s,key,lib)
+ assert.deepEqual([out.plan.renew.length,out.plan.fresh.length,out.added,out.updated,out.removed,out.changed],[1,0,0,1,0,true])
+ assert.deepEqual(lib.map(l=>[l.opening.length,l.source?.sync??l.source?.kind??'solver']),[[1,'solver'],[3,'manual'],[1,'mcp']])
+ assert.equal(lib[1],mine)
+ const fresh=lib[2]
+ assert.deepEqual([fresh.opening,fresh.picks,fresh.source.hand,fresh.source.id,fresh.source.trim],[other.opening,other.picks,other2.opening,comboLineId(other2),COMBO_TRIM])
+ assert.deepEqual(out.swaps,[[old.line,fresh]])
+ // Id w magazynie to id wpisu (pełna ręka), nie id liczone ze skróconej linii: tak trafia oznaczenie usunięcia.
+ assert.deepEqual([comboStoreId(fresh),comboStoreIds(fresh),comboStoreId(mine)],[comboLineId(other2),[comboLineId(other2)],comboLineId(mine)])
+ assert.notEqual(comboLineId(fresh),comboStoreId(fresh))
+ // Następna synchronizacja nic nie zmienia; linia ręczna ma id wpisu MCP (ta sama ręka i decyzje), więc nie jest wysyłana.
+ const again=await sync(s,key,lib)
+ assert.deepEqual([again.plan.renew.length,again.plan.fresh.length,again.changed,again.plan.push],[0,0,false,[]])
+})
+
+test('replaces i nagrobek źródła MCP usuwają z biblioteki linie z MCP; linia ręczna o tych samych decyzjach i wpisy app.json zostają',async()=>{
+ const dir=home(),s=store(dir),key=comboDeckKey(mDeck),deck=parse(ydkOf(mDeck))
+ const [X,Y,R]=[good,other,memento.lines[2]],idX=comboLineId(X),idY=comboLineId(Y),idR=comboLineId(R)
+ writeSource(dir,key,'chatgpt',[mcpEntry(X),mcpEntry(Y)])
+ // Telefon ma obie linie z MCP. Komputer ma X wprowadzoną ręcznie (ta sama ręka i decyzje) i dostaje z MCP tylko Y.
+ const phone=[],pc=[manualLine(deck,X.opening,X.picks).line]
+ const mine=pc[0]
+ assert.deepEqual([(await sync(s,key,phone)).added,(await sync(s,key,pc)).added],[2,1])
+ assert.deepEqual([phone.map(l=>l.source.sync),pc.map(l=>l.source.sync??l.source.kind)],[['mcp','mcp'],['manual','mcp']])
+ // Gracz zapisał też Y na innym urządzeniu: wpis w app.json.
+ await s.save({deck:{title:'Memento',deck:mDeck},line:comboCheckLine(Y)})
+ // MCP: nowa linia R zastępuje X, a Y dostaje nagrobek (skrzynka: replaces przy linii, delete w pliku).
+ mkdirSync(join(dir,'combos-inbox'))
+ writeFileSync(join(dir,'combos-inbox','poprawki.json'),JSON.stringify({...listOf([{...R,replaces:[idX,'zły-id',idR]}]),source:'chatgpt',delete:[idY]}))
+ assert.deepEqual((await s.inbox()).map(r=>[r.added,r.failed]),[[1,0]])
+ const file=JSON.parse(readFileSync(join(dir,'combos',key,'chatgpt.json'),'utf8'))
+ assert.deepEqual(file.entries.map(e=>[e.id,e.replaces??null,!!e.deleted,!!e.line]),[[idX,null,false,true],[idY,null,true,true],[idR,[idX],false,true]])
+ const r=s.list(key)
+ assert.deepEqual(r.entries.map(e=>[e.id,e.file]),[[idY,'app'],[idR,'chatgpt']])
+ assert.deepEqual([r.deleted,r.retired],[[],[{id:idX,why:'replaced',by:idR},{id:idY,why:'deleted'}]])
+ // Telefon: obie linie z MCP znikają (X zastąpiona, Y usunięta), R dochodzi, a Y wraca jako linia gracza z innego urządzenia.
+ const a=await sync(s,key,phone)
+ assert.deepEqual([a.added,a.updated,a.removed,a.plan.drop.length,a.plan.replaced.length],[2,1,1,2,1])
+ assert.deepEqual(phone.map(l=>[comboStoreId(l),l.source.sync]).sort(),[[idR,'mcp'],[idY,'app']].sort())
+ // Komputer: linia z MCP (Y) znika, linia ręczna X zostaje nietknięta i idzie do magazynu jako linia gracza.
+ const b=await sync(s,key,pc)
+ assert.deepEqual([b.plan.drop.map(comboStoreId),b.added,b.removed,b.updated,b.plan.push],[[idY],2,1,0,[mine]])
+ assert.equal(pc[0],mine)
+ assert.deepEqual(pc.map(l=>[comboStoreId(l),l.source.sync??l.source.kind]).sort(),[[idX,'manual'],[idR,'mcp'],[idY,'app']].sort())
+ // replaces w app.json nic nie znaczy; nagrobek MCP nie ukrywa wpisu app.json o tym samym id.
+ const view=comboView([{key,source:'app',data:comboCheckFile({...comboFile(mInfo(),'app'),entries:[{...mcpEntry(Y),source:{kind:'app'},replaces:[idR]}]})},
+   {key,source:'chatgpt',data:comboCheckFile({...comboFile(mInfo(),'chatgpt'),entries:[mcpEntry(R),{id:idY,source:{kind:'chatgpt'},at:'x',deleted:'2026-12-21T10:00:00.000Z'}]})}],key)
+ assert.deepEqual(view.entries.map(e=>[e.id,e.file]),[[idY,'app'],[idR,'chatgpt']])
+ // Źródło, którego pliku nie da się odczytać: nic nie znika z biblioteki, dopóki plik nie wróci.
+ writeFileSync(join(dir,'combos',key,'chatgpt.json'),'{"kind":')
+ const broken=s.list(key)
+ assert.deepEqual([broken.broken,broken.entries.map(e=>e.file)],[['chatgpt'],['app']])
+ assert.deepEqual(comboPlan({lines:phone,...broken,trim:COMBO_TRIM}).drop,[])
+ // Wpisu nie ma już w pliku źródła (MCP usunął go bez nagrobka): linia z MCP też znika, linie gracza zostają.
+ writeSource(dir,key,'chatgpt',[])
+ const c=await sync(s,key,phone)
+ assert.deepEqual([c.removed,phone.map(l=>l.source.sync)],[1,['app']])
+})
+
+test('Linia usunięta przez gracza nie wraca: ani z tego samego wpisu, ani gdy nowy wpis ją zastępuje (następca jest nową linią)',async()=>{
+ const dir=home(),s=store(dir),key=comboDeckKey(mDeck),deck=parse(ydkOf(mDeck)),full=padded(deck,good)
+ const R=memento.lines[2],idFull=comboLineId(full),idR=comboLineId(R)
+ writeSource(dir,key,'chatgpt',[mcpEntry(full)])
+ const lib=[]
+ await sync(s,key,lib)
+ assert.deepEqual([lib.length,lib[0].opening,comboStoreId(lib[0])],[1,good.opening,idFull])
+ // „Usuń” we „Własnym combo”: oznaczenie dostaje id wpisu magazynu, a linia znika z biblioteki.
+ for(const id of comboStoreIds(lib[0]))await s.remove({deck:{deck:mDeck},id})
+ lib.length=0
+ assert.deepEqual(s.list(key).deleted,[idFull])
+ let out=await sync(s,key,lib)
+ assert.deepEqual([out.plan.fresh.length,out.added,lib.length],[0,0,0])
+ // MCP zapisuje następcę usuniętej linii: następca dochodzi jako nowa linia, usunięta nie wraca.
+ writeSource(dir,key,'chatgpt',[mcpEntry(full),mcpEntry(R,{replaces:[idFull]})])
+ out=await sync(s,key,lib)
+ assert.deepEqual([out.added,lib.map(comboStoreId),s.list(key).deleted],[1,[idR],[idFull]])
+ // MCP zdejmuje replaces i zapisuje tę linię jeszcze raz: dalej ukryta, dopóki gracz sam jej nie zapisze.
+ writeSource(dir,key,'chatgpt',[mcpEntry(full,{at:'2026-12-22T10:00:00.000Z'}),mcpEntry(R)])
+ out=await sync(s,key,lib)
+ assert.deepEqual([out.plan.fresh.length,lib.map(comboStoreId)],[0,[idR]])
+ // Gracz usuwa też następcę: znika i on.
+ await s.remove({deck:{deck:mDeck},id:idR})
+ lib.length=0
+ assert.equal((await sync(s,key,lib)).added,0)
+})
+
+test('Stare pliki magazynu bez nowych pól czytają się jak dotąd; replaces, hand i nagrobki przechodzą przez zapis pod blokadą',async()=>{
+ const dir=home(),s=store(dir),key=comboDeckKey(mDeck),id=comboLineId(good)
+ // Plik w kształcie zapisanym przez MCP przed tą zmianą (wersja 1, bez replaces, hand i nagrobków).
+ const old={app:'TCG Explorer',kind:'combo-store',version:1,
+   deck:{key,name:'Memento',preset:null,format:'tcg',date:null,lenient:false,main:mDeck.main,extra:mDeck.extra},source:'chatgpt',updated:'2026-12-21T19:33:03.802Z',
+   entries:[{id,line:comboCheckLine(good),source:{kind:'chatgpt'},at:'2026-12-21T19:33:03.802Z',description:'opis',
+     validation:{ok:true,by:'mcp',how:'exact',ruleset:'tcg',engine:{build:'2bf0613f5e1a2337',commit:'0c10862dae7c',list:'2026.10 TCG'},field:good.field,at:'2026-12-21T19:33:03.802Z'}}]}
+ mkdirSync(join(dir,'combos',key),{recursive:true})
+ writeFileSync(join(dir,'combos',key,'chatgpt.json'),JSON.stringify(old))
+ const r=s.list(key)
+ assert.deepEqual([r.key,r.deck.name,r.deleted,r.retired,r.variants,r.broken],[key,'Memento',[],[],[],[]])
+ assert.deepEqual(r.entries,[{...old.entries[0],file:'chatgpt'}])
+ // Plan bez nowych parametrów (stare wywołanie) i z nimi: ten sam wpis do dodania, nic do usunięcia ani wymiany.
+ for(const plan of [comboPlan({lines:[],entries:r.entries,deleted:r.deleted}),comboPlan({lines:[],...r,trim:COMBO_TRIM})])
+   assert.deepEqual([plan.fresh.map(e=>e.id),plan.push,plan.dup,plan.drop,plan.replaced,plan.renew],[[id],[],0,[],[],[]])
+ // Linia pobrana przez starszą aplikację (bez znacznika próby): do ponownego sprawdzenia tylko, gdy strona poda numer metody.
+ const line={key:'k',opening:good.opening,picks:good.picks,tags:['manual'],frames:[],source:{kind:'import',sync:'mcp',via:'chatgpt',id}}
+ assert.deepEqual([comboPlan({lines:[line],...r}).renew.length,comboPlan({lines:[line],...r,trim:COMBO_TRIM}).renew.map(x=>[x.entry.id,x.line]),
+   comboPlan({lines:[{...line,source:{...line.source,trim:COMBO_TRIM}}],...r,trim:COMBO_TRIM}).renew.length],[0,[[id,line]],0])
+ // Nowe pola: tylko poprawne id (bez własnego i powtórzeń), ręka dłuższa od ręki linii; zapis pod blokadą ich nie gubi.
+ const idO=comboLineId(other)
+ await s.update(mInfo(),'chatgpt',f=>{
+   Object.assign(f.entries[0],{replaces:[idO,idO,id,'x',5],hand:[...good.opening,ASH]})
+   f.entries.push({id:idO,source:{kind:'chatgpt'},at:'2026-12-22T10:00:00.000Z',deleted:'2026-12-22T10:00:00.000Z'},{...mcpEntry(memento.lines[2]),hand:memento.lines[2].opening,replaces:'x'})
+ })
+ await s.update(mInfo(),'chatgpt',()=>{})
+ const file=JSON.parse(readFileSync(join(dir,'combos',key,'chatgpt.json'),'utf8'))
+ assert.deepEqual(file.entries.map(e=>[e.id,e.replaces??null,e.hand??null,e.deleted??null,!!e.line]),
+   [[id,[idO],[...good.opening,ASH],null,true],[idO,null,null,'2026-12-22T10:00:00.000Z',false],[comboLineId(memento.lines[2]),null,null,null,true]])
+ assert.deepEqual([file.version,COMBO_STORE_VERSION],[1,1])
+ assert.deepEqual(readdirSync(join(dir,'combos',key)),['chatgpt.json'])
+ // Zapis poprawek ze skrzynki czeka na tę samą blokadę co każdy zapis: zajęta blokada = plik w failed, magazyn bez zmian.
+ const t0=Date.UTC(2026,11,20,12),lock=join(dir,'combos',key,'chatgpt.json.lock')
+ writeFileSync(lock,'4242');utimesSync(lock,t0/1000,t0/1000)
+ let now=t0
+ const busy=store(dir,{clock:{now:()=>(now+=1000)},sleep:async()=>{},check:async()=>({results:[]})})
+ mkdirSync(join(dir,'combos-inbox'))
+ const tombs=JSON.stringify({...listOf([]),source:'chatgpt',delete:[id]})
+ writeFileSync(join(dir,'combos-inbox','nagrobki.json'),tombs)
+ const [held]=await busy.inbox()
+ assert.deepEqual([held.added,held.failed],[0,1])
+ assert.match(held.reasons[0],/Trwa inny zapis do chatgpt\.json/)
+ assert.equal(s.list(key).entries.length,2)
+ assert.ok(existsSync(lock))
+ rmSync(lock)
+ writeFileSync(join(dir,'combos-inbox','nagrobki.json'),tombs)
+ assert.deepEqual((await s.inbox()).map(x=>[x.added,x.failed]),[[0,0]])
+ assert.deepEqual([s.list(key).entries.map(e=>e.id),s.list(key).retired.map(x=>[x.id,x.why])],[[comboLineId(memento.lines[2])],[[id,'deleted'],[idO,'deleted']]])
+ assert.deepEqual(readdirSync(join(dir,'combos',key)),['chatgpt.json'])
+})
+
+test('Jeden zapis dla obu kluczy talii: talia z datą listy czyta linie MCP spod klucza bez daty (i odwrotnie), po sprawdzeniu w silniku',async()=>{
+ const dir=home(),s=store(dir),rules={format:'tcg',date:'2026-10-19'}
+ const key=comboDeckKey(mDeck),dated=comboDeckKey({...mDeck,rules}),genesys=comboDeckKey({...mDeck,rules:{format:'genesys',date:'2026-12-21',cap:100}})
+ assert.equal(new Set([key,dated,genesys]).size,3)
+ assert.equal(comboCardsKey(mDeck),comboCardsKey({...mDeck,rules}))
+ assert.equal(comboCardsKey({main:mDeck.main.slice().reverse(),extra:mDeck.extra}),comboCardsKey(mDeck))
+ assert.notEqual(comboCardsKey({...mDeck,rules:{format:'genesys'}}),comboCardsKey(mDeck))
+ assert.notEqual(comboCardsKey({main:mDeck.main.slice(1),extra:mDeck.extra}),comboCardsKey(mDeck))
+ // MCP zapisał linię raz, pod kluczem bez daty. Talii z datą jeszcze nie ma w magazynie: strona podaje listę kart.
+ writeSource(dir,key,'chatgpt',[mcpEntry(good)])
+ writeSource(dir,genesys,'chatgpt',[mcpEntry(other)],mInfo({format:'genesys',date:'2026-12-21',cap:100}))
+ assert.deepEqual(s.list(dated).entries,[])
+ const r=s.list(dated,{deck:mDeck,rules})
+ assert.deepEqual([r.variants,r.entries.map(e=>[e.id,e.file,e.from]),r.deck],[[key],[[comboLineId(good),'chatgpt',key]],null])
+ assert.throws(()=>s.list(dated,{deck:mDeck}),/nie pasuje do listy kart/)
+ // Linia trafia do biblioteki talii z datą po sprawdzeniu w silniku w jej trybie (talia z edytora).
+ const lib=[]
+ const out=await sync(s,dated,lib,{rules})
+ assert.deepEqual([out.added,lib.map(l=>[l.source.sync,comboStoreId(l)])],[1,[['mcp',comboLineId(good)]]])
+ // Linie gracza (app.json) nie przechodzą między wariantami; usunięcie w talii z datą ukrywa linię tylko w niej.
+ await s.save({deck:{title:'Memento',deck:mDeck,rules},line:comboCheckLine(memento.lines[2])})
+ await s.remove({deck:{deck:mDeck,rules},id:comboLineId(good)})
+ const a=s.list(dated),b=s.list(key)
+ assert.deepEqual([a.variants,a.deleted,a.entries.map(e=>[e.file,e.from??null])],[[key],[comboLineId(good)],[['app',null],['chatgpt',key]]])
+ assert.deepEqual([b.variants,b.deleted,b.entries.map(e=>[e.file,e.from??null])],[[dated],[],[['chatgpt',null]]])
+ assert.equal(comboPlan({lines:[],...a}).fresh.some(e=>e.id===comboLineId(good)),false)
+ // Ta sama linia zapisana pod oba klucze (jak dotąd) wychodzi raz; nagrobek pod jednym kluczem ukrywa starszą kopię pod drugim,
+ // a kopia zapisana po nagrobku zostaje.
+ writeSource(dir,dated,'chatgpt',[mcpEntry(good),mcpEntry(other)],mInfo(rules))
+ writeSource(dir,key,'chatgpt',[mcpEntry(good),mcpEntry(other)])
+ assert.deepEqual(s.list(key).entries.map(e=>[e.id,e.from??null]),[[comboLineId(good),null],[comboLineId(other),null]])
+ writeSource(dir,key,'chatgpt',[mcpEntry(good),{id:comboLineId(other),source:{kind:'chatgpt'},at:'x',deleted:'2026-12-21T10:00:00.000Z'}])
+ assert.deepEqual([s.list(key).entries.map(e=>e.id),s.list(key).retired],[[comboLineId(good)],[{id:comboLineId(other),why:'deleted'}]])
+ writeSource(dir,dated,'chatgpt',[mcpEntry(other,{at:'2026-12-22T10:00:00.000Z'})],mInfo(rules))
+ assert.deepEqual(s.list(key).entries.map(e=>[e.id,e.from??null]),[[comboLineId(good),null],[comboLineId(other),dated]])
+ // replaces pod jednym kluczem zastępuje linię także pod drugim.
+ writeSource(dir,key,'chatgpt',[mcpEntry(memento.lines[2],{replaces:[comboLineId(other)]})])
+ assert.deepEqual([s.list(dated).entries.filter(e=>e.file!=='app').map(e=>[e.id,e.from??null]),s.list(dated).retired],
+   [[[comboLineId(memento.lines[2]),key]],[{id:comboLineId(other),why:'replaced',by:comboLineId(memento.lines[2])}]])
+ // Katalog z nagłówkiem innej talii niż jego klucz nie jest wariantem.
+ writeSource(dir,'tcg-00000000000000ff','chatgpt',[mcpEntry(good)])
+ assert.deepEqual(s.variants(key),[dated])
 })

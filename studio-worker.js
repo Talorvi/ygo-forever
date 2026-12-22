@@ -11,7 +11,7 @@ import {followup} from './followup.js'
 import {probe,defenses,rankRoutes} from './studio-probe.js'
 import {traps} from './interruptions.js'
 import {resilience} from './insight.js'
-import {manualState,manualLine,manualImport,manualImportList,assistedCombo,manualSteps,variantsAround,manualHand,goalLine,goalSeed} from './manual.js'
+import {manualState,manualLine,manualImport,manualImportList,manualTrim,assistedCombo,manualSteps,variantsAround,manualHand,goalLine,goalSeed} from './manual.js'
 import {goalPath,GOAL_BUDGETS} from './goal.js'
 import {goalNormalize,goalMatch} from './goal-data.js'
 import {score,DEEP_RUNS} from './discovery.js'
@@ -120,9 +120,12 @@ self.onmessage=async({data})=>{
   if(data.type==='manual')return send({type:'manual',state:manualState(deck,data.hand,data.picks,data.end??null)})
   // Kontrola talii jak przy wczytaniu: talia z edytora (lenient) według swojego formatu, inne według TCG (manual.js: ownDeck).
   const mode={lenient:session.lenient}
-  if(data.type==='manualList')return send({type:'manualList',...manualImportList(deck,data.text,mode)})
+  // trim: skracanie ręki do użytych kart: true (każda linia), 'file' (plik wczytany przez gracza) albo tablica (linia po linii).
+  const trim=data.trim===true||data.trim==='file'||Array.isArray(data.trim)&&data.trim.length<=500?data.trim:null
+  if(data.type==='manualList')return send({type:'manualList',...manualImportList(deck,data.text,trim?{...mode,trim}:mode)})
+  if(data.type==='manualTrim')return send({type:'manualTrim',...manualTrim(deck,data.line,mode)})
   if(data.type==='manualText')return send({type:'manualText',...assistedCombo(deck,data.hand,data.text,data.progress)})
-  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text,mode):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra,data.end??null,mode))})
+  if(data.type==='manualSave')return send({type:'manualSaved',...(data.text!=null?manualImport(deck,data.text,mode):manualLine(deck,data.hand,data.picks,data.extra?{kind:'text'}:undefined,data.extra,data.end??null,data.extra?{...mode,trim:true}:mode))})
   // Wyszukiwarka nazw przy deklaracji: nazwy z całej bazy dopuszczone przez filtr silnika (opcode jako tekst).
   if(data.type==='names'){
     if(!Array.isArray(data.opcodes)||data.opcodes.length>400||!data.opcodes.every(x=>/^\d{1,20}$/.test(x)))throw Error('Nieprawidłowy filtr deklaracji.')
