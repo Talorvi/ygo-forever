@@ -12,6 +12,8 @@ import {createHash} from 'node:crypto'
 
 export const fingerprint=line=>createHash('sha256').update(JSON.stringify([line.steps,line.board])).digest('hex')
 const sum=(list,fn)=>list.reduce((n,x)=>n+fn(x),0)
+const drawOrder=(a,b)=>Number(!!a.draws.length)-Number(!!b.draws.length)
+const preferLine=(line,old)=>!old||drawOrder(line,old)<0||drawOrder(line,old)===0&&(line.actions<old.actions||line.actions===old.actions&&line.steps.length<old.steps.length)
 const features=new Map()
 function info(id){
   if(features.has(id))return features.get(id)
@@ -92,7 +94,7 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
     for(const prefix of beam){
       if(runs>=budget)break
       runs++
-      const steps=[]
+      const steps=[],draws=[]
       let current,active=0,node=root
       try{
         run(deck,opening,(m,snapshot,extra,layout)=>{
@@ -104,9 +106,9 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
             stats.prefixHits++
           }else if(idle&&active){
             if(optimize)node.board=current
-            const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current),line={board:current,steps:steps.slice(),actions:active,score:score(current)}
+            const key=JSON.stringify(variants?[current,steps.map(s=>s.label)]:current),line={board:current,steps:steps.slice(),draws:draws.slice(),actions:active,score:score(current)}
             const old=boards.get(key)
-            if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
+            if(preferLine(line,old))boards.set(key,line)
             seen.add(fingerprint(line))
           }
           if(steps.length>=depth){cut++;return}
@@ -150,7 +152,7 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
           }
           steps.push(next)
           return next.response
-        },settings)
+        },{...settings,onDraw:cards=>{settings?.onDraw?.(cards);draws.push(...cards.map(c=>c.code))}})
       }catch(e){issues.add(e.message)}
     }
     if(optimize){
@@ -180,7 +182,7 @@ export function discover(deck,opening,{budget=10,width=4,depth,settings,variants
       cut+=candidates.length-beam.length
     }
   }
-  const lines=[...boards.values()].sort((a,b)=>b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
+  const lines=[...boards.values()].sort((a,b)=>drawOrder(a,b)||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
   stats.positions=positions.size
   return {opening,runs,cut,visits,stats,issues:[...issues],lines,hashes:[...seen]}
 }
@@ -389,7 +391,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
   // `open`: the prefix is the seed, so its own decisions are branch points too.
   function play(prefix,open=false){
     runs++
-    const steps=[],forks=[],trail=[],used=[]
+    const steps=[],forks=[],trail=[],used=[],draws=[]
     let current,active=0,place='',since=[],hint,chain=0,best=-Infinity,bestAt=0,bestKey='',joined
     // endTurn: the step that left the Main Phase, the board when the turn ended, the rating of the last Main Phase board and the place of the best.
     let endAt=-1,final=null,lastQ=-Infinity,peakPlace=''
@@ -439,9 +441,9 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
             if(lastV>topV){topV=lastV;topAt=steps.length;topPlace=''}
           }
           if(!exit&&steps.length>=prefix.length){
-            const line={board:current,steps:steps.slice(),actions:active,score:score(current),value:fieldValue(current),...(burn?{damage:dealt,lp}:{})}
+            const line={board:current,steps:steps.slice(),draws:draws.slice(),actions:active,score:score(current),value:fieldValue(current),...(burn?{damage:dealt,lp}:{})}
             const old=boards.get(key)
-            if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
+            if(preferLine(line,old))boards.set(key,line)
             seen.add(fingerprint(line))
           }
         }
@@ -516,7 +518,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
         steps.push(next)
         hint=undefined
         return next.response
-      },{...settings,...(endTurn&&!rival?{stopOnTurn:1}:{}),onMessages:(ms,snapshot)=>{
+      },{...settings,onDraw:cards=>{settings?.onDraw?.(cards);draws.push(...cards.map(c=>c.code))},...(endTurn&&!rival?{stopOnTurn:1}:{}),onMessages:(ms,snapshot)=>{
         settings?.onMessages?.(ms)
         if(rival)for(const x of ms){
           tracker.feed([x])
@@ -546,9 +548,9 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
       if(won){
         stats.wins++
         const key=JSON.stringify(variants?[won,steps.map(s=>s.label)]:won)+'|'+dealt+'|win'
-        const line={board:won,steps:steps.slice(),actions:active,score:score(won),value:fieldValue(won),damage:dealt,lp:0,win:true,...scene}
+        const line={board:won,steps:steps.slice(),draws:draws.slice(),actions:active,score:score(won),value:fieldValue(won),damage:dealt,lp:0,win:true,...scene}
         const old=boards.get(key)
-        if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
+        if(preferLine(line,old))boards.set(key,line)
         seen.add(fingerprint(line))
         const q=rated(won)
         if(q>best){best=q;bestAt=steps.length;bestKey=key}
@@ -564,9 +566,9 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
       if(end&&(active||dealt)){
         const key=won?JSON.stringify(variants?[won,steps.map(s=>s.label)]:won)+'|'+dealt+'|win':JSON.stringify(variants?[end,steps.map(s=>s.label)]:end)+'|'+dealt+'|bp'
         if(!won){
-          const line={board:end,steps:steps.slice(),actions:active,score:score(end),value:fieldValue(end),damage:dealt,lp,...scene}
+          const line={board:end,steps:steps.slice(),draws:draws.slice(),actions:active,score:score(end),value:fieldValue(end),damage:dealt,lp,...scene}
           const old=boards.get(key)
-          if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
+          if(preferLine(line,old))boards.set(key,line)
           seen.add(fingerprint(line))
         }
         best=rated(end);bestAt=won?steps.length:endAt;bestKey=key
@@ -579,9 +581,9 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
       if(final&&(active||rival&&acted)){
         const after=rival?rivalSummary(final,theirs,tracker):null
         const key=JSON.stringify(variants?[final,steps.map(s=>s.label)]:final)+(after?'|'+JSON.stringify(after):'')
-        const line={board:final,steps:steps.slice(),actions:active,score:score(final),value:fieldValue(final),end:endAt,...(after?{rival,...after}:{})}
+        const line={board:final,steps:steps.slice(),draws:draws.slice(),actions:active,score:score(final),value:fieldValue(final),end:endAt,...(after?{rival,...after}:{})}
         const old=boards.get(key)
-        if(!old||active<old.actions||(active===old.actions&&steps.length<old.steps.length))boards.set(key,line)
+        if(preferLine(line,old))boards.set(key,line)
         seen.add(fingerprint(line))
         best=rate(final)+(after?RIVAL_UNIT*rivalEdge(after)+(after.lps[0]-START_LP)/START_LP:0);bestAt=endAt;bestKey=after?key:JSON.stringify(final)
         if(after)stats.removed=Math.max(stats.removed,after.removed)
@@ -671,7 +673,7 @@ export function deepen(deck,opening,{budget=10,depth,settings,variants=false,see
     origin=f
   }
   cut+=pool.length
-  const lines=[...boards.values()].sort((a,b)=>(rival?rivalEdge(b)-rivalEdge(a):0)||(track?Number(!!b.win)-Number(!!a.win)||b.damage-a.damage:0)||b.value-a.value||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
+  const lines=[...boards.values()].sort((a,b)=>drawOrder(a,b)||(rival?rivalEdge(b)-rivalEdge(a):0)||(track?Number(!!b.win)-Number(!!a.win)||b.damage-a.damage:0)||b.value-a.value||b.score-a.score||a.actions-b.actions||a.steps.length-b.steps.length)
   stats.positions=states.size
   return {opening,runs,cut,visits,stats,issues:[...issues],lines,hashes:[...seen],shortcuts}
 }

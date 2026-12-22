@@ -428,9 +428,9 @@ test('Metoda 1.3 dochodzi na Fraktallu do pola z co najmniej dwiema interakcjami
  const deep=discover(deck,opening,{budget:2,method:'deep'})
  assert.deepEqual(deep.issues,[])
  assert.equal(deep.runs,16)
- const best=deep.lines[0]
+ const best=deep.lines.toSorted((a,b)=>b.value-a.value)[0]
  assert.ok(count(best)>=2,`interakcje ${count(best)}`)
- assert.ok(deep.lines.every((l,i)=>i===0||l.value<=deep.lines[i-1].value))
+ assert.ok(deep.lines.every((l,i)=>i===0||Number(!!deep.lines[i-1].draws.length)<Number(!!l.draws.length)||!!deep.lines[i-1].draws.length===!!l.draws.length&&l.value<=deep.lines[i-1].value))
  assert.ok(deep.lines.slice(0,5).every(l=>replay(deck,opening,l)))
  assert.deepEqual(discover(deck,opening,{budget:2,method:'deep'}).hashes,deep.hashes)
 })
@@ -490,7 +490,7 @@ test('Metoda 1.3 na Fraktallu: budżet 24 daje trzy interakcje, a wzorzec ma 69 
  const deep=discover(deck,opening,{budget:24,method:'deep'})
  assert.deepEqual(deep.issues,[])
  assert.equal(deep.runs,192)
- const best=deep.lines[0]
+ const best=deep.lines.toSorted((a,b)=>b.value-a.value)[0]
  assert.ok(boardEffects(best.board,cardData).interactions.length>=3)
  assert.ok(best.value>=10.5,`wartość ${best.value}`)
  assert.ok(deep.stats.revisits>0&&deep.stats.merged>0)
@@ -791,4 +791,26 @@ vm.runInThisContext(workerData)`,{eval:true,workerData:source})
     assert.ok(m.info.turn>=5||m.info.end==='win',JSON.stringify(m.info))
     assert.ok(m.log.some(e=>!e.rival&&e.turn===3),'tura 3 AI w przebiegu')
   }finally{await thread.terminate()}
+})
+
+test('Odkrywanie stawia linie bez dobrania przed mocniejszymi zależnymi od talii',()=>{
+ const d=parse(readFileSync('demo.ydk','utf8')),pot=55144522
+ d.main.push(pot)
+ for(const method of [undefined,'deep']){
+  const r=discover(d,[pot,rabbit],{budget:3,width:3,method,settings:{seed:[1n,2n,3n,4n]}})
+  assert.deepEqual(r.issues,[])
+  const plain=r.lines.filter(l=>!l.draws.length),drawn=r.lines.filter(l=>l.draws.length)
+  assert.ok(plain.length&&drawn.length)
+  assert.ok(r.lines.indexOf(plain.at(-1))<r.lines.indexOf(drawn[0]))
+  assert.ok(drawn.some(l=>plain.some(p=>method==='deep'?l.value>p.value:l.score>p.score)))
+  assert.ok(drawn.every(l=>l.draws.every(Number.isInteger)))
+ }
+})
+test('Odkrywanie zachowuje jedyną dostępną linię z dobraniem',()=>{
+ const d=parse(readFileSync('demo.ydk','utf8')),pot=55144522
+ d.main.push(pot)
+ const r=discover(d,[pot],{budget:1,settings:{seed:[1n,2n,3n,4n]}})
+ assert.deepEqual(r.issues,[])
+ assert.ok(r.lines.length)
+ assert.ok(r.lines.every(l=>l.draws.length===2))
 })

@@ -4555,6 +4555,8 @@ function position(board, layout, actions, used) {
 
 // discovery.js
 var sum = (list2, fn) => list2.reduce((n2, x2) => n2 + fn(x2), 0);
+var drawOrder = (a, b2) => Number(!!a.draws.length) - Number(!!b2.draws.length);
+var preferLine = (line, old) => !old || drawOrder(line, old) < 0 || drawOrder(line, old) === 0 && (line.actions < old.actions || line.actions === old.actions && line.steps.length < old.steps.length);
 var features = /* @__PURE__ */ new Map();
 function info(id) {
   if (features.has(id)) return features.get(id);
@@ -4634,7 +4636,7 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
     for (const prefix of beam) {
       if (runs >= budget) break;
       runs++;
-      const steps = [];
+      const steps = [], draws = [];
       let current, active = 0, node = root;
       try {
         run(deck, opening, (m2, snapshot, extra, layout) => {
@@ -4646,9 +4648,9 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
             stats.prefixHits++;
           } else if (idle2 && active) {
             if (optimize) node.board = current;
-            const key3 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current), line = { board: current, steps: steps.slice(), actions: active, score: score(current) };
+            const key3 = JSON.stringify(variants ? [current, steps.map((s) => s.label)] : current), line = { board: current, steps: steps.slice(), draws: draws.slice(), actions: active, score: score(current) };
             const old = boards.get(key3);
-            if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
+            if (preferLine(line, old)) boards.set(key3, line);
           }
           if (steps.length >= depth) {
             cut++;
@@ -4699,7 +4701,10 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
           }
           steps.push(next);
           return next.response;
-        }, settings);
+        }, { ...settings, onDraw: (cards) => {
+          settings?.onDraw?.(cards);
+          draws.push(...cards.map((c) => c.code));
+        } });
       } catch (e2) {
         issues.add(e2.message);
       }
@@ -4732,7 +4737,7 @@ function discover(deck, opening, { budget = 10, width = 4, depth, settings, vari
       cut += candidates.length - beam.length;
     }
   }
-  const lines = [...boards.values()].sort((a, b2) => b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
+  const lines = [...boards.values()].sort((a, b2) => drawOrder(a, b2) || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
   stats.positions = positions.size;
   return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen] };
 }
@@ -4886,7 +4891,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
   const ctx = track ? burnContext(deck) : null;
   function play(prefix2, open2 = false) {
     runs++;
-    const steps = [], forks = [], trail = [], used = [];
+    const steps = [], forks = [], trail = [], used = [], draws = [];
     let current, active = 0, place = "", since = [], hint, chain = 0, best = -Infinity, bestAt = 0, bestKey = "", joined;
     let endAt = -1, final = null, lastQ = -Infinity, peakPlace = "";
     let topV = -Infinity, topAt = 0, topPlace = "", lastV = -Infinity;
@@ -4948,9 +4953,9 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
             }
           }
           if (!exit && steps.length >= prefix2.length) {
-            const line = { board: current, steps: steps.slice(), actions: active, score: score(current), value: fieldValue(current), ...burn ? { damage: dealt, lp } : {} };
+            const line = { board: current, steps: steps.slice(), draws: draws.slice(), actions: active, score: score(current), value: fieldValue(current), ...burn ? { damage: dealt, lp } : {} };
             const old = boards.get(key3);
-            if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
+            if (preferLine(line, old)) boards.set(key3, line);
           }
         }
         if (idle2) {
@@ -5022,7 +5027,10 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
         steps.push(next);
         hint = void 0;
         return next.response;
-      }, { ...settings, ...endTurn && !rival ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => {
+      }, { ...settings, onDraw: (cards) => {
+        settings?.onDraw?.(cards);
+        draws.push(...cards.map((c) => c.code));
+      }, ...endTurn && !rival ? { stopOnTurn: 1 } : {}, onMessages: (ms, snapshot) => {
         settings?.onMessages?.(ms);
         if (rival) for (const x2 of ms) {
           tracker2.feed([x2]);
@@ -5054,9 +5062,9 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
       if (won) {
         stats.wins++;
         const key3 = JSON.stringify(variants ? [won, steps.map((s) => s.label)] : won) + "|" + dealt + "|win";
-        const line = { board: won, steps: steps.slice(), actions: active, score: score(won), value: fieldValue(won), damage: dealt, lp: 0, win: true, ...scene };
+        const line = { board: won, steps: steps.slice(), draws: draws.slice(), actions: active, score: score(won), value: fieldValue(won), damage: dealt, lp: 0, win: true, ...scene };
         const old = boards.get(key3);
-        if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
+        if (preferLine(line, old)) boards.set(key3, line);
         const q2 = rated(won);
         if (q2 > best) {
           best = q2;
@@ -5075,9 +5083,9 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
       if (end && (active || dealt)) {
         const key3 = won ? JSON.stringify(variants ? [won, steps.map((s) => s.label)] : won) + "|" + dealt + "|win" : JSON.stringify(variants ? [end, steps.map((s) => s.label)] : end) + "|" + dealt + "|bp";
         if (!won) {
-          const line = { board: end, steps: steps.slice(), actions: active, score: score(end), value: fieldValue(end), damage: dealt, lp, ...scene };
+          const line = { board: end, steps: steps.slice(), draws: draws.slice(), actions: active, score: score(end), value: fieldValue(end), damage: dealt, lp, ...scene };
           const old = boards.get(key3);
-          if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
+          if (preferLine(line, old)) boards.set(key3, line);
         }
         best = rated(end);
         bestAt = won ? steps.length : endAt;
@@ -5092,9 +5100,9 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
       if (final && (active || rival && acted)) {
         const after = rival ? rivalSummary(final, theirs, tracker2) : null;
         const key3 = JSON.stringify(variants ? [final, steps.map((s) => s.label)] : final) + (after ? "|" + JSON.stringify(after) : "");
-        const line = { board: final, steps: steps.slice(), actions: active, score: score(final), value: fieldValue(final), end: endAt, ...after ? { rival, ...after } : {} };
+        const line = { board: final, steps: steps.slice(), draws: draws.slice(), actions: active, score: score(final), value: fieldValue(final), end: endAt, ...after ? { rival, ...after } : {} };
         const old = boards.get(key3);
-        if (!old || active < old.actions || active === old.actions && steps.length < old.steps.length) boards.set(key3, line);
+        if (preferLine(line, old)) boards.set(key3, line);
         best = rate(final) + (after ? RIVAL_UNIT * rivalEdge(after) + (after.lps[0] - START_LP) / START_LP : 0);
         bestAt = endAt;
         bestKey = after ? key3 : JSON.stringify(final);
@@ -5202,7 +5210,7 @@ function deepen(deck, opening, { budget = 10, depth, settings, variants = false,
     origin2 = f;
   }
   cut += pool.length;
-  const lines = [...boards.values()].sort((a, b2) => (rival ? rivalEdge(b2) - rivalEdge(a) : 0) || (track ? Number(!!b2.win) - Number(!!a.win) || b2.damage - a.damage : 0) || b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
+  const lines = [...boards.values()].sort((a, b2) => drawOrder(a, b2) || (rival ? rivalEdge(b2) - rivalEdge(a) : 0) || (track ? Number(!!b2.win) - Number(!!a.win) || b2.damage - a.damage : 0) || b2.value - a.value || b2.score - a.score || a.actions - b2.actions || a.steps.length - b2.steps.length);
   stats.positions = states.size;
   return { opening, runs, cut, visits, stats, issues: [...issues], lines, hashes: [...seen], shortcuts };
 }
