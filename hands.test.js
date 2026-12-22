@@ -64,6 +64,16 @@ test('Zadanie ręki w workerze: linie ręki 3 kart z ziarnem pary z biblioteki, 
     assert.ok(index>=0)
     const found=await call({type:'job',index,budget:2,scope:'all',target:0,deep:true})
     assert.ok(found.lines.length)
+    const solo=[45536531],soloIndex=all.findIndex(o=>String(o)===String(solo))
+    for(const deep of [false,true]){
+      const ordinary=await call({type:'job',index:soloIndex,budget:2,scope:'solo',target:0,deep})
+      const short=await call({type:'hand',hand:solo,budget:2,deep,library:[]})
+      const {hand:metadata,...coverage}=short.coverage
+      assert.deepEqual(coverage,ordinary.coverage)
+      assert.deepEqual(short.lines.map(({hand,key,...line})=>line),ordinary.lines.map(({key,...line})=>line))
+      assert.deepEqual(short.cards,ordinary.cards)
+      assert.ok(short.lines.length)
+    }
     const hand=[81439173,72921536,45536531]
     const r=await call({type:'hand',hand,budget:2,deep:true,library:found.lines})
     assert.equal(r.type,'handLines')
@@ -95,7 +105,14 @@ test('Kolejka: zadanie „ręka” i „najlepsze trójki” (tylko 1.3 albo 0.8
   assert.deepEqual(p.hands,[[ids[0],ids[1],ids[3]]])
   assert.equal(p.origin,'deck-1')
   assert.deepEqual(unitGroups(p),[{kind:'hand',from:0,to:1,weight:1}])
-  assert.throws(()=>plan({...base,scope:'hand',hand:[ids[0],ids[1]]}),/od 3 do 6/)
+  for(const hand of [[ids[0]],[ids[1],ids[0]]]){
+    const short=plan({...base,scope:'hand',hand})
+    assert.equal(short.total,1)
+    assert.deepEqual(short.hands,[handOrder(toon.main,hand)])
+    assert.deepEqual(unitGroups(short),[{kind:'hand',from:0,to:1,weight:1}])
+  }
+  assert.throws(()=>plan({...base,scope:'hand',hand:[]}),/od 1 do 6/)
+  assert.throws(()=>plan({...base,scope:'hand',hand:Array(7).fill(ids[0])}),/od 1 do 6/)
   assert.throws(()=>plan({...base,scope:'hand',hand:[ids[0],ids[1],ids[2]],deep:true,end:true}),/tylko metoda 1.3 albo 0.8/)
   assert.throws(()=>plan({...base,scope:'hand',hand:[ids[0],ids[1],ids[2]],library:[{key:'x',opening:[ids[0]],picks:['z']}]}),/decyzji/)
   const t=plan({...base,scope:'triples',deep:true,top:2,library:[line([ids[0],ids[1]],'p1'),line([ids[2]],'s'),line([ids[0],ids[2]],'p2'),line([ids[3],ids[4]],'p3')]})

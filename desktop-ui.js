@@ -218,7 +218,7 @@ function jobForm(kind,machine){
    el(c,'p','Metoda „1.3 • do końca tury” dogrywa linie przez End Phase: pole, ręka, obrona pola i tura 3 liczą się od pola po End Phase, a handtrapy (działające w Main Phase) od części Main Phase. Liczy się kilka razy dłużej niż 0.8.','muted')
    el(c,'p','Jedno otwarcie zajmuje zwykle od kilku sekund do kilku minut. Zacznij od solo i szybkiego zestawu. Pary i pełny zestaw warto zostawić na dłuższą sesję.','muted')
  }else{
-   const scope=menu('Zakres',[['all','Solo i pary'],['solo','Tylko solo'],['pairs','Pary z kontrolą solo'],['hand','Ręka: wybierz 3–5 kart'],['triples','Najlepsze trójki']])
+   const scope=menu('Zakres',[['all','Solo i pary'],['solo','Tylko solo'],['pairs','Pary z kontrolą solo'],['hand','Ręka: wybierz 1–5 kart'],['triples','Najlepsze trójki']])
    const mode=menu('Metoda',[[0,'0.8'],[1,'0.8 + 0.7'],[2,'1.3 • pogłębianie'],[3,'1.3 • do końca tury'],[4,'1.3 • FTK / obrażenia'],[5,'1.3 • OTK jako drugi'],[6,'1.3 • przez turę rywala']])
    // Pole rywala dla „OTK jako drugi”: rywal ma turę 1 bez zagrań, gracz gra turę 2 z Battle Phase przeciw temu polu.
    const field=menu('Pole rywala (OTK jako drugi)',[['empty','Puste pole'],['one','1 potwór • 2500 ATK w ataku'],['two','2 potwory • 2500 ATK w ataku + 2000 DEF w obronie']])
@@ -230,8 +230,8 @@ function jobForm(kind,machine){
    // Ręka 3–6 kart i „Najlepsze trójki”: tylko 0.8 albo 1.3 • pogłębianie; ziarna i punkt odniesienia z biblioteki tej talii.
    const handBox=el(c,'div')
    const hp=el(handBox,'div'),tp=el(handBox,'div')
-   el(hp,'label','Ręka: wybierz 3–5 kart (6 dla ręki gracza jako drugiego)')
-   const picker=handPicker(hp,deck)
+   el(hp,'label','Ręka: wybierz 1–5 kart (6 dla ręki gracza jako drugiego)')
+   const picker=handPicker(hp,deck,{min:1})
    el(tp,'label','Liczba najlepszych par')
    const top=select(tp,[[10,'10 par'],[20,'20 par'],[30,'30 par'],[50,'50 par']],'Liczba najlepszych par');top.value='20'
    const handNote=el(handBox,'p','','muted')
@@ -247,12 +247,12 @@ function jobForm(kind,machine){
      if(handy()&&!['0','2'].includes(mode.value))mode.value='2'
      target.disabled=handy()
      const pairs=deck.lines.filter(l=>l.opening?.length===2&&l.picks?.length).length
-     handNote.textContent=scope.value==='triples'?'Dla N najlepszych par z biblioteki (wg interakcji ich pola) zadanie dokłada każdą kartę Main Decku jako trzecią i szuka linii dla trójki, z linią pary jako ziarnem. Wynik: trójki z największym zyskiem względem pary. Pary w bibliotece tej talii • '+pairs+'.':'Cała ręka jest otwarciem (wszystkie karty prawdziwe). Metoda 1.3 zaczyna od najlepszych znanych linii solo i par z tej ręki i rozszerza je o pozostałe karty. Linie wrócą do tej talii (filtr „Ręce 3–5”).'
+     handNote.textContent=scope.value==='triples'?'Dla N najlepszych par z biblioteki (wg interakcji ich pola) zadanie dokłada każdą kartę Main Decku jako trzecią i szuka linii dla trójki, z linią pary jako ziarnem. Wynik: trójki z największym zyskiem względem pary. Pary w bibliotece tej talii • '+pairs+'.':'Cała ręka jest otwarciem (wszystkie karty prawdziwe). Metoda 1.3 zaczyna od najlepszych znanych linii solo i par z tej ręki i rozszerza je o pozostałe karty. Linie wrócą do tej talii.'
    }
    scope.addEventListener('change',sync);mode.addEventListener('change',sync);sync()
    const handConfig=()=>{
      if(scope.value==='hand'){
-       if(!picker.ok())throw Error('Wybierz od 3 do 6 kart ręki.')
+       if(!picker.ok())throw Error('Wybierz od 1 do 6 kart ręki.')
        const hand=picker.hand()
        return {hand,library:handSeedLines(deck,hand)}
      }

@@ -5,7 +5,7 @@ import {comparePair} from './studio-analysis.js'
 import {tallyHands,pairedHands} from './studio-lab-data.js'
 import {insightReport,insightReason} from './insight-data.js'
 import {etaOpenings} from './studio-eta.js'
-import {handOrder,handTriples,HAND_PICK_MIN,HAND_PICK_MAX,HAND_TOP,HAND_TOP_MAX} from './hand-data.js'
+import {handOrder,handTriples,HAND_PICK_MAX,HAND_TOP,HAND_TOP_MAX} from './hand-data.js'
 import {availableParallelism,freemem,totalmem} from 'node:os'
 export const encoder=d=>['#main',...d.main,'#extra',...d.extra,'!side',...d.side,''].join('\n')
 export function machine(){
@@ -128,11 +128,11 @@ function handLibrary(list,deck){
 // najlepszej, i każda trzecia karta Main Decku). Tylko metoda 1.3 (z ziarnami z biblioteki) albo 0.8; warianty End Phase, FTK,
 // OTK i przez turę rywala nie dotyczą rąk 3–6 kart.
 function handPlan(p,input,deck){
- if(input.end||input.burn||input.battle!=null||input.rival!=null||input.dual)throw Error('Ręce 3–6 kart: tylko metoda 1.3 albo 0.8')
+ if(input.end||input.burn||input.battle!=null||input.rival!=null||input.dual)throw Error('Ręce 1–6 kart: tylko metoda 1.3 albo 0.8')
  const library=handLibrary(input.library,deck),deep=!!input.deep
  const origin=typeof input.origin==='string'&&input.origin?{origin:input.origin.slice(0,200)}:{}
  let hands,top
- if(input.scope==='hand')hands=[handOrder(deck.main,input.hand,HAND_PICK_MIN,HAND_PICK_MAX)]
+ if(input.scope==='hand')hands=[handOrder(deck.main,input.hand,1,HAND_PICK_MAX)]
  else{
    top=input.top??HAND_TOP
    number(top,1,HAND_TOP_MAX)
