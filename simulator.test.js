@@ -1581,3 +1581,50 @@ test('Tura rywala: w grze dwóch AI bez modelu decyzje są identyczne jak przed 
   // Tura 1 (własna tura AI) nie zależy od modelu.
   assert.deepEqual(lined.labels.filter(l=>l.startsWith('A 1 ')),plain.labels.filter(l=>l.startsWith('A 1 ')))
 })
+// W3: podwójny budżet rozgrywek tylko tam, gdzie linia z biblioteki nie prowadzi. Talia Unchained (preset), gracz bierny, poziom Szybki, untimed.
+function budgetTurn(seed,library,{ash=false,baseline=false}={}){
+  const read=id=>{const d=parse(readFileSync(id+'.ydk','utf8'));return {main:d.main,extra:d.extra}}
+  const ASH=14558127
+  const game=createTraining({ai:read('unchained'),player:ash?{main:Array(40).fill(ASH),extra:[]}:read('branded'),seed,library,turns:1,first:'ai',level:'fast',untimed:true,shuffle:2,baseline})
+  try{
+    let state=game.begin(),fired=null
+    for(let n=0;n<4000&&state.status!=='handed'&&state.status!=='unsupported';n++){
+      if(state.status!=='reaction'){state=game.step();continue}
+      const top=state.chain?.at(-1)
+      // Gracz odpala Ash Blossom w pierwszym oknie na ogniwo AI, poza tym pasuje.
+      const pick=ash&&!fired&&state.prompt==='SELECT_CHAIN'&&top?.player===0?state.options.find(o=>!o.pass&&o.code===ASH):null
+      if(pick)fired=top.code
+      state=game.answer((pick??state.options.find(o=>o.pass)??state.options[0]).id)
+    }
+    const labels=game.log().map(e=>e.turn+' '+e.label)
+    return {state,fired,labels,hash:createHash('sha1').update(JSON.stringify(labels)).digest('hex').slice(0,12),boosted:game.stats().ai.boosted,
+      plans:game.trace().filter(x=>x.ev==='plan').map(p=>({again:!!p.again,boost:!!p.boost,runs:p.runs})),
+      field:boardEffects(game.board(),card).interactions.filter(x=>x.zone!=='ręka').length}
+  }finally{game.close()}
+}
+const unchainedLines=()=>JSON.parse(readFileSync('presets/unchained.lines.json','utf8')).lines.filter(l=>l.picks?.length)
+  .map(l=>({key:l.key,opening:l.opening,picks:l.picks,score:l.score,...(l.source?{source:l.source}:{})}))
+test('Budżet planu: ręka z kandydatem z biblioteki gra jak dotąd, ręka bez kandydata dostaje podwójny budżet rozgrywek i lepsze pole',()=>{
+  // Ziarno 3 z liniami presetu: runda 1 planu ma kandydata. Skrót przebiegu z kopii simulator.js sprzed zmiany (b7d4864): ta sama gra.
+  const lined=budgetTurn(3,unchainedLines())
+  assert.deepEqual(lined.state,{status:'handed',issue:null})
+  assert.deepEqual([lined.labels.length,lined.hash,lined.boosted],[44,'8b242294f685',0])
+  assert.ok(lined.plans.length&&lined.plans.every(p=>!p.boost))
+  // Ziarno 17 bez biblioteki: plan bez kandydata dostaje 2 × budżet (przed zmianą: 48 rozgrywek, pole bez interakcji,
+  // Sharvara + Abominable Unchained Soul + Sarama); teraz Unchained Soul of Abominable Rage i Escape of the Unchained.
+  const bare=budgetTurn(17,[])
+  assert.deepEqual(bare.state,{status:'handed',issue:null})
+  assert.ok(bare.boosted>0&&bare.plans[0].boost&&!bare.plans[0].again)
+  assert.ok(bare.field>=2,'interakcje pola: '+bare.field)
+  // Wersja odniesienia (baseline) nie planuje i nie dostaje dodatkowego budżetu.
+  assert.equal(budgetTurn(17,[],{baseline:true}).boosted,0)
+})
+test('Budżet planu: przeliczenie planu po odpowiedzi rywala (Ash Blossom) dostaje podwójny budżet, pierwszy plan nie',()=>{
+  // Ta sama ręka co wyżej (ziarno 3, linie presetu). Przed zmianą: plan po przerwaniu 43 rozgrywki, 2 interakcje pola.
+  const r=budgetTurn(3,unchainedLines(),{ash:true})
+  assert.deepEqual(r.state,{status:'handed',issue:null})
+  assert.ok(r.fired)
+  assert.deepEqual(r.plans.map(p=>[p.again,p.boost]),[[false,false],[true,true]])
+  assert.ok(r.plans[1].runs>43&&r.boosted>0)
+  assert.ok(r.field>=2,'interakcje pola: '+r.field)
+})

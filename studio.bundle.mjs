@@ -8899,6 +8899,7 @@ var PLAN_RUNS = 2;
 var PLAN_DEPTH = 240;
 var PLAN_FIELD = 1;
 var PLAN_STEP = 2e-3;
+var BOOST_RUNS = 2;
 var END_PHASE = 512;
 var END_MS = 400;
 var END_WIDTH = 8;
@@ -8928,6 +8929,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
   const links = [], lines = [], tried = /* @__PURE__ */ new Set(), plans = /* @__PURE__ */ new Map(), replies = [], used = /* @__PURE__ */ new Map(), lp = [8e3, 8e3], thoughts = [];
   const careful = wary && !baseline && !!fork;
   let drafted = false, replan = false;
+  let lineless = false, countered = false;
   let bait = null;
   let ending = null, endTried = false;
   const w2 = STRATEGIES[strategy] ?? STRATEGIES.midrange, think = LEVELS[level] ?? LEVELS.normal, turnMs = baseline ? AI_MS : AI_MS + think.ms;
@@ -8975,7 +8977,9 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     scanActs: 0,
     scanDeclares: 0,
     scanSights: 0,
-    scanTurns: 0
+    scanTurns: 0,
+    // boosted: przeszukiwania z podwójnym budżetem rozgrywek (runsFor).
+    boosted: 0
   };
   let spent = 0, began = now(), lineRounds = 0, linesOpen = true;
   const elapsed = () => previous ? now() - clock : spent + now() - began;
@@ -9032,7 +9036,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
         spent = 0;
         lineRounds = 0;
         linesOpen = true;
-        drafted = replan = false;
+        drafted = replan = lineless = countered = false;
         checkedFinishes.clear();
         buildMs = limit - reserve;
         ending = null;
@@ -9066,7 +9070,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
           show(m2.code);
           seenNow.push(m2.code);
           actedNow.add(mainName(m2.code));
-          if (own && phase === 4 && (drafted || personal.length && current)) replan = true;
+          if (own && phase === 4 && (drafted || personal.length && current)) replan = countered = true;
         } else if (bait) {
           if (bait.code === m2.code) thoughts.push(bait.label);
           bait = null;
@@ -9263,6 +9267,11 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     return list2;
   }
   const stateOf = (v2) => ({ ...v2.snapshot(), duel: features2(v2) });
+  function runsFor(runs, boost) {
+    if (!boost || old) return runs;
+    stats.boosted++;
+    return runs * BOOST_RUNS;
+  }
   function search(value2, wide = null) {
     if (!wide) searches++;
     stats.searches++;
@@ -9318,7 +9327,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     let found;
     try {
       const until = () => !!winning;
-      found = wide ? deepen(deck, [], { runs: wide.runs, depth: wide.depth, run: runner, outcome: rate, deadline, until, ...wide.seed?.length ? { seed: wide.seed } : {} }) : deepen(deck, [], { runs: old ? think.runs : searches > 1 ? Math.ceil(think.build / 2) : think.build, depth: old ? SEARCH_DEPTH : BUILD_DEPTH, run: runner, outcome: rate, deadline, until });
+      found = wide ? deepen(deck, [], { runs: wide.runs, depth: wide.depth, run: runner, outcome: rate, deadline, until, ...wide.seed?.length ? { seed: wide.seed } : {} }) : deepen(deck, [], { runs: old ? think.runs : runsFor(searches > 1 ? Math.ceil(think.build / 2) : think.build, lineless), depth: old ? SEARCH_DEPTH : BUILD_DEPTH, run: runner, outcome: rate, deadline, until });
     } catch {
       found = { lines: [] };
     }
@@ -9488,7 +9497,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     mark("recover", { runs, hits: hits.length });
     return hits;
   }
-  function draft(m2, value2, legal, rest = null, again = false) {
+  function draft(m2, value2, legal, rest = null, again = false, answered2 = false) {
     const start = now(), budget = Math.min(buildMs - elapsed() - 500, Math.round(turnMs * PLAN_SHARE));
     if (budget < 500) return null;
     notify?.({ kind: "plan", ms: budget, again, recover: again && !!personal.length });
@@ -9509,7 +9518,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       if (r?.won) return winningPlan(r.keys, lead2, rest.parts);
       add(r, lead2, rest.parts ?? []);
     }
-    let cur = { keys: [], choices: [], peak: base, at: { keys, hand, near }, lead: null, parts: [] }, compiled = 0, rounds = 0, probes = 0, runs = 0, spare = false;
+    let cur = { keys: [], choices: [], peak: base, at: { keys, hand, near }, lead: null, parts: [] }, compiled = 0, rounds = 0, probes = 0, runs = 0, spare = false, boost = answered2;
     const spentMs = () => now() - start;
     for (let open = true; ; ) {
       if (open && rounds < LINE_ROUNDS) {
@@ -9542,11 +9551,15 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
           continue;
         }
         if (opening2) choose([], null, hand);
+        if (rounds === 1) {
+          boost = true;
+          if (!again) lineless = true;
+        }
         open = false;
       }
       const left2 = budget * PLAN_CHAIN - spentMs();
       if (probes >= BUILD_SEARCHES || left2 < 300) break;
-      const found2 = search(value2, { from: cur.choices, runs: probes ? Math.ceil(think.build / 2) : think.build, depth: BUILD_DEPTH, ms: Math.min(left2, think.ms) });
+      const found2 = search(value2, { from: cur.choices, runs: runsFor(probes ? Math.ceil(think.build / 2) : think.build, boost), depth: BUILD_DEPTH, ms: Math.min(left2, think.ms) });
       if (found2.winning) return winningPlan(found2.winning, cur.lead, cur.parts);
       probes++;
       runs += found2.runs;
@@ -9570,7 +9583,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     const lead = top(seeds), mine = top(seeds.filter((s) => playerLine(s.lead)));
     const seed = mine && worth2(mine) >= worth2(lead) - OWN_EDGE ? mine : lead;
     const left = budget - spentMs();
-    const wide = left > 300 ? search(value2, { seed: seed?.choices, runs: think.build * PLAN_RUNS, depth: Math.max(PLAN_DEPTH, (seed?.keys.length ?? 0) + 80), ms: left }) : null;
+    const wide = left > 300 ? search(value2, { seed: seed?.choices, runs: runsFor(think.build * PLAN_RUNS, boost), depth: Math.max(PLAN_DEPTH, (seed?.keys.length ?? 0) + 80), ms: left }) : null;
     if (wide?.winning) return winningPlan(wide.winning);
     const found = wide && { ...wide, runs: runs + wide.runs, lines: wide.lines.map((l3) => ({ steps: l3.steps, total: l3.value - PLAN_STEP * l3.steps.length })) };
     const same2 = (l3) => seed.keys.every((k, i) => l3.steps[i]?.id === k.id);
@@ -9604,7 +9617,8 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       ms,
       again,
       kept: !!from,
-      entry: from?.entry
+      entry: from?.entry,
+      ...boost ? { boost: true } : {}
     });
     if (!steps) return null;
     for (const l3 of from?.parts ?? []) tried.add(l3);
@@ -10144,7 +10158,7 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       const next = tryFinish(value2);
       if (next) {
         if (current) leave("interrupted");
-        replan = planned2 = false;
+        replan = countered = planned2 = false;
         drafted = true;
         current = next;
         lines.push(current);
@@ -10160,9 +10174,10 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       if (look) return look;
     }
     if (replan && idle2 && phase === 4 && !tired) {
-      replan = false;
+      const answered2 = countered;
+      replan = countered = false;
       buildMs = limit;
-      const next = draft(m2, value2, legal, current?.whole || personal.length ? current : null, true);
+      const next = draft(m2, value2, legal, current?.whole || personal.length ? current : null, true, answered2);
       if (next) {
         if (current) leave("interrupted");
         planned2 = false;

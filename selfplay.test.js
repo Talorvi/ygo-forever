@@ -191,14 +191,17 @@ test('Model ryzyka OTK (guard): tylko informacja jawna, kara za zabójcze obraż
     try{
       let s=g.begin();if(s.status==='ready')s=g.step()
       for(let n=0;n<60&&s.status==='reaction';n++)s=g.answer(s.options.find(o=>o.pass).id)
-      return {s,labels:g.log().filter(e=>!e.rival).map(e=>e.label),stats:g.stats().ai,board:JSON.stringify(g.board())}
+      return {s,labels:g.log().filter(e=>!e.rival).map(e=>e.label),stats:g.stats().ai,board:JSON.stringify(g.board()),m:g.view()?.ai.m??[]}
     }finally{g.close()}
   }
   const plain=turn1(false),safe=turn1(true)
   assert.deepEqual([plain.s.status,safe.s.status],['handed','handed'])
   assert.deepEqual([plain.stats.guardRates,plain.stats.guardDefense],[0,0])
   assert.ok(safe.stats.guardRates>0&&safe.stats.guardDefense>0,JSON.stringify(safe.stats))
-  assert.notDeepEqual(safe.labels,plain.labels)
+  // Z guard AI gra inaczej: inny plan albo te same zagrania z potworami w obronie (pozycja 4). Od podwójnego budżetu rozgrywek dla ręki
+  // bez kandydata z biblioteki plan bez guard jest tu ten sam co z guard, więc różnicę widać w pozycjach.
+  assert.notDeepEqual([safe.labels,safe.m],[plain.labels,plain.m])
+  assert.ok(safe.m.some(x=>x?.[1]===4)&&!plain.m.some(x=>x?.[1]===4),JSON.stringify([plain.m,safe.m]))
   // Wyciek: inna (ukryta) ręka i talia gracza przy tej samej liczbie kart nie zmienia decyzji AI z guard.
   for(const main of [Array(40).fill(ASH),deck.main.slice()]){
     const other=turn1(true,main)

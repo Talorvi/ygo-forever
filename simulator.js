@@ -400,6 +400,9 @@ const playerLine=l=>isOwn(l)&&['manual','import','text'].includes(l.source.kind)
 // ile rozgrywek ma przeszukiwanie (krotność budżetu poziomu), jego głębokość,
 // przy ilu własnych kartach na polu tura po pierwszej też zaczyna się od planu i ile kosztuje w ocenie jedna decyzja planu.
 const PLAN_SHARE=0.7,PLAN_LINES=0.45,PLAN_CHAIN=1,PLAN_RUNS=2,PLAN_DEPTH=240,PLAN_FIELD=1,PLAN_STEP=0.002
+// Krotność budżetu rozgrywek tam, gdzie linia z biblioteki nie prowadzi: tura bez kandydata z biblioteki i przeliczenie planu po odpowiedzi rywala.
+// Głębokość i terminy bez zmian: w grze z zegarem przeszukiwanie dalej ucina termin.
+const BOOST_RUNS=2
 // End Phase własnej tury: ile czasu myślenia tury zostaje na nią po budowaniu pola, ile innych opcji jednej decyzji trafia do przeglądu,
 // ile decyzji ma najwyżej jedna rozgrywka do końca tury, ile końcówek linii z biblioteki AI sprawdza i ile wariantów czeka w kolejce.
 const END_PHASE=0x200,END_MS=400,END_WIDTH=8,END_DECISIONS=96,END_TAILS=3,END_QUEUE=512
@@ -443,6 +446,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
   let drafted=false,replan=false
+  // lineless: pierwszy plan tury nie dostał żadnego kandydata z biblioteki; countered: replan wywołało ogniwo rywala (nie rozjazd planu).
+  let lineless=false,countered=false
   let bait=null
   // ending: sekwencja decyzji End Phase tej tury (z przeglądu wariantów albo z linii biblioteki); endTried: przegląd już był.
   let ending=null,endTried=false
@@ -463,7 +468,9 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   const stats={turns:0,ms:0,searches:0,better:0,runs:0,searchMs:0,played:0,checks:0,useless:0,held:0,lethal:0,defended:0,
     // saved: odpowiedzi wstrzymane, bo model linii rywala widzi później cenniejszy cel (osobno od held: wstrzymanych progiem).
     saved:0,waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0,endChecks:0,endRuns:0,endGains:0,endMs:0,
-    learnedRates:0,learnedRounds:0,learnedSwitches:0,guardRates:0,guardDefense:0,scanFlips:0,scanActs:0,scanDeclares:0,scanSights:0,scanTurns:0}
+    learnedRates:0,learnedRounds:0,learnedSwitches:0,guardRates:0,guardDefense:0,scanFlips:0,scanActs:0,scanDeclares:0,scanSights:0,scanTurns:0,
+    // boosted: przeszukiwania z podwójnym budżetem rozgrywek (runsFor).
+    boosted:0}
   let spent=0,began=now(),lineRounds=0,linesOpen=true
   // Limit czasu tury dotyczy czasu myślenia AI (suma czasu jego decyzji w tej turze), a nie zegara: między decyzjami interfejs odtwarza
   // animacje i czeka na odpowiedzi gracza, co nie może skracać tury AI.
@@ -530,7 +537,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(own)stats.turns++
         if(own&&stats.turns===1)role=turn===1?'first':'second'
         spent=0;lineRounds=0;linesOpen=true
-        drafted=replan=false
+        drafted=replan=lineless=countered=false
         checkedFinishes.clear()
         buildMs=limit-reserve
         ending=null;endTried=false
@@ -554,7 +561,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         // again: rywal aktywował już tę nazwę wcześniej w tej turze.
         links.push({id:++linkSerial,player:m.triggering_controller,code:m.code,location:m.triggering_location,description:m.description,size:m.chain_size,again:m.triggering_controller===1&&actedNow.has(mainName(m.code))})
         // Odpowiedź rywala w Main Phase tury AI: plan tury zostanie przeliczony przy najbliższej swobodnej decyzji.
-        if(m.triggering_controller===1){theirActs++;show(m.code);seenNow.push(m.code);actedNow.add(mainName(m.code));if(own&&phase===4&&(drafted||personal.length&&current))replan=true}
+        if(m.triggering_controller===1){theirActs++;show(m.code);seenNow.push(m.code);actedNow.add(mainName(m.code));if(own&&phase===4&&(drafted||personal.length&&current))replan=countered=true}
         // Wpis o wabieniu pojawia się dopiero, gdy karta-przynęta jest aktywowana, czyli jawna.
         else if(bait){
           if(bait.code===m.code)thoughts.push(bait.label)
@@ -750,6 +757,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     return list
   }
   const stateOf=v=>({...v.snapshot(),duel:features(v)})
+  // Budżet rozgrywek jednego przeszukiwania: BOOST_RUNS razy więcej, gdy linia z biblioteki nie prowadzi (boost), inaczej bez zmian.
+  function runsFor(runs,boost){
+    if(!boost||old)return runs
+    stats.boosted++
+    return runs*BOOST_RUNS
+  }
   // Przeszukiwanie od bieżącego stanu metodą 1.3: każda rozgrywka to kopia pojedynku odtworzona od początku z zapisanych odpowiedzi,
   // dalej grana do końca Main Phase; wynik to najlepiej ocenione pole po drodze (ocena pojedynku, nie samego pola).
   // Zwraca plan (klucze znaczeń decyzji) albo null, gdy nic nie przebija bieżącego stanu.
@@ -811,7 +824,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     try{
       const until=()=>!!winning
       found=wide?deepen(deck,[],{runs:wide.runs,depth:wide.depth,run:runner,outcome:rate,deadline,until,...(wide.seed?.length?{seed:wide.seed}:{})})
-        :deepen(deck,[],{runs:old?think.runs:searches>1?Math.ceil(think.build/2):think.build,depth:old?SEARCH_DEPTH:BUILD_DEPTH,run:runner,outcome:rate,deadline,until})
+        :deepen(deck,[],{runs:old?think.runs:runsFor(searches>1?Math.ceil(think.build/2):think.build,lineless),depth:old?SEARCH_DEPTH:BUILD_DEPTH,run:runner,outcome:rate,deadline,until})
     }catch{found={lines:[]}}
     stats.runs+=runs
     stats.searchMs+=now()-start
@@ -972,7 +985,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     mark('recover',{runs,hits:hits.length})
     return hits
   }
-  function draft(m,value,legal,rest=null,again=false){
+  // answered: przeliczenie po odpowiedzi rywala (podwójny budżet rozgrywek, jak przy ręce bez kandydata z biblioteki).
+  function draft(m,value,legal,rest=null,again=false,answered=false){
     const start=now(),budget=Math.min(buildMs-elapsed()-500,Math.round(turnMs*PLAN_SHARE))
     if(budget<500)return null
     notify?.({kind:'plan',ms:budget,again,recover:again&&!!personal.length})
@@ -996,7 +1010,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     // Łańcuch jak przy stole, tylko w kopiach pojedynku. Runda linii: kandydaci dobierani do stanu po dotychczasowym łańcuchu, każdy zagrany
     // za nim w kopii. Preferencja dla linii gracza działa tylko przy wzroście oceny. Gdy żadna linia nie pomaga,
     // przeszukiwanie od końca łańcucha; jego wynik przedłuża łańcuch i wraca kolej na linie.
-    let cur={keys:[],choices:[],peak:base,at:{keys,hand,near},lead:null,parts:[]},compiled=0,rounds=0,probes=0,runs=0,spare=false
+    let cur={keys:[],choices:[],peak:base,at:{keys,hand,near},lead:null,parts:[]},compiled=0,rounds=0,probes=0,runs=0,spare=false,boost=answered
     const spentMs=()=>now()-start
     for(let open=true;;){
       if(open&&rounds<LINE_ROUNDS){
@@ -1029,11 +1043,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
           continue
         }
         if(opening)choose([],null,hand)
+        // Runda 1 bez kandydata: ani wejście w linię gracza (recover), ani linia biblioteki nie poprawia stanu.
+        if(rounds===1){boost=true;if(!again)lineless=true}
         open=false
       }
       const left=budget*PLAN_CHAIN-spentMs()
       if(probes>=BUILD_SEARCHES||left<300)break
-      const found=search(value,{from:cur.choices,runs:probes?Math.ceil(think.build/2):think.build,depth:BUILD_DEPTH,ms:Math.min(left,think.ms)})
+      const found=search(value,{from:cur.choices,runs:runsFor(probes?Math.ceil(think.build/2):think.build,boost),depth:BUILD_DEPTH,ms:Math.min(left,think.ms)})
       if(found.winning)return winningPlan(found.winning,cur.lead,cur.parts)
       probes++
       runs+=found.runs
@@ -1057,7 +1073,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     const seed=mine&&worth(mine)>=worth(lead)-OWN_EDGE?mine:lead
     // Reszta budżetu: przeszukiwanie całej tury od bieżącego stanu z łańcuchem jako pierwszą rozgrywką (rozwidlenia także w jego środku).
     const left=budget-spentMs()
-    const wide=left>300?search(value,{seed:seed?.choices,runs:think.build*PLAN_RUNS,depth:Math.max(PLAN_DEPTH,(seed?.keys.length??0)+80),ms:left}):null
+    const wide=left>300?search(value,{seed:seed?.choices,runs:runsFor(think.build*PLAN_RUNS,boost),depth:Math.max(PLAN_DEPTH,(seed?.keys.length??0)+80),ms:left}):null
     if(wide?.winning)return winningPlan(wide.winning)
     const found=wide&&{...wide,runs:runs+wide.runs,lines:wide.lines.map(l=>({steps:l.steps,total:l.value-PLAN_STEP*l.steps.length}))}
     const same=l=>seed.keys.every((k,i)=>l.steps[i]?.id===k.id)
@@ -1080,7 +1096,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     const from=steps&&seed&&same({steps})?seed:null
     const ms=now()-start
     mark('plan',{base,seeds:seeds.length,seed:seed?worth(seed):null,seedSteps:seed?.keys.length??0,own:!!seed?.lead&&isOwn(seed.lead),joined:seed?.parts.length??0,
-      best:pick?.total??null,steps:steps?.length??0,runs:found?.runs??0,deepest:found?.deepest??0,ms,again,kept:!!from,entry:from?.entry})
+      best:pick?.total??null,steps:steps?.length??0,runs:found?.runs??0,deepest:found?.deepest??0,ms,again,kept:!!from,entry:from?.entry,...(boost?{boost:true}:{})})
     if(!steps)return null
     for(const l of from?.parts??[])tried.add(l)
     const label=from?.entry!=null?(from.entry?'AI kontynuuje własne combo od dalszego kroku':'AI wybiera własne combo po przerwaniu'):again?'AI przelicza plan tury po Twojej odpowiedzi':'AI planuje turę na całej ręce'
@@ -1596,7 +1612,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const next=tryFinish(value)
       if(next){
         if(current)leave('interrupted')
-        replan=planned=false;drafted=true;current=next;lines.push(current);reason=null
+        replan=countered=planned=false;drafted=true;current=next;lines.push(current);reason=null
       }
     }
     // Także bez nowego łańcucha (np. inny wynik doboru) kolejna akcja może być niedostępna.
@@ -1611,9 +1627,10 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     }
     // Przeliczamy dopiero po rozstrzygnięciu łańcucha. Bez lepszego planu zostaje dotychczasowy.
     if(replan&&idle&&phase===4&&!tired){
-      replan=false
+      const answered=countered
+      replan=countered=false
       buildMs=limit
-      const next=draft(m,value,legal,(current?.whole||personal.length)?current:null,true)
+      const next=draft(m,value,legal,(current?.whole||personal.length)?current:null,true,answered)
       if(next){
         if(current)leave('interrupted')
         planned=false
