@@ -38,7 +38,7 @@ parentPort.on('message',async({idx,winner})=>{
      if(key!==last){
        const config={goal:p.goal,seed:p.seed,budget:test?p.checkBudget:p.budget}
        const other=candidate?encoder(changed(p.deck,p.changes[candidate])):null
-       await call({type:'handSetup',other,config})
+       await call({type:'handSetup',other,otherLenient:p.lenient===true,config})
        last=key
      }
      if(test){

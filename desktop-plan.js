@@ -7,6 +7,8 @@ import {insightReport,insightReason} from './insight-data.js'
 import {etaOpenings} from './studio-eta.js'
 import {handOrder,handTriples,HAND_PICK_MAX,HAND_TOP,HAND_TOP_MAX} from './hand-data.js'
 import {availableParallelism,freemem,totalmem} from 'node:os'
+import {readFileSync} from 'node:fs'
+import {dfCheck,dfFormat,dfPoints,dfReleased} from './deck-format.js'
 export const encoder=d=>['#main',...d.main,'#extra',...d.extra,'!side',...d.side,''].join('\n')
 export function machine(){
  const cpu=availableParallelism(),gb=Math.min(totalmem(),process.constrainedMemory()||Infinity)/2**30,free=Math.min(freemem(),process.availableMemory())/2**30
@@ -17,13 +19,15 @@ function number(n,min,max){
  if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Liczba poza zakresem '+min+'–'+max)
  return n
 }
-export function variants(deck,limit,seed,lenient=false){
+export function variants(deck,limit,seed,lenient=false,genesys=null){
  const ids=[...new Set(deck.main)].sort((a,b)=>a-b),list=[]
  for(const from of ids)for(const to of ids){
    if(from===to)continue
    const main=deck.main.slice()
    main[main.indexOf(from)]=to
-   try{parse(encoder({...deck,main}),{lenient})}catch{continue}
+   const variant={...deck,main}
+   try{parse(encoder(variant),{lenient})}catch{continue}
+   if(genesys&&!dfCheck(variant,card,genesys).ok)continue
    list.push({from,to,label:'−1 '+name(from)+' / +1 '+name(to)})
  }
  if(!list.length)throw Error('Brak legalnych zmian o jedną kopię w Main Decku.')
@@ -106,7 +110,15 @@ export function plan(input){
  if(goal.type==='card'&&![...deck.extra,...deck.main].includes(goal.id))throw Error('Karta spoza talii')
  if(!['extra','card'].includes(goal.type))throw Error('Nieznany cel')
  const n=number(input.n,5,1000),hold=number(input.hold,10,5000)
- const pool=variants(deck,number(input.limit,1,512),seed,lenient)
+ let genesys=null
+ if(mark.rules?.format==='genesys'){
+   const index=JSON.parse(readFileSync('data/lists/index.json','utf8'))
+   const entry=index.genesys.find(e=>e.date===mark.rules.date)
+   if(!entry)throw Error('Nieznana lista punktów Genesys: '+mark.rules.date)
+   genesys=dfFormat({format:'genesys',list:dfPoints(readFileSync('data/lists/'+entry.file,'utf8')),cap:mark.rules.cap,
+     until:entry.until,released:dfReleased(readFileSync('data/lists/'+index.released,'utf8'))})
+ }
+ const pool=variants(deck,number(input.limit,1,512),seed,lenient,genesys)
  const train=n*pool.changes.length
  return {...p,seed,n,hold,checkBudget,goal,...pool,train,total:train+hold}
 }

@@ -7,6 +7,9 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {plan,changed,encoder} from './desktop-plan.js'
 import {parse} from './cards.js'
 import {Queue} from './desktop-queue.js'
+import {Worker} from 'node:worker_threads'
+import {dfCheck,dfPoints,dfReleased} from './deck-format.js'
+import {card} from './cards.js'
 const scan={title:'Próba',ydk:readFileSync('demo.ydk','utf8'),kind:'scan',scope:'all',threads:2,budget:2}
 const opt={...scan,kind:'opt',n:5,hold:10,limit:2,seed:123,goal:{type:'extra'},checkBudget:6}
 const file=()=>join(mkdtempSync(join(tmpdir(),'tcg-test-')),'db.sqlite')
@@ -22,6 +25,9 @@ async function until(q,id,fn){
 test('Zamiany zachowują rozmiar i limity TCG oraz kolejność przy tym samym ziarnie',()=>{
  const a=plan({...opt,limit:512})
  assert.deepEqual(a,plan({...opt,limit:512}))
+ const baseline=plan(opt)
+ assert.deepEqual([baseline.available,...baseline.changes.slice(1).map(({from,to})=>[from,to])],
+   [13,[911883,91152256],[69247929,91152256]])
  assert.ok(a.available>1)
  const keys=new Set()
  for(const c of a.changes){
@@ -95,4 +101,37 @@ test('Kolejka: zadanie „Przeszukaj otwarcia” z filtrem wymaganej karty zapis
    assert.ok(filtered.lines.every(l=>[...l.frames.at(-1).monsters,...l.frames.at(-1).spells].includes(UTOPIA)))
    assert.ok(all.lines.some(l=>!l.frames.at(-1).monsters.includes(UTOPIA)))
  }finally{q.close()}
+})
+
+
+test('Optymalizacja Genesys sprawdza punkty i kopie oraz kończy wszystkie próby workera',async()=>{
+ const index=JSON.parse(readFileSync('data/lists/index.json','utf8'))
+ const entry=index.genesys.find(e=>e.date==='2026-12-21')
+ const list=dfPoints(readFileSync('data/lists/'+entry.file,'utf8'))
+ const fmt={format:'genesys',list,cap:50,until:entry.until,released:dfReleased(readFileSync('data/lists/'+index.released,'utf8'))}
+ const deck=parse(scan.ydk)
+ deck.main.splice(0,3,36637374,36637374,572850)
+ deck.extra=deck.extra.filter(id=>id!==98978921)
+ assert.equal(dfCheck(deck,card,fmt).ok,true)
+ const p=plan({...opt,ydk:encoder(deck),lenient:true,rules:{format:'genesys',date:entry.date,cap:50},limit:512,threads:1,goal:{type:'card',id:36637374}})
+ assert.ok(p.changes.some(c=>c.to===36637374))
+ assert.ok(!p.changes.some(c=>c.to===572850))
+ for(const c of p.changes)assert.equal(dfCheck(changed(deck,c),card,fmt).ok,true)
+ const config={...p,changes:[p.changes[0],p.changes.find(c=>c.to===36637374)],train:p.n*2,total:p.n*2+p.hold}
+ const worker=new Worker(new URL('./desktop-thread.js',import.meta.url),{workerData:config})
+ try{
+   let next=0
+   await new Promise((resolve,reject)=>{
+     worker.on('error',reject)
+     worker.on('exit',code=>{if(code!==0&&next<=config.total)reject(Error('Worker exit '+code))})
+     worker.on('message',m=>{
+       if(m.error)return reject(Error(m.error))
+       if(m.ready||m.result){
+         if(next===config.total)return resolve()
+         worker.postMessage({idx:next++,winner:1})
+       }
+     })
+   })
+   assert.equal(next,config.total)
+ }finally{await worker.terminate()}
 })
