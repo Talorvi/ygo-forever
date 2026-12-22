@@ -125,11 +125,12 @@ function handResults(out,owner,m){
  if(!m.lines.length){el(out,'p','Nie znaleziono pola z tej ręki w tym limicie.'+(m.coverage.issues.length?' • '+m.coverage.issues.slice(0,2).join(', '):''),'err');return}
  const d=handStore(owner,m.lines,m.cards)
  const name=id=>d.cards[id]?.name||'#'+id
- el(out,'p',info.base?'Najlepsza znana linia z tej ręki • '+info.base.opening.map(name).join(' + ')+' • interakcje '+info.base.interactions:'Brak znanej linii solo ani pary z tej ręki.','muted')
+ el(out,'p',info.base?'Najlepsza znana linia z tej ręki • '+info.base.opening.map(name).join(' + ')+' • interakcje według oceny solvera (z ręką) '+info.base.interactions:'Brak znanej linii solo ani pary z tej ręki.','muted')
  for(const l of m.lines){
    const card=el(out,'article',null,'rankcard')
    el(card,'strong',names([...end(l).monsters,...end(l).spells]))
-   el(card,'p','Interakcje '+l.hand.interactions+' · '+(l.frames.length-1)+' et. · '+handGainText(l.hand.gain,l.hand.base,name),l.hand.gain?.interactions>0?'ok':'')
+   const fx=lineFacts(l,id=>d.cards[id])
+   el(card,'p','Interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce · '+(l.frames.length-1)+' et. · porównanie solvera (z ręką): '+handGainText(l.hand.gain,l.hand.base,name),l.hand.gain?.interactions>0?'ok':'')
    button(card,'Odtwórz',()=>{close();if(deck!==d)chooseDeck(d);filter='Ręce 3–5';openLine(d.lines.find(x=>x.key===l.key))},'plain')
  }
  el(out,'p',d===owner?'Linie zapisano w bibliotece tej talii (filtr „Ręce 3–5”).':'Przykładowa talia jest tylko do odczytu: linie zapisano w kopii „'+d.title+'” (filtr „Ręce 3–5”).','muted')

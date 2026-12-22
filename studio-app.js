@@ -126,7 +126,7 @@ function showList(){
   if(l.source?.lax)el(b,'small',l.source.lax,'err ownbadge').title='Linia z magazynu combo dla talii oznaczonej jako nielegalna'
   // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
   const fx=lineFacts(l,look)
-  el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
+  el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
   b.title=t
  }

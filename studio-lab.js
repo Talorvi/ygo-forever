@@ -237,7 +237,7 @@ function showStudy(study){
              for(const {l} of fit){
                const fx=lineFacts(l,k=>deck.cards[k])
                const row=el(box,'div',null,'flex')
-               el(row,'span',list(l.opening)+' → '+(l.title||goal(l)).slice(0,60)+' · interakcje '+fx.interactions+(fx.towers?' · wieże '+fx.towers:''))
+               el(row,'span',list(l.opening)+' → '+(l.title||goal(l)).slice(0,60)+' · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:''))
                if(fx.own)el(row,'span','Własne · '+fx.origin,'chip ownchip')
                button(row,'Otwórz',()=>{tab='Odtwarzacz';openLine(l)},'plain')
              }

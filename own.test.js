@@ -118,3 +118,18 @@ test('TCG dla własnych combo: import listy odrzuca linie z kartami zakazanymi l
  assert.throws(()=>manualImportList(bad,list),/kontroli TCG/)
  assert.doesNotThrow(()=>tcgDeck(memento))
 })
+
+test('Interakcje w ręce nie podnoszą oceny ani miejsca linii',()=>{
+ const ash=byName('Ash Blossom & Joyous Spring')
+ const empty={monsters:[],spells:[],hand:[ash],grave:[],banished:[],facedown:[]}
+ const frame={...empty,hand:[],monsters:[8915275]}
+ const inHand={opening:[ash,DARK],picks:[{}],frames:[empty]}
+ const onField={opening:[DARK],picks:[{}],frames:[frame]}
+ const a=lineFacts(inHand,card),b=lineFacts(onField,card)
+ assert.equal(a.interactions,0)
+ assert.equal(a.handInteractions,1)
+ assert.equal(b.interactions,1)
+ const grave={opening:[ash],picks:[{}],frames:[{...empty,hand:[],grave:[1769875,72921536]}]}
+ assert.equal(lineFacts(grave,card).interactions,0)
+ assert.equal(handMatches([inHand,onField],[ash,DARK],card)[0].l,onField)
+})

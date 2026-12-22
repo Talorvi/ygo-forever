@@ -13,7 +13,8 @@ export function lineFacts(l,lookup,value=null){
  const hit=factCache.get(l)
  if(hit&&hit.lookup===lookup&&(!value||hit.facts.value!=null))return hit.facts
  const end=l.frames.at(-1),fx=boardEffects(end,lookup)
- const facts={own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.length,towers:fx.towers.length,protection:fx.protection.length,
+ const handInteractions=fx.interactions.filter(x=>x.zone==='ręka').length
+ const facts={own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions,towers:fx.towers.length,protection:fx.protection.length,
   conditions:fx.conditions.map(c=>({id:c.id,ok:c.ok,label:c.label})),field:fieldKeys(end).join(' '),hand:lineHand(l),size:l.opening.length,
   end:isEndLine(l),win:isWinLine(l),damage:Number.isInteger(l.damage)?l.damage:0,decisions:l.picks?.length??null,
   ...(value?{value:value(end)}:{})}

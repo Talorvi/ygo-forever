@@ -3271,7 +3271,7 @@ function showStudy(study){
              for(const {l} of fit){
                const fx=lineFacts(l,k=>deck.cards[k])
                const row=el(box,'div',null,'flex')
-               el(row,'span',list(l.opening)+' → '+(l.title||goal(l)).slice(0,60)+' · interakcje '+fx.interactions+(fx.towers?' · wieże '+fx.towers:''))
+               el(row,'span',list(l.opening)+' → '+(l.title||goal(l)).slice(0,60)+' · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:''))
                if(fx.own)el(row,'span','Własne · '+fx.origin,'chip ownchip')
                button(row,'Otwórz',()=>{tab='Odtwarzacz';openLine(l)},'plain')
              }
@@ -5754,8 +5754,8 @@ function endboards(lines,scores,count){
      const stats=g.lines.map(l=>({l,...count(l)}))
      const span=k=>[Math.min(...stats.map(s=>s[k])),Math.max(...stats.map(s=>s[k]))]
      const top=stats.slice().sort((a,b)=>b.interactions-a.interactions||b.towers-a.towers||b.protection-a.protection||shorter(a.l,b.l)||(String(a.l.key)<String(b.l.key)?-1:1))[0].l
-     row.effects={interactions:span('interactions'),towers:span('towers'),protection:span('protection'),top}
-     row.effects.varies=['interactions','towers','protection'].some(k=>row.effects[k][0]!==row.effects[k][1])
+     row.effects={interactions:span('interactions'),...(stats.every(s=>Number.isFinite(s.handInteractions))?{handInteractions:span('handInteractions')}:{handInteractions:[0,0]}),towers:span('towers'),protection:span('protection'),top}
+     row.effects.varies=['interactions','handInteractions','towers','protection'].some(k=>row.effects[k][0]!==row.effects[k][1])
    }
    return row
  })
@@ -9070,7 +9070,7 @@ function boards(origin='all'){
      const f=end(l),id=JSON.stringify([f.monsters,f.spells,f.facedown,f.hand,f.grave,f.banished])
      if(!seen.has(id)){
        const r=boardEffects(f,k=>deck.cards[k])
-       seen.set(id,{interactions:r.interactions.length,towers:r.towers.length,protection:r.protection.length})
+       seen.set(id,{interactions:r.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions:r.interactions.filter(x=>x.zone==='ręka').length,towers:r.towers.length,protection:r.protection.length})
      }
      return seen.get(id)
    }
@@ -9116,10 +9116,10 @@ function effectCount(parent,l,label,range){
  const summary=el(box,'summary')
  const span=([a,b])=>a===b?String(a):a+'–'+b
  if(range?.varies){
-   el(summary,'b','Interakcje: '+span(range.interactions)+' · Wieże: '+span(range.towers)+(range.protection[1]?' · Ochrona częściowa: '+span(range.protection):''))
+   el(summary,'b','Interakcje: '+span(range.interactions)+' na polu + '+span(range.handInteractions)+' w ręce · Wieże: '+span(range.towers)+(range.protection[1]?' · Ochrona częściowa: '+span(range.protection):''))
    el(summary,'span','zakres zależy od linii (ręka, cmentarz, wygnane) · '+label+' · szacunek','muted')
  }else{
-   el(summary,'b','Interakcje: '+interactions.length+' · Wieże: '+towers.length+(range&&protection.length?' · Ochrona częściowa: '+protection.length:''))
+   el(summary,'b','Interakcje: '+interactions.filter(x=>x.zone==='pole'||x.zone==='set').length+' na polu + '+interactions.filter(x=>x.zone==='ręka').length+' w ręce · Wieże: '+towers.length+(range&&protection.length?' · Ochrona częściowa: '+protection.length:''))
    el(summary,'span',label+' · szacunek','muted')
  }
  el(box,'p',names(l.opening)+' · '+endRoute(l)+' · #'+l.key)
@@ -10417,7 +10417,8 @@ function lineFacts(l,lookup,value=null){
  const hit=factCache.get(l)
  if(hit&&hit.lookup===lookup&&(!value||hit.facts.value!=null))return hit.facts
  const end=l.frames.at(-1),fx=boardEffects(end,lookup)
- const facts={own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.length,towers:fx.towers.length,protection:fx.protection.length,
+ const handInteractions=fx.interactions.filter(x=>x.zone==='ręka').length
+ const facts={own:isOwn(l),origin:isOwn(l)?originShort(l):'solver',interactions:fx.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions,towers:fx.towers.length,protection:fx.protection.length,
   conditions:fx.conditions.map(c=>({id:c.id,ok:c.ok,label:c.label})),field:fieldKeys(end).join(' '),hand:lineHand(l),size:l.opening.length,
   end:isEndLine(l),win:isWinLine(l),damage:Number.isInteger(l.damage)?l.damage:0,decisions:l.picks?.length??null,
   ...(value?{value:value(end)}:{})}
@@ -10795,8 +10796,8 @@ function ownSaved(){
      el(notes,'summary','Notatki · '+l.remarks.length)
      for(const [i,t] of l.remarks)el(notes,'p','Krok '+(i+1)+': '+t)
    }
-   const fx=boardEffects(end(l),id=>deck.cards[id])
-   el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions.length+(fx.towers.length?' · wieże '+fx.towers.length:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
+   const fx=lineFacts(l,id=>deck.cards[id])
+   el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
    const from=l.source.kind==='variant'&&deck.lines.find(x=>x.key===l.source.from)
    if(from)button(card,'Linia źródłowa • '+lineCost(from)+' decyzji',()=>ownOpen(from,'Odtwarzacz'),'plain')
    const bar=el(card,'div',null,'flex')
@@ -12088,11 +12089,12 @@ function handResults(out,owner,m){
  if(!m.lines.length){el(out,'p','Nie znaleziono pola z tej ręki w tym limicie.'+(m.coverage.issues.length?' • '+m.coverage.issues.slice(0,2).join(', '):''),'err');return}
  const d=handStore(owner,m.lines,m.cards)
  const name=id=>d.cards[id]?.name||'#'+id
- el(out,'p',info.base?'Najlepsza znana linia z tej ręki • '+info.base.opening.map(name).join(' + ')+' • interakcje '+info.base.interactions:'Brak znanej linii solo ani pary z tej ręki.','muted')
+ el(out,'p',info.base?'Najlepsza znana linia z tej ręki • '+info.base.opening.map(name).join(' + ')+' • interakcje według oceny solvera (z ręką) '+info.base.interactions:'Brak znanej linii solo ani pary z tej ręki.','muted')
  for(const l of m.lines){
    const card=el(out,'article',null,'rankcard')
    el(card,'strong',names([...end(l).monsters,...end(l).spells]))
-   el(card,'p','Interakcje '+l.hand.interactions+' · '+(l.frames.length-1)+' et. · '+handGainText(l.hand.gain,l.hand.base,name),l.hand.gain?.interactions>0?'ok':'')
+   const fx=lineFacts(l,id=>d.cards[id])
+   el(card,'p','Interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce · '+(l.frames.length-1)+' et. · porównanie solvera (z ręką): '+handGainText(l.hand.gain,l.hand.base,name),l.hand.gain?.interactions>0?'ok':'')
    button(card,'Odtwórz',()=>{close();if(deck!==d)chooseDeck(d);filter='Ręce 3–5';openLine(d.lines.find(x=>x.key===l.key))},'plain')
  }
  el(out,'p',d===owner?'Linie zapisano w bibliotece tej talii (filtr „Ręce 3–5”).':'Przykładowa talia jest tylko do odczytu: linie zapisano w kopii „'+d.title+'” (filtr „Ręce 3–5”).','muted')
@@ -15341,7 +15343,7 @@ function showList(){
   if(l.source?.lax)el(b,'small',l.source.lax,'err ownbadge').title='Linia z magazynu combo dla talii oznaczonej jako nielegalna'
   // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
   const fx=lineFacts(l,look)
-  el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
+  el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
   if(sort===2)el(b,'small','Tura 3 • '+(l.next?.options??'brak danych'),'ok')
   b.title=t
  }

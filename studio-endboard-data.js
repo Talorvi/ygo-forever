@@ -26,8 +26,8 @@ export function endboards(lines,scores,count){
      const stats=g.lines.map(l=>({l,...count(l)}))
      const span=k=>[Math.min(...stats.map(s=>s[k])),Math.max(...stats.map(s=>s[k]))]
      const top=stats.slice().sort((a,b)=>b.interactions-a.interactions||b.towers-a.towers||b.protection-a.protection||shorter(a.l,b.l)||(String(a.l.key)<String(b.l.key)?-1:1))[0].l
-     row.effects={interactions:span('interactions'),towers:span('towers'),protection:span('protection'),top}
-     row.effects.varies=['interactions','towers','protection'].some(k=>row.effects[k][0]!==row.effects[k][1])
+     row.effects={interactions:span('interactions'),...(stats.every(s=>Number.isFinite(s.handInteractions))?{handInteractions:span('handInteractions')}:{handInteractions:[0,0]}),towers:span('towers'),protection:span('protection'),top}
+     row.effects.varies=['interactions','handInteractions','towers','protection'].some(k=>row.effects[k][0]!==row.effects[k][1])
    }
    return row
  })

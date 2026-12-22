@@ -759,7 +759,7 @@ function boards(origin='all'){
      const f=end(l),id=JSON.stringify([f.monsters,f.spells,f.facedown,f.hand,f.grave,f.banished])
      if(!seen.has(id)){
        const r=boardEffects(f,k=>deck.cards[k])
-       seen.set(id,{interactions:r.interactions.length,towers:r.towers.length,protection:r.protection.length})
+       seen.set(id,{interactions:r.interactions.filter(x=>x.zone==='pole'||x.zone==='set').length,handInteractions:r.interactions.filter(x=>x.zone==='ręka').length,towers:r.towers.length,protection:r.protection.length})
      }
      return seen.get(id)
    }
@@ -805,10 +805,10 @@ function effectCount(parent,l,label,range){
  const summary=el(box,'summary')
  const span=([a,b])=>a===b?String(a):a+'–'+b
  if(range?.varies){
-   el(summary,'b','Interakcje: '+span(range.interactions)+' · Wieże: '+span(range.towers)+(range.protection[1]?' · Ochrona częściowa: '+span(range.protection):''))
+   el(summary,'b','Interakcje: '+span(range.interactions)+' na polu + '+span(range.handInteractions)+' w ręce · Wieże: '+span(range.towers)+(range.protection[1]?' · Ochrona częściowa: '+span(range.protection):''))
    el(summary,'span','zakres zależy od linii (ręka, cmentarz, wygnane) · '+label+' · szacunek','muted')
  }else{
-   el(summary,'b','Interakcje: '+interactions.length+' · Wieże: '+towers.length+(range&&protection.length?' · Ochrona częściowa: '+protection.length:''))
+   el(summary,'b','Interakcje: '+interactions.filter(x=>x.zone==='pole'||x.zone==='set').length+' na polu + '+interactions.filter(x=>x.zone==='ręka').length+' w ręce · Wieże: '+towers.length+(range&&protection.length?' · Ochrona częściowa: '+protection.length:''))
    el(summary,'span',label+' · szacunek','muted')
  }
  el(box,'p',names(l.opening)+' · '+endRoute(l)+' · #'+l.key)

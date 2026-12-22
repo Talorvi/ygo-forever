@@ -239,8 +239,8 @@ function ownSaved(){
      el(notes,'summary','Notatki · '+l.remarks.length)
      for(const [i,t] of l.remarks)el(notes,'p','Krok '+(i+1)+': '+t)
    }
-   const fx=boardEffects(end(l),id=>deck.cards[id])
-   el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions.length+(fx.towers.length?' · wieże '+fx.towers.length:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
+   const fx=lineFacts(l,id=>deck.cards[id])
+   el(card,'p',lineOrigin(l)+' · '+lineCost(l)+' decyzji · '+(l.frames.length-1)+' et. · interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+(l.key===ownFresh?' · zapisana przed chwilą':''))
    const from=l.source.kind==='variant'&&deck.lines.find(x=>x.key===l.source.from)
    if(from)button(card,'Linia źródłowa • '+lineCost(from)+' decyzji',()=>ownOpen(from,'Odtwarzacz'),'plain')
    const bar=el(card,'div',null,'flex')
