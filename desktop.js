@@ -15,6 +15,7 @@ const {TranslateService}=await import('./desktop-translate.js')
 const {LanAccess,pairPage,pairedPage,SESSIONS_FILE}=await import('./desktop-lan.js')
 const {deckProfile}=await import('./deck-profile.js')
 const {ComboStore}=await import('./desktop-combos.js')
+const {builtinList}=await import('./desktop-builtin.js')
 const {listFile}=await import('./manual-data.js')
 const {format:cardList}=await import('./cards.js')
 const token=randomBytes(32).toString('hex')
@@ -158,6 +159,7 @@ const server=http.createServer(async(req,res)=>{
      case 'translate-cancel':translations.cancel();return send(200,{status:translations.status()})
      case 'translate-get':return send(200,translations.get({codes:input.codes,lang:input.lang}))
      // Combo: lista dla klucza talii (najpierw skrzynka, najwyżej 20 s), zapis linii z aplikacji, oznaczenie usunięcia.
+     case 'builtin-list':return send(200,builtinList(profileHome(),combos))
      case 'profile-get':
      case 'profile-save': {
        const id=input.id

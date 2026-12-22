@@ -1,11 +1,13 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
+import {mkdtempSync,readFileSync,writeFileSync,existsSync,mkdirSync,symlinkSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createServer,request} from 'node:http'
 import {spawn} from 'node:child_process'
 import {comboDeckKey,comboLineId} from './combo-store.js'
+import {ComboStore} from './desktop-combos.js'
+import {builtinList} from './desktop-builtin.js'
 
 const free=()=>new Promise(r=>{const s=createServer().listen(0,'127.0.0.1',()=>{const {port}=s.address();s.close(()=>r(port))})})
 function get(port,path,{host,method='GET',headers={},body}={}){
@@ -40,6 +42,8 @@ test('API combo: zapis, lista i oznaczenie usunięcia z tokenem; bez tokenu 403,
    assert.deepEqual(await ok({action:'combos-list',key}),{key,deck:null,entries:[],deleted:[],retired:[],variants:[],broken:[],inbox:0})
    // Bez tokenu: 403 jak reszta API; urządzenie z sieci bez sesji: 401.
    assert.equal((await api({action:'combos-list',key})).status,403)
+   assert.equal((await api({action:'builtin-list'})).status,403)
+   assert.deepEqual(await ok({action:'builtin-list'}),{decks:[],warnings:[]})
    assert.equal((await api({action:'combos-save',deck:{deck:mDeck},line},{headers:{'X-TCG':'0'.repeat(32)}})).status,403)
    for(const action of ['combos-list','combos-save','combos-delete'])
      assert.equal((await api({action,key,deck:{deck:mDeck},line,id},{host:lanHost+':'+port,headers:{'X-TCG':token}})).status,401,action)
@@ -63,10 +67,41 @@ test('API combo: zapis, lista i oznaczenie usunięcia z tokenem; bez tokenu 403,
    const code=/\?pair=([a-z2-9]{8})/.exec(log)[1],lan=lanHost+':'+port
    const paired=await get(port,'/?pair='+code,{host:lan})
    const cookie=paired.headers['set-cookie'][0].split(';')[0]
+   const builtinsPhone=await api({action:'builtin-list'},{host:lan,headers:{'X-TCG':token,Cookie:cookie}})
+   assert.equal(builtinsPhone.status,200)
    const phone=await api({action:'combos-list',key},{host:lan,headers:{'X-TCG':token,Cookie:cookie}})
    assert.equal(phone.status,200)
    assert.deepEqual(JSON.parse(phone.text).entries.map(e=>e.file),['chatgpt'])
  }finally{
    await new Promise(r=>{child.removeAllListeners('exit');child.on('exit',r);child.kill('SIGINT')})
  }
+})
+
+
+test('Pakiet desktop zawiera moduł listy talii',()=>{
+ assert.ok(readFileSync('desktop-pack.py','utf8').includes('desktop-builtin.js '))
+})
+
+test('Talie MCP: walidacja plików i liczba widocznych linii magazynu',async()=>{
+ const home=mkdtempSync(join(tmpdir(),'tcg-builtin-')),dir=join(home,'builtin-decks')
+ const store=new ComboStore({dir:home,clock:{now:()=>0}})
+ assert.deepEqual(builtinList(home,store),{decks:[],warnings:[]})
+ mkdirSync(dir)
+ assert.deepEqual(builtinList(home,store),{decks:[],warnings:[]})
+ const list=['#main',...mDeck.main,'#extra',...mDeck.extra,'!side',''].join('\n')
+ const write=(file,row)=>writeFileSync(join(dir,file),JSON.stringify(row))
+ write('mcp-one.json',{id:'mcp-one',name:'Jeden',list,updated:0})
+ write('mcp-two.json',{id:'mcp-two',name:'Dwa',list,updated:'2020-01-01T00:00:00.000Z'})
+ write('mcp-wrong.json',{id:'mcp-other',name:'Zły',list,updated:0})
+ writeFileSync(join(dir,'mcp-bad.json'),'{')
+ writeFileSync(join(dir,'mcp-large.json'),'x'.repeat(128*1024+1))
+ symlinkSync(join(dir,'mcp-one.json'),join(dir,'mcp-link.json'))
+ await store.save({deck:{deck:mDeck},line:memento.lines[0]})
+ let result=builtinList(home,store)
+ assert.deepEqual(result.decks.map(x=>[x.id,x.lines,x.key]),[['mcp-one',1,comboDeckKey(mDeck)],['mcp-two',1,comboDeckKey(mDeck)]])
+ assert.deepEqual(result.warnings.map(x=>x.file),['mcp-bad.json','mcp-large.json','mcp-link.json','mcp-wrong.json'])
+ await store.remove({deck:{deck:mDeck},id:comboLineId(memento.lines[0])})
+ result=builtinList(home,store)
+ assert.deepEqual(result.decks.map(x=>x.lines),[0,0])
+ assert.throws(()=>builtinList(join(dir,'mcp-one.json'),store),/ENOTDIR/)
 })
