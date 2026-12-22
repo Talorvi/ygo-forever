@@ -9245,10 +9245,11 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
     return { ...r, position: 4 };
   }
   const rated = /* @__PURE__ */ new Map();
-  function rate(b2) {
+  function rate(raw) {
     const learn2 = know && own && stats.turns === 1 && role;
     const safe = shield2 && own;
-    const k = (learn2 ? "L" : "") + (safe ? "G" : "") + JSON.stringify(b2);
+    const b2 = staged(raw);
+    const k = (learn2 ? "L" : "") + (safe ? "G" : "") + (b2 !== raw ? "S" : "") + JSON.stringify(b2);
     if (!rated.has(k)) {
       if (rated.size > 4e3) rated.clear();
       if (learn2) stats.learnedRates++;
@@ -9256,6 +9257,20 @@ function createBrain({ deck, library, unknown = () => null, baseline = false, st
       rated.set(k, duelValue({ ...b2.duel, board: b2 }, w2).total + (learn2 ? fieldBonus(know, role, boardRecord(b2)) : 0) + (safe ? threat(b2.duel, boardEffects(b2, card).interactions.length).value : 0));
     }
     return rated.get(k);
+  }
+  function staged(b2) {
+    if (!own || phase > 4 || !b2.hand?.length) return b2;
+    const type = (id) => card(id)?.type ?? 0, early = (id) => type(id) & 4 && /activate this card from your hand/i.test(card(id)?.text || "") && traits(id).board.worth > 0;
+    let free = 5 - b2.spells.filter((id) => !(type(id) & 524288)).length;
+    const hand = [], set = [];
+    for (const id of b2.hand) {
+      if (free > 0 && early(id)) {
+        set.push(id);
+        free--;
+      } else hand.push(id);
+    }
+    if (!set.length) return b2;
+    return { ...b2, hand, spells: [...b2.spells, ...set], facedown: [...b2.facedown, ...set], ...b2.duel ? { duel: { ...b2.duel, hand: [b2.duel.hand[0] - set.length, b2.duel.hand[1]] } } : {} };
   }
   const lineWorth = (l3) => know && role ? lineBonus(know, role, l3.key) : 0;
   function learnedOrder(list2, score2, raw) {

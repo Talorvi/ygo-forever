@@ -21,6 +21,7 @@ import {card} from './cards.js'
 import {scoutModel} from './scout.js'
 import {boardEffects} from './board-effects.js'
 import {pickFree,pickCheck} from './card-pick.js'
+import {isEndLine,isWinLine,isBattleLine,isRivalLine} from './manual-data.js'
 
 const ai=parse(readFileSync('fraktall-5JLmaw.ydk','utf8')),player=parse(readFileSync('toon.ydk','utf8'))
 const opening=[87209160],ash=14558127
@@ -1627,4 +1628,35 @@ test('Budżet planu: przeliczenie planu po odpowiedzi rywala (Ash Blossom) dosta
   assert.deepEqual(r.plans.map(p=>[p.again,p.boost]),[[false,false],[true,true]])
   assert.ok(r.plans[1].runs>43&&r.boosted>0)
   assert.ok(r.field>=2,'interakcje pola: '+r.field)
+})
+// W4: pułapka aktywowana z ręki pod warunkiem pola (Infinite Impermanence) liczy się w ocenie planu jako ustawiona, po obu stronach porównania.
+// Talia Cyber Dragon (preset) z liniami presetu i własnymi, gracz bierny, poziom Szybki, untimed.
+function impermTurn(seed){
+  const read=id=>{const d=parse(readFileSync(id+'.ydk','utf8'));return {main:d.main,extra:d.extra}}
+  const file=JSON.parse(readFileSync('presets/cyber-dragon.lines.json','utf8'))
+  const library=[...file.lines,...(file.own??[])].filter(l=>l.picks?.length&&l.opening?.length&&!isBattleLine(l)&&!isRivalLine(l))
+    .map(l=>({key:l.key,opening:l.opening,picks:l.picks,score:l.score??0,...(l.source?{source:l.source}:{}),...(isEndLine(l)?{end:l.end}:{}),...(isWinLine(l)?{win:true}:{})}))
+  const game=createTraining({ai:read('cyber-dragon'),player:read('branded'),seed,library,turns:1,first:'ai',level:'fast',untimed:true,shuffle:2})
+  try{
+    let state=game.begin()
+    for(let n=0;n<4000&&state.status!=='handed'&&state.status!=='unsupported';n++){
+      if(state.status!=='reaction'){state=game.step();continue}
+      state=game.answer((state.options.find(o=>o.pass)??state.options[0]).id)
+    }
+    const labels=game.log().map(e=>e.turn+' '+e.label),b=game.board()
+    return {state,labels,hash:createHash('sha1').update(JSON.stringify(labels)).digest('hex').slice(0,12),board:b,
+      field:boardEffects(b,card).interactions.filter(x=>x.zone!=='ręka').length}
+  }finally{game.close()}
+}
+test('Ocena planu: Infinite Impermanence w ręce liczona jako ustawiona, więc AI gra linię zamiast samego Set; ręce bez niej grają jak dotąd',()=>{
+  const IMPERM=10045474,KNIGHT=29301450
+  // Ziarno 7 (Imperm, Limiter Removal, Cyberdark Chimera…): przed zmianą (7710a4e) AI tylko ustawiało Imperm i Limiter Removal (3 wpisy,
+  // pole z 1 interakcją), bo każda linia „traciła” interakcję Impermy z ręki. Teraz Cyberdark Chimera → S:P Little Knight, a Imperm i tak zakryta.
+  const r=impermTurn(7)
+  assert.deepEqual(r.state,{status:'handed',issue:null})
+  assert.ok(r.labels.some(l=>l.startsWith('1 Normal Summon')),r.labels.join(' | '))
+  assert.ok(r.board.monsters.includes(KNIGHT)&&r.board.facedown.includes(IMPERM))
+  assert.ok(r.field>=2,'interakcje pola: '+r.field)
+  // Ziarno 3: Imperm w ręce, ale nic nie poprawia stanu (jak przed zmianą); ziarno 4: ręka bez Impermy, przebieg jak przed zmianą (skróty z 7710a4e).
+  assert.deepEqual([3,4].map(s=>{const x=impermTurn(s);return [x.state.status,x.labels.length,x.hash]}),[['handed',3,'1afffb6e5662'],['handed',45,'f4914df2579d']])
 })

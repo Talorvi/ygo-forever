@@ -734,10 +734,11 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   const rated=new Map()
   // learned: w pierwszej własnej turze do oceny dochodzi nauczony związek zgrubnego pola z wygraną i z przegraną w następnej turze
   // rywala (z własnego pola, które AI zna w całości; nic o ukrytych kartach rywala).
-  function rate(b){
+  function rate(raw){
     const learn=know&&own&&stats.turns===1&&role
     const safe=shield&&own
-    const k=(learn?'L':'')+(safe?'G':'')+JSON.stringify(b)
+    const b=staged(raw)
+    const k=(learn?'L':'')+(safe?'G':'')+(b!==raw?'S':'')+JSON.stringify(b)
     if(!rated.has(k)){
       if(rated.size>4000)rated.clear()
       if(learn)stats.learnedRates++
@@ -745,6 +746,23 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       rated.set(k,duelValue({...b.duel,board:b},w).total+(learn?fieldBonus(know,role,boardRecord(b)):0)+(safe?otkThreat(b.duel,boardEffects(b,card).interactions.length).value:0))
     }
     return rated.get(k)
+  }
+  // Pułapka aktywowana z ręki pod warunkiem pola (np. Infinite Impermanence: „If you control no cards”) jest interakcją w ręce tylko przy
+  // pustym polu, a AI i tak ustawia ją zakrytą przed końcem Main Phase 1 (policyNew). Dlatego w swojej turze do Main Phase 1 włącznie ocena
+  // liczy ją już jako ustawioną (stan po końcowym Set, w granicach wolnych stref S/T; strefa pola się nie liczy). Tak samo dla każdego
+  // porównywanego pola i dla stanu wyjściowego, więc pasowanie nie zyskuje na tym, że karta w ręce „traci” interakcję po zagraniu linii.
+  // Inne pułapki i quick-play zostają w ręce: liczenie ich jako ustawionych przestawiało przeszukiwanie w taliach, które je wyszukują (pomiar W4).
+  function staged(b){
+    if(!own||phase>4||!b.hand?.length)return b
+    const type=id=>card(id)?.type??0,early=id=>type(id)&4&&/activate this card from your hand/i.test(card(id)?.text||'')&&traits(id).board.worth>0
+    let free=5-b.spells.filter(id=>!(type(id)&0x80000)).length
+    const hand=[],set=[]
+    for(const id of b.hand){
+      if(free>0&&early(id)){set.push(id);free--}
+      else hand.push(id)
+    }
+    if(!set.length)return b
+    return {...b,hand,spells:[...b.spells,...set],facedown:[...b.facedown,...set],...(b.duel?{duel:{...b.duel,hand:[b.duel.hand[0]-set.length,b.duel.hand[1]]}}:{})}
   }
   // Nauczona wartość linii (learned): % wygranych gier z tą linią w raporcie, ściągnięty ku średniej talii w tej roli.
   const lineWorth=l=>know&&role?lineBonus(know,role,l.key):0
