@@ -473,7 +473,8 @@ export function variantsAround(deck,line,{budget=6,better=3,shorter=2}={},progre
  const fields=new Set([field.join()])
  let n=0
  for(const l of found.lines){
-   if(n>=better||l.value<=base)break
+   if(n>=better)break
+   if(l.value<=base)continue
    const k=fieldKeys(l.board).join()
    if(fields.has(k))continue
    fields.add(k)
@@ -519,7 +520,8 @@ function burnVariants(deck,line,seed,{budget,better,shorter},progress){
  const results=new Set([base])
  let n=0
  for(const l of found.lines){
-   if(n>=better||rank(l)<=base)break
+   if(n>=better)break
+   if(rank(l)<=base)continue
    if(results.has(rank(l)))continue
    results.add(rank(l))
    if(add(l,'better'))n++

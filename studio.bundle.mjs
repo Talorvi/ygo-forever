@@ -7685,7 +7685,8 @@ function variantsAround(deck, line, { budget = 6, better: better2 = 3, shorter =
   const fields = /* @__PURE__ */ new Set([field.join()]);
   let n2 = 0;
   for (const l3 of found.lines) {
-    if (n2 >= better2 || l3.value <= base) break;
+    if (n2 >= better2) break;
+    if (l3.value <= base) continue;
     const k = fieldKeys(l3.board).join();
     if (fields.has(k)) continue;
     fields.add(k);
@@ -7739,7 +7740,8 @@ function burnVariants(deck, line, seed, { budget, better: better2, shorter }, pr
   const results = /* @__PURE__ */ new Set([base]);
   let n2 = 0;
   for (const l3 of found.lines) {
-    if (n2 >= better2 || rank(l3) <= base) break;
+    if (n2 >= better2) break;
+    if (rank(l3) <= base) continue;
     if (results.has(rank(l3))) continue;
     results.add(rank(l3));
     if (add(l3, "better")) n2++;

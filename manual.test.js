@@ -204,8 +204,11 @@ test('Wzorzec Fraktalla prowadzony przez tryb ręczny: 174 decyzje, pięć inter
    console.log('wariant',f.why,{wartosc:f.value,interakcje:f.interactions,decyzje:f.decisions,pole:[...b.monsters,...b.spells].map(name),
      dalej:f.why==='better'?manualSteps(deck,hand,f.line.picks).steps.slice(174).map(s=>s.label).filter(l=>!/^(Pas$|Przeciwnik|Strefa|Pozycja)/.test(l)):undefined})
  }
- const best=report.found.find(f=>f.why==='better')
- assert.ok(best&&best.interactions>=6&&best.value>16.35)
+ // Bez dobierania ma pierwszeństwo, ale późniejszy wariant z użytym dobraniem nadal musi zostać znaleziony.
+ const first=report.found.find(f=>f.why==='better')
+ assert.ok(first&&first.line.draws.length===0)
+ const best=report.found.find(f=>f.why==='better'&&f.interactions>=6&&f.value>16.35)
+ assert.ok(best)
  assert.ok(best.line.frames.at(-1).monsters.includes(99726621),'drugi Shuraig na polu')
  assert.ok(report.found.some(f=>f.why==='shorter'&&f.decisions<174))
 })

@@ -1080,7 +1080,9 @@ test('Spis linii w widoku gracza: linia z kartą otwarcia, która została w rę
   // Linia solvera 1.3 dla pary Tri-Brigade Fraktall + Effect Veiler: Veiler zostaje w ręce AI przez całą turę.
   const veiler=97268402,pair=[opening[0],veiler]
   assert.ok(!player.main.includes(veiler))
-  const l=lesson(ai,pair,discover(ai,pair,{budget:1,method:'deep'}).lines[0])
+  // Test prywatności potrzebuje linii wybranej przez AI, a nie pierwszej według preferencji braku dobrań.
+  const raw=discover(ai,pair,{budget:1,method:'deep'}).lines.toSorted((a,b)=>b.value-a.value)[0]
+  const l=lesson(ai,pair,raw)
   const line={key:'para-z-veilerem',opening:l.opening,picks:l.picks,score:50}
   const game=createTraining({ai,player,seed:22,library:[line],turns:2})
   try{
