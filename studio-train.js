@@ -4,7 +4,7 @@
 // ui-design: keep middot-join, arrow-link — „·”, „•” i strzałki to dotychczasowy ton aplikacji.
 const TRAIN_TAB='Trening z AI'
 const TRAIN_FILE='__ydk__'
-const TRAIN_END={complete:'ukończona','turn-end':'tura skończyła się przed końcem linii',stopped:'zatrzymana razem z turą',limit:'przerwana limitem decyzji albo czasu myślenia na turę AI',interrupted:'przerwana Twoją odpowiedzią, AI przeliczyło plan od bieżącego stanu'}
+const TRAIN_END={complete:'ukończona','turn-end':'tura skończyła się przed końcem linii',stopped:'zatrzymana razem z turą',limit:'przerwana limitem decyzji albo czasu myślenia na turę AI',interrupted:'przerwana, AI przeliczyło plan od bieżącego stanu'}
 const TRAIN_ISSUE={'invalid-line':'Zapis wybranej linii nie odtwarza się na tej talii.',opening:'Silnik nie rozdał AI pięciu kart.','duel-ended':'Pojedynek skończył się przed końcem tury.',
  'step-limit':'Tura przekroczyła limit decyzji.',engine:'Silnik zgłosił błąd w trakcie tury.','unknown-player':'Silnik zapytał nieznanego gracza.'}
 const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle Phase',16:'Battle Phase',32:'Battle Phase • Damage Step',64:'Battle Phase • Damage Step',128:'Battle Phase',256:'Main Phase 2',512:'End Phase'}

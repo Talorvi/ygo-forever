@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 
 export const imageSource={name:'YGOPRODeck',host:'images.ygoprodeck.com',rules:'https://ygoprodeck.com/api-guide/',
- agent:'Duel-Atelier/1.7.0 (+https://github.com/Talorvi/ygo-forever)'}
+ agent:'Duel-Atelier/1.8.0 (+https://github.com/Talorvi/ygo-forever)'}
 const folders={small:'cards_small',full:'cards',cropped:'cards_cropped'}
 const MONTH=30*24*3600*1000
 // Zegar wstrzykiwany w testach: now() w ms, sleep(ms, signal) przerywany anulowaniem.

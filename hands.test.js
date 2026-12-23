@@ -1,8 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {homedir} from 'node:os'
-import {join,resolve} from 'node:path'
+import {gunzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {parse,openings,name,card} from './cards.js'
 import {discover,deepen} from './discovery.js'
@@ -327,10 +326,10 @@ test('Kolejka: reopen scala skróconą linię z zapisanych wyników (reduced po 
  assert.deepEqual(pairs.lines.map(l=>l.key),[a+'-'+b+'_0'])
 })
 
-// Talie wbudowane (builtin-decks z MCP, tylko odczyt), katalog jak w mcp-builtin-decks.mjs.
-const builtinDeck=id=>parse(JSON.parse(readFileSync(join(resolve(process.env.TCG_HOME||join(process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')),'builtin-decks',id+'.json'),'utf8')).list)
+// Talie wbudowane z MCP, ze śledzonych plików strony: test nie zależy od katalogu danych użytkownika.
+const siteFile=name=>JSON.parse(gunzipSync(readFileSync('sites/public/'+name)))
 test('Szukacz → starter: prefiks do karty z talii i linia startera złożona z kartą, która go wyszukuje',()=>{
- const destiny=builtinDeck('mcp-destiny-hero-manaus'),cosmo=builtinDeck('mcp-hero-cosmo-neos')
+ const destiny=siteFile('destiny-manaus-analysis.bin').deck,cosmo=parse(siteFile('mcp-hero-cosmo-neos-combos.bin').list)
  const DC=4663194,TERRA=73628505,BIFROST=32236916,ROTA=32807846,DOOM=62542673,ECALL=213326,STRATOS=40044918
  // Linie startera z analizy combo (ręka jednej karty): Dark City → Servant → Dreadmaster → Master,
  // Doom Overlord → Dreadnought Master, Stratos → Favorite Contact z czterema materiałami.

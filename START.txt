@@ -1,4 +1,4 @@
-Duel Atelier 1.7.0 (dawniej TCG Explorer)
+Duel Atelier 1.8.0 (dawniej TCG Explorer)
 
 Rozpakuj cały ZIP. Uruchom Start.cmd na Windows lub ./Start.sh na Linuksie.
 Użyj tego samego profilu przeglądarki i portu co w poprzedniej wersji.

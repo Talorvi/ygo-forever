@@ -204,7 +204,7 @@ server.on('error',async e=>{
 server.listen(port,lan.enabled?'0.0.0.0':'127.0.0.1',()=>{
  mkdirSync(data,{recursive:true,mode:0o700})
  queue=new Queue(join(data,'jobs-v1.sqlite'))
- console.log('Duel Atelier 1.7.0 • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
+ console.log('Duel Atelier 1.8.0 • '+origin+'\nBaza • '+data+'\nZamknij okno przeglądarki, aby kontynuować obliczenia w tle.\nZatrzymanie procesu • Ctrl+C')
  if(lan.enabled)lanLog()
  // Skrzynka combo: przy starcie i co 20 s (pliki z tcgCombos export w ygo-ai).
  mkdirSync(join(data,'combos-inbox'),{recursive:true,mode:0o700})

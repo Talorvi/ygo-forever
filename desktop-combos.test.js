@@ -78,8 +78,18 @@ test('API combo: zapis, lista i oznaczenie usunięcia z tokenem; bez tokenu 403,
 })
 
 
-test('Pakiet desktop zawiera moduł listy talii',()=>{
- assert.ok(readFileSync('desktop-pack.py','utf8').includes('desktop-builtin.js '))
+test('Pakiet desktop zawiera każdy moduł importowany przez aplikację',()=>{
+ const pack=readFileSync('desktop-pack.py','utf8'),listed=new Set(pack.slice(pack.indexOf('files="""')+9,pack.indexOf('""".split()')).split(/\s+/))
+ const seen=new Set(),queue=['desktop.js','desktop-thread.js','desktop-combo-check.js']
+ while(queue.length){
+   const file=queue.pop()
+   if(seen.has(file))continue
+   seen.add(file)
+   if(file==='studio.bundle.mjs')continue
+   for(const m of readFileSync(file,'utf8').matchAll(/(?:from\s*|import\s*\(?\s*)['"]\.\/([^'"]+)['"]/g))queue.push(m[1])
+ }
+ assert.ok(seen.has('desktop-builtin.js')&&seen.has('evaluate.js'))
+ assert.deepEqual([...seen].filter(f=>!listed.has(f)),[])
 })
 
 test('Talie MCP: walidacja plików i liczba widocznych linii magazynu',async()=>{
