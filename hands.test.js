@@ -1,10 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {homedir} from 'node:os'
+import {join,resolve} from 'node:path'
 import {createHash} from 'node:crypto'
-import {parse,openings} from './cards.js'
+import {parse,openings,name} from './cards.js'
 import {discover,deepen} from './discovery.js'
-import {handSeeds,handReduced} from './hand-lines.js'
+import {handSeeds,handReduced,seekerPrefix,composeSeeker} from './hand-lines.js'
+import {manualHand,manualSteps,manualState,manualLine,manualImportList} from './manual.js'
+import {listFile} from './manual-data.js'
 import {analyze} from './opening-analysis.js'
 import {handOrder,handRest,handTriples,handGainText,isHandLine,usesDraw,mergeReduced,mergeReducedRates} from './hand-data.js'
 import {plan,unitGroups,tripleRanking,reopen} from './desktop-plan.js'
@@ -320,4 +324,56 @@ test('Kolejka: reopen scala skróconą linię z zapisanych wyników (reduced po 
  // Zakres „pary”: solo to tylko punkt odniesienia, więc linia przeniesiona do solo nie trafia do wyniku.
  const pairs=reopen('y',plan({title:'Próba',ydk:toonText,kind:'scan',scope:'pairs',threads:1,budget:2}),records)
  assert.deepEqual(pairs.lines.map(l=>l.key),[a+'-'+b+'_0'])
+})
+
+// Talie wbudowane (builtin-decks z MCP, tylko odczyt), katalog jak w mcp-builtin-decks.mjs.
+const builtinDeck=id=>parse(JSON.parse(readFileSync(join(resolve(process.env.TCG_HOME||join(process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'TCG-Explorer')),'builtin-decks',id+'.json'),'utf8')).list)
+test('Szukacz → starter: prefiks do karty z talii i linia startera złożona z kartą, która go wyszukuje',()=>{
+ const destiny=builtinDeck('mcp-destiny-hero-manaus'),cosmo=builtinDeck('mcp-hero-cosmo-neos')
+ const DC=4663194,TERRA=73628505,BIFROST=32236916,ROTA=32807846,DOOM=62542673,ECALL=213326,STRATOS=40044918
+ // Linie startera z analizy combo (ręka jednej karty): Dark City → Servant → Dreadmaster → Master,
+ // Doom Overlord → Dreadnought Master, Stratos → Favorite Contact z czterema materiałami.
+ const city={opening:[DC],picks:[0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,12,0,0]}
+ const doom={opening:[DOOM],picks:[0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,1,0,0,5,0,0,1,0,0,0,0,0,2,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,11,0,0]}
+ const stratos={opening:[STRATOS],picks:[0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,1,0,0,0]}
+ // Linia startera do końca tury: Dark City i przejście do End Phase (decyzje End Phase dogrywa odmowa).
+ const toEnd=manualState(destiny,[DC],city.picks).prompt.toEnd,ended=manualLine(destiny,[DC],[...city.picks,toEnd],{kind:'manual'},null,city.picks.length).line
+ const zones=['monsters','spells','hand','grave','banished','facedown'],sorted=b=>Object.fromEntries(zones.map(k=>[k,b[k].slice().sort((x,y)=>x-y)]))
+ const minus=(list,cut)=>{
+   const left=list.slice()
+   for(const id of cut){const i=left.indexOf(id);assert.ok(i>=0,'brak '+name(id));left.splice(i,1)}
+   return left
+ }
+ for(const [deck,seeker,line,label] of [[destiny,TERRA,city,'Terraforming → Dark City'],[destiny,BIFROST,city,'Bifrost → Dark City'],[destiny,ROTA,doom,'RotA → Doom Overlord'],
+   [cosmo,ECALL,stratos,'E - Emergency Call → Stratos'],[cosmo,ROTA,stratos,'RotA → Stratos'],[destiny,TERRA,ended,'Terraforming → Dark City do końca tury']]){
+   const target=line.opening[0],picks=seekerPrefix(deck,seeker,target)
+   assert.ok(picks?.length,label)
+   // Prefiks: szukacz rozwiązany, cel z talii w ręce, swobodna decyzja; wybór z talii to cel.
+   const pre=manualSteps(deck,manualHand(deck,[seeker]),picks)
+   assert.deepEqual(pre.board.hand,[target],label)
+   assert.equal(pre.steps.filter(s=>s.label.startsWith('Wybierz · ')).at(-1).label,'Wybierz · '+name(target),label)
+   const made=composeSeeker(deck,seeker,line)
+   assert.ok(made,label)
+   const l=made.line,end=Number.isInteger(line.end)?line.end:null
+   assert.deepEqual(l.composed,{seeker,target},label)
+   assert.deepEqual(l.opening,[seeker],label)
+   assert.deepEqual(l.picks.slice(0,picks.length),picks,label)
+   assert.ok(!l.source&&!l.draws&&l.tags.length===0&&l.key.startsWith(seeker+'_c'),label)
+   assert.equal(l.end??null,end==null?null:picks.length+end,label)
+   // Import listy na pełnej talii odtwarza tę samą linię.
+   const back=manualImportList(deck,JSON.parse(JSON.stringify(listFile(deck,'Test',[l])))).results[0]
+   assert.ok(back.ok,label+': '+back.reason)
+   assert.deepEqual(back.line.picks,l.picks,label)
+   // Pole końcowe jak w linii startera, poza kartami, które przeniósł prefiks (szukacz, koszt Bifrost z Extra Decku).
+   const field=sorted(l.frames.at(-1)),base=sorted(manualSteps(deck,manualHand(deck,line.opening),line.picks,end).board)
+   assert.deepEqual({...field,grave:minus(field.grave,pre.board.grave),banished:minus(field.banished,pre.board.banished)},base,label)
+ }
+ // Szukacz, który nie może wyszukać celu (Terraforming bierze tylko Field Spell, E - Emergency Call tylko Elemental HERO).
+ assert.equal(seekerPrefix(destiny,TERRA,DOOM),null)
+ assert.equal(composeSeeker(destiny,TERRA,doom),null)
+ assert.equal(seekerPrefix(cosmo,ECALL,ROTA),null)
+ // Karta spoza talii, szukacz równy celowi, linia bez decyzji.
+ assert.equal(seekerPrefix(destiny,ECALL,DC),null)
+ assert.equal(seekerPrefix(destiny,DC,DC),null)
+ assert.equal(composeSeeker(destiny,TERRA,{opening:[DC],picks:[]}),null)
 })

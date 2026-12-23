@@ -242,7 +242,7 @@ function record(deck,opening,raw,tag,source,extra){
    cards:lookup([...ids].filter(id=>!known.has(id)))}
 }
 // Etykieta bez kolejności kart: „Wybierz · A + B” i „Wybierz · B + A” to ten sam wybór (kolejność zależy od układu talii).
-const loose=label=>{const x=/^(.*? · )(.+)$/.exec(label||'');return x?x[1]+x[2].split(' + ').sort().join(' + '):label}
+export const loose=label=>{const x=/^(.*? · )(.+)$/.exec(label||'');return x?x[1]+x[2].split(' + ').sort().join(' + '):label}
 // Te same kroki z krótszej ręki. Karta zdjęta z ręki wraca do talii, więc numery opcji się przesuwają i znikają pytania
 // o łańcuch z jej efektem: każdy krok zapisu jest szukany po etykiecie, a przy kilku opcjach o tej samej etykiecie (kopie
 // karty) po numerze wśród nich (raw.nth; first: zawsze pierwsza). Pas, strefa albo pozycja, o które silnik już nie pyta,

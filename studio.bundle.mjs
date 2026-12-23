@@ -11224,21 +11224,31 @@ function handBoard(board, rest) {
   return { monsters: board.monsters, spells: board.spells, hand: [...board.hand, ...rest], grave: board.grave, banished: board.banished, facedown: board.facedown };
 }
 var handScore = (b2) => ({ value: fieldValue(b2), interactions: interactions(b2).length });
-function carry(deck, hand, own) {
-  const out = [];
+function carry(deck, hand, own, end = null, anyOrder = false) {
+  const out = [], picks = [];
   let board = null;
   run(deck, hand, (m2, snapshot) => {
     if (out.length === own.length) {
       board = snapshot();
       return;
     }
-    const want = own[out.length], options = choices(m2, deck);
-    const step = options.find((c) => equal(c, want)) ?? options.find((c) => c.label === want.label);
-    if (!step) return;
-    out.push(step);
-    return step.response;
-  });
-  return { steps: out, complete: out.length === own.length, board };
+    if (!m2) return;
+    const options = choices(m2, deck);
+    if (out.length === end) {
+      if (!canEnd(m2)) return;
+      out.push(END_STEP);
+      picks.push(options.length);
+      return END_STEP.response;
+    }
+    const want = own[out.length], same2 = options.findIndex((c) => equal(c, want));
+    let i = same2 < 0 ? options.findIndex((c) => c.label === want.label) : same2;
+    if (i < 0 && anyOrder) i = options.findIndex((c) => loose(c.label) === loose(want.label));
+    if (i < 0) return;
+    out.push(options[i]);
+    picks.push(i);
+    return options[i].response;
+  }, end != null ? { stopOnTurn: 1 } : void 0);
+  return { steps: out, picks, complete: out.length === own.length, board };
 }
 function handSeeds(deck, hand, library, max = HAND_SEEDS) {
   const known = [];
