@@ -13,6 +13,7 @@ import {announceMatch,declareStep,declareNames,declareGuess,declareSeen,pickOk} 
 import {choices,optionAt} from './decisions.js'
 import {duelSteps} from './engine.js'
 import {explainStep} from './step-notes.js'
+import {duelTally} from './studio-duel.js'
 import {sideGroups,sideTag} from './card-side.js'
 import {openReplies,firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices,chainTiming} from './simulator.js'
 import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
@@ -398,6 +399,13 @@ test('Okno reakcji zna trwającą walkę i to, że AI kończy fazę',()=>{
   assert.ok(fight.every(b=>b.from[0]===0&&b.from[1]===4))
   assert.ok(r.asked.every(s=>!s.battle||s.prompt!=='SELECT_IDLECMD'))
   assert.ok(r.asked.some(s=>s.ending===8)&&r.asked.some(s=>s.ending===512),'koniec Main Phase i tury')
+  // Przebieg: atak na potwora z jego stratą, potem bezpośredni z LP; bilans zgadza się ze stołem.
+  const fights=r.log.filter(e=>e.fight).map(e=>e.fight)
+  assert.deepEqual([fights[0].by,fights[0].a.c,fights[0].t.c],[0,70095154,91152256])
+  assert.equal(fights[0].t.dead,true)
+  assert.equal(fights[1].t,null)
+  assert.equal(fights[1].lp[0].d,-fights[1].a.atk)
+  assert.equal(8000+fights.flatMap(f=>f.lp||[]).filter(x=>x.p===1).reduce((n,x)=>n+x.d,0),fights.at(-1).lp.at(-1).left)
 })
 const passive=state=>state.options.find(x=>x.pass)??state.options.find(x=>/Zakończ/.test(x.label))??state.options[0]
 test('Pełne gry: sześć pojedynków kończy się wynikiem, AI gra linie z biblioteki także po turze 1',()=>{
@@ -426,6 +434,9 @@ for(const first of ['ai','player'])test('Pełna gra: gracz nie dostaje kart, kt�
     for(const e of log)for(const x of e.note?.mv||[])if(x[1]===1&&x[2]===2)open.add(x[0])
     const secret=[...hidden.hand,...hidden.facedown].filter(id=>!open.has(id))
     checked+=secret.length
+    // Suma zmian LP w przebiegu daje LP na stole, a wpis o końcu tury AI nie zdradza liczby interakcji.
+    if(state.status==='reaction')assert.deepEqual(duelTally(log).lp,game.info().lp)
+    assert.ok(state.status!=='reaction'||log.every(e=>!e.recap||!/\d/.test(e.label)))
     const text=JSON.stringify([state,view,log,game.replies(),game.stops(),game.info()])
     for(const id of secret)assert.ok(!text.includes(String(id)),'tura '+game.info().turn+' karta '+id)
   }})
@@ -1068,10 +1079,14 @@ test('Podsumowanie tury AI w przebiegu: liczba interakcji pola i najlepsza znana
     let state=game.begin()
     if(state.status==='ready')state=game.step()
     for(let n=0;n<400&&state.status==='reaction'&&game.info().turn<2;n++)state=game.answer(state.options.find(o=>o.pass).id)
+    // Interakcje liczą także rękę i zakryte karty AI, więc w trakcie gry wpis ich nie podaje.
+    assert.deepEqual(game.log().find(x=>x.recap),{line:null,phase:null,turn:1,open:true,recap:true,label:'Koniec tury AI',note:null})
+    const built=game.built()
+    game.surrender()
     const e=game.log().find(x=>x.recap)
     assert.ok(e,'brak wpisu')
     assert.deepEqual([e.turn,e.known,e.note,e.open],[1,manual.field,null,true])
-    assert.equal(e.interactions,boardEffects(game.built(),card).interactions.length)
+    assert.equal(e.interactions,boardEffects(built,card).interactions.length)
     assert.match(e.label,/^Pole AI po turze • pole: \d+ interakcji • plan tury: wykonano \d+ z \d+ decyzji • najlepsza znana linia dla tej ręki: \d+$/)
     assert.deepEqual(Object.keys(e.done).sort(),['again','executed','plan','total'])
   }finally{game.close()}
@@ -1091,8 +1106,11 @@ function planTurn(more={},interrupt=false){
     }
     seen.push(JSON.stringify([state,game.view(),game.log()]))
     const trace=game.trace()
-    return {manual,used,seen,hidden:game.peek(),field:fieldCount(game.built()),lines:game.lines(),log:game.log(),cut:trace.some(e=>e.ev==='leave'&&e.why==='limit')||trace.some(e=>e.ev==='end'&&e.tired),
+    const out={manual,used,seen,hidden:game.peek(),field:fieldCount(game.built()),lines:game.lines(),log:game.log(),cut:trace.some(e=>e.ev==='leave'&&e.why==='limit')||trace.some(e=>e.ev==='end'&&e.tired),
       ms:trace.find(e=>e.ev==='end')?.ms}
+    // Pełne podsumowanie tury AI jest w przebiegu dopiero po grze.
+    game.surrender()
+    return {...out,log:game.log()}
   }finally{game.close()}
 }
 test('Plan tury na całej ręce: jedna sekwencja z linią gracza na czele, pole nie gorsze niż linia ręczna i niż linia z dogrywaniem, sygnał planowania i licznik w podsumowaniu',()=>{
@@ -1554,7 +1572,7 @@ test('Przed planem tury: efekt obowiązkowy w Standby Phase rozstrzyga się, a e
   const r=earlyTurn({library:[elfLine()],placed:[{code:LAVA,player:0,location:4,sequence:0,position:1}]})
   handed(r)
   assert.deepEqual(r.hand,elfHand)
-  assert.deepEqual(r.early,['Dołącz do łańcucha · Lava Golem'])
+  assert.deepEqual(r.early,['Dołącz do łańcucha · Lava Golem','AI −1000 LP • zostaje 7000'])
   assert.deepEqual(r.lp,[7000,8000])
   assert.ok(r.held.length>=2&&r.held.every(([code])=>code===REGINA)&&r.held.some(([,phase])=>phase===2))
   // Regina została w ręce do planu tury: AI gra nią w Main Phase.
@@ -1573,8 +1591,8 @@ test('Przed planem tury: odpowiedź na aktywację rywala w Draw Phase działa ja
   handed(r)
   assert.equal(used,1)
   const at=r.log.findIndex(e=>e.rival&&/Mystical Space Typhoon/.test(e.label))
-  assert.deepEqual(r.log.slice(at,at+4).map(e=>[!!e.rival,e.phase,e.label]),[[true,1,'Dołącz do łańcucha · Mystical Space Typhoon'],
-    [true,1,'Wybierz · zakryta karta rywala'],[false,1,'Dołącz do łańcucha · Solemn Judgment'],[false,1,'Aktywacja zanegowana · Mystical Space Typhoon · przez Solemn Judgment']])
+  assert.deepEqual(r.log.slice(at,at+5).map(e=>[!!e.rival,e.phase,e.label]),[[true,1,'Dołącz do łańcucha · Mystical Space Typhoon'],
+    [true,1,'Wybierz · zakryta karta rywala'],[false,1,'Dołącz do łańcucha · Solemn Judgment'],[false,1,'AI −4000 LP • zostaje 4000'],[false,1,'Aktywacja zanegowana · Mystical Space Typhoon · przez Solemn Judgment']])
   assert.deepEqual(r.lp,[4000,8000])
   // Poza odpowiedzią AI nie aktywuje przed Main Phase 1 niczego własnego.
   assert.ok(!r.early.some(l=>/Elfnote/.test(l)))
@@ -1756,7 +1774,8 @@ function impermTurn(seed){
       if(state.status!=='reaction'){state=game.step();continue}
       state=game.answer((state.options.find(o=>o.pass)??state.options[0]).id)
     }
-    const labels=game.log().map(e=>e.turn+' '+e.label),b=game.board()
+    // Wpisy zdarzeń (walka, LP) opisują skutki, nie decyzje AI, więc nie wchodzą do skrótu przebiegu.
+    const labels=game.log().filter(e=>!e.event||e.negate).map(e=>e.turn+' '+e.label),b=game.board()
     return {state,labels,hash:createHash('sha1').update(JSON.stringify(labels)).digest('hex').slice(0,12),board:b,
       field:boardEffects(b,card).interactions.filter(x=>x.zone!=='ręka').length}
   }finally{game.close()}
@@ -1771,5 +1790,6 @@ test('Ocena planu: Infinite Impermanence w ręce liczona jako ustawiona, więc A
   assert.ok(r.board.monsters.includes(KNIGHT)&&r.board.facedown.includes(IMPERM))
   assert.ok(r.field>=2,'interakcje pola: '+r.field)
   // Ziarno 3: Imperm w ręce, ale nic nie poprawia stanu (jak przed zmianą); ziarno 4: ręka bez Impermy, przebieg jak przed zmianą (skróty z 7710a4e).
-  assert.deepEqual([3,4].map(s=>{const x=impermTurn(s);return [x.state.status,x.labels.length,x.hash]}),[['handed',3,'1afffb6e5662'],['handed',45,'f4914df2579d']])
+  // Skrót ziarna 4 zmieniły tylko nazwy potworów Fusion i ich materiałów, wcześniej podpisanych jako zakryte karty; ruchy AI są te same.
+  assert.deepEqual([3,4].map(s=>{const x=impermTurn(s);return [x.state.status,x.labels.length,x.hash]}),[['handed',3,'1afffb6e5662'],['handed',45,'6fb31fc35455']])
 })

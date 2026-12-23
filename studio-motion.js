@@ -86,7 +86,7 @@ function motionRows(list){
    list.querySelector('.mo-row')?.classList.remove('mo-row')
    if(row==null)return
    const n=list.querySelector('[data-row="'+row+'"]')
-   if(!n)return
+   if(!n?.offsetParent)return
    n.classList.add('mo-row')
    const c=list.getBoundingClientRect(),r=n.getBoundingClientRect()
    if(r.top<c.top+36||r.bottom>c.bottom-8)list.scrollTop+=r.top-c.top-64

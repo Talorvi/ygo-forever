@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {card} from './cards.js'
 import {annotate} from './studio-engine.js'
-import {explainStep,stepEffect,stepTexts,stepMarkdown,stepTracker,stepPublic} from './step-notes.js'
+import {explainStep,stepSay,stepEffect,stepTexts,stepMarkdown,stepTracker,stepPublic} from './step-notes.js'
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {insightGuide} from './insight-data.js'
 import {guideText} from './studio-lab-data.js'
@@ -180,15 +180,15 @@ const optionView=(code,options,lookup=card)=>{
 }
 test('Opis opcji: dwie opcje efektu z bazy kart dają dwa różne opisy i pasujące punkty tekstu karty',()=>{
  const storm=14532163,[a,b]=optionView(storm,[strN(storm,0),strN(storm,1)])
- assert.equal(a.short,"Opcja 1 · Destroy all your opponent's Attack Position monsters")
- assert.equal(b.short,"Opcja 2 · Destroy all your opponent's Spells/Traps")
+ assert.equal(a.short,'Opcja 1 · Zniszcz wszystkie potwory rywala w pozycji ataku')
+ assert.equal(b.short,'Opcja 2 · Zniszcz wszystkie Spell/Trap rywala')
  assert.equal(a.about,'Destroy all Attack Position monsters your opponent controls.')
  assert.equal(b.about,'Destroy all Spells and Traps your opponent controls.')
  assert.match(a.text,/^Lightning Storm • opcja 1: „Destroy all your opponent's Attack Position monsters”$/)
  assert.equal(a.card,storm)
  // Krótki opis bez punktu w tekście karty: bez dopisywania fragmentu PSCT, ale z tekstem systemowym (aux.ToHandOrElse: 573).
  const medius=97556336,[hand,summon]=optionView(medius,[573n,strN(medius,3)])
- assert.deepEqual([hand.short,hand.about,summon.short,summon.about],['Opcja 1 · Dodaj do ręki','','Opcja 2 · Special Summon it',''])
+ assert.deepEqual([hand.short,hand.about,summon.short,summon.about],['Opcja 1 · Dodaj do ręki','','Opcja 2 · Przywołaj specjalnie','Tekst karty: „Special Summon it”'])
  assert.equal(hand.text,'Medius the Pure • opcja 1: dodaj do ręki')
  // Nieznany numer systemowy: bez zgadywania.
  assert.deepEqual([optionView(medius,[9999n])[0].short,optionView(medius,[9999n])[0].detail.at(-1)],['Opcja 1','Silnik nie podał opisu tej opcji (tekst systemowy nr 9999).'])
@@ -229,4 +229,23 @@ test('Opis efektu: karta z cmentarza dostaje swój efekt, a z ręki nie dostaje 
  assert.match(stepEffect(card(3717252),{k:'y',c:3717252,l:4,g:221,v:0}).block.text,/^FLIP:/)
  assert.doesNotMatch(stepEffect(card(56920308),{k:'y',c:56920308,l:16,v:0}).block?.text||'',/^Target 1/)
  assert.match(stepEffect(card(KAMRA),{k:'y',c:KAMRA,l:16,g:221,v:1}).block.text,/^If this card on the field is destroyed/)
+})
+
+test('Napisy opcji: stałe angielskie zwroty mają polski odpowiednik, reszta zostaje w oryginale',()=>{
+ assert.equal(stepSay('Special Summon it?'),'przywołaj specjalnie')
+ assert.equal(stepSay('Draw 1 card?'),'dobierz kartę')
+ assert.equal(stepSay('Add 1 "Cyber" Spell/Trap from your GY to your hand?'),'dodaj z cmentarza do ręki Spell/Trap „Cyber”')
+ assert.equal(stepSay('Increase its Level by 1'),'zwiększ poziom o 1')
+ assert.equal(stepSay('Do something unusual'),'')
+})
+test('Seria wyborów w jednym efekcie: ruch kart trafia do właściwej notatki, a karta położona zakryta jest oznaczona',()=>{
+ const t=stepTracker(),at=(code,location,sequence)=>({code,controller:0,location,sequence})
+ t.feed([{type:M.CHAINING,code:world,triggering_location:8,triggering_controller:0,chain_size:1,description:0n},{type:M.CHAINED,chain_size:1},{type:M.CHAIN_SOLVING,chain_size:1}])
+ const pick=(card,h)=>t.decide({type:M.SELECT_CARD,player:0,selects:[card]},{label:'Wybierz',response:{indicies:[0]}})
+ const fusion=pick(at(kitt,64,0)),material=pick(at(rugal,2,1))
+ const move=(card,from,to)=>({type:M.MOVE,card,reason:0x40,from:{controller:0,...from},to:{controller:0,sequence:0,position:1,...to}})
+ t.feed([move(rugal,{location:2,sequence:1},{location:16}),move(kitt,{location:64,sequence:0},{location:4,position:8})])
+ assert.deepEqual(material.mv.map(x=>x.slice(0,3)),[[rugal,2,16]])
+ assert.deepEqual(fusion.mv.map(x=>x.slice(0,3)),[[kitt,64,4]])
+ assert.equal(fusion.mv[0][3]&8,8);assert.equal(material.mv[0][3]&8,0)
 })

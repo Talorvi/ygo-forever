@@ -6,7 +6,7 @@ import {parsePsct} from './psct.js'
 // cl ogniwo łańcucha, w łańcuch miał kilka ogniw, h podpowiedź wyboru, e [karta,strefa,efekt,ogniwo,faza,rywal] efekt w tle,
 // p pytanie zadane rywalowi, sum suma wartości zestawu (SELECT_SUM),
 // ids wybrane karty, z ich strefa, sd strona każdej z ids (1 kontroluje rywal | 2 właściciel inny niż kontroler; tylko gdy nie same zera),
-// mv [karta,skąd,dokąd,1 koszt|2 materiał,1 skąd u rywala|2 dokąd u rywala (piąty element tylko gdy niezerowy)], n liczba, f podpowiedź wyboru po liczbie, a odpowiedź, i opcja.
+// mv [karta,skąd,dokąd,1 koszt|2 materiał|4 walka|8 zakryta po ruchu,1 skąd u rywala|2 dokąd u rywala (piąty element tylko gdy niezerowy)], n liczba, f podpowiedź wyboru po liczbie, a odpowiedź, i opcja.
 const STEP_ZONE={1:['z talii','do talii'],2:['z ręki','do ręki'],4:['z pola','na pole'],8:['z pola','na pole'],16:['z cmentarza','na cmentarz'],32:['z wygnanych','do wygnanych'],64:['z Extra Decku','do Extra Decku'],128:['z materiałów Xyz','pod potwora Xyz']}
 // Strefy czytelnika, gdy decyduje jego rywal (ruch AI w Treningu czytany przez gracza).
 const STEP_ZONE_YOU={1:['z Twojej talii','do Twojej talii'],2:['z Twojej ręki','do Twojej ręki'],4:['z Twojego pola','na Twoje pole'],8:['z Twojego pola','na Twoje pole'],16:['z Twojego cmentarza','na Twój cmentarz'],32:['z Twoich wygnanych','do Twoich wygnanych'],64:['z Twojego Extra Decku','do Twojego Extra Decku'],128:['z Twoich materiałów Xyz','pod Twojego potwora Xyz']}
@@ -21,6 +21,48 @@ const STEP_COUNT={500:'Liczba kart do poświęcenia',501:'Liczba kart do odrzuce
 const STEP_SYS={70:'karta potwora',71:'karta zaklęcia',72:'karta pułapki',573:'dodaj do ręki',574:'wyślij na cmentarz',1152:'Special Summon',
  1056:'Fusion',1057:'Ritual',1063:'Synchro',1073:'Xyz',1074:'Pendulum'}
 const STEP_SYS_ASK={94:'użyć efektu'}
+// Krótkie napisy opcji z bazy kart są po angielsku. Polski odpowiednik mają tylko te o stałej budowie, reszta zostaje w oryginale.
+const STEP_CARD=[['monster','potwora'],['Spell/Trap','Spell/Trap'],['card','kartę'],['Spell','Spell'],['Trap','Trap']]
+const stepKind=(name,kind)=>(STEP_CARD.find(x=>x[0]===kind)?.[1]||'kartę')+(name?' „'+name+'”':'')
+const STEP_SAY=[
+ [/^Special Summon it$/,'przywołaj specjalnie'],
+ [/^Special Summon it, ignoring its Summoning conditions$/,'przywołaj specjalnie, bez warunków przywołania'],
+ [/^Special Summon (?:it )?in Defense Position$/,'przywołaj w pozycji obrony'],
+ [/^Search or Special Summon$/,'wyszukaj albo przywołaj'],
+ [/^Set it to your field$/,'ustaw na polu'],[/^Set it directly from your Deck$/,'ustaw prosto z talii'],
+ [/^Set 1 Spell\/Trap from your hand$/,'ustaw Spell/Trap z ręki'],
+ [/^Add it to your hand(?: instead)?$/,'dodaj do ręki'],
+ [/^Attach it to this card as material$/,'podłącz pod tę kartę jako materiał'],
+ [/^Detach (\d+) materials? from this card$/,'odłącz materiały od tej karty: $1'],
+ [/^Equip it to this card$/,'wyposaż tę kartę'],[/^Place it face-up on your field$/,'połóż odkrytą na polu'],
+ [/^Destroy this card$/,'zniszcz tę kartę'],[/^Destroy that card$/,'zniszcz tamtą kartę'],
+ [/^Destroy 1 card you control$/,'zniszcz jedną swoją kartę'],
+ [/^Destroy 1 (?:more|other) card on the field$/,'zniszcz jeszcze jedną kartę na polu'],
+ [/^Destroy 1 card on the field$/,'zniszcz jedną kartę na polu'],[/^Destroy 1 face-up card on the field$/,'zniszcz jedną odkrytą kartę na polu'],
+ [/^Destroy 1 Spell\/Trap on the field$/,'zniszcz jeden Spell/Trap na polu'],
+ [/^Destroy 1 card in your opponent's hand \(at random\)$/,'zniszcz losową kartę w ręce rywala'],
+ [/^Destroy 1 card in your opponent's field$/,'zniszcz jedną kartę na polu rywala'],
+ [/^Destroy all your opponent's Attack Position monsters$/,'zniszcz wszystkie potwory rywala w pozycji ataku'],
+ [/^Destroy all your opponent's Spells\/Traps$/,'zniszcz wszystkie Spell/Trap rywala'],
+ [/^Destroy all face-up Spells your opponent controls$/,'zniszcz wszystkie odkryte Spelle rywala'],
+ [/^Return 1 monster from the field to the hand$/,'zwróć jednego potwora z pola do ręki'],
+ [/^Return all Spells\/Traps your opponent controls to the hand$/,'zwróć wszystkie Spell/Trap rywala do ręki'],
+ [/^Change the battle position of 1 monster on the field$/,'zmień pozycję jednego potwora na polu'],
+ [/^Special Summon 1 monster from either GY$/,'przywołaj jednego potwora z dowolnego cmentarza'],
+ [/^Special Summon 1 monster from your Spell\/Trap Zone$/,'przywołaj jednego potwora ze swojej strefy S/T'],
+ [/^(Increase|Decrease) its Level by (\d+)$/,(m,a,n)=>(a==='Increase'?'zwiększ':'zmniejsz')+' poziom o '+n],
+ [/^Draw (\d+) cards?$/,(m,n)=>n==='1'?'dobierz kartę':'dobierz karty: '+n],
+ [/^Take (\d+) damage$/,'otrzymaj $1 obrażeń'],[/^Pay (\d+) LP$/,'zapłać $1 LP'],
+ [/^Add 1 (?:"([^"]+)" )?(monster|Spell\/Trap|Spell|Trap|card) from your (Deck|GY) to your hand$/,(m,n,k,z)=>'dodaj z '+(z==='GY'?'cmentarza':'talii')+' do ręki '+stepKind(n,k)],
+ [/^Add 1 "([^"]+)" from your (Deck|GY) to your hand$/,(m,n,z)=>'dodaj z '+(z==='GY'?'cmentarza':'talii')+' do ręki „'+n+'”'],
+ [/^Special Summon 1 "([^"]+)" monster(?: from your (Deck|GY|hand))?$/,(m,n,z)=>'przywołaj potwora „'+n+'”'+({Deck:' z talii',GY:' z cmentarza',hand:' z ręki'}[z]||'')],
+ [/^Banish 1 Toon monster you control until immediately after that card\/effect resolves$/,'wygnaj swojego potwora Toon do końca rozpatrywania tej karty albo efektu']
+]
+export function stepSay(text){
+ const raw=String(text||'').trim().replace(/[?.]$/,'')
+ for(const [re,to] of STEP_SAY)if(re.test(raw))return raw.replace(re,to)
+ return ''
+}
 const STEP_STOP=new Set(['the','and','from','your','this','card','that','with','for','you','can','its','their','then','also','all'])
 const STEP_PHASE=['aktywacja (koszt lub cel)','rozpatrzenie efektu','procedura przywołania']
 const stepCache=new Map()
@@ -83,8 +125,10 @@ function stepBase(m,step,side=()=>0){
 // silnika albo nic. Same własne karty dają notatki jak dotąd.
 export function stepTracker(me=0,owner=null){
  const side=c=>{const o=owner?.(c);return (c.controller!==me?1:0)|((o===0||o===1)&&o!==c.controller?2:0)}
- let chain=[],links=[],solving=0,activating=null,proc=null,hint=null,open=null,pending=null,number=null,last=null
+ // opens: wybory, które czekają na ruch swoich kart. aside: karta spoza rozpatrywanego ogniwa, na której efekt gracz właśnie się zgodził.
+ let chain=[],links=[],solving=0,activating=null,proc=null,hint=null,opens=[],pending=null,number=null,last=null,aside=null
  const context=()=>{
+   if(aside&&solving)return aside
    const x=activating||solving&&chain[solving-1]||null
    if(x)return [x.c,x.l,x.d??-1,x.cl,activating?0:1,...(x.p?[1]:[])]
    return proc?[proc.c,proc.l,-1,0,2]:null
@@ -104,21 +148,21 @@ export function stepTracker(me=0,owner=null){
    }
    else if(m.type===M.CHAINED)activating=null
    else if(m.type===M.CHAIN_SOLVING)solving=m.chain_size
-   else if(m.type===M.CHAIN_SOLVED)solving=0
+   else if(m.type===M.CHAIN_SOLVED){solving=0;aside=null}
    else if(m.type===M.CHAIN_END){
      if(chain.length>1)for(const n of links)n.w=1
-     chain=[];links=[];solving=0;activating=null
+     chain=[];links=[];solving=0;activating=null;aside=null
    }
    else if(m.type===M.SUMMONING||m.type===M.SPSUMMONING){if(proc?.c===m.code)proc=null}
-   else if(m.type===M.MOVE&&open){
-     const same=x=>x.code===m.card&&x.location===m.from.location&&x.controller===m.from.controller
-     let i=open.wait.findIndex(x=>same(x)&&x.sequence===m.from.sequence)
-     if(i<0)i=open.wait.findIndex(same)
-     if(i>=0){
-       open.wait.splice(i,1)
-       // Flagi ruchu: 1 koszt, 2 materiał, 4 zniszczenie w walce (cel ataku w Battle Phase).
+   else if(m.type===M.MOVE&&opens.length){
+     const same=x=>x.code===m.card&&x.location===m.from.location&&x.controller===m.from.controller,exact=x=>same(x)&&x.sequence===m.from.sequence
+     const open=opens.find(o=>o.wait.some(exact))||opens.find(o=>o.wait.some(same))
+     if(open){
+       const i=open.wait.findIndex(exact)
+       open.wait.splice(i<0?open.wait.findIndex(same):i,1)
+       // Flagi ruchu: 1 koszt, 2 materiał, 4 zniszczenie w walce (cel ataku w Battle Phase), 8 karta leży potem zakryta.
        const away=(m.from.controller!==me?1:0)|(m.to.controller!==me?2:0)
-       ;(open.note.mv??=[]).push([m.card,m.from.location,m.to.location,(m.reason&0x80?1:0)|(m.reason&8?2:0)|(m.reason&0x20?4:0),...(away?[away]:[])])
+       ;(open.note.mv??=[]).push([m.card,m.from.location,m.to.location,(m.reason&0x80?1:0)|(m.reason&8?2:0)|(m.reason&0x20?4:0)|(m.to.location&44&&!(m.to.location&128)&&m.to.position&10?8:0),...(away?[away]:[])])
      }
    }
   }
@@ -135,18 +179,25 @@ export function stepTracker(me=0,owner=null){
    const h=stepHintValue(hint);hint=null
    if(/^(Pas$|Strefa |Pozycja )/.test(step.label))return last=null
    const num=number,e=context()
-   pending=null;open=null;number=null
+   pending=null;number=null;aside=null
    const note=stepBase(m,step,side)
+   // Seria wyborów w ramach jednego efektu albo przywołania (np. potwór Fusion, potem materiały): karty ruszają dopiero po ostatnim z nich.
+   opens=opens.filter(o=>e&&e[4]&&o.note.e?.join()===e.join())
    if(m.type===M.SELECT_IDLECMD)proc=note.k==='n'||note.k==='p'?note:null
    if('aj'.includes(note.k)||note.k==='y'&&note.c&&note.a)pending=note
    if(note.k==='u')number=note
    if(note.ids){
      const pool=m.selects??m.select_cards,idx=step.response.indicies??[step.response.index]
-     open={note,wait:idx.map(i=>({...pool[i]}))}
+     opens.push({note,wait:idx.map(i=>({...pool[i]}))})
      if(num&&note.ids.length===num.n&&typeof h==='number')num.f=h
    }
    if(h!=null&&'sfuro'.includes(note.k))note.h=h
    if(e&&!'ajnpt'.includes(note.k)&&!(note.k==='y'&&note.c))note.e=e
+   // Efekt ciągły pyta w środku cudzego ogniwa i nie ma własnego, więc wybór po „Tak” należy do niego. Sąsiedni kod to ta sama karta z inną grafiką.
+   if(note.k==='y'&&note.a&&solving){
+     const link=chain[solving-1],from=note.c||note.q?.[0]
+     if(link&&from&&Math.abs(from-link.c)>10)aside=[from,note.l||8,note.d??-1,0,1]
+   }
    last={h,e}
    return note
  }
@@ -292,7 +343,7 @@ function stepBrief(b){return b.core.replace(/^You can /,'').replace(/(: )You can
 // you: decyduje rywal czytelnika (ruch AI w Treningu), więc karty „rywala” z notatki to karty czytelnika: „z Twojego cmentarza”, „(Twoja)”.
 export function explainStep(label,note,lookup,max=130,you=false){
  // short: krótki tytuł opcji (okno wyboru), about: pełniejszy opis pod nim; puste, gdy nie ma czego dodać.
- const out={label,text:label,parts:[label],why:'',detail:[],card:null,block:null,limited:!note,short:'',about:''}
+ const out={label,text:label,parts:[label],why:'',detail:[],card:null,block:null,limited:!note,short:'',about:'',local:null}
  if(!note||!note.k||note.k==='x')return out
  const name=id=>lookup(id)?.name||'#'+id
  const from=l=>STEP_ZONE[l]?.[0]||''
@@ -353,9 +404,12 @@ export function explainStep(label,note,lookup,max=130,you=false){
      const source=note.q?.[0]??ctx?.c,text=note.q&&lookup(note.q[0])?.strings?.[note.q[1]]
      if(source){cardPart(source,ctx?.c===source?ctx.ef.block?.id:undefined);parts.push(': ')}
      const sys=!text&&STEP_SYS_ASK[note.g]
+     const said=text?stepSay(text):''
+     if(said)out.local=[text,said]
      const ask=text?'„'+text+'”':sys?sys+'?':ctx?'zastosować opcjonalną część efektu?':'pytanie silnika'+(note.g?' nr '+note.g:'')
      parts.push(ask+answer)
-     out.short=(source?name(source)+': ':'')+ask
+     out.short=(source?name(source)+': ':'')+(said?said+'?':ask)
+     if(said)out.about='Tekst karty: „'+text+'”'
      if(!text&&!sys)out.detail.push('Silnik nie podał treści pytania'+(note.g?' (tekst systemowy nr '+note.g+')':'')+'.')
      out.card=source??null
    }
@@ -372,6 +426,8 @@ export function explainStep(label,note,lookup,max=130,you=false){
      const auto={16:['Wyślij',16],32:['Wygnaj'],2:[src===1?'Dodaj':'Zwróć',2],1:['Zwróć',1],4:['Połóż',4],8:['Połóż',8],64:[src===1?'Dodaj':'Zwróć',64]}[to]
      verb=auto?.[0]||(ctx?.phase===2?'Materiały':'Wybierz');dest=auto?.[1]?STEP_ZONE[auto[1]][1]:''
    }
+   // Wskazanie celu przy aktywacji: jeszcze nic się nie stało, więc bez nazwy skutku.
+   if(note.aim){verb='Cel';dest=''}
    if(k==='f'){parts.push('Zatwierdź wybór'+(verb&&verb!=='Wybierz'?' • '+verb:''))}
    else{
      // Strona kart (sd, mv[4]) względem decydującego: „z cmentarza rywala”, „do talii rywala”, przy zestawie z obu stron „(rywala)”.
@@ -408,7 +464,10 @@ export function explainStep(label,note,lookup,max=130,you=false){
    const bullet=text?stepBullet(src,text):null
    if(ctx){cardPart(ctx.c,bullet&&note.q[0]===ctx.c?bullet.id:ctx.ef.block?.id);parts.push(' • ')}
    parts.push('opcja '+(note.i+1)+(text?': „'+text+'”':sys?': '+sys:''))
-   out.short='Opcja '+(note.i+1)+(text||sys?' · '+(text||sys[0].toUpperCase()+sys.slice(1)):'')
+   const said=text?stepSay(text):'',brief=said||sys
+   if(said)out.local=[text,said]
+   out.short='Opcja '+(note.i+1)+(text||sys?' · '+(brief?brief[0].toUpperCase()+brief.slice(1):text):'')
+   if(said)out.about='Tekst karty: „'+text+'”'
    if(bullet){out.about=bullet.text;out.detail.push('Opcja '+(note.i+1)+' • tekst karty: '+bullet.text)}
    if(!text&&!sys)out.detail.push('Silnik nie podał opisu tej opcji'+(note.g?' (tekst systemowy nr '+note.g+')':'')+'.')
    else if(sys)out.detail.push('Opis opcji z tekstu systemowego silnika nr '+note.g+'.')

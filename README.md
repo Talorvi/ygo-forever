@@ -308,6 +308,12 @@ Rozmiar: osiem plików linii zajmuje około 3,2 MB w repozytorium i około 280 K
 
 **Pasek faz.** Nagłówek pokazuje turę i fazę. Podświetlone fazy można kliknąć, żeby do nich przejść. Gdy możesz jeszcze atakować albo przywołać normalnie, pierwsze zakończenie tury ostrzega, a drugie ją kończy.
 
+**Przebieg.** Dziennik jest podzielony na tury, a nagłówek każdej podaje liczbę zagrań, ataków i zmianę LP. Koszty, cele i wybory stoją pod zagraniem, którego dotyczą. Atak ma wynik: kto stracił potwora, ile LP ubyło i ile zostało. „Walka i LP” ukrywa resztę wpisów. Plany AI są pod „Jak AI to zaplanowało”. Liczba interakcji AI pojawia się tam dopiero po grze, bo obejmuje jego zakryte karty.
+
+**Po turze AI.** Na początku Twojej tury jeden wiersz podsumowuje stół: stratę LP, odkryte potwory, karty, które mogą Ci przerwać, i zakryte karty. Kliknięcie pokazuje nazwy. Skrót korzysta tylko z tego, co widać na stole, i znika po pierwszym zagraniu. Gdy AI zaneguje Twoją kartę albo stracisz LP, mówi o tym wiersz nad następnym pytaniem.
+
+**Koniec gry.** Podsumowanie podaje największą stratę LP każdej strony, LP po turach oraz karty, które zostały Ci w ręce i zakryte. Plany i odpowiedzi AI są pod „Szczegóły gry AI”.
+
 **Telefon.** Pod stołem są zakładki „Decyzja”, „Przebieg”, „Karta” i „Gra”.
 
 | Sterowanie | Działanie |
@@ -320,7 +326,7 @@ Rozmiar: osiem plików linii zajmuje około 3,2 MB w repozytorium i około 280 K
 | Esc | Anulowanie przeciągania, zamknięcie menu albo okna, powrót z jednej karty do listy i ze stołu do pytania |
 | Prawy przycisk myszy | Zamknięcie menu karty |
 
-Podczas animacji klawisze tylko ją kończą, więc nie odpowiesz na pytanie, którego jeszcze nie widać.
+Podczas animacji klawisze i przycisk „Pokaż od razu wynik” tylko ją kończą, więc nie odpowiesz na pytanie, którego jeszcze nie widać.
 
 **Pytania o reakcje.** „Gdy ważne” to ustawienie początkowe. Pyta po aktywacji rywala, o wyzwolone efekty, na początku tury rywala, w Damage Step i w chwili, którą wskazuje Twoja karta. „Zawsze” pyta przy każdej reakcji, którą udostępnia silnik. Wybór między tymi trybami jest zapamiętywany. „Ignoruj” pasuje w opcjonalnych pytaniach, nadal pyta o wyzwolone efekty Twoich kart i wygasa z końcem gry. „Nie pytaj do końca tury” wycisza pytania tylko w bieżącej turze. Obowiązkowe efekty, wybór celu, kosztu i strefy zawsze wymagają decyzji.
 

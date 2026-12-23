@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {duelHasOpening,duelDropActions,duelPass,duelPlace,duelSkip,duelLeft,duelZones,duelChainTitle,duelEvent,duelChance,duelFirst,duelMeet,duelFight,duelShared,duelVerb,duelCopies,duelPhaseMove,duelForecast,duelRows,duelWide} from './studio-duel.js'
+import {duelHasOpening,duelDropActions,duelPass,duelPlace,duelSkip,duelLeft,duelZones,duelChainTitle,duelEvent,duelChance,duelFirst,duelMeet,duelFight,duelShared,duelVerb,duelCopies,duelPhaseMove,duelForecast,duelRows,duelWide,duelLogKind,duelFightResult,duelTally,duelNews,duelAftermath,duelPlural} from './studio-duel.js'
 
 test('Podpowiedź combo sprawdza każdą kopię startera i nie zmienia ręki',()=>{
  const hand=[11,12,11,14,15]
@@ -208,4 +208,58 @@ test('Okno zostaje tylko dla dużego wyboru kart spoza stołu',()=>{
  assert.equal(duelWide(s([],'SELECT_CARD',{multi:{cards:list(12,16)}})),true)
  for(const prompt of ['SELECT_IDLECMD','SELECT_CHAIN'])assert.equal(duelWide(s(list(20,64),prompt)),false)
  assert.equal(duelWide(s(list(20,1),'ANNOUNCE_CARD',{declare:{}})),false)
+})
+
+test('Przebieg: każdy wpis trafia do zagrań, części, zdarzeń albo szczegółów planu',()=>{
+ const kind=e=>duelLogKind(e)
+ assert.equal(kind({label:'Wybierz',note:{k:'s'},aim:true}),'skip')
+ assert.equal(kind({fight:{by:0},event:true}),'fight')
+ assert.equal(kind({lp:{p:1,d:-500},event:true}),'lp')
+ assert.equal(kind({negate:true,event:true}),'negate')
+ assert.equal(kind({note:{k:'s'},target:true}),'target')
+ assert.equal(kind({note:{k:'s'}}),'part')
+ assert.equal(kind({note:{k:'y',a:0,c:5}}),'refuse')
+ assert.equal(kind({note:{k:'y',a:1,c:5}}),'play')
+ assert.equal(kind({note:{k:'a',c:5}}),'play')
+ for(const e of [{drafted:true},{recap:true},{thought:true},{system:true}])assert.equal(kind(e),'plan')
+ assert.equal(kind({thought:true,scan:true}),'play')
+})
+test('Przebieg: wynik ataku mówi, kto traci potwora i ile LP zostaje',()=>{
+ const f=x=>({by:0,a:{p:0},t:{p:1},hit:true,...x})
+ assert.equal(duelFightResult(f({t:null,lp:[{p:1,d:-1600,left:6400}]}),true),'Ty −1600 LP (zostaje 6400)')
+ assert.equal(duelFightResult(f({t:{p:1,dead:true}}),true),'tracisz potwora')
+ assert.equal(duelFightResult(f({a:{p:0,dead:true},lp:[{p:0,d:-200,left:7800}]}),true),'AI traci potwora, AI −200 LP (zostaje 7800)')
+ assert.equal(duelFightResult(f({a:{p:0,dead:true},t:{p:1,dead:true}}),true),'oba potwory zniszczone')
+ assert.equal(duelFightResult(f(),true),'bez strat')
+ assert.equal(duelFightResult(f({hit:false}),false),'')
+ assert.equal(duelFightResult(f({hit:false}),true),'atak nie doszedł do skutku')
+ assert.equal(duelFightResult(f({hit:false,stopped:true}),true),'atak zatrzymany')
+})
+test('Bilans LP: suma zmian w turach i największa strata zgadzają się z wpisami, także gdy koszt padł w środku ataku',()=>{
+ // Wpis ataku stoi przed wpisem kosztu, ale jego obrażenia padły później (n).
+ const log=[{turn:2,lp:{p:0,d:-1000,left:7000,k:'cost',n:1}},{turn:3,fight:{lp:[{p:1,d:-2500,left:5000,n:3}]}},{turn:3,lp:{p:1,d:-500,left:7500,k:'cost',n:2}},{turn:4,lp:{p:1,d:300,left:5300,k:'gain',n:4}}]
+ const t=duelTally(log)
+ assert.deepEqual(t.turns,[{turn:2,d:[-1000,0],lp:[7000,8000]},{turn:3,d:[0,-3000],lp:[7000,5000]},{turn:4,d:[0,300],lp:[7000,5300]}])
+ assert.deepEqual([t.worst[1].d,t.worst[1].turn,t.worst[1].i,t.worst[0].d],[-2500,3,1,-1000])
+ assert.deepEqual(t.lp,[7000,5300])
+ assert.deepEqual(duelTally([]),{turns:[],worst:[null,null],lp:[8000,8000]})
+})
+test('Wiadomość nad pytaniem: negacja karty gracza albo strata LP od ostatniej odpowiedzi, bez własnego kosztu',()=>{
+ const stop={negate:true,sides:[1,0],codes:[5,6]},foe={negate:true,sides:[0,1],codes:[6,5]},cost={lp:{p:1,d:-500,k:'cost'}},hit={fight:{lp:[{p:1,d:-100}]}}
+ assert.equal(duelNews([stop,foe,cost]),stop)
+ assert.equal(duelNews([stop,hit]),hit)
+ assert.equal(duelNews([stop,foe,cost],1),null)
+ assert.equal(duelNews([{fight:{lp:[{p:0,d:-100}]}}]),null)
+})
+test('Skrót po turze AI liczy tylko odkryte karty i nie podaje zakrytych',()=>{
+ const seen=[],fx=frame=>{seen.push(frame);return {interactions:[{id:11,kind:'negacja'},{id:11,kind:'negacja'},{id:31,kind:'usuwanie'}]}}
+ const view={ai:{m:[[11,1],[0,8],null,null,null,null,null],s:[[21,5],[0,10],null,null,null,null],st:{m:[{atk:[2500,2000]},null]},grave:[31],banished:[0,41],hand:4,cards:[51]}}
+ const x=duelAftermath(view,()=>null,fx)
+ assert.deepEqual(x.monsters,[{id:11,atk:2500}]);assert.deepEqual(x.spells,[21])
+ assert.deepEqual([x.down,x.hand,x.known],[{m:1,s:1},4,[51]])
+ assert.deepEqual(x.threats,[{id:11,kinds:['negacja']},{id:31,kinds:['usuwanie']}])
+ assert.deepEqual(seen[0],{monsters:[11],spells:[21],facedown:[],grave:[31],banished:[41],hand:[51]})
+})
+test('Liczebniki odmieniają się po polsku',()=>{
+ assert.deepEqual([1,2,5,12,22,25].map(n=>duelPlural(n,'atak','ataki','ataków')),['1 atak','2 ataki','5 ataków','12 ataków','22 ataki','25 ataków'])
 })

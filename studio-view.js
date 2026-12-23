@@ -424,7 +424,7 @@ function pickBox(parent,key,spec,options,{confirm,free,freeText,change}={}){
  const sync=()=>{
    const r=check()
    count.textContent=r.text
-   why.textContent=r.ok?(r.option?'Odpowiedź dla silnika • '+r.option.label+(r.same?' (ta sama karta z tej samej strefy co zaznaczona)':''):freeText||'Zestawu nie ma wśród 48 gotowych opcji: zapisze się jako wybór tych kart.'):r.why
+   why.textContent=r.ok?(r.option?'Gotowe do zatwierdzenia'+(r.option.label.includes(' · ')?': '+r.option.label.replace(/^.*? · /,''):'')+(r.same?' (ta sama karta z tej samej strefy co zaznaczona)':''):freeText||'Zestawu nie ma wśród 48 gotowych opcji: zapisze się jako wybór tych kart.'):r.why
    why.classList.toggle('err',!r.ok&&r.n>0)
    ok.disabled=!r.ok;clear.disabled=!r.n
    for(const [i,b] of buttons){b.setAttribute('aria-pressed',String(chosen.has(i)));b.classList.toggle('picked',chosen.has(i))}

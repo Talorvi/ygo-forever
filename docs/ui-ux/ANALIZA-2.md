@@ -281,7 +281,23 @@ Do etapu 4 odłożono cele i obrażenia AI w dzienniku, niejasny opis negacji or
 - **Telefon (S18).** Decyzja, przebieg, karta i opcje gry są w zakładkach pod stołem. „Tak” i „Nie” stoją zawsze na dole panelu.
 - **Start (S19).** Twoja talia jest pierwsza, „Start” zawsze widoczny, a „Zagraj jak ostatnio” wczytuje poprzednie zestawienie i od razu rozdaje karty.
 
-Do etapu 4 przechodzą też teksty wykryte w partiach testowych: powtarzające się pytanie Perfect Toon World bez wskazania ogniwa, „Odpowiedź dla silnika” i angielskie nazwy opcji. Na telefonie karta na polu pokazuje tylko ATK albo DEF. Poziom i znacznik negacji są w zakładce „Karta”. Osobnej decyzji wymaga rezygnacja z wyboru materiałów po omyłkowym przywołaniu, bo zależy od silnika.
+Na telefonie karta na polu pokazuje tylko ATK albo DEF. Poziom i znacznik negacji są w zakładce „Karta”. Osobnej decyzji wymaga rezygnacja z wyboru materiałów po omyłkowym przywołaniu, bo zależy od silnika.
+
+#### Etap 4: zrozumieć grę
+
+| Kryterium | Wynik |
+|---|---|
+| Suma obrażeń w dzienniku zgadza się z LP | Zgadza się po każdym kroku w pełnych grach testowych, razem z kosztami i leczeniem. |
+| Skrót nie zdradza zakrytych kart | Liczy tylko odkryte karty. W trakcie gry dziennik nie podaje też liczby interakcji AI. |
+
+- **Dziennik (S11).** Tury są zwijane i mają bilans LP. Atak podaje cel, wynik i pozostałe LP. Cele, koszty i wybory stoją pod swoim zagraniem.
+- **Negacje.** Wpis mówi, czyja karta przepadła i co ją zanegowało: „Twoja karta X: efekt zanegowany przez: karta AI Y”.
+- **Tura AI (S10).** Podczas planowania widać pasek limitu czasu, a stół zostaje czytelny. Po turze AI jeden wiersz podsumowuje stół.
+- **Koniec gry (S12).** Największa strata, LP po turach i niewykorzystane karty są na wierzchu, reszta pod „Szczegóły gry AI”.
+- **Pytania.** Okno podaje cel i deklarację AI oraz ogniwo, które zaraz się rozpatrzy, więc kolejne pytania Perfect Toon World się różnią. Częste angielskie nazwy opcji są po polsku, a oryginał jest w opisie. Rzadkie zostają po angielsku.
+- **Nazwy jawnych kart.** Potwór Fusion i jego materiały nie są już podpisane jako „zakryta karta”.
+
+Stół online ma nadal prosty dziennik bez wyników ataków i bez skrótu tury.
 
 Większe zmiany nawigacji (A5) i ekranów analizy (A6) najlepiej odłożyć do rozmów z graczami.
 

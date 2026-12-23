@@ -9,7 +9,7 @@ const TRAIN_ISSUE={'invalid-line':'Zapis wybranej linii nie odtwarza się na tej
  'step-limit':'Tura przekroczyła limit decyzji.',engine:'Silnik zgłosił błąd w trakcie tury.','unknown-player':'Silnik zapytał nieznanego gracza.'}
 const TRAIN_PHASE={1:'Draw Phase',2:'Standby Phase',4:'Main Phase 1',8:'Battle Phase',16:'Battle Phase',32:'Battle Phase • Damage Step',64:'Battle Phase • Damage Step',128:'Battle Phase',256:'Main Phase 2',512:'End Phase'}
 // Zestaw spoza uciętej listy gotowych opcji: worker buduje odpowiedź z indeksów kart, a silnik sprawdza ją na kopii pojedynku.
-const TRAIN_FREE='Zestawu nie ma wśród gotowych opcji: silnik dostanie zaznaczone karty i sprawdzi wybór.'
+const TRAIN_FREE='Gra sprawdzi, czy taki zestaw jest dozwolony.'
 const TRAIN_ASK={SELECT_IDLECMD:'Co zagrywasz?',SELECT_BATTLECMD:'Atakuj albo przejdź dalej',SELECT_CHAIN:'Możesz aktywować efekt albo spasować',SELECT_POSITION:'Wybierz pozycję karty',SELECT_PLACE:'Wybierz strefę na polu',SELECT_DISFIELD:'Wybierz strefę dla efektu',SELECT_YESNO:'Odpowiedz na pytanie silnika',SELECT_SUM:'Wybierz karty o wymaganej sumie',SELECT_EFFECTYN:'Czy użyć efektu?',ANNOUNCE_CARD:'Zadeklaruj nazwę karty',ANNOUNCE_RACE:'Zadeklaruj typ potwora',ANNOUNCE_ATTRIB:'Zadeklaruj atrybut',ANNOUNCE_NUMBER:'Zadeklaruj liczbę'}
 const TRAIN_ZONE={1:'talia',2:'ręka',4:'strefa potworów',8:'strefa S/T',16:'cmentarz',32:'wygnane',64:'Extra Deck'}
 const trainScores=new WeakMap()
@@ -94,9 +94,18 @@ const trainSecs=ms=>(Math.round(ms/100)/10).toLocaleString('pl-PL')+' s'
 let trainPlanNote=''
 // Worker zgłasza planowanie tury, zanim zacznie liczyć: wskaźnik mówi wprost, co się dzieje i ile to najwyżej potrwa.
 function trainPlanning(m){
- trainPlanNote=(m.recover?'AI sprawdza, które własne combo może kontynuować…':m.again?'AI przelicza plan tury po Twojej odpowiedzi…':'AI planuje turę…')+' • do '+trainSecs(m.ms)+' myślenia'
+ trainPlanNote=(m.recover?'AI sprawdza, które własne combo może kontynuować…':m.again?'AI przelicza plan tury…':'AI planuje turę…')+' • do '+trainSecs(m.ms)+' myślenia'
  const s=v.querySelector('.trainstatus')
- if(s&&trainBusy&&tab===TRAIN_TAB){s.textContent=trainPlanNote;trainHead(m.recover||m.again?'AI zmienia plan…':'AI planuje turę…')}
+ if(s&&trainBusy&&tab===TRAIN_TAB){s.textContent=trainPlanNote;trainMeter(s,m.ms);trainHead(m.recover||m.again?'AI zmienia plan…':'AI planuje turę…')}
+}
+// Pasek pod wskaźnikiem zapełnia się przez cały dozwolony czas myślenia: AI może skończyć wcześniej.
+function trainMeter(after,ms){
+ v.querySelector('.trainmeter')?.remove()
+ const bar=document.createElement('div')
+ bar.className='progtrack trainmeter'
+ bar.setAttribute('aria-hidden','true')
+ el(bar,'span').style.animationDuration=Math.max(1,ms)+'ms'
+ after.after(bar)
 }
 // Nagłówek panelu w czasie, gdy liczy silnik: bez niego zostawałoby „Rozdanie gotowe” albo pytanie, na które gracz już odpowiedział.
 function trainHead(text){
@@ -166,7 +175,7 @@ const trainThinking=()=>'AI myśli… • limit '+trainLimit()+' s myślenia na 
 function trainPaint(){
  if(tab!==TRAIN_TAB)return
  for(const b of document.querySelectorAll('header .phasechip.go'))b.disabled=true
- for(const b of v.querySelectorAll('.trainlock button:not(.trainstop,.duelpanes button),.trainform select'))b.disabled=true
+ for(const b of v.querySelectorAll('.trainlock button:not(.trainstop,.duelpanes button,.logfilter button),.trainform select'))b.disabled=true
  const s=v.querySelector('.trainstatus')
  if(s&&!trainAuto)s.textContent=!ownEngine?.ready?'Wczytywanie silnika i bazy kart…':trainGame?.state&&!trainGame.over?trainThinking():'Silnik liczy…'
  if(!trainAuto&&trainGame?.state&&!trainGame.over)trainHead(trainMine(trainGame.info.turn)?'Silnik rozpatruje zagranie…':'AI myśli…')
@@ -740,53 +749,144 @@ function trainBar(g){
  const lp=el(bar,'span','LP • Ty ')
  el(lp,'span',i.lp[1]).dataset.lp=1;lp.append(' · AI ');el(lp,'span',i.lp[0]).dataset.lp=0
 }
+// Karta w zdaniu: przycisk z nazwą, a zakryta karta bez kodu jako tekst.
+function trainCard1(text,id,hidden='zakryta karta',block){
+ if(!id){text.append(hidden);return}
+ button(text,nm(id),()=>cardInfo(id,block),'plain stepcard').title='Pokaż kartę'
+}
 function trainRow(parent,e,i){
- const row=el(parent,'div',null,'manualstep'+(e.rival?' trainrival':''))
- el(row,'small',String(i+1))
- // Negacja: co zanegowano i (gdy silnik to wskazał) czyje ogniwo zanegowało.
- if(e.negate){
-   const text=el(el(row,'div',null,'action step'),'span'),who=p=>p===1?' (Ty)':' (AI)'
-   text.append(e.label.split(' · ')[0]+' · ')
-   button(text,nm(e.codes[0]),()=>cardInfo(e.codes[0]),'plain stepcard')
-   text.append(who(e.sides[0]))
-   if(e.codes[1]){text.append(' • zanegował'+(e.sides[1]===1?'eś':'o AI')+' ');button(text,nm(e.codes[1]),()=>cardInfo(e.codes[1]),'plain stepcard')}
-   el(row,'span','negacja','chip').title=e.codes[1]?'Silnik zanegował to ogniwo w trakcie rozpatrywania wskazanej karty':'Silnik zanegował to ogniwo bez osobnego ogniwa negującego (np. efekt ciągły karty na polu)'
+ const kind=duelLogKind(e),part=['part','target','refuse'].includes(kind)
+ const row=el(parent,'div',null,'manualstep'+(e.rival?' trainrival':'')+(part?' logpart':'')+(kind==='fight'||kind==='lp'?' logfight':''))
+ row.dataset.row=i
+ const line=el(row,'div',null,'action step'),text=el(line,'span')
+ // Negacja: czyj efekt przepadł i (gdy silnik to wskazał) która karta go zanegowała.
+ if(kind==='negate'){
+   const whose=p=>p===1?'Twoja karta ':'karta AI ',what=e.stop==='activation'?'aktywacja zanegowana':'efekt zanegowany'
+   text.append(e.sides[0]===1?'Twoja karta ':'Karta AI ')
+   trainCard1(text,e.codes[0]);text.append(': '+what)
+   if(e.codes[1]){text.append(' przez: '+whose(e.sides[1]));trainCard1(text,e.codes[1])}
+   row.classList.add('logstop')
+   return row
+ }
+ if(kind==='fight'){
+   const f=e.fight,stat=x=>x.pos&5||x.atk==null?x.atk==null?'':' ('+x.atk+')':' (obrona '+x.def+')'
+   text.append((f.by===1?'Ty':'AI')+' • Atak · ')
+   trainCard1(text,f.a.c);text.append(stat(f.a)+' → ')
+   if(f.t){trainCard1(text,f.t.c,'zakryty potwór');text.append(f.t.c?stat(f.t):'')}
+   else text.append('bezpośrednio')
+   const result=duelFightResult(f,e.done||trainGame?.over)
+   if(result)el(line,'small',result,'logresult')
+   row.classList.toggle('loghurt',!!f.lp?.some(x=>x.p===1&&x.d<0))
+   return row
+ }
+ if(kind==='lp'){
+   const x=e.lp
+   text.append(duelLife(x))
+   if(e.codes?.[0]){text.append(x.k==='cost'?' • koszt: ':' • przez: ');trainCard1(text,e.codes[0])}
+   row.classList.toggle('loghurt',x.p===1&&x.d<0)
    return row
  }
  // Przebieg czytamy z perspektywy gracza: w ruchach AI karta gracza to „Twoja”, a nie „rywala”.
- const x=explainStep(e.label,e.note,trainCard,130,!e.rival),line=el(row,'div',null,'action step'),text=el(line,'span')
+ // Zgoda na efekt wyzwalany to jego aktywacja, więc brzmi tak samo jak każda inna.
+ const used=e.note?.k==='y'&&e.note.a&&e.note.c&&!e.note.g
+ const x=explainStep(e.label,kind==='target'?{...e.note,aim:1}:used?{...e.note,k:'a'}:e.note,trainCard,130,!e.rival)
  const noted=e.note&&e.note.k!=='x'
  // Deklaracja nazwy przez AI jest jawna dla obu stron: wpis mówi wprost, co AI zadeklarowało.
  const said=!e.rival&&e.declared
- if(said){text.append('AI deklaruje · ');button(text,nm(said),()=>cardInfo(said),'plain stepcard').title='Pokaż kartę'}
- else if(e.rival)text.append('Ty • ')
- // Gdy zaczyna gracz, odpowiedzi AI w turze 1 też dostają przedrostek (w turze 1 AI wszystkie wpisy są jego).
- else if(e.turn>=2||trainFirst())text.append('AI • ')
+ if(said){text.append('AI deklaruje · ');trainCard1(text,said)}
+ else if(!part&&kind!=='plan')text.append(e.rival?'Ty • ':'AI • ')
  if(said){}
  else if(e.rival&&!noted&&e.codes?.length){
    text.append(e.label.split(' · ')[0]+' · ')
-   e.codes.forEach((id,n)=>{if(n)text.append(' + ');button(text,nm(id),()=>cardInfo(id),'plain stepcard')})
+   e.codes.forEach((id,n)=>{if(n)text.append(' + ');trainCard1(text,id)})
  }else for(const p of x.parts){
-   if(typeof p==='string'||!p.id){text.append(p.t??p);continue}
-   button(text,p.t,()=>cardInfo(p.id,p.b),'plain stepcard').title='Pokaż kartę'
+   if(typeof p==='string'||!p.id){text.append(x.local?(p.t??p).replace('„'+x.local[0]+'”',x.local[1]):p.t??p);continue}
+   trainCard1(text,p.id,'',p.b)
  }
  trStep(text,x,e.note)
  if(e.against){
-   text.append(' • odpowiedź na ')
-   button(text,nm(e.against),()=>cardInfo(e.against),'plain stepcard')
+   text.append(' • odpowiedź na ');trainCard1(text,e.against)
    if(e.why)text.append(' ('+e.why+')')
  }
- if(x.why)el(line,'small',x.why,'stepwhy')
- if(e.drafted)el(row,'span','plan tury • '+e.runs+' rozgrywek','chip').title='AI zaplanowało turę przeszukiwaniem od bieżącego stanu na całej ręce, zaczynając od najlepszych linii z biblioteki; liczba to sprawdzone rozgrywki. Plan jest grany od początku do końca; po Twojej odpowiedzi AI liczy go od nowa'
- else if(e.ep)el(row,'span','End Phase','chip').title='AI rozważyło w End Phase swoje efekty opcjonalne w kopiach pojedynku (Ty w nich pasujesz) i wybrało wariant z najlepszą oceną pola po turze, albo odtwarza decyzje End Phase swojej linii do końca tury. Gdy ocena nie rośnie, odmawia'
+ // Część zagrania stoi pod nim, więc jego nazwy nie trzeba powtarzać w każdym wierszu.
+ if(x.why&&!part)el(line,'small',x.why,'stepwhy')
+ else if(x.why)row.title=x.why
+ if(e.drafted)el(row,'span','sprawdzone warianty: '+e.runs,'chip').title='AI zaplanowało turę, rozgrywając na próbę tyle wariantów od bieżącego stanu, zaczynając od najlepszych linii z biblioteki. Po Twojej odpowiedzi liczy plan od nowa'
  else if(e.scan)el(row,'span','odkryta ręka','chip').title='Efekt karty AI każe Ci grać z odkrytą ręką, więc AI widzi dokładnie te karty, które gra pokazuje jako odkryte. Zakrytych kart, talii ani kart, które dopiero dobierzesz, nadal nie zna'
- else if(e.declared)el(row,'span','deklaracja','chip').title='AI zadeklarowało nazwę karty. Wybiera ją z kart, które widzi (odkryta ręka, pole, cmentarz), według tego, jak gra Twoja talia: linii z jej biblioteki i choke pointów z analizy, gdy talia je ma'
- else if(e.thought)el(row,'span','jawne karty','chip').title='AI zmieniło decyzję, bo w symulacji założyło, że użyjesz odkrytej karty w najgorszym dla niego momencie. Nie zna Twojej ręki ani zakrytych kart'
- else if(e.system)el(row,'span','domyślna odpowiedź','chip').title='Trening nie obsługuje jeszcze tego pytania silnika, więc odpowiedział najprostszą legalną odpowiedzią'
- else if(e.recap)el(row,'span','podsumowanie tury','chip').title='Liczba interakcji pochodzi z pełnego pola AI, także z kart zakrytych i z ręki; same karty pozostają ukryte. Licznik decyzji mówi, ile kroków planu tury (albo pierwszej linii) AI wykonało. Ostatnia liczba to pole końcowe najlepszej linii z biblioteki pasującej do ręki AI na początku tury'
- else if(!e.rival&&e.search&&e.line==null)el(row,'span','przeszukiwanie','chip').title='Decyzja z sekwencji znalezionej przeszukiwaniem od bieżącego stanu gry'
- else if(!e.rival&&e.line==null&&!trainMine(e.turn))el(row,'span','polityka','chip').title='Decyzja polityki AI poza linią i przeszukiwaniem: obrona, atak, zakrycie pułapki, koniec tury'
+ else if(e.thought)el(row,'span','jawne karty','chip').title='AI zmieniło decyzję, bo założyło, że użyjesz odkrytej karty w najgorszym dla niego momencie. Nie zna Twojej ręki ani zakrytych kart'
+ else if(e.system)el(row,'span','odpowiedź automatyczna','chip').title='Trening nie obsługuje jeszcze tego pytania, więc wybrał najprostszą dozwoloną odpowiedź'
+ else if(e.recap)el(row,'span','po grze','chip').title='Liczba interakcji pochodzi z pełnego pola AI, także z kart zakrytych i z ręki, dlatego w trakcie gry jej nie widać'
  return row
+}
+let trainFights=false
+// Przebieg po turach: bieżąca i poprzednia są rozwinięte, w nagłówku bilans LP. Plany AI i odmowy efektów są pod rozwinięciem.
+function trainTrail(trail,g){
+ const open=g.logOpen??={},turns=[...new Set(g.log.map(e=>e.turn))],tally=new Map(duelTally(g.log).turns.map(t=>[t.turn,t]))
+ const filter=el(trail,'div',null,'logfilter')
+ filter.setAttribute('role','group');filter.setAttribute('aria-label','Co pokazać w przebiegu')
+ const set=on=>{
+   trainFights=on;trail.classList.toggle('onlyfights',on)
+   for(const [i,b] of [...filter.children].entries())b.setAttribute('aria-pressed',String(!!i===on))
+   trail.scrollTop=trail.scrollHeight
+ }
+ button(filter,'Wszystko',()=>set(false));button(filter,'Walka i LP',()=>set(true))
+ for(const turn of turns){
+   const list=g.log.map((e,i)=>[e,i]).filter(([e])=>e.turn===turn),kinds=list.map(([e])=>duelLogKind(e))
+   const box=el(trail,'details',null,'logturn'),head=el(box,'summary'),sum=tally.get(turn)
+   box.open=open[turn]??turn>=g.info.turn-1
+   box.addEventListener('toggle',()=>{if(box.isConnected)open[turn]=box.open})
+   el(head,'strong','Tura '+turn+' • '+(trainMine(turn)?'Twoja':'AI'))
+   const plays=kinds.filter(k=>k==='play').length,fights=kinds.filter(k=>k==='fight').length
+   el(head,'span',[plays?duelPlural(plays,'zagranie','zagrania','zagrań'):'',fights?duelPlural(fights,'atak','ataki','ataków'):''].filter(Boolean).join(' · '),'logcount')
+   for(const p of [1,0])if(sum?.d[p])el(head,'span',(p?'Ty ':'AI ')+(sum.d[p]<0?'−':'+')+Math.abs(sum.d[p])+' LP → '+sum.lp[p],'loglp'+(p&&sum.d[p]<0?' loghurt':''))
+   let fold=null
+   for(const [n,[e,i]] of list.entries()){
+     const kind=kinds[n]
+     if(kind==='skip'||e.recap&&!g.over)continue
+     if(kind!=='plan'&&kind!=='refuse'){trainRow(box,e,i);continue}
+     if(!fold){fold=document.createElement('details');fold.className='logplan';el(fold,'summary',trainMine(turn)?'Pominięte efekty':'Jak AI to zaplanowało')}
+     trainRow(fold,e,i)
+   }
+   if(fold)box.append(fold)
+   if(g.over)for(const l of trainMine(turn)?[]:g.lines.filter(l=>l.turn===turn)){
+     if(!fold){fold=el(box,'details',null,'logplan');el(fold,'summary','Jak AI to zaplanowało')}
+     el(fold,'p',trainLabel(l)+' • '+l.executed+' z '+l.total+' decyzji','muted')
+   }
+ }
+ set(trainFights)
+}
+// Co złego spotkało gracza od jego ostatniej odpowiedzi: negacja albo strata LP, jednym zdaniem nad pytaniem.
+function trainNews(ask,g){
+ if(g.other)return
+ const e=duelNews(g.log,g.seen||0)
+ // Na początku Twojej tury straty LP podaje już skrót „Po turze AI”.
+ if(!e||!e.negate&&trainFresh(g))return
+ const p=el(ask,'p',null,'asknews')
+ if(e.negate)p.append('Twoja karta '+nm(e.codes[0])+': '+(e.stop==='activation'?'aktywacja zanegowana':'efekt zanegowany')+(e.codes[1]?' ('+nm(e.codes[1])+')':''))
+ else p.append((e.fight?.lp||[e.lp]).filter(x=>x.p===1).map(x=>duelLife(x)).join(', ')+(e.fight?' • atak '+(e.fight.a.c?nm(e.fight.a.c):'zakrytego potwora'):e.codes?.[0]?' • '+nm(e.codes[0]):''))
+ p.title=p.textContent
+}
+// Twoja tura po turze AI, jeszcze bez Twojego zagrania.
+const trainFresh=g=>!g.other&&!!g.view&&g.info.turn>=2&&trainMine(g.info.turn)&&g.state.prompt==='SELECT_IDLECMD'&&!g.log.some(e=>e.rival&&e.turn===g.info.turn)
+// Początek Twojej tury po turze AI: co stoi, co może przerwać i czego nie widać. Znika po pierwszym zagraniu.
+function trainAfter(ask,g){
+ const turn=g.info.turn
+ if(!trainFresh(g))return
+ const x=duelAftermath(g.view,cardOf,boardEffects),best=Math.max(-1,...x.monsters.map(m=>m.atk??-1)),down=x.down.m+x.down.s
+ const lost=duelTally(g.log).turns.find(t=>t.turn===turn-1)?.d[1]||0
+ const box=el(ask,'details',null,'askafter')
+ box.open=!!g.afterOpen
+ box.ontoggle=()=>{if(box.isConnected)g.afterOpen=box.open}
+ el(box,'summary','Po turze AI: '+[lost?'Ty '+(lost<0?'−':'+')+Math.abs(lost)+' LP':'',x.monsters.length?duelPlural(x.monsters.length,'potwór','potwory','potworów')+(best>=0?' (do '+best+' ATK)':''):'brak odkrytych potworów',x.threats.length?duelPlural(x.threats.length,'karta może','karty mogą','kart może')+' przerwać':'',down?duelPlural(down,'zakryta','zakryte','zakrytych'):''].filter(Boolean).join(' · '))
+ const row=(label,ids,none,more=()=>'')=>{
+   const p=el(box,'p');el(p,'strong',label+' ')
+   ids.forEach((id,i)=>{if(i)p.append(', ');trainCard1(p,id);p.append(more(i))})
+   if(!ids.length)p.append(none)
+ }
+ row('Stoi:',[...x.monsters.map(m=>m.id),...x.spells],'nic odkrytego',i=>x.monsters[i]?.atk!=null?' ('+x.monsters[i].atk+')':'')
+ row('Może przerwać:',x.threats.map(t=>t.id),'żadna z jawnych kart',i=>' ('+x.threats[i].kinds.join(', ')+')')
+ const p=el(box,'p');el(p,'strong','Nie widać: ')
+ p.append([down?duelPlural(down,'zakryta karta','zakryte karty','zakrytych kart')+' na polu':'',x.hand-x.known.length>0?duelPlural(x.hand-x.known.length,'karta','karty','kart')+' w ręce AI':''].filter(Boolean).join(', ')||'wszystko jest jawne')
 }
 function trainTable(){
  const g=trainGame,s=g.state,stage=el(v,'div',null,'stage'),turn=g.info.turn,own=trainMine(turn)
@@ -794,6 +894,7 @@ function trainTable(){
    if(trainBusy||trainGame!==g)return
    // Odpowiedź z panelu też liczy się jako pokazane pytanie (duelChance).
    if(ask0&&!duelWillSkip(g))duelMeet(s,duelKey(g),duelMet)
+   g.seen=g.log.length
    v.querySelector('.dueldecision')?.close()
    v.querySelector('.duel')?.stopDrag?.()
    trainFocus=null;v.querySelector('.duelmenu')?.remove()
@@ -805,7 +906,7 @@ function trainTable(){
  // Klik ma tę samą ochronę co klawisze (te wołają click() już po sprawdzeniu, więc nie są isTrusted).
  work.addEventListener('click',e=>{
    const hit=e.target.closest('.manualask button,.dueldecision button,.duelmenu button'+(duelCommand(s)?'':',.duel .pick'))
-   if(e.isTrusted&&hit&&!hit.closest('.duelcontext,.duelchain,.rowname')&&trainEarly()){e.preventDefault();e.stopPropagation()}
+   if(e.isTrusted&&hit&&!hit.closest('.duelcontext,.duelchain,.rowname')&&!hit.matches('.motionskip')&&trainEarly()){e.preventDefault();e.stopPropagation()}
  },true)
  const spots=new Map(),held=duelHeld(g),ask0=!g.over&&!held&&s.status==='reaction',multi=ask0&&s.multi
  let picker=null
@@ -889,6 +990,7 @@ function trainTable(){
    if(held)el(ask,'h2',own?'Zagranie w toku…':(g.other||'AI')+' gra dalej…','asktitle').tabIndex=-1
    else{
     const about=duelAsk(g)
+    trainNews(ask,g)
     const idle=s.prompt==='SELECT_BATTLECMD'&&!s.options.some(o=>o.at)
     el(ask,'h2',idle?'Żaden potwór nie może teraz atakować':about.title,'asktitle').tabIndex=-1
     if(trainIssue)el(ask,'p',trainIssue,'err').setAttribute('role','alert')
@@ -900,6 +1002,12 @@ function trainTable(){
         const label='CL'+(i+1)+' · '+(card.player?'Ty':'AI')+' · '
         if(card.code)button(chain,label+nm(card.code),()=>cardInfo(card.code),'plain')
         else el(chain,'span',label+'Zakryta karta')
+        // Ogniwa rozpatrują się od ostatniego: zaznaczone jest to, które jest teraz w toku.
+        if(s.solving){
+          const now=i===s.solving-1
+          chain.lastChild.classList.toggle('now',now);chain.lastChild.classList.toggle('done',i>=s.solving)
+          if(now)chain.lastChild.append(' · teraz')
+        }
       })
     }
     else if(!own&&!about.sub&&(s.prompt!=='SELECT_CHAIN'||duelPass(s)))el(ask,'p',s.prompt==='SELECT_CHAIN'?'Możesz aktywować efekt albo spasować.':'Silnik prosi o wybór do Twojego efektu.','askhint')
@@ -927,6 +1035,7 @@ function trainTable(){
       }
     }
     duelFinish(foot,s,answer)
+    if(own&&s.prompt==='SELECT_IDLECMD')trainAfter(ask,g)
     if(own&&s.prompt==='SELECT_IDLECMD'&&g.comboHand)trainCombos(ask,library.get(trainSetup.rival),g.comboHand)
     const opts=el(ask,'div',null,'manualopts')
     const point=key=>{trainFocus=key;fill(true)}
@@ -1031,26 +1140,9 @@ function trainTable(){
  panel.addEventListener('focusin',peek)
  const trail=el(work,'section',null,'box manualtrail')
  trail.setAttribute('aria-label','Przebieg pojedynku')
- el(trail,'div','PRZEBIEG  ·  '+g.log.length+' KROKÓW','tag')
+ el(trail,'div','PRZEBIEG','tag')
  if(!g.log.length)el(trail,'p','Tu pojawią się kolejne decyzje AI i Twoje zagrania. Pasy oraz wybory strefy i pozycji są pominięte.')
- let shown=-1,stage0=0,mode=''
- el(trail,'small','STRATEGIA AI  ·  '+g.info.strategy.name.toUpperCase()+(g.info.strategy.auto?'  ·  AUTOMATYCZNIE':'  ·  WYBÓR RĘCZNY'),'manualstage')
- g.log.forEach((e,i)=>{
-   if(e.turn>stage0){stage0=e.turn;shown=-1;mode='';el(trail,'small','TURA '+e.turn+'  ·  '+(trainMine(e.turn)?'TWOJA':'AI'),'manualstage')}
-   // W turze AI osobny nagłówek dla linii z biblioteki, sekwencji z przeszukiwania i decyzji polityki.
-   if(!e.rival&&!e.thought&&!e.recap&&!e.drafted&&!e.negate&&!trainMine(e.turn)){
-     // Pojedyncza odpowiedź polityki w środku linii albo sekwencji (inny cel, odmowa efektu) nie dostaje własnego nagłówka.
-     const next=g.log.slice(i+1).find(x=>!x.rival&&!x.thought&&!x.recap&&!x.drafted&&!x.negate&&x.turn===e.turn)
-     const kind=x=>x.line!=null?'line'+x.line:x.search?'search':'policy'
-     const now=kind(e)==='policy'&&next&&kind(next)===mode?mode:kind(e)
-     if(now!==mode&&(mode||now!=='policy')){
-       mode=now
-       if(e.line!=null){shown=e.line;el(trail,'small',(g.lines[shown]?.plan?'PLAN TURY':'LINIA '+(shown+1))+'  ·  '+trainLabel(g.lines[shown]),'manualstage')}
-       else el(trail,'small',e.search?'PRZESZUKIWANIE OD BIEŻĄCEGO STANU':'POLITYKA  ·  OBRONA, ATAK, KONIEC TURY','manualstage')
-     }
-   }
-   trainRow(trail,e,i).dataset.row=i
- })
+ trainTrail(trail,g)
  trail.scrollTop=trail.scrollHeight
  if(picked==null||!cardOf(picked))picked=g.view?.you.cards[0]??deck.deck.main[0]
  const pane=el(work,'aside',null,'box cardpane')
@@ -1078,7 +1170,8 @@ function trainTable(){
  // Dopóki stół odtwarza zagranie, panel nie wyprzedza go następnym pytaniem.
  if(motionRun&&ask0&&!g.decisionSeen){
    panel.classList.add('waiting')
-   motionIdle().then(()=>panel.classList.remove('waiting'))
+   const skip=button(panel,'Pokaż od razu wynik',motionStop,'motionskip')
+   motionIdle().then(()=>{panel.classList.remove('waiting');skip.remove()})
  }
  trainBelow(ask,below)
  // Długi tekst efektu nad listą jest skrócony, klik go rozwija.
@@ -1112,12 +1205,35 @@ function trainSummary(ask,foot){
  el(ask,'h2',s.issue?'Gra zatrzymana':i.end==='surrender'?'Poddajesz pojedynek':win===1?'Wygrywasz pojedynek':win===0?'AI wygrywa pojedynek':win===2?'Remis':i.end==='turn-limit'?'Limit tur • gra bez rozstrzygnięcia':'Koniec gry','asktitle').tabIndex=-1
  if(s.issue)el(ask,'p',(TRAIN_ISSUE[s.issue]||'Silnik zadał pytanie, którego trening jeszcze nie obsługuje ('+s.issue+').')+' Gra została zatrzymana w tym miejscu, bez zgadywania odpowiedzi.','err').setAttribute('role','alert')
  else if(i.end==='surrender')el(ask,'p','Wynik • poddanie w turze '+last+', wygrywa AI.')
- else if(win!=null)el(ask,'p','Wynik • '+(win===2?'remis':i.lp[win?0:1]===0?'LP '+(win?'AI':'Twoje')+' spadły do 0':(win?'AI':'Ty')+' nie '+(win?'ma':'masz')+' już jak dobrać karty albo zadziałał inny warunek zwycięstwa')+'.')
+ else if(win!=null)el(ask,'p','Wynik • '+(win===2?'remis':i.lp[win?0:1]===0?(win?'LP AI':'Twoje LP')+' spadły do 0':(win?'AI':'Ty')+' nie '+(win?'ma':'masz')+' już jak dobrać karty albo zadziałał inny warunek zwycięstwa')+'.')
  else if(i.end==='turn-limit')el(ask,'p','Wynik • brak. Gra doszła do limitu '+i.turns+' tur. To limit treningu, nie zasada gry.')
- const box=el(ask,'article',null,'rankcard')
- el(box,'span','PODSUMOWANIE','tag')
- if(i.end==='win'&&i.turn===1&&i.first==='ai'&&win===0)el(box,'h3','FTK • AI wygrało w pierwszej turze')
- el(box,'p','Tury • '+last+' · LP • Ty '+i.lp[1]+' · AI '+i.lp[0]+' · zaczynał'+(trainFirst()?'eś Ty':'o AI')+(i.drawn?' (losowanie)':' (wybór)'))
+ const sum=el(ask,'article',null,'rankcard endsum')
+ if(i.end==='win'&&i.turn===1&&i.first==='ai'&&win===0)el(sum,'h3','FTK • AI wygrało w pierwszej turze')
+ el(sum,'p','Tura '+last+' · LP: Ty '+i.lp[1]+', AI '+i.lp[0]+' · pierwszy ruch: '+(trainFirst()?'Ty':'AI')+(i.drawn?' (losowanie)':''))
+ const tally=duelTally(g.log)
+ for(const p of [1,0]){
+   const w=tally.worst[p],e=w&&g.log[w.i]
+   if(!w)continue
+   const line=el(sum,'p');el(line,'strong',(p?'Twoja':'AI:')+' największa strata: ')
+   line.append('−'+-w.d+' LP w turze '+w.turn)
+   const id=e.fight?e.fight.a.c:e.codes?.[0]
+   if(id){line.append(e.fight?' • atak: ':' • ');trainCard1(line,id)}
+ }
+ if(tally.turns.length){
+   const table=el(sum,'table',null,'lptable'),head=el(el(table,'thead'),'tr'),body=el(table,'tbody')
+   for(const h of ['LP po turze','Ty','AI'])el(head,'th',h).scope='col'
+   for(const t of tally.turns){
+     const row=el(body,'tr');el(row,'th',t.turn+' • '+(trainMine(t.turn)?'Twoja':'AI')).scope='row'
+     for(const p of [1,0]){const cell=el(row,'td',t.lp[p]);if(t.d[p])el(cell,'small',' '+(t.d[p]<0?'−':'+')+Math.abs(t.d[p]))}
+   }
+ }
+ const mine=g.view?.you
+ if(mine){
+   const list=(label,ids)=>{if(!ids.length)return;const p=el(sum,'p');el(p,'strong',label+' ');ids.forEach((id,n)=>{if(n)p.append(', ');trainCard1(p,id)})}
+   list('Zostało w ręce:',mine.cards);list('Zostało zakryte:',mine.s.filter(c=>c&&c[0]&&c[1]&10).map(c=>c[0]))
+ }
+ const box=el(ask,'details',null,'rankcard')
+ el(box,'summary','Szczegóły gry AI')
  // Linie z biblioteki według tur AI: ile decyzji z ilu wykonało i jak się skończyły.
  el(box,'p','Strategia AI • '+i.strategy.name+(i.strategy.auto?' (rozpoznana automatycznie) • ':' (wybrana ręcznie) • ')+i.strategy.reason)
  el(box,'h3','Plany tur i linie AI z biblioteki')
@@ -1125,10 +1241,10 @@ function trainSummary(ask,foot){
  for(const l of g.lines)el(box,'p','Tura '+l.turn+' • '+trainLabel(l)+' • wykonano '+l.executed+' z '+l.total+' decyzji'+(l.skipped?', pominięto '+l.skipped+' niepasujących kroków':'')+' • '+(TRAIN_END[l.end]||'przerwana, plan przestał pasować do sytuacji na polu'))
  const bare=[]
  for(let t=trainOpen()+2;t<=last;t+=2)if(!g.lines.some(l=>l.turn===t))bare.push(t)
- if(bare.length)el(box,'p','Tury AI bez linii z biblioteki (przeszukiwanie i polityka) • '+bare.join(', '))
+ if(bare.length)el(box,'p','Tury AI bez linii z biblioteki (plan ułożony na bieżąco) • '+bare.join(', '))
  el(box,'h3','Twoje przerwania w turach AI')
  if(!g.stops.length)el(box,'p','Brak, nie użyto żadnej odpowiedzi.')
- for(const x of g.stops)el(box,'p','Tura '+x.turn+' • '+(x.code?nm(x.code):'efekt')+(x.against?' w odpowiedzi na '+nm(x.against):'')+' • po kroku '+x.step+' przebiegu'+(x.line>=0&&x.executed!=null?', przy decyzji '+x.executed+' z '+g.lines[x.line].total+' • „'+trainLabel(g.lines[x.line])+'”':', poza linią'))
+ for(const x of g.stops)el(box,'p','Tura '+x.turn+' • '+(x.code?nm(x.code):'efekt')+(x.against?' w odpowiedzi na '+nm(x.against):'')+(x.line>=0&&x.executed!=null?' • przy decyzji '+x.executed+' z '+g.lines[x.line].total+' • „'+trainLabel(g.lines[x.line])+'”':' • poza linią'))
  el(box,'h3','Interakcje AI')
  if(played&&g.summary?.interactions!=null)el(box,'p','Pole AI po jego pierwszej turze • interakcje '+g.summary.interactions+(g.summary.towers?' · wieże '+g.summary.towers:'')+'. Liczba pochodzi z pełnego pola AI, także z kart zakrytych i z ręki; same karty pozostają ukryte.')
  if(played&&!g.replies.length)el(box,'p','AI nie zużyło żadnej interakcji w Twoich turach.')
@@ -1136,7 +1252,7 @@ function trainSummary(ask,foot){
  const you=g.view?.you
  if(you)el(box,'p','Tobie zostało • ręka '+you.cards.length+' · potwory '+you.m.filter(Boolean).length+' · S/T '+you.s.filter(Boolean).length+' · talia '+you.deck)
  const missed=Object.entries(g.outcome?.unhandled||{})
- if(missed.length)el(box,'p','Pytania silnika z domyślną odpowiedzią • '+missed.map(([k,n])=>k+' ×'+n).join(' · '))
+ if(missed.length)el(box,'p','Pytania z automatyczną odpowiedzią • '+missed.map(([k,n])=>k+' ×'+n).join(' · '))
  el(ask,'p',s.issue?'Gra nie doszła do rozstrzygnięcia.':i.end==='turn-limit'?'Pojedynek nie jest rozstrzygnięty.':'Pojedynek jest rozstrzygnięty.').setAttribute('role','status')
  const bar=foot
  button(bar,'Powtórz to rozdanie',()=>trainStart(g.seed),'primary trainfocus')

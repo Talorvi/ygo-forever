@@ -5402,8 +5402,9 @@ function stepTracker(me3 = 0, owner = null) {
     const o3 = owner?.(c);
     return (c.controller !== me3 ? 1 : 0) | ((o3 === 0 || o3 === 1) && o3 !== c.controller ? 2 : 0);
   };
-  let chain = [], links = [], solving = 0, activating = null, proc = null, hint = null, open = null, pending = null, number = null, last = null;
+  let chain = [], links = [], solving = 0, activating = null, proc = null, hint = null, opens = [], pending = null, number = null, last = null, aside = null;
   const context = () => {
+    if (aside && solving) return aside;
     const x2 = activating || solving && chain[solving - 1] || null;
     if (x2) return [x2.c, x2.l, x2.d ?? -1, x2.cl, activating ? 0 : 1, ...x2.p ? [1] : []];
     return proc ? [proc.c, proc.l, -1, 0, 2] : null;
@@ -5426,23 +5427,26 @@ function stepTracker(me3 = 0, owner = null) {
         activating = link;
       } else if (m2.type === z.CHAINED) activating = null;
       else if (m2.type === z.CHAIN_SOLVING) solving = m2.chain_size;
-      else if (m2.type === z.CHAIN_SOLVED) solving = 0;
-      else if (m2.type === z.CHAIN_END) {
+      else if (m2.type === z.CHAIN_SOLVED) {
+        solving = 0;
+        aside = null;
+      } else if (m2.type === z.CHAIN_END) {
         if (chain.length > 1) for (const n2 of links) n2.w = 1;
         chain = [];
         links = [];
         solving = 0;
         activating = null;
+        aside = null;
       } else if (m2.type === z.SUMMONING || m2.type === z.SPSUMMONING) {
         if (proc?.c === m2.code) proc = null;
-      } else if (m2.type === z.MOVE && open) {
-        const same2 = (x2) => x2.code === m2.card && x2.location === m2.from.location && x2.controller === m2.from.controller;
-        let i = open.wait.findIndex((x2) => same2(x2) && x2.sequence === m2.from.sequence);
-        if (i < 0) i = open.wait.findIndex(same2);
-        if (i >= 0) {
-          open.wait.splice(i, 1);
+      } else if (m2.type === z.MOVE && opens.length) {
+        const same2 = (x2) => x2.code === m2.card && x2.location === m2.from.location && x2.controller === m2.from.controller, exact = (x2) => same2(x2) && x2.sequence === m2.from.sequence;
+        const open = opens.find((o3) => o3.wait.some(exact)) || opens.find((o3) => o3.wait.some(same2));
+        if (open) {
+          const i = open.wait.findIndex(exact);
+          open.wait.splice(i < 0 ? open.wait.findIndex(same2) : i, 1);
           const away = (m2.from.controller !== me3 ? 1 : 0) | (m2.to.controller !== me3 ? 2 : 0);
-          (open.note.mv ??= []).push([m2.card, m2.from.location, m2.to.location, (m2.reason & 128 ? 1 : 0) | (m2.reason & 8 ? 2 : 0) | (m2.reason & 32 ? 4 : 0), ...away ? [away] : []]);
+          (open.note.mv ??= []).push([m2.card, m2.from.location, m2.to.location, (m2.reason & 128 ? 1 : 0) | (m2.reason & 8 ? 2 : 0) | (m2.reason & 32 ? 4 : 0) | (m2.to.location & 44 && !(m2.to.location & 128) && m2.to.position & 10 ? 8 : 0), ...away ? [away] : []]);
         }
       }
     }
@@ -5459,19 +5463,24 @@ function stepTracker(me3 = 0, owner = null) {
     if (/^(Pas$|Strefa |Pozycja )/.test(step.label)) return last = null;
     const num = number, e2 = context();
     pending = null;
-    open = null;
     number = null;
+    aside = null;
     const note = stepBase(m2, step, side);
+    opens = opens.filter((o3) => e2 && e2[4] && o3.note.e?.join() === e2.join());
     if (m2.type === z.SELECT_IDLECMD) proc = note.k === "n" || note.k === "p" ? note : null;
     if ("aj".includes(note.k) || note.k === "y" && note.c && note.a) pending = note;
     if (note.k === "u") number = note;
     if (note.ids) {
       const pool = m2.selects ?? m2.select_cards, idx = step.response.indicies ?? [step.response.index];
-      open = { note, wait: idx.map((i) => ({ ...pool[i] })) };
+      opens.push({ note, wait: idx.map((i) => ({ ...pool[i] })) });
       if (num && note.ids.length === num.n && typeof h === "number") num.f = h;
     }
     if (h != null && "sfuro".includes(note.k)) note.h = h;
     if (e2 && !"ajnpt".includes(note.k) && !(note.k === "y" && note.c)) note.e = e2;
+    if (note.k === "y" && note.a && solving) {
+      const link = chain[solving - 1], from = note.c || note.q?.[0];
+      if (link && from && Math.abs(from - link.c) > 10) aside = [from, note.l || 8, note.d ?? -1, 0, 1];
+    }
     last = { h, e: e2 };
     return note;
   }
@@ -8856,7 +8865,10 @@ function fallback(m2, legal) {
   return legal[0] ?? null;
 }
 function publicEntry(e2) {
-  if (e2.meta.open) return { ...e2.meta, label: e2.label, note: null };
+  if (e2.meta.open) {
+    const f = e2.meta.fight;
+    return { ...e2.meta, ...f ? { codes: [f.a.c, f.t?.c].filter(Boolean) } : {}, label: e2.label, note: null };
+  }
   if (!e2.note || e2.note.k === "x") return { ...e2.meta, label: e2.label.split(" \xB7 ")[0], note: null };
   const note = structuredClone(e2.note);
   let label2 = e2.label;
@@ -8867,9 +8879,9 @@ function publicEntry(e2) {
   if (note.ids) {
     const hidden = /* @__PURE__ */ new Set();
     e2.cards.forEach((c, i) => {
-      if (!c || !concealed(c)) return;
+      if (!c || c.controller === 1 && c.location & 12 || !concealed(c)) return;
       const mv = (note.mv || []).find((x2) => x2[0] === note.ids[i]);
-      if (!(mv && (mv[2] & 60 || mv[1] === 1 && mv[2] === 2)) || note.h === 510) hidden.add(note.ids[i]);
+      if (!(mv && !(mv[3] & 8) && (mv[2] & 60 || mv[1] === 1 && mv[2] === 2)) || note.h === 510) hidden.add(note.ids[i]);
     });
     if (hidden.size) {
       note.ids = note.ids.map((id) => hidden.has(id) ? 0 : id);
@@ -10762,6 +10774,24 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   const aiExtra = /* @__PURE__ */ new Set();
   let aiSeen = /* @__PURE__ */ new Set();
   const aiFresh = /* @__PURE__ */ new Set();
+  let stage = null, fight2 = null, lives = 0, linked = false, bait = null, forming = null;
+  const put = (label2, meta) => log.push({ label: label2, note: null, cards: [], meta: { line: null, phase, turn, open: true, event: true, ...meta } });
+  const fighter = (x2) => {
+    const c = stage?.[x2.controller]?.[x2.sequence], down = !!(c?.position & 10), own2 = x2.controller === 1;
+    return { p: x2.controller, at: x2.sequence, c: c && (!down || own2 || c.isPublic) ? c.code : 0, pos: c?.position ?? 0, ...c && (!down || own2) ? { atk: c.attack, def: c.defense } : {} };
+  };
+  function life(p2, next, kind) {
+    const d = next - lp[p2];
+    lp[p2] = next;
+    if (!d) return;
+    const x2 = { p: p2, d, left: next, n: ++lives }, open2 = fight2 != null && battle2?.damage && !solving && !linked && kind === "damage" ? log[fight2].meta.fight : null;
+    if (open2) {
+      (open2.lp ??= []).push(x2);
+      return;
+    }
+    const by = solving ? chain[solving - 1] : kind === "cost" ? chain.at(-1) : null;
+    put((p2 ? "Ty" : "AI") + " " + (d < 0 ? "\u2212" : "+") + Math.abs(d) + " LP \u2022 zostaje " + next, { lp: { ...x2, k: kind }, codes: by ? [by.code] : [], ...by ? { sides: [by.player] } : {} });
+  }
   function unknown(m2, rival2) {
     const response = defaults(m2);
     if (!response) return null;
@@ -10805,7 +10835,11 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       if (t.plan) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, drafted: true, runs: t.runs } });
       else if (t.scan) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true, scan: true } });
       else if (t.end) log.push({ label: t.label, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true, ep: true } });
-      else log.push({ label: t, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true } });
+      else {
+        const e2 = { label: t, note: null, cards: [], meta: { line: null, phase, turn, open: true, thought: true } };
+        if (/^AI wabi /.test(t) && chain.length) bait = e2;
+        else log.push(e2);
+      }
     }
   };
   const table = openTable(setup, (messages, snapshot) => {
@@ -10837,10 +10871,46 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         battle2 = { id: ++battles, from: at2(m2.card), to: m2.target?.location ? at2(m2.target) : null, damage: false };
       }
       if (m2.type === z.DAMAGE_STEP_START && battle2) battle2 = { ...battle2, damage: true, reacted: false };
+      if (m2.type === z.ATTACK) {
+        if (fight2 != null && log[fight2].meta.phase !== phase) fight2 = null;
+        const i = log.findLastIndex((e2) => e2.meta.turn === turn && /^Atak · /.test(e2.label)), own2 = log[i]?.meta, t = m2.target?.location ? fighter(m2.target) : null;
+        if (fight2 != null && fight2 !== i) log[fight2].meta.done = true;
+        if (own2 && !own2.done && own2.phase === phase) {
+          own2.fight = { by: m2.card.controller, a: fighter(m2.card), t };
+          fight2 = i;
+        } else {
+          put("Atak", { fight: { by: m2.card.controller, a: fighter(m2.card), t } });
+          fight2 = log.length - 1;
+        }
+      }
+      if (fight2 != null) {
+        const f = log[fight2].meta.fight, near = (x2, at2) => x2 && x2.p === at2.controller && x2.at === at2.sequence && at2.location === 4;
+        if (m2.type === z.POS_CHANGE && near(f.t, m2) && m2.position & 5) {
+          f.t.pos = m2.position;
+          f.t.c = m2.code;
+        }
+        if (m2.type === z.BATTLE) {
+          f.hit = true;
+          Object.assign(f.a, { atk: m2.card.attack, def: m2.card.defense });
+          if (f.t && m2.target) Object.assign(f.t, { atk: m2.target.attack, def: m2.target.defense, pos: m2.target.position || f.t.pos });
+        }
+        if (m2.type === z.MOVE && m2.reason & 32) {
+          for (const x2 of [f.a, f.t]) if (near(x2, m2.from)) {
+            x2.dead = true;
+            x2.c ||= m2.card;
+          }
+        }
+        if (m2.type === z.ATTACK_DISABLED) f.stopped = true;
+      }
+      if ([z.DAMAGE_STEP_END, z.ATTACK_DISABLED, z.NEW_PHASE, z.NEW_TURN].includes(m2.type) && fight2 != null) {
+        log[fight2].meta.done = true;
+        fight2 = null;
+      }
       if (m2.type === z.DAMAGE_STEP_END || m2.type === z.ATTACK_DISABLED) battle2 = null;
       if ([z.NEW_PHASE, z.NEW_TURN, z.CHAINING, z.SUMMONING, z.SPSUMMONING, z.ATTACK].includes(m2.type)) ending = null;
       if (m2.type === z.CHAINING) {
         chain.push({ player: m2.triggering_controller, code: m2.code });
+        linked = true;
         if (m2.triggering_controller === 0) {
           aiShown.set(m2.code, (aiShown.get(m2.code) || 0) + 1);
           aiPublic.add(m2.code);
@@ -10870,24 +10940,43 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         const cards = shown4.filter((c) => !aiFresh.has(c.code));
         if (cards.length) log.push({ label: "AI pokazuje " + (cards.length > 1 ? "karty" : "kart\u0119") + " z r\u0119ki \xB7 " + cards.map((c) => name(c.code)).join(" + "), note: null, cards: [], meta: { line: null, phase, turn, open: true, reveal: true, codes: cards.map((c) => c.code) } });
       }
-      if (m2.type === z.CHAIN_SOLVING) solving = m2.chain_size;
-      if (m2.type === z.CHAIN_SOLVED) solving = 0;
+      if (m2.type === z.CHAINED) linked = false;
+      if (m2.type === z.BECOME_TARGET && chain.length) {
+        const top = chain.at(-1);
+        top.targets = [...top.targets || [], ...m2.cards.map((c) => ({ at: [c.controller, c.location, c.sequence] }))];
+        for (let i = log.length - 1; i >= 0 && !log[i].meta.event && "sr".includes(log[i].note?.k || "-") && log[i].note.e?.[4] === 0 && !log[i].note.mv && log[i].note.h !== 526 && ![1, 2, 64].includes(log[i].note.z); i--) log[i].meta.target = true;
+      }
+      if (m2.type === z.CHAIN_SOLVING) {
+        solving = m2.chain_size;
+        linked = false;
+        forming = null;
+      }
+      if (m2.type === z.CHAIN_SOLVED) {
+        solving = 0;
+        forming = null;
+      }
       if ((m2.type === z.CHAIN_NEGATED || m2.type === z.CHAIN_DISABLED) && chain[m2.chain_size - 1]) {
         const hit = chain[m2.chain_size - 1], by = solving && solving !== m2.chain_size ? chain[solving - 1] : null;
         log.push({
           label: (m2.type === z.CHAIN_NEGATED ? "Aktywacja zanegowana" : "Efekt zanegowany") + " \xB7 " + name(hit.code) + (by ? " \xB7 przez " + name(by.code) : ""),
           note: null,
           cards: [],
-          meta: { line: null, phase, turn, open: true, negate: true, codes: by ? [hit.code, by.code] : [hit.code], sides: by ? [hit.player, by.player] : [hit.player] }
+          meta: { line: null, phase, turn, open: true, event: true, negate: true, stop: m2.type === z.CHAIN_NEGATED ? "activation" : "effect", codes: by ? [hit.code, by.code] : [hit.code], sides: by ? [hit.player, by.player] : [hit.player] }
         });
       }
       if (m2.type === z.CHAIN_END) {
         chain.length = 0;
         solving = 0;
+        linked = false;
+        if (bait) {
+          log.push(bait);
+          bait = null;
+        }
       }
-      if (m2.type === z.DAMAGE || m2.type === z.PAY_LPCOST) lp[m2.player] = Math.max(0, lp[m2.player] - m2.amount);
-      if (m2.type === z.RECOVER) lp[m2.player] += m2.amount;
-      if (m2.type === z.LPUPDATE && Number.isFinite(m2.lp)) lp[m2.player] = m2.lp;
+      if (m2.type === z.DAMAGE) life(m2.player, Math.max(0, lp[m2.player] - m2.amount), "damage");
+      if (m2.type === z.PAY_LPCOST) life(m2.player, Math.max(0, lp[m2.player] - m2.amount), "cost");
+      if (m2.type === z.RECOVER) life(m2.player, lp[m2.player] + m2.amount, "gain");
+      if (m2.type === z.LPUPDATE && Number.isFinite(m2.lp)) life(m2.player, m2.lp, "set");
       if (m2.type === z.WIN) winner = m2.player;
     }
   });
@@ -10928,20 +11017,30 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     other?.stop(problem ? "stopped" : winner === 1 ? "complete" : "turn-end");
     return { status: problem ? "unsupported" : "handed", issue: problem };
   }
+  function watchField() {
+    if (!other && phase >= 8 && phase <= 128) stage = [0, 1].map((p2) => last.query(p2, 4, boardFlags()));
+  }
+  function shape(m2, response) {
+    const cards = solving && m2.type === z.SELECT_CARD ? picked(m2, response) : [];
+    if (cards.length === 1 && cards[0].location === 64) forming = cards[0].code;
+  }
   function note(m2, step, move) {
     const n2 = track.decide(m2, step);
     if (QUIET.test(step.label)) return false;
     if (n2?.k === "y" && !n2.a && n2.c && m2.location & 67) return false;
     const said = m2.type === z.ANNOUNCE_CARD ? step.response.card : 0;
-    log.push({ label: said ? "AI deklaruje \xB7 " + name(said) : step.label, note: n2, cards: picked(m2, step.response), meta: { line: move.off ? null : move.line, phase, turn, ...move.search ? { search: true } : {}, ...said ? { declared: said } : {} } });
+    if (said && chain.length) (solving ? chain[solving - 1] : chain.at(-1)).declared = said;
+    log.push({ label: said ? "AI deklaruje \xB7 " + name(said) : step.label, note: n2, cards: picked(m2, step.response), meta: { line: move.off ? null : move.line, phase, turn, ...move.search ? { search: true } : {}, ...said ? { declared: said } : {}, ...aiming(m2) ? { aim: true } : {} } });
     motion.mark(log.length - 1);
     return true;
   }
+  const aiming = (m2) => (m2.type === z.SELECT_CARD || m2.type === z.SELECT_YESNO && Number(m2.description) === 31) && /^Atak · /.test(log.at(-1)?.label || "") && !log.at(-1).meta.fight;
   function only(m2, step) {
     const cards = picked(m2, step.response);
     if (QUIET.test(step.label) || !cards.length) return;
     const hidden = cards.some(veiled), n2 = mine.decide({ ...m2, player: 0 }, step);
-    log.push({ label: hidden ? step.label.split(" \xB7 ")[0] + " \xB7 zakryta karta rywala" : step.label, note: hidden ? null : n2, cards: [], meta: { rival: true, codes: hidden ? [] : cards.map((c) => c.code), phase, turn, only: true } });
+    log.push({ label: hidden ? step.label.split(" \xB7 ")[0] + " \xB7 zakryta karta rywala" : step.label, note: hidden ? null : n2, cards: [], meta: { rival: true, codes: hidden ? [] : cards.map((c) => c.code), phase, turn, only: true, ...aiming(m2) ? { aim: true } : {} } });
+    shape(m2, step.response);
     motion.mark(log.length - 1);
   }
   function attackPaths(response) {
@@ -10991,8 +11090,16 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
   function veiled(x2) {
     return x2.controller === 0 && concealed(x2.position == null ? { ...x2, position: last.query(0, x2.location)[x2.sequence]?.position ?? 0 } : x2);
   }
+  function namedTargets() {
+    for (const link of chain) for (const t of link.targets || []) if (t.code == null) {
+      const [controller, location, sequence2] = t.at, c = last.query(controller, location)[sequence2];
+      t.code = c && !veiled({ controller, location, sequence: sequence2, position: c.position }) ? c.code : 0;
+    }
+  }
+  const links = () => chain.map((c) => ({ ...c, ...c.targets ? { targets: c.targets.map((t) => ({ ...t })) } : {} }));
   function ask(m2, hand) {
     forced = null;
+    namedTargets();
     if (m2.type === z.SELECT_BATTLECMD || m2.type === z.SELECT_IDLECMD) battle2 = null;
     const effectKey = (c) => c.code + "/" + c.description;
     if (m2.type === z.SELECT_BATTLECMD) ready = new Set(m2.chains.map(effectKey));
@@ -11049,7 +11156,9 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       phase,
       prompt: z[m2.type],
       hand: hand(1),
-      chain: chain.map((c) => ({ ...c })),
+      chain: links(),
+      ...solving ? { solving } : {},
+      ...solving && forming && m2.type !== z.SELECT_CHAIN ? { forming } : {},
       options: waiting.map(({ response, raw, hidden, paths, ...o3 }) => o3),
       ...multi ? { multi } : {},
       ...timing,
@@ -11096,7 +11205,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
       phase,
       prompt: z[m2.type],
       hand: hand(1),
-      chain: chain.map((c) => ({ ...c })),
+      chain: links(),
+      ...solving ? { solving } : {},
       options: waiting.map(({ response, raw, hidden, ...o3 }) => o3),
       declare: { opcodes: m2.opcodes.map(String) }
     };
@@ -11129,9 +11239,10 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     }
     const n2 = mine.decide({ ...m2, player: 0 }, { label: option.raw, response: option.response });
     if (!option.pass && !QUIET.test(option.raw)) {
-      log.push({ label: option.label, note: option.hidden || option.note === null ? null : n2, cards: [], meta: { rival: true, codes: option.codes, phase, turn } });
+      log.push({ label: option.label, note: option.hidden || option.note === null ? null : n2, cards: [], meta: { rival: true, codes: option.codes, phase, turn, ...aiming(m2) ? { aim: true } : {} } });
       motion.mark(log.length - 1);
     }
+    if (!option.hidden) shape(m2, option.response);
     return advance(option.response, single, aim);
   }
   function advance(response, single, aim = null) {
@@ -11148,6 +11259,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
         }
         if (last.over) return finish(null, last);
         const { msg: m2, hand } = last;
+        namedTargets();
+        watchField();
         if (!started) {
           const stopped = open(last);
           if (stopped) return stopped;
@@ -11274,7 +11387,8 @@ function createTraining({ ai, player, seed, library, turns = 1, first = "ai", ri
     close,
     // Dane dla gracza: bez ręki, talii i zakrytych kart AI.
     view: () => ended ? final?.view ?? null : last && !last.over ? look(last) : null,
-    log: () => log.map((e2) => e2.meta.rival ? { ...e2.meta, label: e2.label, note: e2.note } : publicEntry(e2)),
+    // Wpis o końcu tury AI liczy interakcje także z jego ręki i zakrytych kart, więc liczby pokazuje dopiero po grze.
+    log: () => log.map((e2) => e2.meta.rival ? { ...e2.meta, label: e2.label, note: e2.note } : e2.meta.recap && !ended ? { line: null, phase: null, turn: e2.meta.turn, open: true, recap: true, label: "Koniec tury AI", note: null } : publicEntry(e2)),
     // Zdarzenia planszy od poprzedniego odczytu, do animacji; bez kart AI, których gracz nie widzi.
     events: () => motionPublic(motion.take(), 1),
     lines: () => brain.lines(),

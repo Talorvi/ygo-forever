@@ -164,6 +164,58 @@ export function duelFight(b,name,at){
  const card=x=>{const c=at(x);return c?name(c):'zakryta karta'}
  return card(b.from)+' → '+(b.to?card(b.to):'atak bezpośredni')
 }
+// Liczebnik z odmianą: 1 karta, 2 karty, 5 kart.
+export function duelPlural(n,one,few,many){const t=n%100,u=n%10;return n+' '+(n===1?one:u>1&&u<5&&(t<12||t>14)?few:many)}
+// Miejsce wpisu w przebiegu: samodzielne zagranie, część zagrania (koszt, materiał, wybór), zdarzenie stołu albo szczegół planu AI.
+export function duelLogKind(e){
+ if(e.aim)return 'skip'
+ if(e.recap||e.drafted||e.thought&&!e.scan||e.system)return 'plan'
+ if(e.fight)return 'fight'
+ if(e.lp)return 'lp'
+ if(e.negate)return 'negate'
+ if(e.target)return 'target'
+ const k=e.note?.k
+ if(k==='y'&&!e.note.a&&!e.rival)return 'refuse'
+ return k&&'sruof'.includes(k)||k==='y'&&!e.note.c||e.only?'part':'play'
+}
+// Skutek walki dla gracza: zniszczone potwory i LP. foe: „AI” albo nick.
+export function duelFightResult(f,done,foe='AI'){
+ const out=[],lose=p=>p===1?'tracisz potwora':foe+' traci potwora'
+ if(f.stopped)out.push('atak zatrzymany')
+ if(f.a.dead&&f.t?.dead)out.push('oba potwory zniszczone')
+ else for(const x of [f.t,f.a])if(x?.dead)out.push(lose(x.p))
+ for(const x of f.lp||[])out.push(duelLife(x,foe))
+ return out.length?out.join(', '):!done?'':f.hit?'bez strat':'atak nie doszedł do skutku'
+}
+export function duelLife(x,foe='AI'){return (x.p===1?'Ty':foe)+' '+(x.d<0?'−':'+')+Math.abs(x.d)+' LP (zostaje '+x.left+')'}
+// LP po turach i największa strata każdej strony, z samych wpisów przebiegu. Kolejność zmian podaje n.
+export function duelTally(log){
+ const all=log.flatMap((e,i)=>[...(e.fight?.lp||[]),...(e.lp?[e.lp]:[])].map(x=>({...x,i,turn:e.turn}))).sort((a,b)=>a.n-b.n)
+ const turns=[],worst=[null,null],lp=[8000,8000]
+ for(const x of all){
+   lp[x.p]=x.left
+   if(turns.at(-1)?.turn!==x.turn)turns.push({turn:x.turn,d:[0,0]})
+   const t=turns.at(-1)
+   t.lp=lp.slice();t.d[x.p]+=x.d
+   if(x.d<0&&(!worst[x.p]||x.d<worst[x.p].d))worst[x.p]={d:x.d,left:x.left,turn:x.turn,i:x.i}
+ }
+ return {turns,worst,lp}
+}
+// Ostatnia zła wiadomość dla gracza we wpisach od from: zanegowana karta albo strata LP inna niż własny koszt.
+export function duelNews(log,from=0){
+ return log.slice(from).findLast(e=>e.negate&&e.sides?.[0]===1&&e.codes[0]||e.fight?.lp?.some(x=>x.p===1&&x.d<0)||e.lp&&e.lp.p===1&&e.lp.d<0&&e.lp.k!=='cost')||null
+}
+// Stół rywala na początku Twojej tury, tylko z tego, co widać: co stoi, co może Ci przerwać i ilu kart nie znasz. effects: boardEffects.
+export function duelAftermath(view,lookup,effects){
+ const ai=view.ai,up=list=>list.filter(c=>c&&c[0]&&!(c[1]&10)),down=list=>list.filter(c=>c&&(!c[0]||c[1]&10)).length
+ const monsters=ai.m.map((c,i)=>c&&c[0]&&!(c[1]&10)?{id:c[0],atk:ai.st?.m?.[i]?.atk?.[0]??null}:null).filter(Boolean),spells=up(ai.s).map(c=>c[0]),known=(ai.cards||[]).filter(Boolean)
+ const threats=new Map()
+ for(const x of effects({monsters:monsters.map(c=>c.id),spells,facedown:[],grave:ai.grave,banished:ai.banished.filter(Boolean),hand:known},lookup).interactions){
+   if(!threats.has(x.id))threats.set(x.id,new Set())
+   threats.get(x.id).add(x.kind)
+ }
+ return {monsters,spells,down:{m:down(ai.m),s:down(ai.s)},hand:ai.hand,known,threats:[...threats].map(([id,kinds])=>({id,kinds:[...kinds]}))}
+}
 // Nagłówek okna łańcucha: kto i co aktywował, a przy pustym łańcuchu przywołanie, atak albo faza. foe: „AI” albo nick, name(kod): nazwa karty.
 export function duelChainTitle(s,{phase,foe,name,event,at=()=>0}){
  const last=s.chain.at(-1)
@@ -218,6 +270,11 @@ export function duelShared(texts){
  while(/^(z|ze|do|na)$/.test(head.at(-1)))head.pop()
  return [...head,...(from<0?[]:tail.slice(from))].join(' ')
 }
+// Co ogniwo wskazało i zadeklarowało: „Cel: Twoja karta X”.
+function duelLinkText(link){
+ const where=t=>(t.at[0]===1?'Twoja karta ':'')+(t.code?nm(t.code):t.at[0]===1?'(zakryta)':'zakryta karta')
+ return [link.targets?.length?(link.targets.length>1?'Cele: ':'Cel: ')+link.targets.map(where).join(', '):'',link.declared?'Deklaruje: '+nm(link.declared):''].filter(Boolean).join(' · ')
+}
 // Jeden opis pytania dla okna i panelu: tytuł, dopisek (w ramach czego), tekst efektu i podpis każdej opcji.
 function duelAsk(g){
  const s=g.state,list=s.options.filter(o=>!o.pass)
@@ -230,6 +287,8 @@ function duelAsk(g){
  if(s.prompt==='SELECT_CHAIN'){
    const at=f=>(f[0]===1?g.view?.you:g.view?.ai)?.m[f[2]]?.[0]||0
    out.title=duelChainTitle(s,{phase:TRAIN_PHASE[g.info.phase]||'Teraz',foe:g.other||'AI',name:nm,at,event:duelEvent(g.recent?.at(-1)?.events||g.events,at)})
+   const last=s.chain.at(-1)
+   if(last?.player===0&&s.timing!=='trigger')out.sub=duelLinkText(last)
    return out
  }
  if(s.prompt==='SELECT_PLACE'&&s.placing)out.title='Gdzie położyć: '+nm(s.placing)+'?'
@@ -238,6 +297,9 @@ function duelAsk(g){
  if(list.length&&list.every(o=>o.note?.k==='y')){
    // Pytanie raz u góry, pod nim same odpowiedzi.
    out.title=first.short||out.title;out.about=first.about||duelEffect(list[0]);out.card=first.card;out.block=first.block;out.sub=note.c?'':first.why
+   // Efekt ciągły może pytać przed każdym ogniwem: bez numeru to samo pytanie wygląda na powtórzone.
+   const next=s.solving&&s.chain[s.solving-1]
+   if(next&&next.code!==note.c&&next.code!==note.q?.[0])out.sub='Zaraz rozpatrzy się '+(s.chain.length>1?'CL'+s.solving+': ':'')+(next.code?nm(next.code):'zakryta karta')
    if(s.battle&&!s.chain.length)out.sub=(s.battle.from[0]===1?'Twój atak: ':(g.other||'AI')+' atakuje: ')+duelFight(s.battle,nm,x=>duelAt(g,x)?.code||0)
    out.caption=o=>o.note.a?(o.note.c?'Tak, użyj efektu':'Tak'):o.note.c?'Nie używaj':'Nie'
    return out
@@ -252,7 +314,7 @@ function duelAsk(g){
  if(!cards.length)return out
  const lead=o=>{const p=steps.get(o).parts[0];return typeof p==='string'&&p.endsWith(' · ')?p.slice(0,-3):''}
  const what=lead(cards[0]),step=steps.get(cards[0]),phase=cards[0].note.e?.[4]
- out.sub=step.why
+ out.sub=(s.forming&&/^Materiały/.test(what)?'przywołanie '+nm(s.forming)+' · ':'')+step.why
  // Przy pytaniach o jedną kartę naraz (max 1: materiały Link i Synchro) silnik nie podaje łącznej liczby, więc mówimy tylko, ile już wybrano.
  const {n=0,min=0,max=0}=s.picked||{}
  if(n||max>1)out.sub+=(out.sub?' · ':'')+'wybrano '+n+(max<2?'':min===max?' z '+max:min>0?', potrzeba co najmniej '+min:'')
