@@ -51,7 +51,7 @@ function artImport(parent){
  imgdirSection(parent)
 }
 // ───── Katalog z grafikami (studio-imgdir.js): indeks kod → plik, URL-e leniwie i z limitem ─────
-let imgdir=null,imgdirJob=null,imgdirView=null
+let imgdir=null,imgdirJob=null,imgdirView=null,imgdirRevision=0,imgdirRestoring=false
 const imgdirUrl=imgdirUrls({limit:1000,create:f=>URL.createObjectURL(f),revoke:u=>URL.revokeObjectURL(u)})
 const imgdirIdle=()=>new Promise(f=>setTimeout(f))
 function dirImage(id,order){const f=imgdirPick(imgdir,id,order);return f?imgdirUrl.get(f):null}
@@ -74,19 +74,34 @@ function imgdirSummary(x){
  return 'Katalog „'+x.name+'” ('+layout+') • karty '+artCount(s.cards)+' · całe '+artCount(s.full)+' · ilustracje '+artCount(s.art)+' · miniatury '+artCount(s.small)+
    ' · pominięte '+artFiles(s.skipped)+' z nazwą spoza formatu'+(s.clash?' · niejednoznaczne '+artCount(s.clash):'')+(s.broken?' · nieczytelne '+artCount(s.broken):'')
 }
-async function imgdirLoad(entries,name,handle){
+async function imgdirLoad(entries,name,handle,{silent=false}={}){
+ imgdirJob?.abort()
  const job=imgdirJob=new AbortController(),say=(t,cls='muted')=>imgdirView?.say(t,cls)
  imgdirView?.render()
  try{
    const next=await imgdirIndex(entries,{name,pause:imgdirIdle,signal:job.signal,progress:n=>say('Zindeksowano '+artFiles(n)+'…')})
    await imgdirResolve(next,{pause:imgdirIdle,signal:job.signal,progress:(n,t)=>say('Zindeksowano '+artFiles(next.files)+' · otwieram '+artCount(n)+' z '+artCount(t)+'…')})
+   if(job.signal.aborted||imgdirJob!==job)return
    imgdirUrl.clear();imgdir=next
    if(handle)await imgdirDb('readwrite',s=>s.put(handle,'dir')).catch(()=>{})
    say(imgdirSummary(next))
-   draw();toast('Katalog z grafikami: '+artCount(imgdirStats(next).cards)+' kart')
+   draw();if(!silent)toast('Katalog z grafikami: '+artCount(imgdirStats(next).cards)+' kart')
  }catch(e){
    say(job.signal.aborted?'Przerwano indeksowanie. Poprzedni katalog działa bez zmian.':'Nie udało się odczytać katalogu: '+e.message,job.signal.aborted?'muted':'err')
  }finally{if(imgdirJob===job)imgdirJob=null;imgdirView?.render()}
+}
+// Przywrócenie nie prosi o uprawnienia. Przeglądarka wymaga gestu użytkownika,
+// gdy dostęp do zapamiętanego katalogu wygasł.
+async function imgdirRestore(){
+ if(imgdir||imgdirJob||imgdirRestoring||typeof indexedDB==='undefined')return
+ imgdirRestoring=true
+ const revision=imgdirRevision
+ try{
+  const saved=await imgdirDb('readonly',s=>s.get('dir'))
+  if(!saved||typeof saved.queryPermission!=='function'||await saved.queryPermission({mode:'read'})!=='granted')return
+  if(revision!==imgdirRevision||imgdir||imgdirJob)return
+  await imgdirLoad(imgdirWalk(saved),saved.name,saved,{silent:true})
+ }catch{}finally{imgdirRestoring=false;imgdirView?.render()}
 }
 function imgdirSection(parent){
  const app=!!window.tcgToken
@@ -101,7 +116,7 @@ function imgdirSection(parent){
  }
  el(box,'p',(app?'Obrazki z folderu '+(art.dir||'danych aplikacji')+' aplikacja pokazuje sama. Inny katalog wskaż tylko wtedy, gdy grafiki leżą gdzie indziej: ':'Możesz też wskazać cały katalog: ')+
    'folder images z danych aplikacji (np. %LOCALAPPDATA%\\TCG-Explorer\\images albo \\\\wsl.localhost\\Ubuntu-22.04\\home\\<użytkownik>\\.local\\share\\TCG-Explorer\\images), jeden z jego podfolderów cropped, full lub small albo folder z plikami 87209160.png i 87209160.art.png. Strona tylko czyta pliki z dysku: nic nie pobiera z sieci i niczego nie kopiuje do pamięci przeglądarki.')
- el(box,'p',how==='handle'?'Przeglądarka zapyta o dostęp do plików i zapamięta katalog: po odświeżeniu strony wystarczy „Użyj zapamiętanego katalogu”.'
+ el(box,'p',how==='handle'?'Przeglądarka zapamięta katalog i wczyta go w tle, gdy dostęp jest nadal przyznany. Jeśli dostęp wygasł, użyj przycisku zapamiętanego katalogu.'
    :'W tej przeglądarce katalog działa do zamknięcia strony. Pytanie o „przesłanie” plików to zgoda na odczyt: pliki nie opuszczają komputera.','muted')
  const input=el(box,'input');input.type='file';input.webkitdirectory=true;input.multiple=true;input.hidden=true
  input.setAttribute('aria-label','Katalog z grafikami kart')
@@ -124,6 +139,7 @@ function imgdirSection(parent){
    actions.replaceChildren()
    if(imgdirJob){button(actions,'Przerwij',()=>imgdirJob?.abort());return}
    button(actions,'Wybierz katalog',async()=>{
+     imgdirRevision++
      if(how==='input'){input.click();return}
      let h
      try{h=await window.showDirectoryPicker({id:'tcg-images',mode:'read'})}
@@ -132,6 +148,7 @@ function imgdirSection(parent){
    },imgdir?'plain':'primary')
    if(saved&&!imgdir)button(actions,'Użyj zapamiętanego katalogu „'+saved.name+'”',()=>remembered(saved),'primary')
    if(saved||imgdir)button(actions,'Zapomnij katalog',async()=>{
+     imgdirRevision++
      await imgdirDb('readwrite',s=>s.delete('dir')).catch(()=>{})
      imgdirUrl.clear();imgdir=null
      view.say('Katalog zapomniany.');render();draw()

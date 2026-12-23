@@ -4,6 +4,25 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 import {imgdirClassify,imgdirIndex,imgdirResolve,imgdirPick,imgdirStats,imgdirUrls,imgdirSupport,imgdirWalk} from './studio-imgdir.js'
 
+test('Zapamiętany katalog jest przywracany tylko przy istniejącej zgodzie i nie wygrywa z nowym wyborem',async()=>{
+ const source=readFileSync('studio-view.js','utf8')
+ const restore=source.slice(source.indexOf('async function imgdirRestore(){'),source.indexOf('function imgdirSection('))
+ assert.ok(restore.startsWith('async function imgdirRestore()'))
+ const calls=[],handle={name:'images',queryPermission:async()=> 'granted'}
+ const context={indexedDB:{},imgdir:null,imgdirJob:null,imgdirRestoring:false,imgdirRevision:0,imgdirView:null,
+  imgdirDb:async()=>handle,imgdirWalk:h=>h,imgdirLoad:async(...a)=>calls.push(a)}
+ vm.runInNewContext(restore,context)
+ await context.imgdirRestore()
+ assert.equal(calls.length,1)
+ assert.equal(calls[0][1],'images')
+ handle.queryPermission=async()=> 'prompt'
+ await context.imgdirRestore()
+ assert.equal(calls.length,1,'brak automatycznej prośby o dostęp')
+ handle.queryPermission=async()=>{context.imgdirRevision++;return 'granted'}
+ await context.imgdirRestore()
+ assert.equal(calls.length,1,'nowy wybór unieważnia stare przywracanie')
+})
+
 // Atrapa pliku z wyboru katalogu (webkitdirectory): ścieżka zaczyna się nazwą wskazanego folderu.
 const file=path=>({name:path.split('/').pop(),webkitRelativePath:path})
 const entries=paths=>paths.map(p=>{const f=file(p);return {path:f.webkitRelativePath,src:f}})

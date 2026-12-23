@@ -1000,4 +1000,6 @@ $('presetsBtn').textContent='Gotowe talie'
 $('import').textContent='Importuj YDK'
 if(location.hash==='#trening')tab=TRAIN_TAB
 decks();draw()
+imgdirRestore()
+window.addEventListener('focus',imgdirRestore)
 if(window.tcgToken)artRefresh().then(r=>{if(r)draw()})
