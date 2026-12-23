@@ -1,6 +1,7 @@
 import {env} from 'cloudflare:workers'
 import presets from '../../../lib/presets.json'
 import hashes from '../../../lib/card-sources.json'
+import legal from '../../../lib/legal.json'
 export const dynamic='force-dynamic'
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
 const bad=(status=400)=>reply({error:'Nie można odczytać lub zapisać tłumaczenia.'},status)
@@ -23,8 +24,40 @@ export async function POST(req){
   const {op,lang='pl',code,entries}=JSON.parse(raw)
   if(!langOk(lang))return bad()
   const sql=(q,...v)=>env.DB.prepare(q).bind(...v)
+  if(op==='sharedAnalysis'||op==='copySharedAnalysis'){
+   if(typeof code!=='string'||!/^mcp-[a-z0-9-]{1,60}$/.test(code))return bad()
+   await env.DB.prepare('CREATE TABLE IF NOT EXISTS mcp_builtin_decks(id TEXT PRIMARY KEY, updated INTEGER NOT NULL, payload TEXT NOT NULL)').run()
+   await env.DB.prepare('CREATE TABLE IF NOT EXISTS builtin_analysis(id TEXT PRIMARY KEY, source_id TEXT NOT NULL, source_changed INTEGER NOT NULL, study TEXT NOT NULL)').run()
+   if(op==='copySharedAnalysis'){
+    if(!service)return bad(403)
+    if(!entries||typeof entries.id!=='string'||!Number.isSafeInteger(entries.changed))return bad()
+    const builtin=await sql('SELECT payload FROM mcp_builtin_decks WHERE id=?',code).first()
+    const source=await sql('SELECT id,list,study,changed FROM decks WHERE id=?',entries.id).first()
+    if(!builtin||!source||source.changed!==entries.changed||!source.study||JSON.parse(builtin.payload).list!==source.list)return bad(409)
+    await sql('INSERT OR IGNORE INTO builtin_analysis VALUES(?,?,?,?)',code,source.id,source.changed,source.study).run()
+    const existing=await sql('SELECT source_id,source_changed FROM builtin_analysis WHERE id=?',code).first()
+    if(existing.source_id!==source.id||existing.source_changed!==source.changed)return bad(409)
+    return reply({ok:true,changed:source.changed})
+   }
+   const row=await sql('SELECT source_changed,study FROM builtin_analysis WHERE id=?',code).first()
+   return reply({analysis:row||null})
+  }
+  if(op==='pushBuiltin'){
+   if(!service)return bad(403)
+   const d=entries
+   if(!d||!/^mcp-[a-z0-9-]{1,60}$/.test(d.id)||typeof d.name!=='string'||!d.name.trim()||d.name.length>80||typeof d.list!=='string'||d.list.length>16000||!/^#main\n(?:\d{1,9}\n)*#extra\n(?:\d{1,9}\n)*!side(?:\n\d{1,9})*$/.test(d.list)||!Number.isSafeInteger(d.updated)||d.updated<=0||d.updated>Date.now()+300000)return bad()
+   const groups=d.list.split(/#main|#extra|!side/).slice(1).map(s=>s.trim()?s.trim().split(/\s+/):[])
+   if(groups[0].length<40||groups[0].length>60||groups[1].length>15||groups[2].length>15||groups.flat().some(id=>!Object.hasOwn(legal,id)))return bad()
+   await env.DB.prepare('CREATE TABLE IF NOT EXISTS mcp_builtin_decks(id TEXT PRIMARY KEY, updated INTEGER NOT NULL, payload TEXT NOT NULL)').run()
+   await sql('INSERT INTO mcp_builtin_decks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,payload=excluded.payload WHERE excluded.updated>mcp_builtin_decks.updated',d.id,d.updated,JSON.stringify(d)).run()
+   const row=await sql('SELECT payload FROM mcp_builtin_decks WHERE id=?',d.id).first()
+   return reply({deck:JSON.parse(row.payload)})
+  }
   if(op==='profile'||op==='pushProfile'){
-   if(!presets.some(d=>d.id===code))return bad()
+   if(!presets.some(d=>d.id===code)){
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS mcp_builtin_decks(id TEXT PRIMARY KEY, updated INTEGER NOT NULL, payload TEXT NOT NULL)').run()
+    if(typeof code!=='string'||!await sql('SELECT id FROM mcp_builtin_decks WHERE id=?',code).first())return bad()
+   }
    if(op==='pushProfile'&&!service)return bad(403)
    await env.DB.prepare('CREATE TABLE IF NOT EXISTS deck_profiles(id TEXT PRIMARY KEY, updated INTEGER, payload TEXT)').run()
    if(op==='pushProfile'){

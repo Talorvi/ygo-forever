@@ -69,7 +69,13 @@ async function run(){
   const p=JSON.parse(readFileSync(join(dir,name),'utf8'))
   if(name===p.id+'.json')profiles.push(p)
  }
- const stamp=digest(JSON.stringify([data,profiles]))
+ const builtinDir=join(dirname(folder),'builtin-decks'),builtins=[]
+ if(existsSync(builtinDir))for(const name of readdirSync(builtinDir)){
+  if(!/^mcp-[a-z0-9-]{1,60}\.json$/.test(name)||!lstatSync(join(builtinDir,name)).isFile())continue
+  const d=JSON.parse(readFileSync(join(builtinDir,name),'utf8'))
+  if(name===d.id+'.json')builtins.push(d)
+ }
+ const stamp=digest(JSON.stringify([data,profiles,builtins]))
  let state={}
  if(!test)try{state=JSON.parse(readFileSync(file))}catch{}
  if(process.argv.includes('--scheduled')&&state.ok&&state.stamp===stamp&&Date.now()-Date.parse(state.checked)<3600000)return
@@ -105,11 +111,15 @@ async function run(){
   }
   structured+=entries.filter(e=>e.result.psct&&after.get(e.result.code)===e.at).length
  }
+ for(const d of builtins){
+  const r=await post({op:'pushBuiltin',entries:d})
+  if(JSON.stringify(r.deck)!==JSON.stringify(d))throw Error('readback')
+ }
  for(const p of profiles){
   const r=await post({op:'pushProfile',code:p.id,entries:p})
   if(r.profile?.updated!==p.updated)throw Error('readback')
  }
- const result={profiles:profiles.length,ok:verified+skipped===data.length,total:data.length,changed,skipped,verified,structured}
+ const result={profiles:profiles.length,builtins:builtins.length,ok:verified+skipped===data.length,total:data.length,changed,skipped,verified,structured}
  if(!test)status({...result,stamp})
  console.log(JSON.stringify(result))
  if(!result.ok)process.exitCode=1

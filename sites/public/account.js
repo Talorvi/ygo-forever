@@ -169,6 +169,44 @@ function accountEditorArt(host){
   artDialog({duelIds:results})
  }).title='Karty z widocznej strony wyników wyszukiwania'
 }
+// Analiza gotowej talii jest dołączana tylko raz i wyłącznie do identycznego składu.
+async function accountBuiltinAnalysis(d){
+ if(d.preset==='mcp-hero-cosmo-neos'||d.preset==='mcp-ars-magna-elfnote-bologna'){
+  try{
+   if(d.sharedCombosVersion!=='verified-v1'){
+    const r=await fetch('/'+d.preset+'-combos.bin')
+    if(!r.ok)throw Error('Nie udało się odczytać własnych comb')
+    const own=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()
+    if(!sameDeck(d.deck,edYdkRead(own.list).deck)||!Array.isArray(own.lines))throw Error('Comba nie pasują do składu talii')
+    presetMerge(d,own);d.sharedCombosVersion='verified-v1';accountLocal(d)
+   }
+   const response=await fetch('/api/translations',{method:'POST',headers:{'content-type':'application/json','x-arena':'1'},body:JSON.stringify({op:'sharedAnalysis',code:d.preset})})
+   if(!response.ok)throw Error('Nie udało się odczytać analizy')
+   const {analysis}=await response.json()
+   if(!analysis||d.sharedAnalysisVersion===analysis.source_changed)return
+   const bytes=Uint8Array.from(atob(analysis.study),ch=>ch.charCodeAt(0))
+   const data=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json()
+   if(!sameDeck(d.deck,data.deck)||!Array.isArray(data.lines)||!Array.isArray(data.coverage))throw Error('Analiza nie pasuje do składu talii')
+   presetMerge(d,data)
+   d.references=data.references||[];d.budget=data.budget;d.deep=data.deep;d.scope=data.scope
+   d.sharedAnalysisVersion=analysis.source_changed
+   accountLocal(d)
+  }catch(e){accountNote('Nie udało się wczytać analizy talii. '+e.message,true)}
+  return
+ }
+ if(d.preset!=='mcp-destiny-hero-manaus'||d.analysisVersion==='manaus-1.3-48-v1')return
+ try{
+  const res=await fetch('/destiny-manaus-analysis.bin')
+  if(!res.ok)throw Error('Nie udało się pobrać analizy')
+  const data=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json()
+  if(!sameDeck(d.deck,data.deck)||!Array.isArray(data.lines)||!Array.isArray(data.coverage))throw Error('Analiza nie pasuje do składu talii')
+  presetMerge(d,data)
+  d.references=data.references||[]
+  d.budget=data.budget;d.deep=data.deep;d.scope=data.scope
+  d.analysisVersion='manaus-1.3-48-v1'
+  accountLocal(d)
+ }catch(e){accountNote('Nie udało się wczytać analizy talii. '+e.message,true)}
+}
 const accountQuick=el($('decks').parentElement,'div',null)
 accountQuick.id='studioQuick'
 button(accountQuick,'Szukaj combo',()=>accountCombo(deck))
@@ -204,8 +242,22 @@ async function accountOpen({mode,id,scope,lineKey}){
  }
  if(mode==='new'){editorOpen(null);return}
  let d=[...library.values()].find(x=>x.cloud?.id===id||x.preset===id)
+ if(typeof id==='string'&&id.startsWith('mcp-')){
+  const row=(await accountPost({op:'home'})).shared?.find(x=>x.id===id)
+  if(!row)throw Error('Nie znaleziono talii wbudowanej.')
+  if(!d||d.builtinUpdated!==row.updated){
+   const {pool}=await editorLoad(),list=edYdkRead(row.list).deck
+   const matches=d&&sameDeck(d.deck,list)
+   if(d&&!matches&&(d.lines?.length||d.coverage?.length)){
+    accountLocal({...d,id:'archive-'+crypto.randomUUID(),preset:undefined,title:d.title+' · poprzedni skład',edited:true})
+   }
+   d={...(matches?d:{}),id:'preset-'+id,title:row.name,preset:id,deck:list,cards:{...(matches?d.cards:{}),...edCards([...list.main,...list.extra,...list.side],pool)},format:pool.format,coverage:matches?d.coverage:[],lines:matches?d.lines:[],scope:matches?d.scope:'hands',builtinUpdated:row.updated}
+   accountLocal(d)
+  }
+ }
  if(!d&&presetIndex().some(p=>p.id===id))await presetOpen(id,x=>{d=x})
  if(!d)throw Error('Nie znaleziono talii w bibliotece.')
+ await accountBuiltinAnalysis(d)
  if(mode==='edit'){editorOpen(d);return}
  if(trainGame?.state&&d!==deck&&!confirm('Zakończyć bieżący trening z AI i zmienić talię?'))return
  if(mode==='ai'&&trainGame?.state&&trainSetup.rival===d.id){tab=TRAIN_TAB;draw();return}

@@ -415,7 +415,7 @@ export default function Arena(){
   return ()=>window.removeEventListener('message',receive)
  },[home.scope])
  const withRules=p=>({...p,...home.builtins?.find(b=>b.id===p.id)})
- const all=[...presets.map(withRules),...home.decks],d=all.find(p=>p.id===selection&&(mine?!p.style:!!p.style))||(mine&&home.decks[0])||all[0]
+ const all=[...presets.map(withRules),...(home.shared||[]),...home.decks],d=all.find(p=>p.id===selection&&(mine?!p.style:!!p.style))||(mine&&home.decks[0])||all[0]
  function dialog(mode,x){fail('');if(x)setSelection(x.id);setTarget(x);show(mode)}
  function apply(v){
   if(v.same||v.closed)return

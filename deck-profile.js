@@ -1,11 +1,29 @@
 import {mkdirSync,readFileSync,writeFileSync,renameSync,lstatSync,unlinkSync} from 'node:fs'
 import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
+import {comboDeckKey} from './combo-store.js'
+import {ComboStore} from './desktop-combos.js'
 
-export function profileCatalog(root,id){
+export function profileCatalog(root,id,home){
  const read=f=>JSON.parse(readFileSync(join(root,f),'utf8'))
  const deck=read('presets/index.json').decks.find(d=>d.id===id)
- if(!deck)throw Error('Nieznana talia')
+ if(!deck){
+  if(!home||!/^mcp-[a-z0-9-]{1,60}$/.test(id))throw Error('Nieznana talia')
+  const file=join(home,'builtin-decks',id+'.json')
+  if(!lstatSync(file).isFile())throw Error('Nieznana talia')
+  const builtin=JSON.parse(readFileSync(file,'utf8'))
+  if(builtin.id!==id||typeof builtin.list!=='string')throw Error('Nieznana talia')
+  const groups=builtin.list.split(/#main|#extra|!side/).slice(1).map(s=>s.trim().split(/\s+/).filter(Boolean).map(Number))
+  // Ten sam widok magazynu co w aplikacji (ComboStore.list → comboView): klucz listy bez daty i warianty z datą,
+  // replaces i nagrobki źródeł innych niż app oraz deleted z app.json.
+  const deck={main:groups[0],extra:groups[1]},view=new ComboStore({dir:home}).list(comboDeckKey(deck),deck)
+  const deleted=new Set(view.deleted),result=new Map()
+  for(const entry of view.entries){
+   if(deleted.has(entry.id)||entry.validation?.status==='rejected')continue
+   result.set(entry.id,{key:entry.id,name:entry.line.name||entry.line.title||entry.id})
+  }
+  return [...result.values()]
+ }
  const data=read(deck.lines)
  return [...data.own,...data.lines].map(l=>({key:l.key,name:l.title||l.opening.map(x=>data.cards[x]?.name||x).join(' + ')}))
 }

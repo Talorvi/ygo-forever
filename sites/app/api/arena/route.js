@@ -58,10 +58,12 @@ async function run(req){
  check(body.length<1750000)
  const a=JSON.parse(body),now=Date.now()
  const sql=(q,...v)=>env.DB.prepare(q).bind(...v)
+ await env.DB.prepare('CREATE TABLE IF NOT EXISTS mcp_builtin_decks(id TEXT PRIMARY KEY, updated INTEGER NOT NULL, payload TEXT NOT NULL)').run()
+ const shared=(await sql('SELECT payload FROM mcp_builtin_decks ORDER BY id').all()).results.flatMap(row=>{try{const d=JSON.parse(row.payload);inspect(d.list);return [{...d,style:'mcp'}]}catch{return []}})
  check(['save','draftSave'].includes(a.op)||body.length<110000)
  const scope=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(uid)))).map(n=>n.toString(16).padStart(2,'0')).join('').slice(0,24)
  if(a.scope!==undefined)check(a.scope===scope,'Zmieniono konto. Odśwież stronę.',403)
- const owned=async id=>presets.find(p=>p.id===id)||await sql('SELECT id,name,list,changed,studio_only AS studioOnly FROM decks WHERE owner=? AND id=?',uid,id).first()
+ const owned=async id=>presets.find(p=>p.id===id)||shared.find(p=>p.id===id)||await sql('SELECT id,name,list,changed,studio_only AS studioOnly FROM decks WHERE owner=? AND id=?',uid,id).first()
  const deck=async (id,room)=>{
   const d=room.ruleset==='genesys'&&id===starter.id?starter:await owned(id)
   check(d,'Wybierz dostępną talię.',404)
@@ -76,7 +78,7 @@ async function run(req){
  const list=async(savedId)=>{
   const decks=(await sql('SELECT id,name,list,changed,studio_only AS studioOnly FROM decks WHERE owner=? ORDER BY changed DESC',uid).all()).results
   const rooms=(await sql('SELECT code,rev,host,data,expires FROM rooms WHERE (host=? OR guest=?) AND expires>? ORDER BY expires DESC LIMIT 20',uid,uid,now).all()).results
-  return send({scope,savedId,builtins,genesysDate:genesys.date,decks:decks.map(formats),rooms:rooms.map(r=>{const d=JSON.parse(r.data);return {...rules(d),code:r.code,nick:d.nick,stage:d.stage,solo:d.solo}}).filter(x=>x.stage!=='end')})
+  return send({scope,savedId,builtins,shared:shared.map(formats),genesysDate:genesys.date,decks:decks.map(formats),rooms:rooms.map(r=>{const d=JSON.parse(r.data);return {...rules(d),code:r.code,nick:d.nick,stage:d.stage,solo:d.solo}}).filter(x=>x.stage!=='end')})
  }
  if(a.op==='home')return list()
  const outdated='W innej karcie lub na innym urządzeniu zapisano nowszą wersję. Zachowaj kopię i odśwież stronę.'
@@ -102,7 +104,7 @@ async function run(req){
  if(a.op==='save'||a.op==='delete'){
   let id=a.id
   if(id){
-   check(typeof id==='string'&&!presets.some(p=>p.id===id)&&await owned(id),'Możesz zmieniać tylko własne talie.',403)
+   check(typeof id==='string'&&!presets.some(p=>p.id===id)&&!shared.some(p=>p.id===id)&&await owned(id),'Możesz zmieniać tylko własne talie.',403)
    check(Number.isSafeInteger(a.changed),outdated,409)
   }
   if(a.op==='delete'){
