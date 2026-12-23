@@ -124,6 +124,12 @@ function showList(){
   if(burn)el(b,'small',burn,'ok ownbadge')
   if(l.source)el(b,'small','Własne · '+(l.source.kind==='variant'?'wariant linii ręcznej':l.source.kind==='goal'?'droga do celu':originShort(l))+(merged.twins.has(l)?' · także solver':''),'ok ownbadge')
   if(l.source?.lax)el(b,'small',l.source.lax,'err ownbadge').title='Linia z magazynu combo dla talii oznaczonej jako nielegalna'
+  const note=drawNote(l,names)
+  if(note)el(b,'small',note,'err ownbadge')
+  const from=fromNote(l,names)
+  if(from)el(b,'small',from,'ok ownbadge')
+  const made=composedNote(l,names)
+  if(made)el(b,'small',made,'ok ownbadge')
   // Te same miary dla każdej linii (line-facts.js): interakcje i wieże pola końcowego z warunkami i licznikiem aktywacji.
   const fx=lineFacts(l,look)
   el(b,'span',(l.frames.length-1)+' et.  ·  interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce'+(fx.towers?' · wieże '+fx.towers:'')+'  ·  '+(t.length>30?t.slice(0,29)+'…':t),'muted')
@@ -871,9 +877,18 @@ function begin(text,title,from){
  modal('Analiza talii')
  el(c,'p','Wczytywanie silnika i bazy kart…')
  let result,next=0,total=0,done=0,started,track,solo
- const batch=[]
+ // seekers: drugi etap (hand-data.js: seekerPlan), po komplecie otwarć: linie starterów złożone z kartami, które je wyszukują.
+ let seekers=[],jobs=null,seek=0,left=0
+ const batch=[],idle=[],made=[]
  function assign(w){
-   if(next>=total)return
+   if(next>=total){
+     if(!jobs)idle.push(w)
+     else if(seek<jobs.length){
+       track.assign(total+seek,'seeker')
+       w.postMessage({type:'seeker',index:seek,target:result.target,simulate:result.simulate,...jobs[seek++]})
+     }
+     return
+   }
    track.assign(next,next<solo?'solo':'pair')
    w.postMessage({type:'job',index:next++,scope:result.scope,budget:result.budget,target:result.target,dual:result.dual,deep:result.deep,end:result.end===true,...(result.burn?{burn:true}:{}),...(result.battle?{battle:result.battle}:{}),...(result.rival?{rival:result.rival}:{}),simulate:result.simulate})
  }
@@ -922,31 +937,45 @@ function begin(text,title,from){
      result={id:Date.now().toString(36),title:titleBox.value.trim()||title,deck:m.deck,cards:m.cards,format:m.format,...edMark(from),coverage:[],lines:[],budget:+budget.value,scope:scope.value,target:+target.value,threads:+threads.value,dual:mode.value==='both',deep:mode.value==='deep'||mode.value==='end'||mode.value==='burn'||mode.value==='battle'||mode.value==='rival',...(mode.value==='end'?{end:true}:mode.value==='burn'?{burn:true}:mode.value==='battle'?{battle:field.value}:mode.value==='rival'?{rival:turn.value}:{}),simulate:future.value==='now'}
      total=result.scope==='solo'?m.solo:m.total
      solo=m.solo
+     seekers=seekerScan(result)?seekerCards(m.deck.main,id=>m.cards[id]?.text):[]
      started=performance.now()
      c.replaceChildren()
      el(c,'h3',result.title)
-     track=progressTrack(c,'Postęp analizy otwarć',{total,threads:result.threads,units:etaOpenings(solo,total)})
-     el(c,'p','Otwarcia: '+total+' · wątki '+result.threads+' · budżet '+result.budget,'muted')
+     track=progressTrack(c,'Postęp analizy otwarć',{total:total+seekers.length,threads:result.threads,units:[...etaOpenings(solo,total),...(seekers.length?[etaSeekers(seekers.length,result.budget,result.deep)]:[])]})
+     el(c,'p','Otwarcia: '+total+(seekers.length?' · szukacze starterów: '+seekers.length:'')+' · wątki '+result.threads+' · budżet '+result.budget,'muted')
      button(c,'Przerwij',close)
      assign(w)
      for(let i=1;i<result.threads&&worker;i++)spawn()
    },'primary')
  },(w,m,group)=>{
-   if(m.type!=='result')return
-   if(batch[m.index]||m.index>=total)throw Error('Nieprawidłowy indeks otwarcia')
-   batch[m.index]=m
-   track.done(m.index)
-   if(++done!==total)return assign(w)
+   if(m.type==='seekerLines'){
+     if(made[m.index]||!(m.index<jobs?.length))throw Error('Nieprawidłowy indeks szukacza')
+     made[m.index]=m
+     track.done(total+m.index)
+     if(--left)return assign(w)
+   }else{
+     if(m.type!=='result')return
+     if(batch[m.index]||m.index>=total)throw Error('Nieprawidłowy indeks otwarcia')
+     batch[m.index]=m
+     track.done(m.index)
+     if(++done!==total)return assign(w)
+     if(seekers.length){
+       jobs=seekerPlanRates(batch,seekers);left=jobs.length
+       for(const x of [...idle.splice(0),w])assign(x)
+       return
+     }
+   }
    group.terminate()
    const solos=new Map()
-   for(const {coverage,lines,cards} of batch){
+   for(const {coverage,lines,cards} of mergeSeekersRates(batch,made)){
      if(coverage.opening.length===1){
        solos.set(coverage.opening[0],coverage)
        if(result.scope==='pairs')continue
      }
      result.lines.push(...lines);result.coverage.push(coverage);Object.assign(result.cards,cards)
    }
-   for(const l of result.lines)l.comparison=comparePair(l,solos)
+   const known=composedSolos(solos,result.lines)
+   for(const l of result.lines)l.comparison=comparePair(l,known)
    result.references=[...solos.values()]
    result.seconds=Math.round((performance.now()-started)/100)/10
    c.replaceChildren();el(c,'h2','Analiza ukończona')
