@@ -167,11 +167,11 @@ function showStudy(study){
  const cardName=id=>cards[id]?.name||'#'+id
  const list=ids=>ids.map(cardName).join(' + ')||'—'
  const g=config.goal
- const goal=g.type==='extra'?'Odkryty potwór z Extra Decku':g.type==='card'?cardName(g.id)+(g.set?' · zakryta':' · odkryta'):
+ const aim=g.type==='extra'?'Odkryty potwór z Extra Decku':g.type==='card'?cardName(g.id)+(g.set?' · zakryta':' · odkryta'):
    g.keys.map(k=>cardName(+k.slice(1,-1))+(k.endsWith('-')?' (zakryta)':'')).join(' + ')
  const pane=el(v,'section',null,'box inspect labresult')
  el(pane,'span',(study.example?'PRZYKŁAD · ':'')+'CEL W MAIN PHASE 1','tag')
- el(pane,'h2',goal)
+ el(pane,'h2',aim)
  el(pane,'p',config.count+' rąk na wariant · do '+config.budget+' przebiegów na rękę · ziarno '+config.seed)
  const cols=el(pane,'div',null,'studycols')
  for(const [i,set] of rows.entries()){

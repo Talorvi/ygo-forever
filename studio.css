@@ -361,6 +361,13 @@ header .headtools{display:flex;align-items:center;gap:8px;margin-left:auto}.soun
 .playing .duel .rowcards .tile:is(:hover,:focus-visible,.focus){translate:0 -6px;z-index:2}
 .playing .duel .rowcards .tile strong{font-size:clamp(9px,1.9cqw,12px)}
 .playing .duel .pick.focus{box-shadow:0 0 0 3px #fff3bd,0 0 0 5px #bd7335}
+/* Trzy różne znaki: złota ramka z kropką = można zagrać, biała ramka = karta w podglądzie, koralowa kreska = karta do wskazania. */
+.playing .duel .tile.pick:not(.hiddenCard)::after{content:"";position:absolute;z-index:3;top:4px;left:4px;width:7px;height:7px;border-radius:50%;background:#f7c874;box-shadow:0 0 0 2px #14201c}
+.playing .duel .tile.sel:not(.pick){box-shadow:0 0 0 2px #fff}
+.playing .duel .pick.sel:not(.focus){box-shadow:0 0 0 2px #f7c874,0 0 0 4px #14201c,0 0 0 6px #fff}
+.playing .duel.choosing .pick:not(.focus){box-shadow:none}
+.playing .duel.choosing .pick:not(.focus,:focus-visible){outline:2px dashed #ff9976;outline-offset:2px}
+.playing .duel.choosing .tile.pick::after{display:none}
 .playing .boardcol>.muted{margin:0 12px 12px;text-align:center;color:#c7d7c9}
 .playing .motionset{margin:0 0 3px 12px;color:#c7d7c9}
 .playing .duelmenu{position:fixed;z-index:50;width:min(254px,calc(100vw - 16px));max-height:46dvh;overflow:auto;background:#22251e;color:#fff6e2;border:1px solid #c6a366;padding:7px;box-shadow:0 8px 30px #0009;overflow-wrap:anywhere}
@@ -464,7 +471,12 @@ button.on,nav button.on,#list button.on,button:not(.tile,.slot,.thumb):hover:not
 .decisionlist{display:grid;gap:7px;max-height:43dvh;overflow:auto;scrollbar-width:thin;padding:5px}
 .playing .decisionoption{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:11px 12px;overflow-wrap:anywhere;line-height:1.4;border-color:#53594b}
 .decisionoption .thumbs{flex:none;max-width:35%;flex-wrap:wrap}
-.decisionoption .thumb{width:30px}
+.decisionoption .thumb{width:44px}
+.asktitle:focus{outline:none}
+.playing .asksub{margin:-6px 0 12px;font-size:13px}
+.playing .hush{font-size:13px;padding:6px 9px;color:var(--hi)}
+.playing .endnote{flex-basis:100%;margin:2px 0 6px;font-size:13px;color:var(--fg)}
+.duelmodes>small{flex-basis:100%;font-size:13px}
 .decisioneffect{display:block;color:#dbddcf;font:normal 13px/1.48 system-ui;margin-top:5px}
 .duelmenu .decisioneffect{font-size:12px}
 .decisionfoot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:9px;margin-top:13px;color:var(--dim)}

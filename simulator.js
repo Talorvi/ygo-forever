@@ -80,6 +80,9 @@ function compile(deck,line){
 
 const QUIET=/^(Pas$|Strefa |Pozycja |Zachowaj kolejność)/
 const POSITION={1:'ATK',4:'DEF',8:'zakryta DEF',2:'zakryta ATK'}
+// Czy okno łańcucha to moment wskazany przez kartę gracza. Silnik liczy efekty, których podpowiedź czasu (SetHintTiming) pasuje do chwili;
+// 0x7f oznacza wybór wyzwolonych efektów. 'open': można coś aktywować, ale żadna karta nie wskazuje tej chwili (np. samo wejście w fazę).
+export const chainTiming=m=>m.spe_count===0x7f?'trigger':m.spe_count>0?'hint':'open'
 const pass=m=>m.type===M.SELECT_CHAIN&&!m.forced?{type:R.SELECT_CHAIN,index:null}:null
 // Karty wskazane przez odpowiedź, ze strefą i pozycją z komunikatu silnika.
 function picked(m,r){
@@ -105,10 +108,22 @@ function freePlaces(m,who){
 }
 const placeName=(p,who)=>(p.player===who?'':'pole rywala · ')+(p.location===4?p.sequence>4?'Extra Monster Zone '+(p.sequence-4):'potwory M'+(p.sequence+1):
   p.sequence===5?'Field':p.sequence>5?'Pendulum '+(p.sequence-5):'S/T '+(p.sequence+1))
-// Gracz wybiera jedną z wolnych stref; przy kilku strefach naraz zostaje pierwszy legalny zestaw.
+// Zestawy n stref z wolnych, w kolejności pola, najwyżej limit.
+function placeSets(free,n,limit=400){
+  const out=[]
+  const add=(from,set)=>{
+    if(set.length===n){out.push(set);return}
+    for(let i=from;i<=free.length-(n-set.length)&&out.length<limit;i++)add(i+1,[...set,free[i]])
+  }
+  add(0,[])
+  return out
+}
+// Gracz sam wybiera strefę: dla przywoływanej lub kładzionej karty (SELECT_PLACE) i dla efektu, np. przeniesienia potwora
+// (SELECT_DISFIELD). Strefa bywa częścią efektu (środkowa u „Elfnote”), więc nic nie jest tu wybierane za gracza.
+// Przy kilku strefach naraz każda opcja to gotowy zestaw.
 export function placeChoices(m,who=1){
-  const free=freePlaces(m,who),type=R.SELECT_PLACE
-  if(m.count!==1)return [{label:'Strefa '+free.slice(0,m.count).map(x=>x.sequence+1).join(', '),response:{type,places:free.slice(0,m.count)}}]
+  const free=freePlaces(m,who),type=R[M[m.type]]??R.SELECT_PLACE
+  if(m.count!==1)return placeSets(free,m.count).map(places=>({label:'Strefa · '+places.map(p=>placeName(p,who)).join(' + '),response:{type,places}}))
   return free.map(place=>{
     // Przy karcie z warunkiem strzałek Link opis mówi, kto wskazuje strefę i ile potworów wskaże taka karta.
     const about=placeAbout(m,{response:{places:[place]}},who)
@@ -176,7 +191,7 @@ export function playerChoices(m,deck){
       ...(m.to_ep?[make('Zakończ turę (End Phase)',battle(3,null))]:[])]
   }
   if(m.type===M.SELECT_POSITION)return [1,4,8,2].filter(x=>x&m.positions).map(position=>make('Pozycja '+POSITION[position],{type:R.SELECT_POSITION,position}))
-  if(m.type===M.SELECT_PLACE)return placeChoices(m,1)
+  if(m.type===M.SELECT_PLACE||m.type===M.SELECT_DISFIELD)return placeChoices(m,1)
   return choices(as,deck)
 }
 // Komunikaty bez obsługi w warstwie decyzji: najprostsza poprawna odpowiedź, zawsze z wpisem „nieobsłużone” w przebiegu.
@@ -2089,6 +2104,11 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   const chain=[],track=stepTracker(0,ownerOf),mine=stepTracker(1,ownerOf),motion=motionRecorder(M),log=[],stops=[],unhandled=new Map(),lp=[8000,8000],history=[]
   let ended=false,waiting=null,asked=null,wrapAsked=null,serial=0,phase=null,started=false,resume=null,issue=null,last=null,final=null
   let fault=null,turn=0,active=null,winner=null,built=null,gave=false,played=false,recap=0,solving=0
+  // battle: trwający atak (miejsca, bez kodów), czy zaczął się Damage Step i czy AI coś w tej walce zrobiło (reacted); ending: dokąd AI właśnie przechodzi z fazy albo tury;
+  // forced: jedyna legalna odpowiedź gracza, wysłana bez pytania; autoZone: strefa zajęta w ten sposób, do pokazania przy następnym pytaniu;
+  // ready: efekty, które gracz mógł aktywować przed swoim atakiem; now w battle: jest też taki, który działa dopiero teraz;
+  // drew: AI dobrało albo dodało kartę z talii od ostatniego okna łańcucha gracza (poza Draw Phase).
+  let battle=null,battles=0,ending=null,forced=null,autoZone=null,drew=false,ready=new Set()
   // Karty AI, które gracz widział w tej grze przy aktywacji (kod → ile razy): skróty przy deklaracji nazwy.
   const aiShown=new Map()
   // Kody kart AI, które były w tej grze jawne dla gracza: od nich zależy, czy widok gracza może nazwać linię po kartach otwarcia.
@@ -2166,7 +2186,19 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
         active=m.player
         if(active===0)played=true
       }
-      if(m.type===M.NEW_PHASE)phase=m.phase
+      if(m.type===M.NEW_PHASE){phase=m.phase;battle=null;drew=false}
+      if(phase!==1&&(m.type===M.DRAW&&m.player===0||m.type===M.MOVE&&m.from.controller===0&&m.from.location===1&&m.to.controller===0&&m.to.location===2)){
+        drew=true
+        if(battle)battle={...battle,reacted:true}
+      }
+      if(battle&&(m.type===M.CHAINING&&m.triggering_controller===0||(m.type===M.SUMMONING||m.type===M.SPSUMMONING)&&m.controller===0))battle={...battle,reacted:true}
+      if(m.type===M.ATTACK){
+        const at=x=>[x.controller,x.location,x.sequence]
+        battle={id:++battles,from:at(m.card),to:m.target?.location?at(m.target):null,damage:false}
+      }
+      if(m.type===M.DAMAGE_STEP_START&&battle)battle={...battle,damage:true,reacted:false}
+      if(m.type===M.DAMAGE_STEP_END||m.type===M.ATTACK_DISABLED)battle=null
+      if([M.NEW_PHASE,M.NEW_TURN,M.CHAINING,M.SUMMONING,M.SPSUMMONING,M.ATTACK].includes(m.type))ending=null
       if(m.type===M.CHAINING){
         chain.push({player:m.triggering_controller,code:m.code})
         if(m.triggering_controller===0){aiShown.set(m.code,(aiShown.get(m.code)||0)+1);aiPublic.add(m.code)}
@@ -2244,6 +2276,14 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     motion.mark(log.length-1)
     return true
   }
+  // Karty gracza wybrane bez pytania, bo innych nie było (koszt, materiał, cel): wpis w przebiegu, żeby nie zniknęły po cichu.
+  function only(m,step){
+    const cards=picked(m,step.response)
+    if(QUIET.test(step.label)||!cards.length)return
+    const hidden=cards.some(veiled),n=mine.decide({...m,player:0},step)
+    log.push({label:hidden?step.label.split(' · ')[0]+' · zakryta karta rywala':step.label,note:hidden?null:n,cards:[],meta:{rival:true,codes:hidden?[]:cards.map(c=>c.code),phase,turn,only:true}})
+    motion.mark(log.length-1)
+  }
   // Na kopii pojedynku sprawdzamy tylko pytania o cel deklarowanego ataku.
   // Interfejs dostaje wyłącznie numery stref (również zakrytych potworów) lub 'lp'.
   function attackPaths(response){
@@ -2289,12 +2329,23 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     }
     return null
   }
+  // Zakryta karta AI w pytaniu do gracza. Przy ofiarach silnik nie podaje pozycji, więc bierzemy ją z pola.
+  function veiled(x){return x.controller===0&&concealed(x.position==null?{...x,position:last.query(0,x.location)[x.sequence]?.position??0}:x)}
   function ask(m,hand){
+    forced=null
+    if(m.type===M.SELECT_BATTLECMD||m.type===M.SELECT_IDLECMD)battle=null
+    const effectKey=c=>c.code+'/'+c.description
+    if(m.type===M.SELECT_BATTLECMD)ready=new Set(m.chains.map(effectKey))
     if(pass(m)&&!m.selects.length)return pass(m)
     if(m.type===M.ANNOUNCE_CARD)return askName(m,hand)
     const legal=playerChoices(m,player)
     if(!legal.length)return unknown(m,true)
-    if(legal.length===1&&![M.SELECT_CHAIN,M.SELECT_EFFECTYN,M.SELECT_YESNO,M.SELECT_IDLECMD,M.SELECT_BATTLECMD].includes(m.type))return legal[0].response
+    // Jedyna odpowiedź idzie bez pytania, ale nie ofiara: gracz ma ją zobaczyć, zanim odda potwora.
+    if(legal.length===1&&![M.SELECT_CHAIN,M.SELECT_EFFECTYN,M.SELECT_YESNO,M.SELECT_IDLECMD,M.SELECT_BATTLECMD,M.SELECT_TRIBUTE].includes(m.type)){
+      forced=legal[0]
+      if(m.type===M.SELECT_PLACE)autoZone=forced.response.places.map(p=>placeName(p,1)).join(' + ')
+      return forced.response
+    }
     const direct=m.type===M.SELECT_YESNO&&Number(m.description)===31
     // Wybór kart i łańcuch: każda opcja niesie stronę i miejsce swoich kart (card-side.js), a etykieta dopisek strony karty rywala.
     // Zakryta karta AI ma tylko stronę i położenie, które gracz i tak widzi na stole: bez kodu, nazwy i właściciela.
@@ -2302,27 +2353,49 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     // Opcje i pytania efektu: opis tylko z kart, które gracz widzi; inaczej sama opcja i tekst systemowy.
     const shown=[M.SELECT_OPTION,M.SELECT_YESNO,M.SELECT_EFFECTYN].includes(m.type)?seenBy(m):null
     // Wybór kilku kart przez zaznaczanie (card-pick.js): zakryta karta AI tylko ze stroną i strefą; zatwierdzony zestaw to jedna z tych opcji.
-    const multi=pickSpec(M[m.type],m,1,x=>x.controller===0&&concealed(x),owners,choicesCut({...m,player:0},legal))
+    const multi=pickSpec(M[m.type],m,1,veiled,owners,choicesCut({...m,player:0},legal))
+    const effect=m.type===M.SELECT_EFFECTYN&&m.controller===1?askedEffect(m):null
     const wrap=c=>{
-      const cards=picked(m,c.response),hidden=cards.some(x=>x.controller===0&&concealed(x))
-      const sides=sided?cards.map(x=>sideCard(x,1,x.controller===0&&concealed(x)?undefined:owners(x))):[]
-      const extra=sideSuffix(sides,cards.map(x=>x.controller===0&&concealed(x)?'zakryta karta':name(x.code)))
+      const cards=picked(m,c.response),hidden=cards.some(veiled)
+      const sides=sided?cards.map(x=>sideCard(x,1,veiled(x)?undefined:owners(x))):[]
+      const extra=sideSuffix(sides,cards.map(x=>veiled(x)?'zakryta karta':name(x.code)))
       const isPass=m.type===M.SELECT_CHAIN&&c.response.index===null
       const paths=attackTargets&&m.type===M.SELECT_BATTLECMD&&c.response.action===1?attackPaths(c.response):null
       // Pytanie o efekt (SELECT_EFFECTYN) dostaje miejsce swojej karty, gdy gracz ją widzi (przycisk przy karcie, także w podglądzie stosu).
       const own=m.type===M.SELECT_EFFECTYN&&m.location&&!(m.controller===0&&concealed(m))?[m.controller,m.location,m.sequence]:null
       const at=c.place?[c.place.player,c.place.location,c.place.sequence]:cards.length===1?[cards[0].controller,cards[0].location,cards[0].sequence]:own
-      const note=hidden||direct||c.place?null:mine.preview({...m,player:0},c)
+      const seen=hidden||direct||c.place?null:mine.preview({...m,player:0},c),note=seen?.c&&effect!=null?{...seen,v:effect}:seen
       return {id:++serial,response:c.response,raw:c.label,hidden,pass:isPass,...(multi?{set:c.response.indicies}:{}),note:shown?stepPublic(note,shown):note,...(c.place?{zone:true}:{}),
         label:hidden?c.label.split(' · ')[0]+' · zakryta karta rywala'+extra.replace(/^ · rywala: .*?(?= · |$)/,''):isPass?'Pas':direct?'Atak bezpośredni • '+(c.response.yes?'tak':'nie, wybierz cel'):c.label+extra,
         codes:hidden?[]:cards.map(x=>x.code),...(!hidden&&cards[0]?{code:cards[0].code}:{}),...(at?{at}:{}),...sideFields(sides),
         ...(paths?.size?{paths,targets:[...paths.keys()]}:{}),
         ...(m.type===M.SELECT_CHAIN&&cards[0]?{effect:String(cards[0].description)}:{})}
     }
+    const timing=m.type===M.SELECT_CHAIN?{timing:chainTiming(m),...(drew?{drew}:{})}:{},zone=autoZone?{autoZone}:{}
+    if(m.type===M.SELECT_CHAIN)drew=false
+    autoZone=null
+    // Efekt może obracać zakrytego potwora AI, a silnik podaje wtedy jego kod. Warunek zależy tylko od tego, co widać na stole.
+    const flips=solving&&last.query(0,4).some(c=>c&&c.position&10&&!c.isPublic)
     waiting=legal.map(wrap)
     asked=m;wrapAsked=multi?wrap:null
     return {status:'reaction',phase,prompt:M[m.type],hand:hand(1),chain:chain.map(c=>({...c})),
-      options:waiting.map(({response,raw,hidden,paths,...o})=>o),...(multi?{multi}:{})}
+      options:waiting.map(({response,raw,hidden,paths,...o})=>o),...(multi?{multi}:{}),...timing,...zone,
+      ...(m.type===M.SELECT_PLACE&&m.place_card?{placing:m.place_card}:m.type===M.SELECT_POSITION&&m.code&&!flips?{placing:m.code}:{}),
+      ...(battle?{battle:{...battle,...(m.type===M.SELECT_CHAIN&&battle.from[0]===1&&m.selects.some(c=>!ready.has(effectKey(c)))?{now:true}:{})}}:{}),...(ending!=null&&active===0?{ending}:{}),
+      ...(m.type===M.SELECT_UNSELECT_CARD?{picked:{n:m.unselect_cards.length,min:m.min,max:m.max}}:{})}
+  }
+  // O który efekt karty pyta silnik: SELECT_EFFECTYN tego nie podaje, więc numer opisu czytamy z aktywacji na kopii pojedynku.
+  function askedEffect(m){
+    let copy,found=null
+    try{
+      copy=fork(messages=>{
+        const x=messages.find(x=>x.type===M.CHAINING)
+        if(x&&!found)found=x
+      })
+      if(copy.value?.msg?.type!==M.SELECT_EFFECTYN||copy.value.msg.code!==m.code)return null
+      copy.next({type:R.SELECT_EFFECTYN,yes:true})
+      return found?.code===m.code&&found.triggering_controller===1?stepDesc(found.description,m.code).d??null:null
+    }catch{return null}finally{copy?.close()}
   }
   // Kody kart jawnych dla gracza: ogniwa łańcucha, jawne karty AI, wszystkie jego karty poza talią. Pytanie o efekt zakrytej
   // karty AI (SELECT_EFFECTYN) ukrywa jej kod nawet wtedy, gdy ta sama nazwa jest już jawna gdzie indziej.
@@ -2425,6 +2498,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
           const reply=ask(m,hand)
           if(!reply)return finish(M[m.type]??'player-prompt',last)
           if(reply.status)return reply
+          if(forced)only(m,forced)
           response=reply;continue
         }
         if(m.player!==0)return finish('unknown-player',last)
@@ -2434,6 +2508,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
         drain()
         if(!move)return finish(M[m.type]??'ai-prompt',last)
         response=move.step.response
+        // Koniec fazy jest jawny: okno reakcji mówi wtedy, że to ostatnia chwila w tej fazie.
+        if(m.type===M.SELECT_IDLECMD)ending={6:8,7:512}[response.action]??null
+        else if(m.type===M.SELECT_BATTLECMD){battle=null;ending={2:256,3:512}[response.action]??null}
         if(move.silent)continue
         const shown=note(m,move.step,move)
         if(shown&&move.against!=null)Object.assign(log.at(-1).meta,{against:move.against,why:move.why})

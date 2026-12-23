@@ -202,6 +202,19 @@ function stepBlocks(card){
  return stepCache.get(key)
 }
 // Dopasowanie efektu z silnika do bloku tekstu karty. Zwraca blok tylko przy pewnym dopasowaniu.
+// Blok tekstu pasujący do opisu efektu z silnika (string) i jego numeru d: block tylko przy jednoznacznym wyniku.
+function stepBest(pool,act,string,d){
+ if(!pool.length)return {top:[],score:0,block:null}
+ const want=string?[...stepWords(string)]:[]
+ const score=b=>want.length?want.filter(w=>b.words.has(w)).length/want.length:0
+ const ranked=pool.map(b=>[score(b),b]).sort((a,b)=>b[0]-a[0]),first=ranked[0][0]
+ const top=ranked.filter(x=>x[0]===first).map(x=>x[1])
+ let block=null
+ if(top.length===1&&(first>0||act.length===1||act[d]===top[0]))block=top[0]
+ // Remis rozstrzyga kolejność efektów w tekście, jeśli wskazuje jeden z remisujących bloków.
+ else if(top.length>1&&top.includes(act[d])&&(first>0||!want.length))block=act[d]
+ return {top,score:first,block}
+}
 export function stepEffect(card,note){
  const out={block:null,string:null,plain:false}
  if(!card)return out
@@ -222,7 +235,12 @@ export function stepEffect(card,note){
  if(type&6&&'aj'.includes(note.k)&&(note.d==null||note.l===2||oneShot&&note.l!==16&&note.l!==32)){
    const opening=act.find(b=>/^When this card is activated/i.test(b.text))
    if(opening)out.block=opening
-   else if(oneShot&&act.length)out.block=act.find(b=>b.kind==='effect')||act[0]
+   else if(oneShot&&act.length){
+     // Efekt działający tylko z cmentarza albo spośród wygnanych nie jest aktywacją karty z ręki ani z pola, i odwrotnie.
+     const away=note.l===16||note.l===32,there=act.filter(b=>b.zones.has(note.l))
+     const own=away?there.length?there:act:act.filter(b=>!b.zones.size||[...b.zones].some(z=>z!==16&&z!==32))
+     out.block=own.find(b=>b.kind==='effect')||own[0]||null
+   }
    else out.plain=true
    return out
  }
@@ -231,19 +249,25 @@ export function stepEffect(card,note){
  let pool=(custom?all.filter(b=>b.kind!=='materials'):act).filter(b=>b.zones.has(zone))
  if(note.d==null){
    // Bez wskazanego efektu: jedyny efekt karty w tej strefie, a przy pytaniu jedyny trigger.
-   if(note.k==='y')pool=pool.filter(b=>b.cats.includes('trigger'))
+   if(note.k==='y'){
+     // „FLIP:” i „During the End Phase:” też bywają pytaniem, więc przy nich jedyny trigger nie jest pewny. Rozstrzyga v: numer efektu z kopii
+     // pojedynku. Karta zniszczona na polu pyta już z cmentarza, więc bez dopasowania w jej strefie szukamy także w innych.
+     const other=b=>/^FLIP:/.test(b.text)||/^[^:]*\b(during|at the (start|end) of)\b[^:]*\b(Phase|Step)\b[^:]*:/i.test(b.text)&&!/Quick Effect|Main Phase/.test(b.text.split(':')[0])
+     const trigger=b=>b.cats.includes('trigger'),sure=pool.filter(trigger)
+     if(sure.length===1&&!pool.some(b=>!trigger(b)&&other(b)))pool=sure
+     else{
+       const by=z=>stepBest(act.filter(b=>b.zones.has(z)),act,strings[note.v]||null,note.v).block
+       const found=note.v==null?null:by(zone)||[4,16,2].filter(z=>z!==zone).map(by).find(b=>b&&(trigger(b)||other(b)))
+       pool=found&&(trigger(found)||other(found))?[found]:[]
+     }
+   }
    if(pool.length===1)out.block=pool[0]
    return out
  }
  if(!pool.length)return out
- const want=out.string?[...stepWords(out.string)]:[]
- const score=b=>want.length?want.filter(w=>b.words.has(w)).length/want.length:0
- const ranked=pool.map(b=>[score(b),b]).sort((a,b)=>b[0]-a[0])
- const top=ranked.filter(x=>x[0]===ranked[0][0]).map(x=>x[1])
- if(custom){if(top.length===1&&ranked[0][0]>=.5)out.block=top[0]}
- else if(top.length===1&&(ranked[0][0]>0||act.length===1||act[note.d]===top[0]))out.block=top[0]
- // Remis rozstrzyga kolejność efektów w tekście, jeśli wskazuje jeden z remisujących bloków.
- else if(top.length>1&&top.includes(act[note.d])&&(ranked[0][0]>0||!want.length))out.block=act[note.d]
+ const best=stepBest(pool,act,out.string,note.d)
+ if(!custom)out.block=best.block
+ else if(best.top.length===1&&best.score>=.5)out.block=best.top[0]
  return out
 }
 // Punkt („●”) tekstu karty pasujący do opisu opcji strN: tylko przy jednoznacznym dopasowaniu co najmniej połowy słów opisu.
@@ -345,7 +369,7 @@ export function explainStep(label,note,lookup,max=130,you=false){
    // Wskazówka silnika mówi o poświęceniu także wtedy, gdy materiał z cmentarza jest wygnany.
    if(verb==='Poświęć'&&(to===32||src===16)){verb='Wygnaj';dest=''}
    else if(!verb){
-     const auto={16:['Wyślij',16],32:['Wygnaj'],2:[src===1?'Dodaj':'Zwróć',2],1:['Zwróć',1],4:['Połóż',4],8:['Połóż',8],64:['Zwróć',64]}[to]
+     const auto={16:['Wyślij',16],32:['Wygnaj'],2:[src===1?'Dodaj':'Zwróć',2],1:['Zwróć',1],4:['Połóż',4],8:['Połóż',8],64:[src===1?'Dodaj':'Zwróć',64]}[to]
      verb=auto?.[0]||(ctx?.phase===2?'Materiały':'Wybierz');dest=auto?.[1]?STEP_ZONE[auto[1]][1]:''
    }
    if(k==='f'){parts.push('Zatwierdź wybór'+(verb&&verb!=='Wybierz'?' • '+verb:''))}

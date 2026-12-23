@@ -412,7 +412,7 @@ function pickBox(parent,key,spec,options,{confirm,free,freeText,change}={}){
    else el(el(b,'span',null,'thumbs'),'span',null,'thumb hiddenCard').title='Zakryta karta'
    const place=c.sides[0].place,twin=twins.get(label(c)+'|'+place)>1&&!(c.at[1]&12)
    const value=c.value?(spec.kind==='sum'?' · wartość '+c.value.join(' albo '):c.value[0]>1?' · liczy się za '+c.value[0]:''):''
-   el(b,'span',label(c)+' · '+place+(twin?' nr '+(c.at[2]+1):'')+value)
+   el(b,'span',label(c)+' · '+place+(!twin?'':c.at[1]===1?' · kopia '+(spec.cards.filter(x=>label(x)===label(c)&&x.sides[0].place===place).indexOf(c)+1):' nr '+(c.at[2]+1))+value)
    buttons.set(c.i,b)
    return b
  })

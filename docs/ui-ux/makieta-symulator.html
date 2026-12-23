@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Makieta stołu pojedynku</title>
+<style>
+:root{--bg:#181a18;--pane:#232622;--well:#191c19;--fg:#f7f1df;--dim:#bdbfb1;--line:#43463e;--hi:#f3c477;--ink:#191810;--foe:#ffb4a1;--own:#ffe1a0;--mint:#8fd9b8;
+ --serif:Georgia,"Times New Roman",serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0f110f;color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;background:#30332e;border:1px solid #545747;border-radius:3px;min-height:36px;padding:6px 12px;touch-action:manipulation}
+button:hover:not(:disabled){background:#3e372a;border-color:#bc955b;color:#ffdc99}
+button:focus-visible,summary:focus-visible,.slot:focus-visible,.hc:focus-visible{outline:3px solid #ffe6a3;outline-offset:2px}
+button:disabled{cursor:default;color:#8d9184;border-color:#3a3d36}
+button.link{background:none;border:0;padding:0;min-height:0;color:var(--hi);text-decoration:underline;text-decoration-color:#8d7340;text-underline-offset:3px;text-align:left}
+h1,h2,h3,p{margin:0}
+kbd{font:11px var(--mono);border:1px solid #6b6a58;border-radius:3px;padding:1px 5px;color:var(--dim);background:#0003;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* Pasek makiety (nie należy do aplikacji) */
+.meta{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:4px 12px;background:#0f110f;border-bottom:1px solid #2c2f2a;font-size:13px;color:var(--dim)}
+.meta .grp{display:flex;gap:4px;align-items:center}
+.meta button{min-height:32px;padding:3px 10px;background:none;border-color:#3a3d36}
+.meta button[aria-pressed=true]{color:var(--ink);background:#d9d4c3;border-color:#d9d4c3}
+.meta .right{margin-left:auto}
+.stage{flex:1;min-height:0;display:flex;justify-content:center;overflow:auto}
+.app{container:app/size;position:relative;width:100%;height:100%;background:var(--bg);overflow:hidden}
+.stage.phone{padding:14px;align-items:flex-start}
+.stage.phone .app{flex:none;width:390px;height:844px;outline:1px solid #55584c;border-radius:4px}
+
+.play{height:100%;display:grid;grid-template:"top top top" 48px "card table ask" minmax(0,1fr)/264px minmax(0,1fr) 344px}
+.top{grid-area:top;display:flex;align-items:center;gap:14px;padding:0 14px;background:#191b18;border-bottom:1px solid #49493d}
+.brand{font:700 18px var(--serif)}.brand span{color:var(--hi)}
+.turn{font-weight:600;color:#f2d89d;white-space:nowrap}
+.phases{display:flex;margin:0;padding:0;list-style:none;gap:2px}
+.phases>*{display:flex}
+.phases button{min-height:34px;padding:4px 11px;background:none;border-color:transparent;color:#9b9e90;font-size:13px}
+.phases button.next{color:var(--hi);border-color:#a08353;background:#29281e}
+.phases button[aria-current]{background:#e8c486;color:#161b16;font-weight:700;opacity:1}
+.top .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.modes{display:flex;border:1px solid #545747;border-radius:3px;overflow:hidden}
+.modes button{border:0;border-radius:0;min-height:32px;padding:3px 10px;background:none;font-size:13px}
+.modes button[aria-pressed=true]{background:#e8c486;color:#161b16;font-weight:600}
+.modes button:focus-visible{outline-offset:-3px}
+
+.table{grid-area:table;min-width:0;display:flex;flex-direction:column;justify-content:space-between;padding:6px 14px 10px;background:#102e29;background-image:repeating-linear-gradient(45deg,#d9e8d303 0 1px,transparent 1px 4px),radial-gradient(ellipse,#265147,#0d2925 88%);position:relative;
+ --cw:min(calc((100cqw - 690px)/7),calc((100cqh - 290px)/5*.69))}
+.side{display:flex;align-items:center;gap:10px;min-height:30px;padding:2px 10px;border-block:1px solid #d5c49344;background:#0e27248a}
+.side b{font:700 20px/1.1 var(--serif);letter-spacing:1px;color:var(--own);font-variant-numeric:tabular-nums}
+.side.foe b{color:var(--foe)}
+.side .who{font-weight:600;color:#d8e4d8}.side .delta{font-weight:700;color:var(--foe)}
+.side .lp{margin-left:auto;display:flex;gap:8px;align-items:center}
+.bar{width:92px;height:6px;background:#0007;border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:currentColor}
+.foe .bar{color:var(--foe)}.you .bar{color:var(--own)}
+.backs{display:flex;gap:3px}.backs i{width:14px;height:20px;border:1px solid #b19d70;border-radius:2px;background:#39291e}
+.grid{display:grid;grid-template-columns:repeat(7,var(--cw));gap:6px;justify-content:center;margin:6px 0}
+.slot{position:relative;aspect-ratio:59/86;width:100%;min-height:0;padding:0;border:1px solid #8fa899;background:#102e2844;border-radius:2px;color:#b1c9ba;font:11px var(--mono);display:grid;place-items:center;text-align:center}
+.slot.empty{border-color:#73907f;border-style:solid}
+.slot.none{visibility:hidden}
+.slot.pile{background:#112e29;box-shadow:inset 0 0 0 3px #112e29,inset 0 0 0 4px #a7926044;color:#ebd5a5;border-color:#8fa899}
+.slot:hover:not(:disabled){background:#1b4238;color:#f7f1df}
+.slot:disabled{color:#b1c9ba;border-color:#73907f}
+.card{position:absolute;inset:0;border-radius:3px;border:2px solid var(--k);background:linear-gradient(160deg,color-mix(in srgb,var(--k) 34%,#171a18),#171a18 75%);display:flex;flex-direction:column;align-items:stretch;overflow:hidden;color:#fff;text-align:center;font-family:system-ui,sans-serif}
+.card .ab{flex:1;display:grid;place-items:center;font:700 clamp(13px,1.5cqw,21px) var(--serif);color:color-mix(in srgb,var(--k) 55%,#fff);min-height:0}
+.card .nm{hyphens:auto;font-size:10px;line-height:1.12;font-weight:600;padding:0 2px 2px;max-height:3.4em;overflow:hidden;overflow-wrap:anywhere}
+.card .st{font:700 11px/1.35 var(--mono);background:#000b;padding:0 1px}
+.foeown .card{box-shadow:inset 0 0 0 1px #0009}
+.cl{position:absolute;top:-7px;left:-7px;z-index:3;font:700 11px var(--mono);background:var(--foe);color:#2b0f08;border-radius:2px;padding:2px 5px}
+.cl.mine{background:var(--own);color:#2a2108}
+.warn{position:absolute;right:2px;top:2px;z-index:3;font:700 12px var(--mono);background:#ffb4a1;color:#2b0f08;border-radius:2px;width:18px;height:18px;display:grid;place-items:center}
+/* Trzy różne znaki: zagrywalna = złota ramka i kropka, oglądana = biała ramka z odstępem, cel = koralowa kreska */
+.can{box-shadow:0 0 0 2px #f7c874,0 5px 10px #08130f88}
+.can::after{content:"";position:absolute;z-index:4;top:4px;right:4px;width:9px;height:9px;border-radius:50%;background:#f7c874;border:1px solid #221a08}
+.seen::before{content:"";position:absolute;z-index:4;inset:-6px;border:2px solid #fff;border-radius:5px;pointer-events:none}
+.aim{outline:2px dashed #ffb19a;outline-offset:3px}
+.zone{background:#b2943d55!important;color:#fff4ba!important;box-shadow:0 0 0 2px #f7c874}
+.hit{animation:hit .5s ease-out}
+@keyframes hit{from{box-shadow:0 0 0 14px #f7c87499}}
+.hand{display:flex;justify-content:center;gap:10px;min-height:calc(var(--hw)*1.46 + 6px);--hw:78px;padding-top:6px}
+.hc{position:relative;width:var(--hw);aspect-ratio:59/86;padding:0;border:0;background:none;border-radius:3px}
+.hc .card .nm{font-size:11px}
+.hc.seen{translate:0 -6px}
+.hc kbd{position:absolute;z-index:3;left:3px;top:3px;background:#000b;color:#fff;border:0}
+.menu{position:absolute;z-index:20;width:264px;background:#22251e;border:1px solid #c6a366;box-shadow:0 8px 30px #0009;padding:8px}
+.menu h3{font:600 14px system-ui;color:var(--hi);margin:2px 2px 6px}
+
+.cardpane{grid-area:card;background:#20231f;border-right:1px solid #47473c;padding:16px;overflow:auto;scrollbar-width:thin;scrollbar-color:#74664d transparent}
+.cardpane .chead{display:grid;grid-template-columns:74px 1fr;gap:12px;align-items:start;margin-bottom:12px}
+.cardpane .face{position:relative;aspect-ratio:59/86}
+.cardpane h2{font:normal 20px/1.15 var(--serif)}
+.cardpane .txt{font-size:15px;line-height:1.5}
+.cardpane .now{margin:12px 0;padding:8px 10px;border-left:2px solid var(--mint);background:var(--well)}
+.muted{color:var(--dim);font-size:13px}
+details>summary{cursor:pointer;color:var(--hi);padding:8px 0;min-height:36px}
+
+.askcol{grid-area:ask;min-height:0;display:flex;flex-direction:column;border-left:1px solid #47473c;background:#20231f}
+.ask{flex:none;max-height:66%;overflow:auto;padding:14px 16px;scrollbar-width:thin;scrollbar-color:#74664d transparent}
+.ask h2{font:normal 23px/1.15 var(--serif);letter-spacing:-.02em;margin-bottom:8px;text-wrap:balance}
+.ask .undo{float:right;min-height:32px;padding:3px 9px;margin-left:8px;font-size:13px;color:var(--hi);background:none;border-color:#a08353}
+.ctx{border-left:2px solid var(--foe);background:var(--well);padding:8px 10px;margin:0 0 10px}
+.ctx b{color:var(--foe)}.ctx.mine{border-color:var(--own)}.ctx.mine b{color:var(--own)}
+.ctx.alert{border-color:#ffb19a}
+.opts{display:grid;gap:6px;margin:0 0 10px}
+.opt{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;text-align:left;min-height:54px;padding:6px 10px 6px 6px;background:#2a2e28}
+.opt .mini{position:relative;width:36px;height:52px;display:block}.opt .mini .ab{font-size:12px}
+.opt.plain{grid-template-columns:1fr auto;padding-left:12px}
+.opt strong{display:block;font-weight:600}.opt span.s{display:block;color:var(--dim);font-size:13px}
+.opt.main{border-color:#c6a366;background:#38331f}
+.passes{display:flex;flex-wrap:wrap;gap:6px}
+.passes button{flex:1 1 auto}
+.gold{background:#e8c486;color:#161b16;border-color:#e8c486;font-weight:700}
+.gold kbd{color:#3b3520;border-color:#8d7340}
+.gold:hover:not(:disabled){background:#f3d59c;color:#161b16}
+.note{font-size:13px;color:var(--dim);margin-top:8px}
+.think{height:4px;background:#0006;margin:10px 0;overflow:hidden}.think i{display:block;height:100%;width:35%;background:var(--hi);animation:slide 1.3s linear infinite}
+@keyframes slide{from{translate:-100%}to{translate:300%}}
+.trail{flex:1;min-height:0;overflow:auto;border-top:1px solid #484a3f;background:var(--well);padding:8px 16px 16px;scrollbar-width:thin;scrollbar-color:#74664d transparent}
+.trail .thead{display:flex;align-items:center;gap:8px;position:sticky;top:-8px;background:var(--well);padding:6px 0;z-index:1}
+.trail .thead b{flex:1}
+.trail .thead button{min-height:32px;padding:2px 9px;font-size:13px}.trail .thead button[aria-pressed=true]{background:#e8c486;color:#161b16}
+.trail ol{margin:0 0 6px;padding:0;list-style:none}
+.trail li{padding:6px 0 6px 11px;border-left:2px solid #5b8e7d;margin-bottom:5px}
+.trail li.you{border-color:var(--hi)}
+.trail li small{display:block;color:var(--dim);font-size:12.5px}
+.trail .dmg{color:var(--foe);font-weight:700}
+.trail summary .muted{margin-left:4px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:4px 0 12px}
+th,td{padding:5px 6px;border-bottom:1px solid #3a3d36;text-align:right;font-weight:400}th:first-child,td:first-child{text-align:left}th{color:var(--dim);font-size:12.5px}
+tr.key td{background:#3a241d}tr.key td:last-child{color:var(--foe);font-weight:700}
+.toast{position:absolute;z-index:40;left:50%;translate:-50% 0;top:56px;background:#f7f1df;color:#191810;padding:8px 14px;border-radius:3px;max-width:88%;box-shadow:0 6px 20px #0008}
+.phonebar,.shut,.modep{display:none}
+.ask.end{max-height:80%}
+.changes{position:fixed;z-index:60;right:12px;top:48px;width:min(420px,calc(100vw - 24px));max-height:calc(100dvh - 70px);overflow:auto;background:#f7f1df;color:#23231c;padding:16px 18px;border-radius:3px;box-shadow:0 10px 40px #000b}
+.changes h2{font:normal 21px var(--serif);margin-bottom:8px}.changes li{margin-bottom:8px}.changes ul{padding-left:18px;margin:0}
+.changes button{color:#23231c;background:#e5dcc2;border-color:#b3a67f}
+
+@container app (max-width:1180px) and (min-width:731px){
+ .play{grid-template-columns:minmax(0,1fr) 320px;grid-template-areas:"top top" "table ask"}
+ .play .table{--cw:min(calc((100cqw - 400px)/7),calc((100cqh - 290px)/5*.69))}
+ .play .cardpane{display:none}.brand{display:none}
+ .play .cardpane.open{display:block;position:absolute;z-index:30;left:0;top:48px;bottom:0;width:300px}
+ .shut{display:inline-block;float:right}
+ .phonebar{display:flex;gap:6px;padding:6px 16px;border-top:1px solid #484a3f}
+ .phonebar .p-log{display:none}
+}
+@container app (max-width:730px){
+ .play{grid-template:"top" 46px "table" minmax(0,1fr) "ask" 268px/minmax(0,1fr)}
+ .play .table{--cw:min(calc((100cqw - 32px)/7),calc((100cqh - 484px)/5*.69));padding:3px 4px 6px}
+ .top{padding:0 6px;gap:6px}.brand,.top .hidephone{display:none}
+ .turn{font-size:12.5px;line-height:1.15;white-space:normal;width:52px}
+ .phases{gap:1px}.phases button{padding:4px 0;width:30px;min-height:44px;font-size:12.5px}.phases button.next,.phases button[aria-current]{width:44px}
+ .modes{display:none}.top button.modep{display:block;font-size:12px;line-height:1.2;padding:3px 8px;text-align:left;width:86px}
+ .play.fin{grid-template-rows:46px minmax(0,1fr) 356px}.fin .hand{display:none}
+ .slot .card .nm{display:none}.slot .card .ab{font-size:15px}
+ .opt{min-height:48px;padding-block:3px}.opt .mini{width:29px;height:42px}
+ .grid{gap:3px;margin:3px 0}
+ .side{min-height:26px;padding:1px 8px}
+ .hand{--hw:56px;gap:5px;min-height:88px}
+ .hc kbd,.card .st small{display:none}
+ .hc .card .nm,.card .nm{font-size:9.5px}
+ .askcol{border-left:0;border-top:2px solid #c6a366;position:relative;z-index:10;box-shadow:0 -8px 24px #0007}
+ .ask{flex:1;max-height:none;padding:10px 12px 4px}
+ .ask h2{font-size:19px;margin-bottom:6px}.ctx{margin-bottom:8px;padding:6px 9px}
+ .ask kbd{display:none}
+ button,.ask .undo,.trail .thead button{min-height:44px}button.link{min-height:0}
+ .menu{display:none}
+ .phonebar{display:flex;gap:6px;padding:4px 12px;border-top:1px solid #484a3f;background:#191c19}
+ .phonebar button{flex:1}
+ .play .trail,.play .cardpane{display:none}
+ .play .trail.open,.play .cardpane.open{display:block;position:absolute;z-index:30;left:0;right:0;bottom:0;height:72cqh;border-top:2px solid #c6a366;box-shadow:0 -12px 40px #000c}
+ .askcol .trail.open{position:absolute}
+ .shut{display:inline-block;float:right}
+ .passes{position:sticky;bottom:-4px;background:#20231f;padding:6px 0}
+}
+@media(max-width:760px){.meta .dev,.meta .lbl{display:none}.meta{padding:3px 5px;gap:3px;flex-wrap:nowrap}.meta .grp{gap:3px}.meta button{min-height:36px;padding:2px 5px;font-size:12px;white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.think i{width:100%;opacity:.5}}
+</style>
+</head>
+<body>
+<div class="meta" role="toolbar" aria-label="Sterowanie makietą">
+ <span class="lbl">Makieta</span>
+ <span class="grp" id="scenes"></span>
+ <span class="grp dev"><button id="dDesk" aria-pressed="true">Komputer</button><button id="dPhone" aria-pressed="false">Telefon 390 × 844</button></span>
+ <span class="grp right"><button id="why" aria-expanded="false">Co się zmienia</button></span>
+</div>
+<main class="stage" id="stage"><div class="app" id="app"></div></main>
+<div class="sr" role="status" aria-live="polite" id="live"></div>
+<div class="changes" id="changes" hidden></div>
+<script>
+'use strict'
+const $=s=>document.querySelector(s),app=$('#app')
+const M='#d18a4a',SP='#2fb39a',TR='#c65fa4',LK='#4f8fd6',FU='#a77bd6'
+// Karty z prawdziwego rozdania (Cyber Dragon – Skull Servant, ziarno 5). Teksty skrócone, bez obrazków.
+const C={
+ ofo:['One for One','1–1',SP,'Send 1 monster from your hand to the GY; Special Summon 1 Level 1 monster from your hand or Deck.'],
+ bake:['Wightbaking','WB',M,'If this card is sent to the GY: You can add 2 monsters with different names from your Deck to your hand that are either “Skull Servant” or mention it, then discard 1 card.',300],
+ prince:['Wightprince','WP',M,'If this card is sent to the GY: You can send 1 “Skull Servant” and 1 “The Lady in Wight” from your hand and/or Deck to the GY.',0],
+ moissa:['Moissa Wight','MW',M,'If this card is Normal or Special Summoned: You can add 1 “Skull Servant” or 1 card that mentions it from your Deck to your hand.',300],
+ king:['King of the Skull Servants','KS',M,'The original ATK of this card is the combined number of “King of the Skull Servants” and “Skull Servant” in your GY × 1000.',0],
+ anima:['Relinquished Anima','RA',LK,'You can target 1 face-up monster this card points to; equip that face-up monster to this card (max. 1).',0],
+ rean:['Wight Reanimator','WR',SP,'Once per turn: You can target 1 “Skull Servant” or “King of the Skull Servants” in your GY; send 1 card from your Deck to the GY, and if you do, Special Summon the targeted monster.'],
+ rev:['Cyber Revsystem','CR',SP,'Special Summon 1 “Cyber Dragon” from your hand or GY. It cannot be destroyed by card effects.'],
+ imp:['Infinite Impermanence','II',TR,'Target 1 face-up monster your opponent controls; negate its effects (until the end of this turn). If you control no cards, you can activate this card from your hand.'],
+ herz:['Cyber Dragon Herz','CDH',M,'This card’s name becomes “Cyber Dragon” while on the field or in the GY. If this card is sent to the GY: You can add 1 other “Cyber Dragon” from your Deck or GY to your hand.',100],
+ wurm:['Cyberdark Wurm','CW',M,'If this card is in your hand or GY, and you have another Machine “Cyber” monster in your field or GY: You can send 1 “Cyber Dragon” monster from your hand or Deck to the GY; Special Summon this card.',800],
+ ash:['Ash Blossom & Joyous Spring','AB',M,'When a card or effect is activated that includes any of these effects (Quick Effect): You can discard this card; negate that effect. • Add a card from the Deck to the hand. • Special Summon from the Deck. • Send a card from the Deck to the GY.',0],
+ cd:['Cyber Dragon','CD',M,'If only your opponent controls a monster, you can Special Summon this card (from your hand).',2100],
+ ck:['Clockwork Knight','CK',LK,'1 non-Link Machine monster with 1000 or less original ATK. You can target 1 Machine monster with 1000 or less ATK in your GY; Tribute 1 Machine monster, except this card, and if you do, Special Summon that targeted monster in Defense Position.',500],
+ tec:['Mementoal Tecuhtlica - Combined Creation','MTC',M,'Tekst karty w aplikacji.',5000],
+ sp:['S:P Little Knight','SP',LK,'When your opponent activates a card or effect (Quick Effect): You can target 2 face-up monsters on the field, including a monster you control; banish both until the End Phase.',1600]
+}
+const nm=k=>C[k][0]
+const link=k=>`<button class="link" data-card="${k}" data-k="lk-${k}">${nm(k)}</button>`
+const PH=[['DP','Draw Phase'],['SP','Standby Phase'],['M1','Main Phase 1'],['BP','Battle Phase'],['M2','Main Phase 2'],['EP','End Phase']]
+let S,timer,ui={sel:null,seen:'ofo',sheet:null,filter:false,mode:'smart',keys:false,menu:null,toast:null}
+let hist=[]
+const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches
+const wait=(f,ms)=>{clearTimeout(timer);timer=setTimeout(f,still()?Math.min(ms,250):ms)}
+const base=()=>({scene:'ai',turn:1,ph:0,mine:false,lp:[8000,8000],delta:null,aiHand:5,gyAi:[],gyYou:[],deckAi:35,deckYou:35,exYou:15,exAi:15,
+ f:{},hand:['rev','imp','herz','wurm','ash'],log:[],ask:null,flag:{},hit:null})
+const say=(who,html,why,x={})=>S.log.push({t:S.turn,who,html,why,...x})
+const snap=label=>hist.push([label,{...structuredClone({...S,ask:null}),ask:S.ask}])
+function undo(){const h=hist.pop();if(!h)return;clearTimeout(timer);S=h[1];ui.sel=ui.menu=null;toast('Cofnięto: '+h[0]+'. Partia zostaje oznaczona jako „z cofnięciem”.');draw()}
+function toast(t){ui.toast=t;clearTimeout(toast.t);toast.t=setTimeout(()=>{ui.toast=null;app.querySelector('.toast')?.remove()},3600);$('#live').textContent=t}
+
+// ——— Scena 1: tura AI ———
+function sceneAi(){
+ S=base();hist=[];ui.sel=null;S.ph=2
+ S.ask={title:'AI planuje turę',think:true,body:'Stół zostaje czytelny. Możesz oglądać karty i dziennik.',opts:[],foot:'Zwykle ok. 5 s, limit 10 s.'}
+ draw();wait(aiFirst,1900)
+}
+function aiFirst(){
+ S.f.as3='ofo';S.cl='as3';S.aiHand=3;S.gyAi.push('x');ui.seen='ofo'
+ say('AI',`${link('ofo')} • koszt: 1 potwór z ręki na cmentarz`,'Co robi: przywoła z ręki albo z talii 1 potwora poziomu 1')
+ if(ui.mode==='off')return aiResolve()
+ S.ask={title:'AI aktywuje One for One',ctx:`<b>CL1 • AI</b> Special Summon 1 potwora poziomu 1 z ręki albo z talii.`,
+  opts:[{c:'ash',t:'Ash Blossom & Joyous Spring',s:'Odrzuć z ręki: zaneguj ten efekt',go:()=>{snap('Ash Blossom');use('ash');say('you',`${link('ash')} • odpowiedź na ${link('ofo')}`,'Efekt One for One zanegowany');S.flag.ash=true;delete S.f.as3;S.cl=null;aiShort()}}],
+  pass:()=>{snap('pas');aiResolve()},foot:'Pytam, bo Ash Blossom może odpowiedzieć na Special Summon z talii.'}
+ draw()
+}
+const use=k=>{S.hand.splice(S.hand.indexOf(k),1);S.gyYou.push(k)}
+function aiResolve(){
+ delete S.f.as3;S.cl=null;S.f.e2='anima';S.deckAi--;S.exAi--;S.hit='e2'
+ say('AI',`${link('bake')} z talii na pole`,'Efekt One for One');say('AI',`Link Summon ${link('anima')} • materiał: ${link('bake')}`,'Wightbaking trafia na cmentarz i uruchamia swój efekt')
+ S.cl='e2';ui.seen='bake'
+ if(ui.mode==='off'||S.flag.quiet)return aiRest()
+ S.ask={title:'AI aktywuje efekt Wightbaking',ctx:`<b>CL1 • AI</b> Doda 2 potwory z talii do ręki, potem odrzuci 1 kartę.`,
+  opts:[{c:'ash',t:'Ash Blossom & Joyous Spring',s:'Odrzuć z ręki: zaneguj dodanie kart',go:()=>{snap('Ash Blossom');use('ash');say('you',`${link('ash')} • odpowiedź na ${link('bake')}`,'Dodanie kart zanegowane');S.flag.ash=true;aiShort()}},
+   {c:'imp',t:'Infinite Impermanence',s:'Z ręki, cel: Relinquished Anima. Nie zatrzyma dodania kart',go:()=>{snap('Infinite Impermanence');use('imp');say('you',`${link('imp')} • cel: ${link('anima')}`,'Efekty Animy zanegowane do końca tury');aiRest()}}],
+  pass:()=>{snap('pas');aiRest()},foot:'Od poprzedniego pytania pominięto 4 okna bez aktywacji AI.'}
+ draw()
+}
+function play(steps,done){
+ S.cl=null
+ const next=()=>{const s=steps.shift();if(!s)return done();s();draw();wait(next,750)}
+ S.ask={title:'AI gra',busy:true,opts:[{plain:true,t:'Pokaż od razu wynik',go:()=>{clearTimeout(timer);while(steps.length)steps.shift()();done()}}],foot:'Zapytam, gdy pojawi się aktywacja, na którą masz odpowiedź.'}
+ next()
+}
+const aiShort=()=>play([()=>{S.f.am1='prince';S.hit='am1';S.aiHand--;say('AI',`Normal Summon ${link('prince')}`)}],aiEnd)
+const aiRest=()=>play([
+ ()=>{S.aiHand++;S.deckAi-=2;say('AI',`${link('bake')}: 2 karty z talii do ręki, 1 odrzucona`,'Szuka kart, które wspominają Skull Servant')},
+ ()=>{S.f.am1='prince';S.hit='am1';S.aiHand--;say('AI',`Normal Summon ${link('prince')}`)},
+ ()=>{S.f.am2='moissa';S.f.as1='rean';S.hit='am2';say('AI',`Special Summon ${link('moissa')}, dodaje i aktywuje ${link('rean')}`,'Moissa Wight dodaje kartę z talii')},
+ ()=>{S.f.am3='bake';S.f.am4='king';S.hit='am4';S.deckAi=26;S.aiHand=2;say('AI',`Special Summon ${link('bake')} i ${link('king')}`,'Koniec planu: 4 potwory na polu i Relinquished Anima')}],aiEnd)
+function aiEnd(){
+ S.cl=null;S.hit=null;S.ph=5;S.gyAi=S.flag.ash?['x']:['x','x','x'];S.out=S.flag.ash?0:4
+ say('AI','Koniec tury');const full=!S.flag.ash
+ S.ask={title:'Tura AI w skrócie',body:full?`<ul style="margin:0 0 10px;padding-left:18px"><li>Na polu 5 potworów i ${link('rean')}. Najwyższy ATK: 300.</li><li>Z pola nic nie przerwie Twojej tury.</li><li><strong>Uwaga na M4:</strong> ${link('anima')} może w turze AI przejąć stojącego tam potwora.</li><li>Nieznane: 2 karty w ręce AI.</li></ul>`
+  :`<ul style="margin:0 0 10px;padding-left:18px"><li>Ash Blossom przerwała plan AI.</li><li>Na polu tylko ${S.f.e2?link('anima')+' i ':''}${link('prince')}. Najwyższy ATK: 0.</li><li>Nieznane: ${S.aiHand} karty w ręce AI.</li></ul>`,
+  opts:[{plain:true,main:true,t:'Dobierz kartę i zacznij turę',go:()=>{hist=[];sceneMe(true)}}],foot:'Makieta skraca tę turę. W prawdziwej grze miała 29 wpisów i 19 okien reakcji.'}
+ draw()
+}
+
+// ——— Scena 2: Twoja tura ———
+function sceneMe(keep){
+ if(!keep){S=base();hist=[];Object.assign(S.f,{am1:'prince',am2:'moissa',am3:'bake',am4:'king',e2:'anima',as1:'rean'});S.aiHand=2;S.deckAi=26;S.exAi=14;S.gyAi=['x','x','x'];S.out=4
+  say('AI',`${link('ofo')}, Link Summon ${link('anima')}, ${link('moissa')}, ${link('king')}`,'Skrót tury AI')}
+ S.scene='me';S.turn=2;S.mine=true;S.ph=2;S.hand.push('imp');S.deckYou--;S.cl=null;S.flag={ns:false,done:[]}
+ ui.seen='herz';ui.sel=null;say('you','Dobranie: Infinite Impermanence');main()
+}
+function acts(k,z){ // legalne zagrania karty w tej chwili
+ const a=[]
+ if(S.scene!=='me'||S.ask?.modal)return a
+ if(S.ph===2||S.ph===4){
+  if(k==='herz'&&z==='hand'&&!S.flag.ns)a.push({t:'Przywołaj normalnie',s:'Potem wskażesz strefę',go:()=>{snap('Normal Summon');zone('herz',p=>{S.hand.splice(S.hand.indexOf('herz'),1);S.f[p]='herz';S.hit=p;S.flag.ns=true;say('you',`Normal Summon ${link('herz')} • ${p.slice(1).toUpperCase()}`);main()})}},{t:'Ustaw zakrytego',s:'Nieaktywne w makiecie',go:()=>toast('Tego zagrania makieta nie rozgrywa')})
+  if(k==='rev'&&z==='hand'&&(S.hand.includes('cd')||S.gyYou.includes('herz')))a.push({t:'Aktywuj',s:'Special Summon „Cyber Dragon” z ręki albo cmentarza',go:revsystem})
+  if(k==='ck'&&z==='ex'&&hz())a.push({t:'Link Summon',s:'Materiał: Cyber Dragon Herz',go:knight})
+ }
+ if(S.ph===3&&z?.[0]==='y'&&!S.flag.done.includes(z)&&C[k][4]!=null&&(foes().length))a.push({t:'Atakuj',s:'Wybierz cel',go:()=>aim(z)})
+ if(S.ph===3&&z==='e1'&&!S.flag.done.includes(z)&&foes().length)a.push({t:'Atakuj',s:'Wybierz cel',go:()=>aim(z)})
+ return a
+}
+const hz=()=>Object.keys(S.f).find(z=>z[0]==='y'&&S.f[z]==='herz')
+function main(){
+ S.ask=null
+ const o=[]
+ ;['herz','rev'].forEach(k=>{if(S.hand.includes(k)&&acts(k,'hand').length)o.push({c:k,t:nm(k),s:acts(k,'hand')[0].t,go:()=>pick(k,'hand')})})
+ if(S.exYou===15&&hz())o.push({c:'ck',t:'Clockwork Knight',s:'Link Summon z Extra Decku',go:knight})
+ S.ask={title:'Co zagrywasz?',opts:o,foot:o.length?'Kliknij kartę ze złotą ramką albo wybierz tutaj.':'Nie masz już zagrań w tej fazie. Przejdź do Battle Phase albo zakończ turę.',main:true}
+ if(!o.length&&S.ph===2)S.ask.opts=[{plain:true,main:true,t:'Przejdź do Battle Phase',kb:'B',go:battle}]
+ draw()
+}
+function pick(k,z){ui.seen=k;ui.sel=z==='hand'?'h-'+k:z;ui.menu=acts(k,z).length?[k,z]:null;draw()}
+function zone(k,go){
+ S.ask={modal:true,title:'Wybierz strefę: '+nm(k),ctx:'<b>M4</b> leży pod znacznikiem Relinquished Anima. AI może przejąć stojącego tam potwora.',alert:true,zones:['ym1','ym2','ym3','ym4','ym5'].filter(z=>!S.f[z]),go,opts:[],foot:'Kliknij podświetloną strefę na stole.'};draw()
+}
+function knight(){
+ snap('Link Summon');ui.menu=ui.sel=null;ui.seen='ck'
+ S.ask={modal:true,title:'Clockwork Knight: wybierz materiał',ctx:'<b>Materiał Link 1 z 1</b> Machine o ATK 1000 lub mniej, bez Linków.',mine:true,aim:[hz()],
+  opts:[{c:'herz',t:'Cyber Dragon Herz',s:'Z pola na cmentarz',go:()=>{const z=hz();delete S.f[z];S.gyYou.push('herz');S.f.e1='ck';S.exYou--;S.hit='e1';say('you',`Link Summon ${link('ck')} • materiał: ${link('herz')}`);herzGy()}}],foot:'To jedyny możliwy materiał.'};draw()
+}
+function herzGy(){
+ ui.seen='herz'
+ S.ask={modal:true,title:'Użyć efektu Cyber Dragon Herz?',ctx:'<b>Trafił na cmentarz</b> Możesz dodać Cyber Dragona z talii do ręki.',mine:true,
+  opts:[{c:'cd',main:true,t:'Tak, dodaj Cyber Dragona',s:'Z talii do ręki',go:()=>{snap('efekt Cyber Dragon Herz');S.hand.push('cd');S.deckYou--;say('you',`${link('herz')}: dodaj ${link('cd')} z talii do ręki`);ui.seen='cd';main()}},{plain:true,t:'Nie używaj',go:()=>{snap('rezygnacja z efektu');main()}}]};draw()
+}
+function revsystem(){
+ snap('Cyber Revsystem');ui.menu=ui.sel=null;ui.seen='rev'
+ const put=(k,from)=>()=>{S.hand.splice(S.hand.indexOf('rev'),1);if(from==='hand')S.hand.splice(S.hand.indexOf(k),1);else S.gyYou.splice(S.gyYou.indexOf(k),1);S.gyYou.push('rev')
+  zone(k,z=>{S.f[z]=k;S.hit=z;say('you',`${link('rev')}: Special Summon ${link(k)} • ${z.slice(1).toUpperCase()}`);main()})}
+ const o=[];if(S.hand.includes('cd'))o.push({c:'cd',main:true,t:'Cyber Dragon',s:'Z ręki, ATK 2100',go:put('cd','hand')});if(S.gyYou.includes('herz'))o.push({c:'herz',t:'Cyber Dragon Herz',s:'Z cmentarza, ATK 100',go:put('herz','gy')})
+ S.ask={modal:true,title:'Kogo przywołać?',ctx:'<b>Cyber Revsystem</b> Special Summon 1 „Cyber Dragon”. Nie zniszczą go efekty kart.',mine:true,opts:o};draw()
+}
+const wights=['prince','moissa','bake','king']
+const atk=z=>S.f[z]==='king'&&z[0]==='a'?1000*S.gyAi.filter(k=>wights.includes(k)).length:C[S.f[z]][4]
+const foes=()=>['am5','am4','am3','am2','am1','e2'].filter(z=>S.f[z])
+const mine=()=>['ym1','ym2','ym3','ym4','ym5','e1'].filter(z=>S.f[z]&&!S.flag.done.includes(z))
+function battle(){if(S.ph!==2)return;snap('przejście do Battle Phase');S.ph=3;ui.menu=ui.sel=null;say('you','Battle Phase');battleAsk()}
+function battleAsk(){
+ S.aim=null;const m=foes().length?mine():[]
+ S.ask={title:m.length?'Kto atakuje?':'Koniec ataków',opts:m.length?m.map(z=>({c:S.f[z],t:nm(S.f[z]),s:'ATK '+atk(z),go:()=>aim(z)})):[{plain:true,main:true,t:'Zakończ turę',kb:'E',go:end}],foot:m.length?'Kliknij atakującego, potem cel.':''};draw()
+}
+function calc(a,t){const d=atk(a)-atk(t);return d>0?{win:1,d,s:`Zniszczysz, AI −${d} LP`}:d<0?{win:-1,d:-d,s:`Stracisz potwora, Ty −${-d} LP`}:{win:0,d:0,s:atk(a)?'Oba potwory zniszczone':'Bez zniszczeń i obrażeń'}}
+function aim(a){
+ ui.menu=null;ui.sel=a;ui.seen=S.f[a];S.aim=a
+ S.ask={modal:true,title:`${nm(S.f[a])}: wybierz cel`,ctx:'<b>Wynik bez efektów kart</b> Porównanie obecnych ATK.',mine:true,aim:foes(),opts:foes().map(t=>({c:S.f[t],t:nm(S.f[t])+' • '+atk(t),s:calc(a,t).s,go:()=>hit(a,t)})),back:battleAsk};draw()
+}
+function hit(a,t){
+ snap('atak');const r=calc(a,t),A=S.f[a],T=S.f[t],aa=atk(a),ta=atk(t)
+ if(r.win>=0&&(r.win||aa)){delete S.f[t];S.gyAi.push(T)}if(r.win<0||!r.win&&aa){delete S.f[a];S.gyYou.push(A)}
+ if(r.win>0){S.lp[0]=Math.max(0,S.lp[0]-r.d);S.delta=[0,r.d]}else if(r.win<0){S.lp[1]-=r.d;S.delta=[1,r.d]}
+ S.flag.done.push(a);S.hit=t;ui.sel=null
+ say('you',`Atak ${link(A)} (${aa}) → ${link(T)} (${ta})`,r.win<0?nm(A)+' zniszczony':r.win||aa?nm(T)+' zniszczony':'',{dmg:r.d?`${r.win>0?'AI':'Ty'} −${r.d} LP • zostaje ${S.lp[r.win>0?0:1]}`:'',fight:true});battleAsk()
+}
+function end(force){
+ if(S.scene!=='me'||S.ph===5)return
+ const left=[];if(!S.flag.ns&&S.hand.includes('herz'))left.push('Normal Summon');if(foes().length)mine().forEach(z=>left.push('atak: '+nm(S.f[z])))
+ if(left.length&&force!==true){ui.menu=null;const prev=S.ask;S.ask={modal:true,title:'Zakończyć turę?',ctx:'<b>Możesz jeszcze</b> '+left.join(', ')+'.',mine:true,opts:[{plain:true,main:true,t:'Wróć do gry',go:()=>{S.ask=prev;draw()}},{plain:true,t:'Zakończ mimo to',go:()=>end(true)}]};return draw()}
+ snap('koniec tury');S.ph=5;say('you','Koniec tury')
+ S.ask={title:'Tura zakończona',body:'<p style="margin-bottom:10px">Dalszych tur makieta nie rozgrywa.</p>',opts:[{plain:true,main:true,t:'Zobacz koniec gry',go:sceneEnd},{plain:true,t:'Zagraj tę turę jeszcze raz',go:()=>sceneMe()}]};draw()
+}
+
+// ——— Scena 3: koniec gry (liczby z gry Branded – Memento, ziarno 42) ———
+function sceneEnd(){
+ S=base();hist=[];ui.sel=ui.menu=null;ui.seen='tec';S.scene='end';S.turn=6;S.ph=3;S.lp=[7300,0];S.hand=[];S.f={am3:'tec',e2:'sp'};S.aiHand=1;S.exYou=9
+ S.turn=2;say('AI',`Atak ${link('tec')} (5000) → bezpośrednio`,'',{dmg:'Ty −5000 LP • zostaje 3000',fight:true});say('AI',`Atak ${link('sp')} (1600) → bezpośrednio`,'',{dmg:'Ty −1600 LP • zostaje 1400',fight:true})
+ S.turn=3;say('you','Atak Dogmatika Ecclesia, the Virtuous (1500) → potwór AI (800)','',{dmg:'AI −700 LP • zostaje 7300',fight:true})
+ S.turn=6;say('AI',`Atak ${link('sp')} (1600) → bezpośrednio`,'',{dmg:'Ty −1600 LP • zostaje 0',fight:true})
+ S.ask={end:true,title:'AI wygrywa w turze 6',opts:[],body:`<div class="passes" style="margin-bottom:12px"><button class="gold" data-toast="W aplikacji: gra odtworzona z zapisu do początku tury 2" data-k="r2">Wróć do tury 2</button><button data-toast="W aplikacji: to samo rozdanie od początku" data-k="r1">To samo rozdanie</button><button data-toast="W aplikacji: nowe ziarno, te same talie" data-k="r0">Nowe rozdanie</button></div>
+ <div class="ctx"><b>Punkt zwrotny: tura 2</b> Dwa ataki bezpośrednie zabrały Ci 6600 LP. Pole było puste, a w turach AI nie użyto żadnej odpowiedzi.</div>
+ <table><thead><tr><th>Tura</th><th>AI</th><th>Ty</th><th>Zmiana</th></tr></thead><tbody><tr><td>1 • Ty</td><td>8000</td><td>8000</td><td></td></tr><tr class="key"><td>2 • AI</td><td>8000</td><td>1400</td><td>−6600</td></tr><tr><td>3 • Ty</td><td>7300</td><td>1400</td><td>AI −700</td></tr><tr><td>4 • AI</td><td>7300</td><td>1400</td><td></td></tr><tr><td>5 • Ty</td><td>7300</td><td>1400</td><td></td></tr><tr><td>6 • AI</td><td>7300</td><td>0</td><td>−1400</td></tr></tbody></table>
+ <details><summary data-k="tech">Szczegóły dla ciekawych</summary><p class="muted">Tura 2: AI wykonało cały plan, 62 z 62 decyzji. Tury 4 i 6: bez znanej linii. AI zużyło 2 × Ash Blossom: na Aluber the Jester of Despia i na Dogmatika Ecclesia, the Virtuous.</p></details>`};draw()
+}
+
+// ——— Rysowanie ———
+const face=(k,z)=>`<span class="card" style="--k:${C[k][2]}"><span class="ab">${C[k][1]}</span><span class="nm" lang="en">${nm(k)}</span>${C[k][4]!=null?`<span class="st">${z&&S.f[z]===k?atk(z):C[k][4]}</span>`:''}</span>`
+function slot(z,label){
+ const k=S.f[z],a=S.ask||{},zn=a.zones?.includes(z),tg=a.aim?.includes(z),can=k&&acts(k,z).length
+ const cls=['slot',k?'':'empty',z[0]==='a'||z==='e2'?'foeown':'',can?'can':'',ui.sel===z?'seen':'',tg?'aim':'',zn?'zone':'',S.hit===z?'hit':''].join(' ')
+ const al=(k?nm(k)+(C[k][4]!=null?', ATK '+atk(z):'')+', ':'Pusta strefa ')+label+(can?', możesz zagrać':'')+(tg?', możliwy cel':'')
+ return `<button class="${cls}" data-z="${z}" data-k="z-${z}" aria-label="${al}" ${k||zn?'':'disabled'}>${k?face(k,z):label}${S.cl===z?'<span class="cl">CL1</span>':''}${zn&&z==='ym4'?'<span class="warn" title="Wskazuje ją Relinquished Anima">!</span>':''}</button>`
+}
+const pile=(t,n,x='')=>`<button class="slot pile ${x}" data-pile="${t}" data-k="p-${x}${t}" aria-label="${t}, kart: ${n}">${t}<br>${n}</button>`
+function askHtml(){
+ const a=S.ask;if(!a)return''
+ let h=hist.length&&!a.busy&&!a.end?`<button class="undo" data-undo data-k="undo" title="Cofnij: ${hist.at(-1)[0]}">← Cofnij <kbd>Z</kbd></button>`:''
+ h+=`<h2>${a.title}</h2>`
+ if(a.think||a.busy)h+='<div class="think"><i></i></div>'
+ if(a.ctx)h+=`<div class="ctx ${a.mine?'mine':''} ${a.alert?'alert':''}">${a.ctx}</div>`
+ if(a.body)h+=a.body.startsWith('<')?a.body:`<p>${a.body}</p>`
+ const menu=ui.menu&&matchPhone()?acts(...ui.menu):null
+ const list=menu?menu.map(m=>({...m,plain:true})):a.opts
+ if(menu)h=h.replace(a.title,nm(ui.menu[0]))
+ if(list.length)h+='<div class="opts">'+list.map((o,i)=>`<button class="opt ${o.c?'':'plain'} ${o.main?'main':''}" data-o="${i}" data-k="o-${i}">${o.c?`<span class="mini">${face(o.c).replace(/<span class="nm" lang="en">.*?<\/span>/,'').replace(/<span class="st">.*?<\/span>/,'')}</span>`:''}<span><strong>${o.t}</strong>${o.s?`<span class="s">${o.s}</span>`:''}</span><kbd>${o.kb||i+1}</kbd></button>`).join('')+'</div>'
+ if(menu)h+='<div class="passes"><button data-close data-k="close">Wróć</button></div>'
+ if(a.pass)h+='<div class="passes"><button class="gold" data-pass="1" data-k="pass">Pas <kbd>P</kbd></button><button data-pass="turn" data-k="passt">Nie pytaj do końca tury</button></div>'
+ if(a.back)h+='<div class="passes"><button data-back data-k="back">Anuluj atak <kbd>Esc</kbd></button></div>'
+ if(a.foot&&!menu)h+=`<p class="note">${a.foot}</p>`
+ return h
+}
+const matchPhone=()=>app.clientWidth<=730
+function logHtml(){
+ const by=new Map();S.log.forEach(e=>{if(!ui.filter||e.fight)(by.get(e.t)||by.set(e.t,[]).get(e.t)).push(e)})
+ let h=`<div class="thead"><b>Przebieg</b><button data-filter aria-pressed="${ui.filter}" data-k="filter">Tylko walka</button><button class="shut" data-shut data-k="shutl">Zamknij</button></div>`
+ if(!by.size)h+=`<p class="muted">${ui.filter?'Bez ataków w tej grze.':'Tu pojawią się zagrania.'}</p>`
+ for(const [t,es] of [...by].reverse())h+=`<details ${t===S.turn||ui.filter||S.scene==='end'?'open':''}><summary data-k="t${t}">Tura ${t} • ${(S.scene==='end'?t%2===0:t%2===1)?'AI':'Ty'}<span class="muted"> • wpisy: ${es.length}</span></summary><ol>${es.map(e=>`<li class="${e.who==='you'?'you':''}">${e.who==='you'?'Ty':'AI'} • ${e.html}${e.dmg?`<div class="dmg">${e.dmg}</div>`:''}${e.why?`<small>${e.why}</small>`:''}</li>`).join('')}</ol></details>`
+ return h
+}
+function cardHtml(){
+ const k=ui.seen,c=C[k],on=Object.keys(S.f).find(z=>S.f[z]===k)
+ return `<button class="shut" data-shut data-k="shutc">Zamknij</button><div class="chead"><div class="face">${face(k)}</div><div><h2>${c[0]}</h2><p class="muted">${c[4]!=null?'ATK '+(on?atk(on):c[4]):c[2]===TR?'Trap':'Spell'}</p></div></div><p class="txt">${c[3]}</p>
+ ${acts(k,S.hand.includes(k)?'hand':on||'').length?'<div class="now">Możesz teraz zagrać tę kartę.</div>':''}<details><summary data-k="cmore">Tłumaczenie, obrazek, wygląd karty</summary><p class="muted">Tu trafiają „Pobierz obrazek”, „Podgląd na arenie”, „Nowy wygląd karty” i wybór języka. Tekst efektu jest zawsze nad nimi.</p></details>`
+}
+function draw(){
+ const foc=document.activeElement?.dataset?.k,scr=app.querySelector('.trail')?.scrollTop||0,me=S.scene==='me'&&S.mine
+ const ai=S.mine?'':S.scene==='end'?'':' • AI'
+ app.innerHTML=`<div class="play ${S.scene==='end'?'fin':''}"><h1 class="sr">Trening z AI, stół pojedynku</h1>
+ <header class="top"><span class="brand">Duel <span>Atelier</span></span><span class="turn">Tura ${S.turn}${S.scene==='end'?' • koniec':S.mine?' • Ty':ai}</span>
+ <ol class="phases" aria-label="Fazy tury">${PH.map(([s,l],i)=>{const go=me&&!S.ask?.modal&&(i===3&&S.ph===2||i===5&&S.ph<5);return `<li><button title="${l}${i===3?' (B)':i===5?' (E)':''}" aria-label="${l}" data-ph="${i}" data-k="ph${i}" ${i===S.ph?'aria-current="step"':''} class="${go?'next':''}" ${go?'':'disabled'}>${s}</button></li>`}).join('')}</ol>
+ <span class="right"><span class="muted hidephone">Pytaj mnie</span><span class="modes" role="group" aria-label="Kiedy pytać o reakcję">${[['smart','Gdy ważne','Tylko przy aktywacji lub przywołaniu, na które masz legalną odpowiedź'],['all','Zawsze','Każde okno, jak dziś „Wszystkie”'],['off','Nigdy','Jak dziś „Ignoruj”']].map(([m,t,d])=>`<button aria-pressed="${ui.mode===m}" data-mode="${m}" data-k="m-${m}" title="${d}">${t}</button>`).join('')}</span><button class="modep" data-mode="${{smart:'all',all:'off',off:'smart'}[ui.mode]}" data-k="modep">Pytaj mnie <strong style="display:block;white-space:nowrap">${{smart:'gdy ważne',all:'zawsze',off:'nigdy'}[ui.mode]}</strong></button></span></header>
+ <aside class="cardpane ${ui.sheet==='card'?'open':''}" aria-label="Karta">${cardHtml()}</aside>
+ <section class="table" aria-label="Stół">
+ <div class="side foe"><span class="who">AI</span><span class="backs" role="img" aria-label="Karty w ręce AI: ${S.aiHand}">${'<i></i>'.repeat(S.aiHand)}</span><span class="lp">${S.delta?.[0]===0?`<span class="delta">−${S.delta[1]}</span>`:''}<span class="bar"><i style="width:${S.lp[0]/80}%"></i></span><b>${S.lp[0]}</b></span></div>
+ <div class="grid">${pile('Deck',S.deckAi,'ai')}${[5,4,3,2,1].map(i=>slot('as'+i,'S/T '+i)).join('')}${pile('Extra',S.exAi,'ai')}
+ ${pile('GY',S.gyAi.length,'ai')}${[5,4,3,2,1].map(i=>slot('am'+i,'M'+i)).join('')}${slot('af','Field')}
+ ${pile('Out',S.out||0,'ai')}<span class="slot none"></span>${slot('e1','EX 1')}<span class="slot none"></span>${slot('e2','EX 2')}<span class="slot none"></span>${pile('Out',0,'')}
+ ${slot('yf','Field')}${[1,2,3,4,5].map(i=>slot('ym'+i,'M'+i)).join('')}${pile('GY',S.gyYou.length)}
+ ${pile('Extra',S.exYou,S.scene==='me'&&acts('ck','ex').length&&S.exYou===15?'can':'')}${[1,2,3,4,5].map(i=>slot('ys'+i,'S/T '+i)).join('')}${pile('Deck',S.deckYou)}</div>
+ <div class="side you"><span class="who">Ty</span><span class="muted">w ręce: ${S.hand.length}</span><span class="lp">${S.delta?.[0]===1?`<span class="delta">−${S.delta[1]}</span>`:''}<span class="bar"><i style="width:${S.lp[1]/80}%"></i></span><b>${S.lp[1]}</b></span></div>
+ <div class="hand" role="group" aria-label="Twoja ręka">${S.hand.map((k,i)=>{const re=S.ask?.pass&&S.ask.opts.some(o=>o.c===k),can=acts(k,'hand').length||re;return `<button class="hc ${can?'can':''} ${ui.sel==='h-'+k||ui.sel==='h'+i?'seen':''}" data-h="${i}" data-k="h${i}" aria-label="${nm(k)}${can?', możesz zagrać':''}">${face(k)}</button>`}).join('')||'<span class="muted">Brak kart w ręce</span>'}</div>
+ </section>
+ <section class="askcol"><div class="ask ${S.ask?.end?'end':''}" aria-label="Decyzja" role="region">${askHtml()}</div>
+ <div class="phonebar"><button class="p-log" data-sheet="log" data-k="s-log">Przebieg</button><button data-sheet="card" data-k="s-card">Karta</button>${me&&S.ph<5&&!S.ask?.modal?'<button data-ph="5" data-k="s-end">Zakończ turę</button>':''}</div>
+ <div class="trail ${ui.sheet==='log'?'open':''}" role="region" aria-label="Przebieg gry">${logHtml()}</div></section>
+ ${ui.toast?`<div class="toast">${ui.toast}</div>`:''}</div>`
+ if(ui.menu&&!matchPhone())popup()
+ const back=foc&&app.querySelector(`[data-k="${CSS.escape(foc)}"]:not(:disabled)`)
+ if(back)back.focus({preventScroll:true});else if(ui.keys)(app.querySelector('.menu button,.sheet button,.opt')||app.querySelector('.passes button'))?.focus({preventScroll:true})
+ app.querySelector('.trail').scrollTop=scr
+ if(draw.last!==S.ask?.title){draw.last=S.ask?.title;$('#live').textContent=S.ask?.title||''}
+ S.hit=null
+ document.querySelectorAll('#scenes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===S.scene))
+}
+function popup(){
+ const [k,z]=ui.menu,src=z==='hand'?app.querySelector(`[data-h="${S.hand.indexOf(k)}"]`):z==='ex'?app.querySelector('[data-pile=Extra].can'):app.querySelector(`[data-z="${z}"]`)
+ const d=document.createElement('div'),a=acts(k,z);if(!src||!a.length)return
+ d.className='menu';d.setAttribute('role','group');d.setAttribute('aria-label',nm(k))
+ d.innerHTML=`<h3>${nm(k)}</h3>`+a.map((o,i)=>`<button class="opt plain" style="width:100%;margin-top:4px" data-a="${i}" data-k="a-${i}"><span><strong>${o.t}</strong>${o.s?`<span class="s">${o.s}</span>`:''}</span><kbd>${i+1}</kbd></button>`).join('')
+ app.firstChild.append(d)
+ const r=src.getBoundingClientRect(),b=app.getBoundingClientRect(),w=d.offsetWidth,h=d.offsetHeight
+ d.style.left=Math.max(8,Math.min(b.width-w-8,r.left-b.left+r.width/2-w/2))+'px'
+ const up=r.top-b.top-h-14;d.style.top=(up>50?up:Math.min(b.height-h-8,r.bottom-b.top+10))+'px'
+}
+function doPass(kind){const a=S.ask;if(!a?.pass)return;if(kind==='turn'){S.flag.quiet=true;toast('Nie pytam do końca tury AI')}a.pass()}
+function option(i){const m=ui.menu&&acts(...ui.menu),o=(m?m:S.ask?.opts||[])[i];if(!o)return false;ui.menu=null;o.go();return true}
+function phase(i){if(i===3)battle();else if(i===5)end()}
+app.addEventListener('click',e=>{
+ const b=e.target.closest('button,input');ui.keys=e.detail===0
+ if(!b){if(ui.menu&&!e.target.closest('.menu')){ui.menu=ui.sel=null;draw()}return}
+ const d=b.dataset
+ if(d.o!=null)return option(+d.o)
+ if(d.a!=null)return option(+d.a)
+ if(d.card){ui.seen=d.card;ui.sheet=matchPhone()||app.clientWidth<1181?'card':null;ui.sel=Object.keys(S.f).find(z=>S.f[z]===d.card)||null;return draw()}
+ if(d.h!=null){const k=S.hand[+d.h];if(S.ask?.pass||S.ask?.modal||!acts(k,'hand').length){ui.seen=k;ui.sel='h'+d.h;ui.menu=null;return draw()}return pick(k,'hand')}
+ if(d.z){if(S.ask?.zones?.includes(d.z)){const g=S.ask.go;return g(d.z)}
+  if(S.ask?.aim?.includes(d.z)){const i=S.ask.opts.findIndex(o=>o.c===S.f[d.z]);if(i>=0)return option(i)}
+  return pick(S.f[d.z],d.z)}
+ if(d.pile){if(b.classList.contains('can')&&d.pile==='Extra')return pick('ck','ex');return toast('W aplikacji: podgląd stosu '+d.pile)}
+ if(d.pass)return doPass(d.pass)
+ if('undo' in d)return undo()
+ if('back' in d)return S.ask.back()
+ if('close' in d){ui.menu=ui.sel=null;return draw()}
+ if(d.ph)return phase(+d.ph)
+ if(d.mode){ui.mode=d.mode;toast({smart:'Zapytam tylko wtedy, gdy masz legalną odpowiedź na zagranie AI',all:'Zapytam w każdym oknie. Makieta pokazuje tylko dwa',off:'Nie zapytam o reakcje. Obowiązkowe wybory zostają'}[d.mode]);if(d.mode==='off'&&S.ask?.pass)return S.ask.pass();return draw()}
+ if(d.sheet){ui.sheet=ui.sheet===d.sheet?null:d.sheet;ui.keys=false;return draw()}
+ if('shut' in d){ui.sheet=null;return draw()}
+ if('filter' in d){ui.filter=!ui.filter;return draw()}
+ if(d.toast){toast(d.toast);return draw()}
+})
+// Klawisze: litery działają zawsze, Enter i Spacja na zaznaczonym przycisku robią to, co ten przycisk.
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,.meta,.changes'))return
+ const k=e.key.toLowerCase(),done=()=>{e.preventDefault();ui.keys=true}
+ if(k==='p'&&S.ask?.pass){done();return doPass()}
+ if(e.key===' '&&S.ask?.pass&&!e.target.closest('button,summary')){done();return doPass()}
+ if(k==='z'&&hist.length&&!S.ask?.busy&&!S.ask?.end){done();return undo()}
+ if(k==='b'&&S.scene==='me'&&!S.ask?.modal){done();return battle()}
+ if(k==='e'&&S.scene==='me'&&!S.ask?.modal){done();return end()}
+ if(/^[1-9]$/.test(k)&&option(+k-1))return done()
+ if(k==='escape'){if(ui.sheet){done();ui.sheet=null;return draw()}if(ui.menu){done();ui.menu=ui.sel=null;return draw()}if(S.ask?.back){done();return S.ask.back()}if(S.ask?.modal&&hist.length&&S.scene==='me'){done();return undo()}}
+ const dir={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k]
+ if(dir&&(e.target===document.body||e.target.closest('.table'))){
+  const all=[...app.querySelectorAll('.table button:not(:disabled)')],cur=e.target.closest('.table button');done()
+  if(!cur)return (app.querySelector('.hc')||all[0])?.focus()
+  const c=r=>[r.left+r.width/2,r.top+r.height/2],[x,y]=c(cur.getBoundingClientRect())
+  let best,bs=1e9;for(const b of all){if(b===cur)continue;const [u,v]=c(b.getBoundingClientRect()),f=(u-x)*dir[0]+(v-y)*dir[1],s=Math.abs((u-x)*dir[1])+Math.abs((v-y)*dir[0]);if(f>4&&f+s*2.5<bs){bs=f+s*2.5;best=b}}
+  best?.focus()
+ }
+})
+// ——— Pasek makiety ———
+const SC=[['ai','1. Tura AI',sceneAi],['me','2. Twoja tura',()=>sceneMe()],['end','3. Koniec gry',sceneEnd]]
+$('#scenes').innerHTML=SC.map(([k,t])=>`<button data-scene="${k}">${t}</button>`).join('')
+const CH={ai:['Pytanie o reakcję nie zasłania stołu. Mówi, co aktywuje AI i co zrobi Twoja karta.','„Gdy ważne” pyta tylko przy aktywacji lub przywołaniu, na które masz odpowiedź.','„Nie pytaj do końca tury” kończy serię pasów jednym kliknięciem.','Po turze AI dostajesz skrót: co stoi, co Ci grozi, czego nie wiesz.'],
+ me:['Pasek faz na górze: B to Battle Phase, E to koniec tury.','Strefę zawsze wskazujesz sam. Gra ostrzega, że na M4 wskazuje Relinquished Anima.','„Cofnij” albo Z wraca przed ostatnią decyzję. Esc wychodzi z wyboru.','Atak pokazuje wynik przed kliknięciem, a dziennik zapisuje cel, obrażenia i LP.','Koniec tury ostrzega tylko wtedy, gdy zostało Normal Summon albo atak.'],
+ end:['Najpierw przyczyna i przebieg LP, potem szczegóły planu AI.','Przyciski następnej gry są na górze, bez przewijania.','„Wróć do tury 2” odtwarza partię z ziarna i zapisanych decyzji.']}
+$('#scenes').onclick=e=>{const s=SC.find(x=>x[0]===e.target.dataset.scene);if(s){clearTimeout(timer);ui.sheet=ui.menu=ui.toast=null;ui.filter=false;ui.keys=false;s[2]();if(!$('#changes').hidden)changes()}}
+function changes(){$('#changes').innerHTML=`<h2>Co się zmienia</h2><ul>${CH[S.scene].map(x=>`<li>${x}</li>`).join('')}</ul><p style="margin:10px 0">Na telefonie decyzja stoi w stałym panelu na dole. Dziennik i karta wysuwają się na żądanie.</p><p style="margin:10px 0"><strong>Znaki na stole:</strong> złota ramka z kropką to karta do zagrania, biała ramka z odstępem to karta oglądana, koralowa kreska to cel.</p><button id="chx">Zamknij</button>`;$('#chx').onclick=()=>$('#why').click()}
+$('#why').onclick=()=>{const c=$('#changes');c.hidden=!c.hidden;$('#why').setAttribute('aria-expanded',!c.hidden);if(!c.hidden)changes()}
+const dev=p=>{$('#stage').classList.toggle('phone',p);$('#dPhone').setAttribute('aria-pressed',p);$('#dDesk').setAttribute('aria-pressed',!p);draw()}
+$('#dPhone').onclick=()=>dev(true);$('#dDesk').onclick=()=>dev(false)
+addEventListener('resize',()=>{if(ui.menu)draw()})
+sceneAi()
+</script>
+</body>
+</html>

@@ -219,3 +219,14 @@ test('Opis opcji: opcja i pytanie od zakrytej karty rywala nie zdradzają jej ko
  const open=t.preview(m,{label:'Opcja 1',response:{index:0}})
  assert.equal(stepPublic(open,()=>true),open)
 })
+test('Opis efektu: karta z cmentarza dostaje swój efekt, a z ręki nie dostaje efektu z cmentarza; numer efektu rozstrzyga pytanie',()=>{
+ const LITMUS=8955148,KAMRA=68625623
+ assert.match(stepEffect(card(LITMUS),{k:'a',c:LITMUS,l:16}).block.text,/GY/)
+ assert.equal(stepEffect(card(LITMUS),{k:'a',c:LITMUS,l:2}).block,null)
+ // Zniszczona na polu pyta z cmentarza: dopiero numer efektu z kopii pojedynku wskazuje właściwe zdanie.
+ assert.equal(stepEffect(card(KAMRA),{k:'y',c:KAMRA,l:16,g:221}).block,null)
+ // Efekt FLIP i efekt bez pewnego dopasowania nie dostają tekstu innego efektu karty.
+ assert.match(stepEffect(card(3717252),{k:'y',c:3717252,l:4,g:221,v:0}).block.text,/^FLIP:/)
+ assert.doesNotMatch(stepEffect(card(56920308),{k:'y',c:56920308,l:16,v:0}).block?.text||'',/^Target 1/)
+ assert.match(stepEffect(card(KAMRA),{k:'y',c:KAMRA,l:16,g:221,v:1}).block.text,/^If this card on the field is destroyed/)
+})

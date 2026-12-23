@@ -14,7 +14,7 @@ import {choices,optionAt} from './decisions.js'
 import {duelSteps} from './engine.js'
 import {explainStep} from './step-notes.js'
 import {sideGroups,sideTag} from './card-side.js'
-import {openReplies,firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices} from './simulator.js'
+import {openReplies,firstTurn,mirror,createTraining,selectLine,defaultResponse,developChoice,attackChoice,attackThreat,replyChoice,placeChoices,playerChoices,chainTiming} from './simulator.js'
 import {playGame,playSet,playMatch,careful,decks,library} from './sim-duel.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy,battlePlan,attackPlan,incomingDamage,duelValue,activationValue,replyProfile,replyFits,matchPlan,looseKey} from './sim-ai.js'
 import {card} from './cards.js'
@@ -32,7 +32,11 @@ function play(library,interrupt,more){
   try{
     let state=game.step()
     while(state.status==='reaction'){
-      assert.deepEqual(Object.keys(state).sort(),['chain','hand','options','phase','prompt','status'])
+      // timing (okno łańcucha) opisuje wyłącznie opcje gracza, placing to jego kładziona karta, picked to jego licznik materiałów.
+      // battle i ending to jawna walka i koniec fazy, drew: czy AI dobrało kartę, autoZone: jedyna dozwolona strefa karty gracza.
+      assert.deepEqual(Object.keys(state).filter(k=>!['timing','drew','placing','picked','battle','ending','autoZone'].includes(k)).sort(),['chain','hand','options','phase','prompt','status'])
+      assert.deepEqual([state.timing!=null,state.picked!=null],[state.prompt==='SELECT_CHAIN',state.prompt==='SELECT_UNSELECT_CARD'])
+      assert.ok(state.timing==null||['open','hint','trigger'].includes(state.timing))
       assert.ok(state.hand.every(id=>player.main.includes(id)))
       assert.ok(!JSON.stringify(state).includes('97268402')) // prywatna karta AI w tym rozdaniu
       if(!last){
@@ -286,8 +290,114 @@ test('Wybór strefy: gracz dostaje każdą wolną strefę osobno, także Extra M
   assert.deepEqual(playerChoices(m,demo),list)
   // Maska z silnika jest liczbą bez znaku: pięć wolnych stref potworów.
   assert.equal(placeChoices({...m,field_mask:4294967264}).length,5)
-  // Kilka stref naraz: jeden gotowy zestaw.
-  assert.deepEqual(placeChoices({...m,count:2}).map(c=>c.response.places.length),[2])
+  // Kilka stref naraz: gracz wybiera z wszystkich zestawów, nic nie jest brane za niego.
+  const pairs=placeChoices({...m,count:2})
+  assert.deepEqual([pairs.length,pairs[0].label,new Set(pairs.map(c=>JSON.stringify(c.response.places))).size],[6,'Strefa · potwory M2 + Extra Monster Zone 1',6])
+  assert.ok(pairs.every(c=>c.response.places.length===2))
+})
+test('Efekt „przenieś potwora do innej strefy” (Elfnotes: Aristeia of Trust) pyta gracza o strefę i kładzie potwora w środkowej',()=>{
+  const ARISTEIA=50590801
+  const game=createTraining({ai:{main:Array(40).fill(CELTIC),extra:[]},player:{main:Array(40).fill(CELTIC),extra:[]},seed:1,library:[],turns:1,first:'player',shuffle:2,level:'fast',
+    placed:[{code:ARISTEIA,player:1,location:8,sequence:0,position:5},{code:CELTIC,player:1,location:4,sequence:0,position:1}]})
+  try{
+    let state=game.begin(),zones=null
+    if(state.status==='ready')state=game.step()
+    for(let n=0;n<60&&state.status==='reaction';n++){
+      if(state.prompt==='SELECT_DISFIELD'){
+        zones=state.options
+        state=game.answer(zones.find(o=>o.at.join()==='1,4,2').id)
+        break
+      }
+      const o=state.options.find(x=>x.code===ARISTEIA)??state.options.find(x=>x.pass)??state.options[0]
+      state=game.answer(o.id)
+    }
+    assert.equal(game.fault(),null)
+    assert.deepEqual(zones?.map(o=>[o.label,o.zone]),[['Strefa · potwory M2',true],['Strefa · potwory M3',true],['Strefa · potwory M4',true],['Strefa · potwory M5',true]])
+    assert.deepEqual(game.view().you.m.map(c=>c?.[0]??0).slice(0,5),[0,0,CELTIC,0,0])
+    assert.deepEqual(game.unhandled(),{})
+  }finally{game.close()}
+})
+test('Okno łańcucha mówi, czy karta gracza wskazuje tę chwilę',()=>{
+  assert.deepEqual([0,1,3,0x7f].map(spe_count=>chainTiming({spe_count})),['open','hint','hint','trigger'])
+})
+// Scenariusz z kartami na polu: gracz zaczyna, pick wybiera opcję, a zwracane są wszystkie zadane pytania.
+function scene(placed,pick,more={}){
+  const filler={main:Array(40).fill(91152256),extra:[]},game=createTraining({ai:filler,player:filler,seed:1,library:[],turns:2,first:'player',shuffle:2,level:'fast',placed,...more})
+  const asked=[]
+  try{
+    let state=game.begin()
+    if(state.status==='ready')state=game.step()
+    for(let n=0;n<80&&['reaction','step'].includes(state.status);n++){
+      if(state.status==='step'){state=game.step();continue}
+      asked.push(state)
+      const o=pick(state,asked)
+      if(!o)break
+      state=game.answer(o.id)
+    }
+    assert.equal(game.fault(),null)
+    return {asked,log:game.log(),view:game.view()}
+  }finally{game.close()}
+}
+const named=(state,re)=>state.options.find(o=>re.test(o.label))
+test('Normal Summon z ofiarą pyta także o jedyną ofiarę i zapisuje ją w przebiegu',()=>{
+  const CYBER=70095154,SHYAMA=88554436,deck={main:Array(40).fill(SHYAMA),extra:[]}
+  const r=scene([{code:CYBER,player:1,location:4,sequence:2,position:1}],(s,all)=>s.prompt==='SELECT_IDLECMD'?all.some(x=>x.prompt==='SELECT_TRIBUTE')?null:named(s,/^Normal Summon/):s.options.find(o=>o.pass)??s.options[0],{player:deck})
+  const tribute=r.asked.find(s=>s.prompt==='SELECT_TRIBUTE')
+  assert.ok(tribute,'pytanie o ofiarę')
+  assert.deepEqual(tribute.options.map(o=>o.codes),[[CYBER]])
+  assert.ok(r.log.some(e=>e.rival&&e.codes?.includes(CYBER)),'wpis o ofierze')
+  // Dopiero po ofierze wybór strefy i pozycji, z nazwą karty.
+  assert.equal(r.asked.find(s=>s.prompt==='SELECT_PLACE')?.placing,SHYAMA)
+})
+test('Pytanie „aktywować efekt?” opisuje efekt, o który pyta silnik, a nie inny efekt tej samej karty',()=>{
+  const FIELD=43338320,TRAP=43215738
+  const r=scene([{code:FIELD,player:1,location:8,sequence:5,position:5},{code:TRAP,player:1,location:16,sequence:0,position:5}],
+    s=>s.prompt==='SELECT_EFFECTYN'?null:named(s,/Zakończ/)??s.options.find(o=>o.pass)??s.options[0])
+  const ask=r.asked.find(s=>s.prompt==='SELECT_EFFECTYN')
+  assert.ok(ask,'pytanie o efekt End Phase')
+  assert.match(explainStep(ask.options[0].label,ask.options[0].note,card,200).about,/^Once per turn, during your End Phase/)
+  assert.doesNotMatch(explainStep(ask.options[0].label,ask.options[0].note,card,200).about,/destroyed by battle/)
+})
+test('Odpowiedź AI na atak gracza jest zapisana w walce, więc okno po niej znów jest właściwą chwilą',()=>{
+  // Potwory gracza atakują, AI ma zakrytą Mirror Force, a gracz zakryty Mystical Space Typhoon.
+  const own=[0,1].map(sequence=>({code:70095154,player:1,location:4,sequence,position:1}))
+  const r=scene([...own,{code:5318639,player:1,location:8,sequence:1,position:8},{code:44095762,player:0,location:8,sequence:2,position:8}],
+    s=>s.prompt==='SELECT_CHAIN'?s.options.find(o=>o.pass)??s.options[0]:named(s,/^Atak/)??named(s,/Battle Phase/)??named(s,/Zakończ/)??s.options[0],{turns:3})
+  const seen=r.asked.filter(s=>s.battle?.from[0]===1)
+  assert.ok(seen.some(s=>!s.battle.reacted&&!s.chain.length),'sama deklaracja')
+  assert.ok(seen.some(s=>s.battle.reacted&&s.chain.at(-1)?.code===44095762),'odpowiedź AI')
+})
+test('Przy własnym ataku gra wie, że karta gracza działa dopiero przy deklaracji',()=>{
+  // Ego Boost tylko przy deklaracji ataku, Rush Recklessly także przed nią.
+  const run=code=>scene([{code:70095154,player:1,location:4,sequence:0,position:1},{code,player:1,location:8,sequence:1,position:8}],
+    s=>s.prompt==='SELECT_CHAIN'?s.options.find(o=>o.pass)??s.options[0]:named(s,/^Atak/)??named(s,/Battle Phase/)??named(s,/Zakończ/)??s.options[0],{turns:3}).asked.filter(s=>s.battle?.from[0]===1&&s.prompt==='SELECT_CHAIN'&&!s.battle.damage)
+  const boost=run(73178098),rush=run(70046172)
+  assert.ok(boost.length&&boost.every(s=>s.battle.now),'Ego Boost')
+  assert.ok(rush.length&&rush.every(s=>!s.battle.now),'Rush Recklessly')
+})
+test('Zakryty potwór AI pozostaje bez nazwy przy zmianie jego pozycji i przy ofierze',()=>{
+  const DOWN={code:70095154,player:0,location:4,sequence:1,position:8},hides=r=>{for(const s of r.asked)assert.ok(!JSON.stringify(s).includes('70095154'),s.prompt)}
+  // Mimighoul Archfiend obraca zakrytego potwora: silnik podaje w pytaniu o pozycję jego kod.
+  const flip=scene([DOWN],(s,all)=>all.some(x=>x.prompt==='SELECT_POSITION'&&x.chain.length)?null:named(s,/^Normal Summon/)??s.options.find(o=>!o.pass&&/Tak|Aktywuj|Dołącz|zakryta/.test(o.label))??s.options[0],
+    {player:{main:Array(40).fill(50415441),extra:[]}})
+  assert.ok(flip.asked.some(s=>s.prompt==='SELECT_POSITION'&&s.chain.length&&s.placing==null),'pytanie o pozycję')
+  hides(flip)
+  // Soul Exchange pozwala oddać potwora rywala; przy ofierze silnik nie mówi, że karta jest zakryta.
+  const give=scene([DOWN,{code:68005187,player:1,location:8,sequence:1,position:8}],(s,all)=>all.some(x=>x.prompt==='SELECT_TRIBUTE')?null:named(s,/Soul Exchange/)??named(s,/^Normal Summon/)??s.options.find(o=>o.pass)??s.options[0],
+    {player:{main:Array(40).fill(88554436),extra:[]}})
+  assert.ok(give.asked.some(s=>s.prompt==='SELECT_TRIBUTE'),'pytanie o ofiarę')
+  hides(give)
+})
+test('Okno reakcji zna trwającą walkę i to, że AI kończy fazę',()=>{
+  const DROPLET=24299458,deck={main:Array(40).fill(DROPLET),extra:[]}
+  const r=scene([{code:DROPLET,player:1,location:8,sequence:1,position:8},{code:91152256,player:1,location:4,sequence:1,position:1},{code:70095154,player:0,location:4,sequence:3,position:1}],
+    s=>s.prompt==='SELECT_CHAIN'?s.options.find(o=>o.pass)??s.options[0]:named(s,/Zakończ/)??s.options[0],{player:deck,turns:3})
+  // Najpierw atak na potwora gracza, potem bezpośredni; każdy ma okno przy deklaracji i w Damage Step.
+  const fight=[...new Set(r.asked.filter(s=>s.battle).map(s=>JSON.stringify(s.battle)))].map(x=>JSON.parse(x))
+  assert.deepEqual(fight.map(b=>[b.id,b.to,b.damage]),[[1,[1,4,1],false],[1,[1,4,1],true],[2,null,false],[2,null,true]])
+  assert.ok(fight.every(b=>b.from[0]===0&&b.from[1]===4))
+  assert.ok(r.asked.every(s=>!s.battle||s.prompt!=='SELECT_IDLECMD'))
+  assert.ok(r.asked.some(s=>s.ending===8)&&r.asked.some(s=>s.ending===512),'koniec Main Phase i tury')
 })
 const passive=state=>state.options.find(x=>x.pass)??state.options.find(x=>/Zakończ/.test(x.label))??state.options[0]
 test('Pełne gry: sześć pojedynków kończy się wynikiem, AI gra linie z biblioteki także po turze 1',()=>{
@@ -1463,8 +1573,8 @@ test('Przed planem tury: odpowiedź na aktywację rywala w Draw Phase działa ja
   handed(r)
   assert.equal(used,1)
   const at=r.log.findIndex(e=>e.rival&&/Mystical Space Typhoon/.test(e.label))
-  assert.deepEqual(r.log.slice(at,at+3).map(e=>[!!e.rival,e.phase,e.label]),[[true,1,'Dołącz do łańcucha · Mystical Space Typhoon'],
-    [false,1,'Dołącz do łańcucha · Solemn Judgment'],[false,1,'Aktywacja zanegowana · Mystical Space Typhoon · przez Solemn Judgment']])
+  assert.deepEqual(r.log.slice(at,at+4).map(e=>[!!e.rival,e.phase,e.label]),[[true,1,'Dołącz do łańcucha · Mystical Space Typhoon'],
+    [true,1,'Wybierz · zakryta karta rywala'],[false,1,'Dołącz do łańcucha · Solemn Judgment'],[false,1,'Aktywacja zanegowana · Mystical Space Typhoon · przez Solemn Judgment']])
   assert.deepEqual(r.lp,[4000,8000])
   // Poza odpowiedzią AI nie aktywuje przed Main Phase 1 niczego własnego.
   assert.ok(!r.early.some(l=>/Elfnote/.test(l)))
@@ -1535,7 +1645,8 @@ test('Tura rywala: bez modelu linii AI odpowiada jak dotąd, z modelem jedyna ne
   for(const r of [plain,empty,lined])assert.deepEqual([r.state,r.fault],[{status:'handed',issue:null},null])
   // Bez modelu: przebieg tury 2 zapisany z kopii simulator.js sprzed zmiany (4dc0fae). Monster Reborn (tekst: przywołanie, 2)
   // przekracza próg strategii Midrange i zabiera jedyną negację; Pot of Greed przechodzi.
-  assert.deepEqual(plain.t2,['G 2 Aktywuj · Monster Reborn','A 2 Dołącz do łańcucha · Magic Jammer','A 2 Wybierz · Celtic Guardian',
+  // Jedyny cel Monster Reborn wybiera się sam, ale zostaje wpis.
+  assert.deepEqual(plain.t2,['G 2 Aktywuj · Monster Reborn','G 2 Wybierz · Celtic Guardian','A 2 Dołącz do łańcucha · Magic Jammer','A 2 Wybierz · Celtic Guardian',
     'A 2 Aktywacja zanegowana · Monster Reborn · przez Magic Jammer','G 2 Aktywuj · Pot of Greed','G 2 Zakończ turę (End Phase)','G 2 Wybierz · Celtic Guardian + Celtic Guardian'])
   assert.deepEqual(plain.replies,[[JAMMER,'negacja',REBORN,'przywołanie']])
   assert.deepEqual([plain.saved,plain.saves],[0,[]])
@@ -1544,7 +1655,7 @@ test('Tura rywala: bez modelu linii AI odpowiada jak dotąd, z modelem jedyna ne
   assert.deepEqual([empty.replies,empty.saved],[plain.replies,0])
   // Model: rywal pokazał otwarcie linii (odkryty Mystical Elf), a linia aktywuje dalej Pot of Greed. Monster Reborn jest spoza linii,
   // więc negacja czeka (stats.saved, ślad „save” ze wskazaniem późniejszego celu) i pada na Pot of Greed, choć jego tekst jest wart mniej.
-  assert.deepEqual(lined.t2,['G 2 Aktywuj · Monster Reborn','G 2 Aktywuj · Pot of Greed','A 2 Dołącz do łańcucha · Magic Jammer','A 2 Wybierz · Celtic Guardian',
+  assert.deepEqual(lined.t2,['G 2 Aktywuj · Monster Reborn','G 2 Wybierz · Celtic Guardian','G 2 Aktywuj · Pot of Greed','A 2 Dołącz do łańcucha · Magic Jammer','A 2 Wybierz · Celtic Guardian',
     'A 2 Aktywacja zanegowana · Pot of Greed · przez Magic Jammer','G 2 Zakończ turę (End Phase)'])
   assert.deepEqual(lined.replies,[[JAMMER,'negacja',POT,'kluczowa karta linii']])
   assert.deepEqual([lined.saved,lined.saves],[1,[[REBORN,POT]]])
