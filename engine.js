@@ -2,6 +2,7 @@ import createCore,{OcgDuelMode as D,OcgMessageType as M,OcgProcessResult as P,Oc
 import {readFileSync,existsSync} from 'node:fs'
 import {card,name} from './cards.js'
 import {effectLayout} from './board-effects.js'
+import {worldScript} from './plan-world.js'
 // Pamięć silnika tworzona tutaj, żeby dało się ją skopiować do zapasowego rdzenia (kopia pojedynku bez odtwarzania historii).
 const PAGES=256,MAX_PAGES=32768
 const memory=new WebAssembly.Memory({initial:PAGES,maximum:MAX_PAGES})
@@ -9,17 +10,47 @@ const lib=await createCore({sync:true,wasmMemory:memory})
 // Zapasowe rdzenie: osobne instancje silnika. twin() kopiuje do wolnego rdzenia całą pamięć głównego, więc pojedynek w kopii
 // ma dokładnie stan oryginału (silnik nie ma kopiowania stanu, a odtworzenie historii kosztuje tym więcej, im dłuższa gra).
 const spares=[]
-// Liczniki kopii: made (z pamięci), busy (brak wolnego rdzenia: odtworzenie historii), bytes (skopiowane bajty).
-export const twinStats={made:0,busy:0,bytes:0}
+// Liczniki kopii: made (z pamięci), busy (brak wolnego rdzenia: odtworzenie historii), bytes (skopiowane bajty),
+// worlds (ułożone światy planu), failed (nieudane kopie: odtworzenie historii),
+// errors (kopie przerwane błędem silnika albo skryptu w trakcie próby) i last (treść ostatniego).
+export const twinStats={made:0,busy:0,bytes:0,worlds:0,failed:0,errors:0,last:null}
+// Zegar silnika stoi: czas trafia tylko do ziarna tablic mieszających Lua, a od niego zależy kolejność pairs(). Z prawdziwym zegarem ta sama gra
+// potrafiła potoczyć się inaczej w innej sekundzie, a odtworzenie historii inaczej niż oryginał.
+function still(make){
+  const real=Date.now
+  Date.now=()=>1
+  try{return make()}finally{Date.now=real}
+}
+// Zajęty początek pamięci: za nim są same zera, których nie trzeba kopiować.
+function used({buffer}){
+  const all=new Int32Array(buffer)
+  let n=all.length
+  while(n&&!all[n-1])n--
+  return new Uint8Array(buffer,0,n*4)
+}
+// Pamięć nietkniętego silnika (niezerowy początek). Każda instancja zaczyna od takiej samej.
+const fresh=used(memory).slice()
+function wipe(mem){new Uint8Array(mem.buffer).fill(0,fresh.length);new Uint8Array(mem.buffer).set(fresh)}
+let live=0
+// Silnik główny jak nowy: układ pamięci (a przez niego kolejność pairs() po obiektach) przestaje zależeć od wcześniejszych pojedynków tego wątku.
+// Tylko bez otwartych pojedynków; false, gdy jakiś trwa.
+export function freshCore(){
+  if(live)return false
+  wipe(memory)
+  return true
+}
 export async function spareCores(n){
   while(spares.length<n){
     const mem=new WebAssembly.Memory({initial:PAGES,maximum:MAX_PAGES})
-    spares.push({core:await createCore({sync:true,wasmMemory:mem}),memory:mem,busy:false})
+    const core=await createCore({sync:true,wasmMemory:mem})
+    spares.push({core,memory:mem,busy:false,stack:core[OcgCoreInternal].module.stackSave()})
   }
   return spares.length
 }
-function copyInto(spare){
-  const src=new Uint8Array(memory.buffer)
+// Zajęcie i zwolnienie zapasowego rdzenia. Silnik przerwany błędem zostawia przesunięty stos; pamięć i tak zastąpi następna kopia.
+const hold=()=>{const spare=spares.find(s=>!s.busy);if(spare)spare.busy=true;return spare??null}
+function release(spare){spare.core[OcgCoreInternal].module.stackRestore(spare.stack);spare.busy=false}
+function copyInto(spare,src=new Uint8Array(memory.buffer)){
   if(spare.memory.buffer.byteLength<src.length){
     // Wzrost pamięci od środka (malloc), żeby rdzeń odświeżył swoje widoki pamięci; zawartość i tak zostaje nadpisana.
     const m=spare.core[OcgCoreInternal].module,p=m._malloc(src.length-spare.memory.buffer.byteLength+65536)
@@ -75,20 +106,25 @@ export function run(deck,opening,visit,settings){
   }finally{duel.return()}
 }
 // rivalLP: LP rywala na starcie (domyślnie 8000; inne tylko w testach wariantu FTK).
+// apart: pojedynek w wolnym zapasowym rdzeniu (o ile jest), żeby nie zmieniał pamięci głównego, w którym trwa gra.
 // ownDraw: ile kart gracz dobiera na turę (wariant „OTK jako drugi”: 0, ręka w jego turze = samo otwarcie).
-export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed,rivalLP,ownDraw,expose,ruleset:mode=ruleset}={}){
+export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,opponentExtra=[],seed=[1n,2n,3n,4n],onDraw,onMessages,opponentSpell,opponentDeck,placed,rivalLP,ownDraw,expose,apart=false,ruleset:mode=ruleset}={}){
   const errors=[]
   if(!Object.hasOwn(DUEL_FLAGS,mode))throw Error('Nieznany tryb pojedynku: '+mode)
-  const h=lib.createDuel({team1:{...team,startingDrawCount,...(ownDraw!=null?{drawCountPerTurn:ownDraw}:{})},team2:{...team,startingDrawCount:5,...(rivalLP?{startingLP:rivalLP}:{})},
+  const spare=apart?hold():null,core=spare?.core??lib
+  if(spare)wipe(spare.memory)
+  const h=still(()=>core.createDuel({team1:{...team,startingDrawCount,...(ownDraw!=null?{drawCountPerTurn:ownDraw}:{})},team2:{...team,startingDrawCount:5,...(rivalLP?{startingLP:rivalLP}:{})},
     flags:DUEL_FLAGS[mode],
     seed,cardReader:card,scriptReader:read,
-    errorHandler:(type,msg)=>errors.push(msg)})
-  if(!h) throw Error('createDuel')
-  if(expose){expose.h=h;expose.id=h[Object.getOwnPropertySymbols(h)[0]];expose.ruleset=mode}
+    errorHandler:(type,msg)=>errors.push(msg)}))
+  if(!h){if(spare)release(spare);throw Error('createDuel')}
+  if(!spare)live++
+  const id=h[Object.getOwnPropertySymbols(h)[0]]
+  if(expose){expose.core=core;expose.h=h;expose.id=id;expose.ruleset=mode;expose.errors=errors}
   try{
     for(const f of ['constant.lua','utility.lua'])
-      if(!lib.loadScript(h,f,read(f))) throw Error(errors.join('\n')||f)
-    const add=(code,location,player=0)=>lib.duelNewCard(h,{code,location,team:player,
+      if(!core.loadScript(h,f,read(f))) throw Error(errors.join('\n')||f)
+    const add=(code,location,player=0)=>core.duelNewCard(h,{code,location,team:player,
       duelist:0,controller:player,sequence:0,position:8})
     const rest=deck.main.slice()
     for(const id of opening){
@@ -104,12 +140,18 @@ export function* duelSteps(deck,opening,{startingDrawCount=0,stopOnTurn,turns,op
     if(opponentSpell)add(opponentSpell,1,1)
     // Scenariusz startowy treningu: karty położone od razu w strefie (odkryty potwór, zakryta pułapka).
     // owner: właściciel inny niż kontroler (np. przejęty potwór); bez niego karta należy do strony, po której leży.
-    for(const c of placed??[])lib.duelNewCard(h,{code:c.code,location:c.location,team:c.owner??c.player,duelist:0,controller:c.player,sequence:c.sequence??0,position:c.position??1})
-    lib.startDuel(h)
-    yield* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages,mode},{i:0,turn:0,pending:null},expose)
+    for(const c of placed??[])core.duelNewCard(h,{code:c.code,location:c.location,team:c.owner??c.player,duelist:0,controller:c.player,sequence:c.sequence??0,position:c.position??1})
+    core.startDuel(h)
+    yield* drive(core,h,errors,{stopOnTurn,turns,onDraw,onMessages,mode},{i:0,turn:0,pending:null},expose)
   }finally{
     if(expose)expose.at=expose.h=null
-    lib.destroyDuel(h)
+    // Silnik po awarii potrafi paść i przy zamykaniu; rdzeń i tak musi wrócić do puli.
+    try{core.destroyDuel(h)}
+    finally{
+      core[OcgCoreInternal].callbacks.delete(id.callback)
+      if(spare)release(spare)
+      else live--
+    }
   }
 }
 // p: strona, której pole czytamy (domyślnie pierwsza); trening sadza AI także na drugim miejscu.
@@ -178,20 +220,55 @@ function* drive(lib,h,errors,{stopOnTurn,turns,onDraw,onMessages,mode},st,expose
   }
   throw Error('Limit przetwarzania')
 }
+// Zamienia pojedynek czekający na decyzję w świat planu (plan-world.js). Tylko na kopii. Błąd skryptu to wyjątek: takiej kopii nie wolno użyć.
+function arrange(core,h,world,errors){
+  const {lua}=worldScript((controller,location,flags)=>core.duelQueryLocation(h,{controller,location,flags}),world)
+  const ok=core.loadScript(h,'plan-world.lua',lua)
+  // Komunikaty skryptu nie należą do przebiegu.
+  core.duelGetMessage(h)
+  if(!ok||errors.length)throw Error(scriptError(errors[0]??'plan-world'))
+  twinStats.worlds++
+}
+// To samo na kopii odtworzonej z historii (expose z duelSteps).
+export function worldInto(expose,world){
+  if(!expose?.at||!expose.h)throw Error('plan-world')
+  arrange(expose.core,expose.h,world,expose.errors)
+}
+// Obraz gotowego świata planu: wszystkie próby jednej decyzji zaczynają od tych samych bajtów, więc widzą ten sam świat, a układamy go raz.
+// Dwa bufory na wątek: świat, w którym AI szuka planu, i świat sprawdzający (world.check). at: decyzja oryginału, której obraz dotyczy.
+const images=[0,1].map(()=>({at:null,viewer:null,stream:null,bytes:null,size:0}))
+const imageOf=world=>images[world.check?1:0]
+function keepImage(spare,at,world){
+  const image=imageOf(world),now=used(spare.memory)
+  if(!image.bytes||image.bytes.length<now.length)image.bytes=new Uint8Array(spare.memory.buffer.byteLength)
+  image.bytes.set(now)
+  image.size=now.length;image.at=at;image.viewer=world.viewer;image.stream=world.stream
+}
 // Kopia pojedynku w miejscu bieżącej decyzji oryginału (expose z duelSteps): wolny zapasowy rdzeń dostaje całą pamięć głównego,
 // a przebieg zaczyna od tej samej decyzji. null, gdy oryginał nie czeka na decyzję albo nie ma wolnego rdzenia (wtedy odtworzenie historii).
-export function twin(expose,{stopOnTurn,turns,onDraw,onMessages}={}){
+// world: świat planu, w który kopia ma się zamienić; bez niego kopia jest wierna. null także przy błędzie układania świata.
+export function twin(expose,{stopOnTurn,turns,onDraw,onMessages}={},world=null){
   if(!expose?.at||!expose.h)return null
-  const spare=spares.find(s=>!s.busy)
+  const spare=hold()
   if(!spare){if(spares.length)twinStats.busy++;return null}
-  if(!copyInto(spare))return null
-  twinStats.made++;twinStats.bytes+=memory.buffer.byteLength
-  spare.busy=true
-  const errors=[],{callback}=expose.id,callbacks=spare.core[OcgCoreInternal].callbacks
+  const image=world&&imageOf(world),kept=world&&image.at===expose.at&&image.viewer===world.viewer&&image.stream===world.stream
+  if(!copyInto(spare,kept?image.bytes.subarray(0,image.size):undefined)){release(spare);return null}
+  const errors=[],{callback}=expose.id,{callbacks}=spare.core[OcgCoreInternal]
   callbacks.set(callback,{cardReader:card,scriptReader:read,errorHandler:(type,msg)=>errors.push(msg)})
+  const free=()=>{callbacks.delete(callback);release(spare)}
+  if(world&&!kept){
+    try{arrange(spare.core,expose.h,world,errors);keepImage(spare,expose.at,world)}
+    catch{free();twinStats.failed++;return null}
+  }
+  twinStats.made++;twinStats.bytes+=spare.memory.buffer.byteLength
   const st={i:expose.at.i,turn:expose.at.turn,pending:structuredClone(expose.at.msg)}
-  return (function*(){
+  let started=false
+  const steps=(function*(){
+    started=true
     try{yield* drive(spare.core,expose.h,errors,{stopOnTurn,turns,onDraw,onMessages,mode:expose.ruleset},st,null)}
-    finally{callbacks.delete(callback);spare.busy=false}
+    catch(e){twinStats.errors++;twinStats.last=String(e?.message??e);throw e}
+    finally{free()}
   })()
+  // Zamknięcie kopii przed pierwszym krokiem nie uruchamia finally generatora.
+  return {next:r=>steps.next(r),return:()=>{if(started)steps.return();else{started=true;free()}}}
 }

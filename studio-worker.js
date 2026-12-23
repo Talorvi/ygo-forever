@@ -16,6 +16,7 @@ import {goalPath,GOAL_BUDGETS} from './goal.js'
 import {goalNormalize,goalMatch} from './goal-data.js'
 import {score,DEEP_RUNS} from './discovery.js'
 import {createTraining} from './simulator.js'
+import {spareCores,freshCore} from './engine.js'
 import {scoutClean} from './scout-data.js'
 import {SHUFFLE,SHUFFLES} from './trials.js'
 import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
@@ -158,7 +159,11 @@ self.onmessage=async({data})=>{
       const version=data.shuffle??SHUFFLE
       if(!SHUFFLES.includes(version))throw Error('Nieznana wersja tasowania.')
       // scout: wiedza o archetypie talii gracza (linie jej biblioteki i choke pointy); scoutClean przepuszcza tylko pola modelu, nigdy listę talii.
-      training=createTraining({attackTargets:true,ai:deck,player,seed:data.seed,library:data.library,scout:scoutClean(data.scout),turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again,recover:m.recover})})
+      // Próby AI na kopii pojedynku w pamięci zamiast odtwarzania historii (simulator.js reuse). reuse:false wyłącza; gdy rdzeń się nie utworzy
+      // (np. brak pamięci), AI odtwarza historię jak dawniej. Czysty silnik na start: gra nie zależy od tego, co worker liczył wcześniej.
+      const reuse=data.reuse!==false&&await spareCores(2).then(()=>true,()=>false)
+      freshCore()
+      training=createTraining({reuse,attackTargets:true,ai:deck,player,seed:data.seed,library:data.library,scout:scoutClean(data.scout),turns:TRAIN_TURNS,first,strategy,level,shuffle:version,notify:m=>send({type:'trainPlan',ms:m.ms,again:!!m.again,recover:m.recover})})
       return send(trainReport(training.begin()))
     }
     if(!training)throw Error('Zacznij nową grę.')

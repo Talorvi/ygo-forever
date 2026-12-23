@@ -128,7 +128,9 @@ function aiTurn(more={}){
   }finally{game.close()}
 }
 test('AI w End Phase: poza linią sprawdza opcjonalne efekty w kopiach pojedynku i kończy turę z lepszym polem i ręką niż przy odmowie',()=>{
-  const on=aiTurn(),off=aiTurn({endPhase:false})
+  // Rozdanie, w którym End Phase ma po co sięgnąć do talii, wychodzi przy fair:false (Main Phase ułożona na prawdziwej kolejności talii).
+  // Tryb domyślny sprawdza następny test.
+  const known={fair:false},on=aiTurn(known),off=aiTurn({...known,endPhase:false})
   for(const r of [on,off])assert.deepEqual([r.state,r.fault],[{status:'handed',issue:null},null])
   assert.ok([WHITE,HIGH,CARTESIA].every(id=>on.hand.includes(id)))
   // Ten sam przebieg do końca Main Phase: różni się tylko End Phase.
@@ -153,10 +155,10 @@ test('AI w End Phase: poza linią sprawdza opcjonalne efekty w kopiach pojedynku
   assert.ok(interactions(on.board).length>interactions(off.board).length)
   assert.deepEqual([on.board.monsters,on.board.spells],[off.board.monsters,off.board.spells])
   // Powtarzalność bez zegara: to samo ziarno daje ten sam przebieg i tyle samo rozgrywek.
-  const again=aiTurn()
+  const again=aiTurn(known)
   assert.deepEqual([again.log,again.found],[on.log,on.found])
   // Ukryta informacja: inna talia gracza (inna ręka i talia, których AI nie widzi) nie zmienia żadnej decyzji AI.
-  const other=aiTurn({player:load('toon.ydk')})
+  const other=aiTurn({...known,player:load('toon.ydk')})
   assert.deepEqual(other.log.filter(e=>!e.rival),on.log.filter(e=>!e.rival))
   // Widok gracza w End Phase: ręka AI to sama liczba kart, a wyszukana karta jest jawna dopiero we wpisie o wyszukaniu.
   const late=on.seen.filter(s=>s.phase===512)
@@ -171,6 +173,20 @@ test('AI w End Phase: poza linią sprawdza opcjonalne efekty w kopiach pojedynku
   // (gra z inną talią gracza: w lustrzanej gracz ma własną kopię tej karty)
   const before=other.seen.filter(s=>!s.text.includes('Wybierz · '+name(MERCOURIER)))
   assert.ok(before.length&&before.every(s=>!s.text.includes(String(MERCOURIER))))
+})
+test('AI w End Phase bez wiedzy o kolejności talii: przegląd dalej poprawia ocenę, a ukryte karty gracza nie zmieniają decyzji',()=>{
+  const on=aiTurn(),off=aiTurn({endPhase:false})
+  for(const r of [on,off])assert.deepEqual([r.state,r.fault],[{status:'handed',issue:null},null])
+  assert.deepEqual(on.main,off.main)
+  const [found]=on.found
+  assert.ok(found.value>found.base+1,found.value+' > '+found.base)
+  // Karta wybrana z talii w End Phase jest po turze w ręce, a przy odmowie jej tam nie ma.
+  const taken=on.ep.filter(l=>l.startsWith('Wybierz · ')).map(l=>l.slice('Wybierz · '.length)),held=b=>b.hand.map(name)
+  assert.ok(taken.some(n=>held(on.board).includes(n)&&!held(off.board).includes(n)),on.ep.join(' ; '))
+  assert.ok(on.board.hand.length>off.board.hand.length)
+  assert.deepEqual([on.board.monsters,on.board.spells],[off.board.monsters,off.board.spells])
+  const other=aiTurn({player:load('toon.ydk')})
+  assert.deepEqual(other.log.filter(e=>!e.rival),on.log.filter(e=>!e.rival))
 })
 test('AI w End Phase: linia z biblioteki z polem end jest odtwarzana razem z decyzjami End Phase, a jej nazwa nie trafia do przebiegu',()=>{
   const hand=aiTurn({endPhase:false}).hand

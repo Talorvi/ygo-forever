@@ -22,6 +22,46 @@ export function wilson(k,n,z=Z){
 }
 const r4=x=>Math.round(x*1e4)/1e4
 export function rate(wins,n){return {n,wins,rate:n?r4(wins/n):null,ci:wilson(wins,n).map(r4)}}
+// Kwantyl 97,5% rozkładu t Studenta (rozwinięcie Cornisha–Fishera; dla 1–4 stopni swobody wartości z tablic, bo rozwinięcie tam zawodzi).
+const T975=[null,12.706,4.303,3.182,2.776]
+export function t975(df){
+  if(df<1)return NaN
+  if(T975[df])return T975[df]
+  const z=1.959964,z3=z**3,z5=z**5,z7=z**7
+  return z+(z3+z)/(4*df)+(5*z5+16*z3+3*z)/(96*df*df)+(3*z7+19*z5+17*z3-15*z)/(384*df**3)
+}
+// Średnia i przedział 95% (t Studenta). Jedna obserwacja nie daje przedziału; zerowy rozrzut daje przedział zerowej szerokości, który nic nie dowodzi.
+export function meanCI(values){
+  const n=values.length
+  if(!n)return {n,mean:null,ci:null}
+  const mean=values.reduce((x,y)=>x+y,0)/n
+  if(n<2)return {n,mean,ci:null}
+  const half=t975(n-1)*Math.sqrt(values.reduce((x,v)=>x+(v-mean)**2,0)/(n-1)/n)
+  return {n,mean,ci:[mean-half,mean+half]}
+}
+// Mecz wersji x i y (ai-match.js): jednostką jest para gier z tego samego ziarna z zamienionymi stronami, bo obie gry pary dzielą układ talii.
+// Wygrana 1, remis i limit tur 0,5. Para z grą przerwaną albo brakującą odpada i jest liczona osobno (incomplete, stopped).
+// changed: pary, w których obie gry mają inny skrót (te same skróty: wersje zagrały identycznie, wynik pary to zawsze 0,5).
+export function matchStats(games){
+  const pairs=new Map(),byName=new Map()
+  for(const g of games){
+    const k=g.pair.join(':')+':'+g.seed
+    if(!pairs.has(k))pairs.set(k,{name:g.pair.join(' – ')})
+    pairs.get(k)[g.xSide]=g
+  }
+  const point=g=>g.winner==='x'?1:g.winner==='y'?0:0.5,all=[]
+  let incomplete=0,changed=0
+  for(const p of pairs.values()){
+    if(!p.a?.winner||!p.b?.winner){incomplete++;continue}
+    const v=(point(p.a)+point(p.b))/2
+    all.push(v)
+    if(p.a.hash!==p.b.hash)changed++
+    if(!byName.has(p.name))byName.set(p.name,[])
+    byName.get(p.name).push(v)
+  }
+  return {all:meanCI(all),pairings:[...byName].map(([name,v])=>({name,...meanCI(v)})),games:games.length,incomplete,changed,
+    stopped:games.filter(g=>!g.winner).length,timeouts:games.filter(g=>g.issue==='timeout').length,limits:games.filter(g=>g.limit).length,lost:games.reduce((n,g)=>n+(g.lost??0),0)}
+}
 // „lepsza” / „gorsza” tylko przy rozłącznych przedziałach i próbie ≥ MIN_SAMPLE po obu stronach.
 export function verdict(x,y){
   if(x.n<MIN_SAMPLE||y.n<MIN_SAMPLE)return null

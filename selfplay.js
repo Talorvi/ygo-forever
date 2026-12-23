@@ -13,6 +13,7 @@ import {Worker,isMainThread} from 'node:worker_threads'
 import {OcgMessageType as M} from 'ocgcore-wasm'
 import {parse} from './cards.js'
 import {createTraining} from './simulator.js'
+import {freshCore} from './engine.js'
 import {LEVELS} from './sim-ai.js'
 import {TURN_LIMIT,libraryFor,ownLibrary} from './sim-duel.js'
 import {boardRecord} from './learn.js'
@@ -74,6 +75,8 @@ export function playSelfGame({a,b,libA,libB,level='fast',seed,turns=TURN_LIMIT,r
   // Raport działa tylko dla strony grającej talią, której dotyczy.
   const fits=deck=>learned&&learned.deck?.hash===deckHash(deck)?learned:null
   let hands=null,cur=null
+  // Czysty silnik: gra nie zależy od gier zagranych wcześniej w tym wątku, a więc i od liczby wątków.
+  freshCore()
   const close=snap=>{
     if(!cur)return
     cur.lp=lp.slice()

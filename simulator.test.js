@@ -11,7 +11,7 @@ import {manualLine} from './manual.js'
 import {OcgMessageType as M,OcgResponseType as R,OcgOpCode as O} from 'ocgcore-wasm'
 import {announceMatch,declareStep,declareNames,declareGuess,declareSeen,pickOk} from './declare.js'
 import {choices,optionAt} from './decisions.js'
-import {duelSteps} from './engine.js'
+import {duelSteps,spareCores} from './engine.js'
 import {explainStep} from './step-notes.js'
 import {duelTally} from './studio-duel.js'
 import {sideGroups,sideTag} from './card-side.js'
@@ -119,7 +119,9 @@ test('AI: linia ręczna, pas 129/129 vs Ash 2/129',()=>{
 test('AI: bez linii powód to no-line, uszkodzony zapis jawnie zatrzymuje sesję',()=>{
   assert.equal(play([],false,{whole:false}).reason,'no-line')
   // Z planem tury pusta biblioteka daje plan z samego przeszukiwania.
-  assert.equal(play([],false).reason,'complete')
+  // Układ talii znany (fair:false): plan wychodzi co do kroku. Domyślnie AI go nie zna, więc po prawdziwym dobraniu plan może przestać pasować.
+  assert.equal(play([],false,{fair:false}).reason,'complete')
+  assert.match(play([],false).reason,/^(complete|diverged:SELECT_IDLECMD)$/)
   assert.deepEqual(session([{opening,picks:[255]}]).step(),{status:'unsupported',issue:'invalid-line'})
 })
 test('AI: po przerwaniu gra inną linię z ręki, a log i widok nie pokazują jej ukrytych kart',()=>{
@@ -1045,10 +1047,12 @@ test('Budowanie pola: przerwy między pokazanymi krokami (animacje, czekanie na 
   assert.equal(before.cut,true)
   assert.ok(before.field<slow.field,before.field+' vs '+slow.field)
 })
-test('Budowanie pola na talii Toon (ziarna 10 i 13): przerwy między krokami nie zmieniają pola, a pole po turze nie jest gorsze niż po ukończonej pierwszej linii',()=>{
+test('Budowanie pola na talii Toon (ziarna 10 i 13): przerwy między krokami nie zmieniają pola, a pole po turze nie jest gorsze niż po ukończonej pierwszej linii',async()=>{
+  // Kopie z pamięci tylko dla czasu testu: gra jest ta sama (plan-world.test.js).
+  await spareCores(2)
   const toon=decks.toon,lines=library('toon')
   const turn=(seed,more={},onStep)=>{
-    const game=createTraining({ai:toon,player:decks.demo,seed,library:lines,first:'ai',untimed:true,...more})
+    const game=createTraining({ai:toon,player:decks.demo,seed,library:lines,first:'ai',untimed:true,reuse:true,...more})
     try{
       let state=game.begin(),first=null
       for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported';n++){
@@ -1063,13 +1067,20 @@ test('Budowanie pola na talii Toon (ziarna 10 i 13): przerwy między krokami nie
   }
   for(const seed of [10,13]){
     let skew=0
-    const quick=turn(seed),slow=turn(seed,{now:()=>skew},()=>{skew+=2000})
+    // Linia z dobraniem dochodzi do końca bez przeliczania tylko przy znanym układzie talii (fair:false).
+    const known={fair:false},quick=turn(seed,known),slow=turn(seed,{...known,now:()=>skew},()=>{skew+=2000})
     assert.deepEqual(quick.state,{status:'handed',issue:null})
     assert.ok(quick.first!=null,'ziarno '+seed+': pierwsza linia nieukończona')
     assert.deepEqual([slow.cut,slow.field],[false,quick.field],'ziarno '+seed)
     assert.ok(quick.field>=quick.first,'ziarno '+seed+': '+quick.field+' < '+quick.first)
     // Wersja odniesienia (4510f1c) dogrywała kolejne linie na ślepo i kończyła z gorszym polem.
-    assert.ok(quick.field>turn(seed,{previous:true}).field,'ziarno '+seed)
+    const before=turn(seed,{...known,previous:true}).field
+    assert.ok(quick.field>before,'ziarno '+seed)
+    // Domyślnie, bez wiedzy o talii: też lepsze pole niż w wersji odniesienia, a przerwy między krokami nic nie zmieniają.
+    skew=0
+    const fair=turn(seed),paused=turn(seed,{now:()=>skew},()=>{skew+=2000})
+    assert.deepEqual([fair.state,paused.cut,paused.field],[{status:'handed',issue:null},false,fair.field],'ziarno '+seed)
+    assert.ok(fair.field>before,'ziarno '+seed+' bez wiedzy o talii: '+fair.field)
   }
 })
 test('Podsumowanie tury AI w przebiegu: liczba interakcji pola i najlepsza znana linia dla ręki, bez kart',()=>{
@@ -1212,7 +1223,8 @@ test('Spis linii w widoku gracza: linia z kartą otwarcia, która została w rę
   const raw=discover(ai,pair,{budget:1,method:'deep'}).lines.toSorted((a,b)=>b.value-a.value)[0]
   const l=lesson(ai,pair,raw)
   const line={key:'para-z-veilerem',opening:l.opening,picks:l.picks,score:50}
-  const game=createTraining({ai,player,seed:22,library:[line],turns:2})
+  // W tym rozdaniu plan od linii z biblioteki wychodzi przy znanym układzie talii (fair:false).
+  const game=createTraining({ai,player,seed:22,library:[line],turns:2,fair:false})
   try{
     let state=game.begin(),hidden=0
     for(let n=0;n<2000&&state.status!=='handed'&&state.status!=='unsupported'&&game.info().turn<2;n++){
@@ -1367,7 +1379,8 @@ test('AI rozpoznaje zwycięstwo w wyszukiwaniu bez zapisu FTK i bez obniżenia L
   shuffle(order,22,2)
   order.forEach((v,i)=>main[v]=cards[cards.length-1-i])
   const deck=parse('#main\n'+main.join('\n')+'\n#extra\n!side')
-  const game=createTraining({ai:deck,player,library:[],seed:22,shuffle:2,level:'fast'})
+  // Zwycięstwo w planie da się rozpoznać tylko przy znanym wierzchu talii (fair:false).
+  const game=createTraining({ai:deck,player,library:[],seed:22,shuffle:2,level:'fast',fair:false})
   try{
     let state=game.step()
     while(state.status==='reaction')state=game.answer(state.options.find(o=>o.pass).id)
@@ -1375,6 +1388,21 @@ test('AI rozpoznaje zwycięstwo w wyszukiwaniu bez zapisu FTK i bez obniżenia L
     assert.ok(game.trace().some(e=>e.ev==='win-plan'))
     assert.deepEqual([game.info().winner,game.info().turn,game.info().lp[1]],[0,1,9000])
   }finally{game.close()}
+  // Domyślnie AI tego nie wie: piąta część na wierzchu i na spodzie talii daje ten sam plan, bez pewnego zwycięstwa.
+  const plan=stack=>{
+    const game=createTraining({ai:deck,player,library:[],seed:22,shuffle:2,level:'fast',untimed:true,turns:1,stack})
+    try{
+      let state=game.step()
+      while(state.status==='reaction')state=game.answer(state.options.find(o=>o.pass).id)
+      const e=game.trace().find(e=>['plan','win-plan','search'].includes(e.ev))
+      return [e.ev,e.best,e.runs,e.plan??null]
+    }finally{game.close()}
+  }
+  let top=null
+  const onTop=plan(own=>{top=own.at(-6)}),atBottom=plan(own=>{[own[0],own[own.length-6]]=[own[own.length-6],own[0]]})
+  assert.equal(top,70903634)
+  assert.notEqual(onTop[0],'win-plan')
+  assert.deepEqual(atBottom,onTop)
 })
 
 // Strona kart w oknach wyboru (card-side.js). Lustro Toon kontra Toon, tura AI, okno łańcucha gracza: want to karta gracza,
@@ -1692,7 +1720,8 @@ test('Tura rywala: w grze dwóch AI bez modelu decyzje są identyczne jak przed 
   const VEILER=97268402,SHLEEPY=named('Mementotlan Shleepy'),GOBLIN=named('Mementotlan Goblin')
   function duel(scout){
     const game=createTraining({ai:branded,player:memento,seed:3,library:slim(full('branded')),turns:2,first:'ai',level:'fast',untimed:true,shuffle:2,
-      rival:{library:slim(full('memento')),level:'fast',scout:false},scout})
+      // Skrót pochodzi z wersji, w której AI znało układ talii: fair:false odtwarza ją co do wpisu.
+      fair:false,rival:{library:slim(full('memento')),level:'fast',scout:false},scout})
     try{
       let state=game.begin()
       for(let n=0;n<200&&state.status!=='handed'&&state.status!=='unsupported';n++)state=game.step()

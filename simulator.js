@@ -1,5 +1,6 @@
 import {OcgMessageType as M,OcgResponseType as R,SelectIdleCMDAction as Idle} from 'ocgcore-wasm'
-import {duelSteps,run,twin} from './engine.js'
+import {duelSteps,run,twin,worldInto} from './engine.js'
+import {cardSight,luckWatch} from './plan-world.js'
 import {choices,searchChoices,equal,optionAtEnd,placeAbout,choicesCut,cardSetAnswer} from './decisions.js'
 import {pickSpec} from './card-pick.js'
 import {declareStep,declareSeen,declareGuess} from './declare.js'
@@ -42,8 +43,12 @@ function ranked(hand,library){
 }
 export function selectLine(hand,library){return ranked(hand,library)[0]}
 
+// Zakryta karta rywala w kluczu decyzji to samo miejsce, bez kodu: AI jej nie zna, a w świecie planu (plan-world.js) leży tam karta zastępcza.
+const unseen=list=>list?.some(c=>c.controller===1&&concealed(c))?list.map(c=>c.controller===1&&concealed(c)?{...c,code:'#'+c.sequence}:c):list
 function key(m,step){
   const r=step.response
+  const selects=unseen(m.selects),select_cards=unseen(m.select_cards)
+  if(selects!==m.selects||select_cards!==m.select_cards)m={...m,selects,select_cards}
   // Deklaracja nazwy w planie linii to sam fakt deklaracji: nazwę AI dobiera do tego, co widzi u rywala.
   if(m.type===M.ANNOUNCE_CARD)return 'declare'
   if(r.places||r.position||r.card)return JSON.stringify(r)
@@ -53,7 +58,7 @@ function key(m,step){
 
 // Indeksy biblioteki mają sens wyłącznie w oryginalnym odtworzeniu, więc plan to klucze znaczeń:
 // rodzaj czynności, karta, jej strefa i efekt, a przy wyborach wskazane karty.
-function compile(deck,line){
+function compile(deck,line,apart=false){
   if(!Array.isArray(line.picks)||line.picks.length>512||!line.picks.every(Number.isInteger))throw Error('invalid-line')
   // Linia do końca tury (pole end): plan to jej część Main Phase, a decyzje End Phase idą osobno (plan.tail);
   // sam krok przejścia do End Phase nie jest częścią planu, bo o końcu tury decyduje AI.
@@ -67,7 +72,7 @@ function compile(deck,line){
     if(!step)return
     if(!m.player&&at!==end)(at>end&&end>=0?tail:plan).push({id:key(m,step),pass:m.type===M.SELECT_CHAIN&&step.response.index===null})
     return step.response
-  },{...(end>=0?{stopOnTurn:1}:{}),onMessages:ms=>{
+  },{apart,...(end>=0?{stopOnTurn:1}:{}),onMessages:ms=>{
     if(ms.some(x=>x.type===M.WIN&&x.player===0))won=true
   }})
   // Po zwycięstwie nie ma już SELECT_IDLECMD. Nadal wymagamy zużycia całego zapisu.
@@ -336,8 +341,10 @@ function flipView(v){
     snapshot:(p=0)=>v.snapshot(1-p),layout:(p=0)=>v.layout(1-p),extra:(p=0)=>v.extra(1-p)}
 }
 // Stół: pojedynek widziany od strony 0. swap: strona 0 siedzi w silniku na drugim miejscu, więc turę 1 gra strona 1.
-// twin(onMessages): kopia stołu w miejscu bieżącej decyzji (engine.js twin) albo null.
-function openTable({sides,seed,turns,swap,placed},onMessages){
+// twin(onMessages, world): kopia stołu w miejscu bieżącej decyzji (engine.js twin) albo null. world: świat planu (plan-world.js) albo null.
+// arrange(world): zamienia w świat planu ten stół; tylko dla kopii odtworzonych z historii.
+// apart: ten stół w zapasowym rdzeniu (engine.js duelSteps).
+function openTable({sides,seed,turns,swap,placed,apart=false},onMessages){
   const [first,second]=swap?[sides[1],sides[0]]:sides,expose={},until={turns}
   const relay=listen=>(messages,snapshot)=>listen?.(swap?mirror(messages):messages,p=>snapshot(swap?1-p:p))
   const wrap=duel=>({
@@ -349,8 +356,10 @@ function openTable({sides,seed,turns,swap,placed},onMessages){
   })
   const duel=duelSteps(first,[],{startingDrawCount:5,...until,opponentDeck:second.main,opponentExtra:second.extra,
     ...(placed?.length?{placed:placed.map(c=>({...c,player:swap?1-c.player:c.player,...(c.owner==null?{}:{owner:swap?1-c.owner:c.owner})}))}:{}),
-    seed:[BigInt(seed)+1n,3n,13n,91n],onMessages:relay(onMessages),expose})
-  return {...wrap(duel),twin(listen){const copy=twin(expose,{...until,onMessages:relay(listen)});return copy&&wrap(copy)}}
+    seed:[BigInt(seed)+1n,3n,13n,91n],onMessages:relay(onMessages),expose,apart})
+  const seat=world=>world&&swap?{...world,viewer:1-world.viewer,knows:(p,...at)=>world.knows(1-p,...at)}:world
+  return {...wrap(duel),arrange(world){worldInto(expose,seat(world))},
+    twin(listen,world=null){const copy=twin(expose,{...until,onMessages:relay(listen)},seat(world));return copy&&wrap(copy)}}
 }
 
 // Odpowiedź za rywala w symulacji: AI nie zna jego ręki ani zakrytych kart, więc zakłada pas, zgodę na własny efekt rywala
@@ -420,15 +429,25 @@ const PLAN_SHARE=0.7,PLAN_LINES=0.45,PLAN_CHAIN=1,PLAN_RUNS=2,PLAN_DEPTH=240,PLA
 // Krotność budżetu rozgrywek tam, gdzie linia z biblioteki nie prowadzi: tura bez kandydata z biblioteki i przeliczenie planu po odpowiedzi rywala.
 // Głębokość i terminy bez zmian: w grze z zegarem przeszukiwanie dalej ucina termin.
 const BOOST_RUNS=2
+// Ile razy w turze AI przelicza plan po zdarzeniu losowym (w świecie planu wypadło co innego niż przy stole).
+const REDRAWS=3
+// Plan ze świata planu bywa dobry tylko dzięki jego układowi talii. Sekwencja z losem jest dlatego rozgrywana jeszcze w OTHER_WORLDS innych światach,
+// a w porównaniach liczy się średnia z nich; wygraną we wszystkich sprawdza dalej, do SURE_WORLDS światów. SURE_WIN: ocena,
+// od której pole daje wygraną w tej turze; wygrana tylko w części światów waży w średniej LUCKY_WIN (nieco więcej niż najlepsze pola). STEADY_LINES: ile najlepszych sekwencji AI najwyżej tak sprawdza.
+const OTHER_WORLDS=3,SURE_WORLDS=6,SURE_WIN=900,LUCKY_WIN=40,STEADY_LINES=3
 // End Phase własnej tury: ile czasu myślenia tury zostaje na nią po budowaniu pola, ile innych opcji jednej decyzji trafia do przeglądu,
 // ile decyzji ma najwyżej jedna rozgrywka do końca tury, ile końcówek linii z biblioteki AI sprawdza i ile wariantów czeka w kolejce.
 const END_PHASE=0x200,END_MS=400,END_WIDTH=8,END_DECISIONS=96,END_TAILS=3,END_QUEUE=512
+// Strumienie generatora (trials.js) dla światów planu; 0 i 1 to tasowanie talii i eksploracja.
+const WORLDS=1000,WORLD_STEP=1<<20
+// Po tylu awariach silnika w kopii gra wraca na stałe do odtwarzania historii.
+const BROKEN_COPIES=3
 // Plan tury bez linii wiodącej (samo przeszukiwanie) w spisie linii.
 const NO_LINE={key:null,opening:[],picks:[]}
 
 // Decyzje jednej strony. Mózg widzi siebie zawsze jako stronę 0 i zna tylko to, co ta strona widzi przy stole.
 // baseline: polityka z wersji 3edfd53 (linie od pierwszego kroku, zachłanna polityka zapasowa, reakcje z samego tekstu), do porównań.
-// strategy: wagi i progi (sim-ai.js), level: budżet przeszukiwania, fork(listener): kopia pojedynku w bieżącym stanie.
+// strategy: wagi i progi (sim-ai.js), level: budżet przeszukiwania, fork(listener, nr): kopia pojedynku w bieżącym stanie, w świecie planu (nr > 0: inny świat, do sprawdzenia planu; fair: plan po losowym wyniku jest przeliczany).
 // wary: kandydackie sekwencje własnej tury oceniane jako najgorszy przypadek wobec jawnych interakcji rywala (bez tego rywal w symulacjach pasuje).
 // previous: budowanie pola jak w wersji 4510f1c (pierwsza linia po ocenie z biblioteki, do 3 dogrywanych linii bez sprawdzenia, jedno przeszukiwanie
 // 8 rozgrywek na 40 decyzji, limit czasu tury liczony zegarem od początku tury), do porównań.
@@ -439,15 +458,15 @@ const NO_LINE={key:null,opening:[],picks:[]}
 // reuse: skompilowane linie biblioteki wspólne dla kolejnych gier z tą samą talią (kompilacja zależy tylko od talii i linii).
 const compiledLines=new WeakMap()
 const compiledFor=deck=>compiledLines.get(deck)??compiledLines.set(deck,new WeakMap()).get(deck)
-function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null,learn=1,explore=null,shield=false,scan=true,scout=null}){
+export function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='midrange',level='normal',fork=null,wary=false,previous=false,now=Date.now,whole=false,notify=null,untimed=false,endPhase=true,reuse=false,learned=null,learn=1,explore=null,shield=false,scan=true,scout=null,fair=false}){
   if(untimed&&now===Date.now)now=()=>0
   // shield (createTraining guard; inna nazwa, bo guard to funkcja wary niżej): model ryzyka OTK z informacji jawnych (sim-ai.js threat) w ocenie pola własnej tury, a potwory przywoływane w turze bez własnej
   // Battle Phase (tura 1, Main Phase 2) stają w obronie. Pozycja jest zmieniana na styku z silnikiem (przy stole i w kopiach pojedynku),
   // więc plany i ich klucze się nie zmieniają, a kopie liczą to samo pole, które powstanie przy stole.
   if(shield&&fork){
     const raw=fork
-    fork=listener=>{
-      const f=raw(listener)
+    fork=(...a)=>{
+      const f=raw(...a)
       let last=f.value
       return {value:f.value,next(r){last=f.next(last?.msg?defend(last.msg,r):r);return last},close:f.close}
     }
@@ -463,6 +482,9 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   const links=[],lines=[],tried=new Set(),plans=new Map(),replies=[],used=new Map(),lp=[8000,8000],thoughts=[]
   const careful=wary&&!baseline&&!!fork
   let drafted=false,replan=false
+  // drawn: plan zaliczył zdarzenie losowe (dobranie, moneta, kość, odkryty wierzch talii), którego wynik w świecie planu był inny; redraws: ile razy w tej turze.
+  let drawn=false,lucky=false,redraws=0
+  const fate=luckWatch(deck.main.length)
   // lineless: pierwszy plan tury nie dostał żadnego kandydata z biblioteki; countered: replan wywołało ogniwo rywala (nie rozjazd planu).
   let lineless=false,countered=false
   let bait=null
@@ -487,7 +509,9 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     saved:0,waryChecks:0,warySims:0,waryBaits:0,warySwitches:0,waryMs:0,slowest:0,lineSims:0,lineMs:0,endChecks:0,endRuns:0,endGains:0,endMs:0,
     learnedRates:0,learnedRounds:0,learnedSwitches:0,guardRates:0,guardDefense:0,scanFlips:0,scanActs:0,scanDeclares:0,scanSights:0,scanTurns:0,
     // boosted: przeszukiwania z podwójnym budżetem rozgrywek (runsFor).
-    boosted:0}
+    boosted:0,
+    // gambles: sekwencje z losem ocenione średnią z innych światów (steady); steadied: ile razy zmieniło to wybór.
+    gambles:0,steadied:0}
   let spent=0,began=now(),lineRounds=0,linesOpen=true
   // Limit czasu tury dotyczy czasu myślenia AI (suma czasu jego decyzji w tej turze), a nie zegara: między decyzjami interfejs odtwarza
   // animacje i czeka na odpowiedzi gracza, co nie może skracać tury AI.
@@ -554,7 +578,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         if(own)stats.turns++
         if(own&&stats.turns===1)role=turn===1?'first':'second'
         spent=0;lineRounds=0;linesOpen=true
-        drafted=replan=lineless=countered=false
+        drafted=replan=lineless=countered=drawn=false
+        redraws=0
         checkedFinishes.clear()
         buildMs=limit-reserve
         ending=null;endTried=false
@@ -586,6 +611,12 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         }
       }
       if(m.type===M.CHAIN_END){links.length=0;focus=null;flipping=0}
+      // Los w turze AI: plan zna tylko układ ze swojego świata, więc po prawdziwym wyniku tura jest przeliczana przy najbliższej swobodnej decyzji.
+      // Tylko w Main Phase 1: w Main Phase 2 AI nie układa planu, gra z reguł na bieżącym polu, więc nie ma czego przeliczać.
+      if(fate.feed(m)&&fair&&own&&phase===4&&drafted&&(drawn||redraws<REDRAWS)){
+        if(!drawn)redraws++
+        replan=drawn=true
+      }
       if((m.type===M.SUMMONING||m.type===M.SPSUMMONING||m.type===M.FLIPSUMMONING)&&m.controller===1){summoned={code:m.code};show(m.code);seenNow.push(m.code)}
     }
   }
@@ -595,7 +626,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       let p=shared?.get(line)
       if(p===undefined){
         p=null
-        try{p=compile(deck,line)}catch{}
+        try{p=compile(deck,line,reuse)}catch{}
         shared?.set(line,p)
       }
       plans.set(line,p)
@@ -695,7 +726,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(playerLine(l))owned++
       stats.lineSims++
       const sim=foresee(p,hit.at,null)
-      if(sim?.won){
+      if(sim?.won&&steady(sim.won,0,true).sure){
         current=winningPlan(sim.won,l,[l])
         lines.push(current)
         reason=null
@@ -707,7 +738,15 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     stats.lineMs+=now()-start
     if(!hits.length)return false
     learnedOrder(hits,h=>h.value+lineWorth(h.l),h=>h.value)
-    const first=hits.find(h=>playerLine(h.l)&&h.value>=hits[0].value-OWN_EDGE)??hits[0],order=[first,...hits.filter(h=>h!==first)]
+    let first=hits.find(h=>playerLine(h.l)&&h.value>=hits[0].value-OWN_EDGE)??hits[0],order=[first,...hits.filter(h=>h!==first)]
+    if(fair){
+      const top=settle(order.map(h=>({steps:h.p.slice(h.at),total:h.value,own:playerLine(h.l),h})))
+      if(top.total<base+GAIN){for(const h of hits)tried.add(h.l);return false}
+      if(top.cut||top.h!==first){
+        first=top.cut?{...top.h,p:top.steps,at:0,value:top.total}:top.h
+        order=[first,...order.filter(h=>h!==top.h)]
+      }
+    }
     // Jawne interakcje rywala: najlepsze linie porównane dodatkowo najgorszym przypadkiem.
     const safe=careful&&exposed(value)?guard(value,order.slice(0,WARY_LINES+1).map(h=>({steps:h.p,from:h.at,h}))):null
     const h=safe?.h??first,p=safe?.bait?safe.steps:h.p
@@ -809,6 +848,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     // deepen porównuje termin z zegarem systemowym, więc termin liczony jest od niego, a nie od wstrzykniętego zegara.
     const start=now(),deadline=untimed?Infinity:Date.now()+Math.max(0,wide?wide.ms:Math.min(buildMs-200-elapsed(),think.ms))
     const keysOf=new WeakMap(),base=rate(stateOf(value)),quiet={k:0,mine:false,used:false,busy:false,offers:new Map()}
+    const gambles=wide?.gambles??[]
     let runs=0,greedy=null,winning=null
     const runner=(d,o,visit,settings)=>{
       runs++
@@ -852,6 +892,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
           v=f.next(r)
         }
       }finally{f.close()}
+      // Wygrana tylko w tym świecie nie kończy przeszukiwania: idzie do porównania z innymi sekwencjami.
+      if(winning&&!certain(winning,gambles))winning=null
       // Pierwsza rozgrywka jest zachłanna (ranking solvera do końca): to odpowiednik samej polityki zapasowej.
       if(runs===1)greedy=last
     }
@@ -875,9 +917,15 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     }
     if(best&&greedy&&best.total>rate(greedy)+0.05)stats.better++
     mark('search',{base,best:best?.total??null,greedy:greedy?rate(greedy):null,runs,ms:now()-start,steps:best?.l.steps.length??0,boards:found.lines.length,deepest:found.stats?.deepest??0})
-    if(!best||best.total<base+GAIN)return null
+    if((!best||best.total<base+GAIN)&&!gambles.length)return null
     const stepsOf=l=>{const steps=l.steps.map(s=>keysOf.get(s.response));return steps.some(s=>!s)?null:steps}
-    const steps=stepsOf(best.l)
+    let steps=best&&stepsOf(best.l)
+    if(fair){
+      const list=found.lines.map(l=>({l,total:rate(l.board)-0.01*l.steps.length})).filter(x=>x.total>=base+GAIN).sort((x,y)=>y.total-x.total)
+        .slice(0,STEADY_LINES).map(x=>({steps:stepsOf(x.l),total:x.total})).filter(x=>x.steps)
+      const top=settle(list,gambles)
+      steps=top?.total>=base+GAIN?top.steps:null
+    }
     if(!steps)return null
     if(!careful||!exposed(value))return steps
     // Jawne interakcje rywala: najlepsza sekwencja, jej warianty kolejności i kolejne znalezione sekwencje porównane najgorszym przypadkiem.
@@ -890,14 +938,22 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   // Próba sekwencji w jednej kopii pojedynku z zapisem. AI gra kroki tak, jak zagra je przy stole (elastyczne dopasowanie, pas w nieprzewidzianym
   // oknie, polityka przy wyborze obowiązkowym poza sekwencją), a wynik to dokładne decyzje do miejsca najwyższej oceny pojedynku:
   // choices (ziarno przeszukiwania) i keys (plan). null, gdy sekwencja nie dochodzi do swobodnej decyzji.
-  function rehearse(steps){
+  // world: numer świata (0: ten, w którym AI szuka planu). luck: po drodze wypadł los; before: ocena i decyzje do najlepszego pola przed nim.
+  // W świecie sprawdzającym liczy się pole po ostatnim losie, bo wcześniejszego AI już nie odzyska.
+  function rehearse(steps,world=0){
+    const chance=fair?fate.copy():null
+    let luck=false,before=null
     const st={k:0,mine:false,used:false,busy:false,offers:new Map()},points=lp.slice(),done=[]
     let alive=true,won=false,offset=0,drift=0,peak=null,peakAt=0,at=null
     const f=fork(ms=>{for(const x of ms){
       lpFeed(points,x)
       if(x.type===M.WIN&&alive&&x.player===0)won=true
       if(x.type===M.NEW_TURN||x.type===M.WIN)alive=false
-    }})
+      if(chance?.feed(x)&&alive){
+        if(!luck){luck=true;before={peak,keys:done.slice(0,peakAt).map(({id,pass})=>({id,pass}))}}
+        if(world)peak=null
+      }
+    }},world)
     try{
       let v=f.value
       for(let n=0;n<1600&&v&&!v.over&&alive;n++){
@@ -934,11 +990,51 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         v=f.next(r)
       }
       // Nie skracaj wygrywającej sekwencji do lepiej ocenionego pola sprzed zadania obrażeń.
-      if(won)return {won:true,keys:done.map(({id,pass})=>({id,pass}))}
+      if(won)return {won:true,keys:done.map(({id,pass})=>({id,pass})),luck,before}
       if(peak==null)return null
       const kept=done.slice(0,peakAt)
-      return {peak,at,choices:kept.map(x=>x.c),keys:kept.map(({id,pass})=>({id,pass}))}
+      return {luck,before,peak,at,choices:kept.map(x=>x.c),keys:kept.map(({id,pass})=>({id,pass}))}
     }catch{return null}finally{f.close()}
+  }
+  // Sekwencja sprawdzona poza światem, w którym powstała. total: jej ocena w tamtym świecie; won: tam wygrywa. Bez losu po drodze wynik jest ten sam
+  // wszędzie (jedna próba to pokazuje). Z losem ocena to średnia z innych światów, chyba że lepiej poprzestać na polu sprzed losu (cut).
+  // sure: wygrana w każdym z nich. Gdy kończy się czas tury, zostaje ocena z tego, co już sprawdzono.
+  function steady(steps,total,won=false){
+    const cost=PLAN_STEP*steps.length,seen=[],wins=()=>seen.every(v=>v>=SURE_WIN)
+    let before=null
+    if(fair)for(let k=1;(k<=OTHER_WORLDS||k<=SURE_WORLDS&&wins())&&elapsed()<turnMs-200;k++){
+      const r=rehearse(steps,k)
+      if(!r)continue
+      if(!r.luck)break
+      before??=r.before
+      seen.push(r.won?Infinity:r.peak)
+    }
+    if(!seen.length)return {steps,total,sure:won}
+    if(wins())return {steps,total,sure:true}
+    stats.gambles++
+    mark('gamble',{total,won,seen:seen.map(v=>Math.min(v,SURE_WIN))})
+    const mean=seen.reduce((sum,v)=>sum+Math.min(v,LUCKY_WIN),0)/seen.length-cost,stop=before?.peak==null?-Infinity:before.peak-PLAN_STEP*before.keys.length
+    return stop>=mean?{steps:before.keys,total:stop,sure:false,luck:true,cut:true}:{steps,total:mean,sure:false,luck:true}
+  }
+  // Czy wygrana jest pewna. Niepewna trafia do gambles jako zwykła sekwencja z oceną ze średniej.
+  function certain(steps,gambles,extra){
+    const s=steady(steps,SURE_WIN,true)
+    if(!s.sure)gambles.push({...extra,steps:s.steps,total:s.total})
+    return s.sure
+  }
+  // Wybór po sprawdzeniu w innych światach. list: sekwencje {steps, total, own (linia gracza)} od tej, którą AI zagrałoby według swojego świata;
+  // gambles: niepewne wygrane, już ze średnią. Pierwsza sekwencja bez losu zamyka listę: jej ocena jest prawdziwa, a dalsze miały niższą.
+  function settle(list,gambles=[]){
+    let top=null
+    const offer=x=>{if(!top||x.total>top.total+(top.own&&!x.own?OWN_EDGE:0))top=x}
+    for(const c of list.slice(0,STEADY_LINES)){
+      const s=steady(c.steps,c.total)
+      offer({...c,steps:s.steps,total:s.total,cut:!!s.cut})
+      if(!s.luck)break
+    }
+    for(const g of gambles)offer(g)
+    if(list.length&&top.steps!==list[0].steps)stats.steadied++
+    return top
   }
   // Plan tury na całej ręce. Ziarno: łańcuch złożony w kopiach pojedynku tak, jak AI budowałoby pole przy stole (najlepsza linia dla ręki,
   // kolejne dla pozostałych kart, każda grana do miejsca najwyższej oceny, i przeszukiwania od końca), czyli „linia + dogrywanie”.
@@ -962,7 +1058,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
   }
   function winningPlan(steps,line=null,parts=[]){
     for(const l of parts)tried.add(l)
-    mark('win-plan',{steps:steps.length,key:line?.key})
+    mark('win-plan',{steps:steps.length,key:line?.key,plan:steps.map(s=>s.id)})
     // Gracz wciąż może odpowiedzieć. Nie zdradzaj warunku zwycięstwa ani kart w ręce.
     thoughts.push({label:'AI planuje turę na całej ręce • plan: '+steps.length+' decyzji',plan:true,runs:1})
     return {line:line??NO_LINE,plan:steps,offset:0,executed:0,skipped:0,drift:0,end:null,turn,whole:true,parts,winning:true}
@@ -974,7 +1070,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     // Po odpowiedzi przeciwnika sprawdź najpierw, czy nadal można dokończyć FTK.
     if(replan&&current?.winning){
       const rest=rehearse(current.plan.slice(current.offset))
-      if(rest?.won)return winningPlan(rest.keys,current.line,current.parts)
+      if(rest?.won&&steady(rest.keys,0,true).sure)return winningPlan(rest.keys,current.line,current.parts)
     }
     if(replan)checkedFinishes.clear()
     // Przy nowych kartach w ręce można przejść na FTK także w trakcie innej linii.
@@ -986,7 +1082,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(!p?.win)continue
       stats.lineSims++
       const r=rehearse(p)
-      if(r?.won)return winningPlan(r.keys,l,[l])
+      if(r?.won&&steady(r.keys,0,true).sure)return winningPlan(r.keys,l,[l])
     }
     return null
   }
@@ -1034,13 +1130,15 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       seeds.push(s)
       return s
     }
-    const retries=again&&personal.length?recover(keys,base,rest,start+budget*0.35):[]
-    const win=retries.find(r=>r.won)
+    // Wygrane, które zależą od układu talii: porównywane na końcu ze zwykłymi sekwencjami.
+    const gambles=[],sure=(r,lead,parts)=>!!r?.won&&certain(r.keys,gambles,{lead,parts,own:playerLine(lead)})
+    const tries=again&&personal.length?recover(keys,base,rest,start+budget*0.35):[]
+    const win=tries.find(r=>sure(r,r.lead,r.parts)),retries=tries.filter(r=>!r.won)
     if(win)return winningPlan(win.keys,win.lead,win.parts)
     if(rest){
       const r=rehearse(rest.plan.slice(rest.offset)),lead=rest.line===NO_LINE||rest.search?null:rest.line
-      if(r?.won)return winningPlan(r.keys,lead,rest.parts)
-      add(r,lead,rest.parts??[])
+      if(sure(r,lead,rest.parts))return winningPlan(r.keys,lead,rest.parts)
+      if(!r?.won)add(r,lead,rest.parts??[])
     }
     // Łańcuch jak przy stole, tylko w kopiach pojedynku. Runda linii: kandydaci dobierani do stanu po dotychczasowym łańcuchu, każdy zagrany
     // za nim w kopii. Preferencja dla linii gracza działa tylko przy wzroście oceny. Gdy żadna linia nie pomaga,
@@ -1054,7 +1152,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         let owned=0
         for(const {l} of candidates(cur.at.hand,cur.at.near)){
           if(hits.length>=(rounds===1?retries.length:0)+LINE_SIMS+Math.min(owned,3)||spentMs()>budget*PLAN_LINES)break
-          if(cur.parts.includes(l)||rounds===1&&retries.some(h=>h.lead===l))continue
+          if(cur.parts.includes(l)||rounds===1&&tries.some(h=>h.lead===l))continue
           const own=isOwn(l),sig=l.opening.slice().sort((x,y)=>x-y).join(',')+(own?'o':'')
           if((per.get(sig)||0)>=2)continue
           if(!plans.has(l)&&++compiled>LINE_COMPILES*2)break
@@ -1066,8 +1164,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
           if(playerLine(l))owned++
           stats.lineSims++
           const r=rehearse([...cur.keys,...p.slice(hit.at)])
-          if(r?.won)return winningPlan(r.keys,cur.lead??l,[...cur.parts,l])
-          if(r&&r.keys.length>cur.keys.length&&r.peak>=cur.peak+GAIN)hits.push({...r,lead:cur.lead??l,parts:[...cur.parts,l],own:playerLine(l),entry:cur.entry})
+          if(sure(r,cur.lead??l,[...cur.parts,l]))return winningPlan(r.keys,cur.lead??l,[...cur.parts,l])
+          if(r&&!r.won&&r.keys.length>cur.keys.length&&r.peak>=cur.peak+GAIN)hits.push({...r,lead:cur.lead??l,parts:[...cur.parts,l],own:playerLine(l),entry:cur.entry})
         }
         const opening=rounds===1&&!again&&!chosen&&stats.turns===1
         if(hits.length){
@@ -1084,7 +1182,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       }
       const left=budget*PLAN_CHAIN-spentMs()
       if(probes>=BUILD_SEARCHES||left<300)break
-      const found=search(value,{from:cur.choices,runs:runsFor(probes?Math.ceil(think.build/2):think.build,boost),depth:BUILD_DEPTH,ms:Math.min(left,think.ms)})
+      const found=search(value,{gambles,from:cur.choices,runs:runsFor(probes?Math.ceil(think.build/2):think.build,boost),depth:BUILD_DEPTH,ms:Math.min(left,think.ms)})
       if(found.winning)return winningPlan(found.winning,cur.lead,cur.parts)
       probes++
       runs+=found.runs
@@ -1097,8 +1195,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(!best||best.total<cur.peak+GAIN){spare=found.runs>1||!found.lines.length;break}
       // Dokładne decyzje i stan po przedłużeniu: ta sama sekwencja zagrana jeszcze raz z zapisem.
       const r=rehearse([...cur.keys,...best.l.steps])
-      if(r?.won)return winningPlan(r.keys,cur.lead,cur.parts)
-      if(!r||r.keys.length<=cur.keys.length||r.peak<cur.peak+GAIN)break
+      if(sure(r,cur.lead,cur.parts))return winningPlan(r.keys,cur.lead,cur.parts)
+      if(!r||r.won||r.keys.length<=cur.keys.length||r.peak<cur.peak+GAIN)break
       cur={...r,lead:cur.lead,parts:cur.parts,entry:cur.entry}
       seeds.push(cur)
       open=true
@@ -1108,7 +1206,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     const seed=mine&&worth(mine)>=worth(lead)-OWN_EDGE?mine:lead
     // Reszta budżetu: przeszukiwanie całej tury od bieżącego stanu z łańcuchem jako pierwszą rozgrywką (rozwidlenia także w jego środku).
     const left=budget-spentMs()
-    const wide=left>300?search(value,{seed:seed?.choices,runs:runsFor(think.build*PLAN_RUNS,boost),depth:Math.max(PLAN_DEPTH,(seed?.keys.length??0)+80),ms:left}):null
+    const wide=left>300?search(value,{gambles,seed:seed?.choices,runs:runsFor(think.build*PLAN_RUNS,boost),depth:Math.max(PLAN_DEPTH,(seed?.keys.length??0)+80),ms:left}):null
     if(wide?.winning)return winningPlan(wide.winning)
     const found=wide&&{...wide,runs:runs+wide.runs,lines:wide.lines.map(l=>({steps:l.steps,total:l.value-PLAN_STEP*l.steps.length}))}
     const same=l=>seed.keys.every((k,i)=>l.steps[i]?.id===k.id)
@@ -1121,20 +1219,26 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       if(kept.total>=pick.total-OWN_EDGE)pick=kept
     }
     if(seed&&(!pick||pick.total<worth(seed)))pick={steps:seed.keys,total:worth(seed)}
+    if(fair&&(pick||gambles.length)){
+      const others=[...(found?.lines??[]),...seeds.map(s=>({steps:s.keys,total:worth(s)}))].sort((x,y)=>y.total-x.total),seen=new Set()
+      const list=(pick?[pick,...others]:others).filter(l=>{const k=l.steps.map(s=>s.id).join('|');return !seen.has(k)&&seen.add(k)})
+      pick=settle(list.map(l=>({...l,own:!!seed&&playerLine(seed.lead)&&same(l)})),gambles)
+    }
     let steps=pick&&pick.total>=base+GAIN?pick.steps:null
     // Jawne interakcje rywala: plan i kolejne znalezione sekwencje porównane najgorszym przypadkiem.
     if(steps&&careful&&exposed(value)){
       const others=(found?.lines??[]).filter(l=>l.steps!==steps&&l.total>=base+GAIN).sort((x,y)=>y.total-x.total).slice(0,WARY_LINES)
+        .map(l=>fair?steady(l.steps,l.total):l).filter(l=>l.total>=base+GAIN)
       const safe=guard(value,[{steps},...others.map(l=>({steps:l.steps}))])
       steps=safe.steps
     }
-    const from=steps&&seed&&same({steps})?seed:null
+    const from=steps&&seed&&same({steps})?seed:steps&&steps===pick.steps&&pick.lead?pick:null
     const ms=now()-start
     mark('plan',{base,seeds:seeds.length,seed:seed?worth(seed):null,seedSteps:seed?.keys.length??0,own:!!seed?.lead&&isOwn(seed.lead),joined:seed?.parts.length??0,
-      best:pick?.total??null,steps:steps?.length??0,runs:found?.runs??0,deepest:found?.deepest??0,ms,again,kept:!!from,entry:from?.entry,...(boost?{boost:true}:{})})
+      best:pick?.total??null,steps:steps?.length??0,runs:found?.runs??0,deepest:found?.deepest??0,ms,again,kept:!!from,entry:from?.entry,plan:steps?.map(s=>s.id)??null,...(boost?{boost:true}:{})})
     if(!steps)return null
     for(const l of from?.parts??[])tried.add(l)
-    const label=from?.entry!=null?(from.entry?'AI kontynuuje własne combo od dalszego kroku':'AI wybiera własne combo po przerwaniu'):again?'AI przelicza plan tury po Twojej odpowiedzi':'AI planuje turę na całej ręce'
+    const label=from?.entry!=null?(from.entry?'AI kontynuuje własne combo od dalszego kroku':'AI wybiera własne combo po przerwaniu'):again?lucky?'AI przelicza plan tury po losowym wyniku':'AI przelicza plan tury po Twojej odpowiedzi':'AI planuje turę na całej ręce'
     thoughts.push({label:label+' • plan: '+steps.length+' decyzji',plan:true,runs:found?.runs??runs})
     // sated: plan to cały łańcuch, który sam wyczerpał linie i przeszukiwania; po jego ukończeniu nie ma czego dogrywać.
     return {line:from?.lead??NO_LINE,plan:steps,offset:0,executed:0,skipped:0,drift:0,end:null,turn,whole:true,parts:from?.parts??[],sated:spare&&from===cur&&steps===pick.steps}
@@ -1647,7 +1751,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       const next=tryFinish(value)
       if(next){
         if(current)leave('interrupted')
-        replan=countered=planned=false;drafted=true;current=next;lines.push(current);reason=null
+        replan=countered=planned=drawn=false;drafted=true;current=next;lines.push(current);reason=null
       }
     }
     // Także bez nowego łańcucha (np. inny wynik doboru) kolejna akcja może być niedostępna.
@@ -1664,6 +1768,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
     if(replan&&idle&&phase===4&&!tired){
       const answered=countered
       replan=countered=false
+      lucky=drawn;drawn=false
       buildMs=limit
       const next=draft(m,value,legal,(current?.whole||personal.length)?current:null,true,answered)
       if(next){
@@ -1810,8 +1915,11 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       }
     })
     const kept=focus
+    // Kody na polu rywala przed odpowiedzią, z tej samej kopii co po niej: w świecie planu zakryta karta nie zdradza tu swojej nazwy.
+    const codes=v=>[...v.query(1,4),...v.query(1,8)].filter(Boolean).map(c=>c.code)
     try{
       focus=aimAt
+      const before=f.value&&codes(f.value)
       let v=f.value&&f.next(response)
       for(let n=0;n<80&&v&&!v.over&&!seen.done;n++){
         const q=v.msg
@@ -1821,8 +1929,8 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
       }
       if(!v)return null
       const count=(p,location)=>v.query(p,location).filter(Boolean).length
-      const field=[...v.query(1,4),...v.query(1,8)].filter(Boolean).map(c=>c.code)
-      return {...seen,mine:count(0,4),theirs:field.length,field,over:!!v.over}
+      const field=codes(v)
+      return {...seen,mine:count(0,4),theirs:field.length,field,before,over:!!v.over}
     }catch{return null}finally{focus=kept;f.close()}
   }
   // Odpowiedź nowego AI: wartość tego, na co odpowiada, musi przekroczyć próg strategii; efekt musi pasować do sytuacji
@@ -1875,8 +1983,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
         }else if(a&&on.top){
           // Odpowiedź na aktywację ma sens, gdy ją neguje albo zdejmuje z pola kartę, która ją aktywowała.
           const same=list=>list.filter(id=>id===on.top.code).length
-          const had=same([...value.query(1,4),...value.query(1,8)].filter(Boolean).map(c=>c.code))
-          works=a.negated||a.over||same(a.field)<had
+          works=a.negated||a.over||same(a.field)<same(a.before)
         }
         else if(a&&on.summon&&x.profile.removes)works=a.theirs<before
         if(!works){stats.useless++;continue}
@@ -2075,8 +2182,13 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // watch(messages, snapshot): obserwator komunikatów silnika i pola (strona 0 = AI) do zapisu gry; tylko pomiary, nie postMessage.
 // shuffle: wersja tasowania talii z ziarna (trials.js). 1 (domyślnie): rozdania jak dotąd, te same dla tych samych ziaren
 // w testach i zapisanych pomiarach; 2: rzetelne tasowanie dla nowych treningów i pomiarów (studio-worker.js, sim-duel.js).
-// reuse (domyślnie wyłączone; self-play): kopia pojedynku z pamięci silnika zamiast odtwarzania historii (gdy są zapasowe rdzenie,
-// engine.js spareCores) i skompilowane linie wspólne dla gier w tym samym wątku. Wynik gry ten sam, tylko szybciej.
+// reuse (włączają worker treningu i self-play): kopia pojedynku z pamięci silnika zamiast odtwarzania historii (gdy są zapasowe rdzenie,
+// engine.js spareCores; bez nich i po błędzie kopii AI odtwarza historię) i skompilowane linie wspólne dla gier w tym samym wątku.
+// Bez zegara (untimed) wynik gry jest ten sam, tylko szybciej.
+// fair (domyślnie włączone): AI planuje w świecie, który nie zdradza kolejności jego talii, przyszłych losowań ani ukrytych kart gracza
+// (plan-world.js); false: kopie wierne, tylko do porównań ze starszą wersją. rival.fair / rival.reuse: to samo dla drugiego AI.
+// stack(talia AI, talia gracza): tylko testy, zmienia kolejność obu talii po tasowaniu. brain / rival.brain: tylko porównania wersji (ai-match.js),
+// inna implementacja decyzji jednej strony.
 // learned (domyślnie wyłączone): raport talii w wersji 2 (report.js) talii AI (zgodność talii sprawdza wywołujący, selfplay.js); AI dolicza nauczoną wartość linii przy wyborze
 // linii z biblioteki i nauczoną wartość zgrubnego pola końca pierwszej własnej tury (learn.js). rival.learned: to samo dla drugiego AI.
 // learn: 1 (domyślnie, dodatek do oceny z etapu 3) albo 2 (learned z raportu w wersji 3: wybór linii w pierwszej własnej turze z tabeli
@@ -2088,7 +2200,7 @@ function createBrain({deck,library,unknown=()=>null,baseline=false,strategy='mid
 // i deklaruje nazwę karty, której blokada najbardziej psuje najlepszą linię gracza (false: zachowanie sprzed zmiany, do porównań). scout: wiedza AI o ARCHETYPIE talii
 // gracza (scout.js scoutModel: linie biblioteki tej talii i choke pointy z analizy); bez niej AI wybiera starter z jawnej ręki według tekstu. Gdy drugą stroną jest AI
 // i scout nie podano, model powstaje z biblioteki rywala (false: bez modelu). rival.scan / rival.scout: to samo dla drugiego AI (model talii AI).
-export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false,own=true,attackTargets=false,scan=true,scout=null}){
+export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=null,strategy='auto',level='normal',baseline=false,previous=false,wary=true,placed=null,now=Date.now,whole=true,notify=null,untimed=false,endPhase=true,shuffle:version=1,watch=null,reuse=false,learned=null,learn=1,explore=null,guard=false,own=true,attackTargets=false,scan=true,scout=null,fair=true,stack=null,brain:mind=createBrain}){
   // own:false = „AI używa własnych combo” wyłączone: biblioteka bez własnych combo (tylko linie solvera).
   if(Array.isArray(library)&&own===false)library=library.filter(l=>!isOwn(l))
   if(Array.isArray(rival?.library)&&rival.own===false)rival={...rival,library:rival.library.filter(l=>!isOwn(l))}
@@ -2100,6 +2212,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   // Talia gracza: w wersji 1 ziarno seed^0x12345678, w wersji 2 osobny strumień tego samego ziarna.
   if(version===1){shuffle(main,seed);shuffle(opponentDeck,seed^0x12345678)}
   else{shuffle(main,seed,version);shuffle(opponentDeck,seed,version,1)}
+  stack?.(main,opponentDeck)
   const starter=firstTurn(first,seed),swap=starter==='player'
   // Właściciel karty z bieżącego stanu silnika; zakryta karta AI bez zapytania (gracz widzi tylko jej położenie).
   const ownerOf=c=>c.controller===0&&concealed(c)||!last?.query?undefined:sideOwners(last.query)(c)
@@ -2153,23 +2266,72 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return response
   }
   const setup={sides:[{...ai,main},{...player,main:opponentDeck}],seed,turns,swap,placed}
-  // Kopia pojedynku w bieżącym stanie: silnik nie umie skopiować stanu, więc nowy pojedynek z tym samym ziarnem dostaje
-  // wszystkie dotychczasowe odpowiedzi. Koszt rośnie z długością gry. listener słyszy dopiero komunikaty po odtworzeniu.
-  function fork(listener){
-    const kept=reuse?table.twin(messages=>listener?.(messages)):null
-    if(kept)return {value:kept.next(),next:r=>kept.next(r),close:()=>kept.close()}
+  // Co każda strona wie o położeniu ukrytych kart, z komunikatów przy stole.
+  const sight=cardSight([ai,player].map(d=>({1:d.main.length,64:d.extra.length}))),forks={copied:0,replayed:0,worlds:0,lost:0,blind:0,broken:0}
+  // answered: odpowiedzi każdej strony. Numer świata liczymy z własnych: liczba pytań do rywala zdradza, czy trzyma w ręce coś do zagrania.
+  const answered=[0,0]
+  // Świat planu strony viewer w bieżącej decyzji: ziarno z ziarna gry i numeru jej decyzji, więc wszystkie próby jednej decyzji widzą to samo,
+  // a kopia i odtworzenie dają ten sam świat. k: numer świata; 0 to świat planu,
+  // kolejne służą do sprawdzenia gotowego planu. null, gdy pytanie wskazuje karty z talii tej strony albo jej własny efekt
+  // jest w trakcie rozpatrywania: skrypt trzyma już karty z talii, więc nie wolno ich podmienić, a z prawdziwym układem kopia by go zdradzała. AI decyduje wtedy z reguł.
+  function worldOf(viewer,k=0){
+    const m=last.msg,busy=!!solving&&chain[solving-1]?.player===viewer||[m.selects,m.select_cards,m.unselect_cards,m.cards].some(list=>list?.some(c=>c.location===1&&c.controller===viewer))
+    if(busy)return null
+    return {viewer,knows:(...at)=>sight.knows(viewer,...at),seed,stream:WORLDS+2*answered[viewer]+viewer+k*WORLD_STEP,check:k>0,idle:m.type===M.SELECT_IDLECMD}
+  }
+  // Kopia pojedynku w bieżącym stanie: z pamięci silnika (copy, gdy jest wolny zapasowy rdzeń) albo nowy pojedynek z tym samym ziarnem,
+  // który dostaje wszystkie dotychczasowe odpowiedzi; jego koszt rośnie z długością gry. listener słyszy dopiero komunikaty po odtworzeniu.
+  // world: świat planu; null daje wierną kopię, tylko dla pytań gracza (attackPaths, accepts).
+  function fork(listener,world=null,copy=reuse){
+    return copy&&forks.broken<BROKEN_COPIES&&copied(listener,world)||replayed(listener,world)
+  }
+  function replayed(listener,world,apart=false){
+    forks.replayed++
     let live=false
-    const copy=openTable(setup,messages=>{if(live)listener?.(messages)})
-    let value=copy.next()
+    const again=openTable({...setup,apart},messages=>{if(live)listener?.(messages)})
+    let value=again.next()
     for(const r of history){
       if(!value||value.over)break
-      value=copy.next(r)
+      value=again.next(r)
     }
+    // Bez świata planu AI nie symuluje wcale: gra dalej z reguł, zamiast korzystać z prawdziwego układu.
+    if(world)try{again.arrange(world)}catch{forks.lost++;value=null}
     live=true
-    return {value,next:r=>copy.next(r),close:()=>copy.close()}
+    return {value,next:r=>value&&again.next(r),close:()=>again.close()}
   }
-  const flipFork=listener=>{
-    const f=fork(listener&&(ms=>listener(mirror(ms))))
+  // Kopia z pamięci. Gdy silnik w niej padnie, ta sama próba idzie dalej w pojedynku odtworzonym z historii: dostaje odpowiedzi dane już kopii,
+  // a listener nie słyszy drugi raz tego, co z niej usłyszał. Odtworzenie idzie w zapasowym rdzeniu, żeby powtórny błąd nie tknął prawdziwej gry.
+  // Błąd skryptu karty i odrzucona odpowiedź to zwykły wynik próby: odtworzenie dałoby to samo.
+  function copied(listener,world){
+    let heard=0
+    let run=table.twin(messages=>{heard++;listener?.(messages)},world)
+    if(!run)return null
+    forks.copied++
+    const sent=[]
+    let whole=true
+    return {value:run.next(),close:()=>run.close(),next(r){
+      try{return run.next(r)}
+      catch(e){
+        if(!whole||!(e instanceof WebAssembly.RuntimeError))throw e
+        whole=false
+        forks.broken++
+        run.close()
+        let skip=heard
+        run=replayed(messages=>{if(skip)skip--;else listener?.(messages)},world,true)
+        for(const x of sent)run.next(x)
+        return run.next(r)
+      }finally{if(whole)sent.push(r)}
+    }}
+  }
+  // Kopia dla AI strony viewer (options: fair, reuse tej strony).
+  const forkFor=(viewer,{fair,reuse})=>(listener,k)=>{
+    const world=fair?worldOf(viewer,k):null
+    if(fair&&!world){forks.blind++;return {value:null,next:()=>null,close(){}}}
+    if(world)forks.worlds++
+    return fork(listener,world,reuse)
+  }
+  const flipFork=raw=>(listener,k)=>{
+    const f=raw(listener&&(ms=>listener(mirror(ms))),k)
     return {value:f.value&&flipView(f.value),next(r){const v=f.next(mirror(r));return v&&flipView(v)},close:f.close}
   }
   // Strategia: wybrana ręcznie albo rozpoznana z profilu talii i biblioteki linii.
@@ -2178,8 +2340,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     return wanted&&wanted!=='auto'?{id:wanted,name:STRATEGIES[wanted].name,auto:false,reason:'wybór ręczny',found:auto.id}:{id:auto.id,name:auto.name,auto:true,reason:auto.reason,found:auto.id}
   }
   const plan=choose(ai,library,strategy),rivalPlan=rival&&choose(player,rival.library??[],rival.strategy)
-  const brain=createBrain({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fork,wary,now,whole,notify,untimed,endPhase,reuse,learned,learn,explore:explore&&{...explore,seed,stream:0},shield:!!guard,scan,scout:scout===false?null:scout??(rival?scoutModel(rival.library??[]):null)})
-  const other=rival&&createBrain({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fork:flipFork,wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse,learned:rival.learned??null,learn:rival.learn??1,explore:rival.explore&&{...rival.explore,seed,stream:1},shield:!!rival.guard,scan:rival.scan??scan,scout:rival.scout===false?null:rival.scout??scoutModel(library)})
+  const brain=mind({deck:ai,library,unknown:m=>unknown(m,false),baseline,previous,strategy:plan.id,level,fair,fork:forkFor(0,{fair,reuse}),wary,now,whole,notify,untimed,endPhase,reuse,learned,learn,explore:explore&&{...explore,seed,stream:0},shield:!!guard,scan,scout:scout===false?null:scout??(rival?scoutModel(rival.library??[]):null)})
+  const rivalFair=rival?.fair??fair,rivalReuse=rival?.reuse??reuse
+  const other=rival&&(rival.brain??createBrain)({deck:player,library:rival.library??[],unknown:m=>unknown(m,true),baseline:!!rival.baseline,previous:!!rival.previous,strategy:rivalPlan.id,level:rival.level??level,fair:rivalFair,fork:flipFork(forkFor(1,{fair:rivalFair,reuse:rivalReuse})),wary:rival.wary??wary,now,whole:rival.whole??whole,untimed,endPhase:rival.endPhase??endPhase,reuse:rivalReuse,learned:rival.learned??null,learn:rival.learn??1,explore:rival.explore&&{...rival.explore,seed,stream:1},shield:!!rival.guard,scan:rival.scan??scan,scout:rival.scout===false?null:rival.scout??scoutModel(library)})
   // Wpisy AI o decyzji zmienionej przez jawne interakcje gracza: wymieniają tylko jawne karty.
   // Wpis o planie tury (plan:true) podaje tylko liczbę decyzji i liczbę sprawdzonych rozgrywek (bez czasu: przebieg jest powtarzalny).
   const drain=()=>{
@@ -2200,6 +2363,8 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
   // Zapis pojedynku po fakcie (self-play): pełne komunikaty i pole obu stron idą tylko do obserwatora, nic nie wraca do AI.
   const table=openTable(setup,(messages,snapshot)=>{
     watch?.(messages,snapshot)
+    // Przed track.feed: od tego miejsca zapis kopiuje arena online (sites/arena-src/human.mjs), a ona nie zna świata planu.
+    sight.feed(messages)
     track.feed(messages)
     motion.feed(messages)
     // Drugi opis kroków liczony od strony gracza: jego podpowiedzi i jego ogniwa łańcucha.
@@ -2536,7 +2701,7 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
       for(let n=0;n<(other?400000:2048);n++){
         if(resume){last=resume;resume=null}
         else{
-          if(response!==undefined)history.push(response)
+          if(response!==undefined){history.push(response);answered[last.msg.player]++}
           last=table.next(response)
           if(!last)return finish('duel-ended')
         }
@@ -2676,7 +2841,9 @@ export function createTraining({ai,player,seed,library,turns=1,first='ai',rival=
     info:()=>({turn,phase,lp:lp.slice(),winner,turns,end:gave?'surrender':winner!=null?'win':ended&&!issue?'turn-limit':null,first:starter,drawn:first==='random',active,
       strategy:baseline?{id:'baseline',name:'Polityka 3edfd53',auto:false,reason:'punkt odniesienia'}:{...plan},level}),
     // Liczniki AI do pomiarów: tury, czas, przeszukiwania, sprawdzenia reakcji. rival: to samo dla drugiego AI.
-    stats:()=>({ai:brain.stats(),rival:other?.stats()??null}),
+    // forks: kopie z pamięci, odtworzenia, światy planu, nieudane światy (AI bez symulacji), decyzje bez możliwego świata (worldOf)
+    // i awarie silnika w kopii (copied).
+    stats:()=>({ai:brain.stats(),rival:other?.stats()??null,forks:{...forks}}),
     // Deklaracje nazw obu AI (tura, zadeklarowany kod, ile kart ręki rywala było jawnych). Tylko pomiary.
     scans:()=>({ai:brain.scans(),rival:other?.scans()??null}),
     rivalLines:()=>other?.lines()??[],

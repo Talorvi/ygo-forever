@@ -146,6 +146,21 @@ export function effectTimes(n,kind){
  return n+' '+(n===1?nouns[0]:n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?nouns[1]:nouns[2])
 }
 
+// Pamięć rozebranych tekstów kart: wynik zależy tylko od tekstu i typu, a ta sama karta wraca w tysiącach pól jednej tury AI.
+// Zamrożony, bo jest wspólny dla wszystkich wywołań. Limit chroni przed tekstami spoza bazy; talie jednej gry mają ich najwyżej kilkaset.
+const effectTexts=new Map(),EFFECT_TEXTS=4000
+export function effectTextLimit(){return EFFECT_TEXTS}
+const effectFreeze=x=>{for(const v of Object.values(x))if(v&&typeof v==='object')effectFreeze(v);return Object.freeze(x)}
+export function effectParsed(text,type){
+ let types=effectTexts.get(text)
+ if(!types){
+  if(effectTexts.size>=EFFECT_TEXTS)effectTexts.clear()
+  effectTexts.set(text,types=new Map())
+ }
+ let parsed=types.get(type)
+ if(!parsed)types.set(type,parsed=effectFreeze(parsePsct(text,type)))
+ return parsed
+}
 // Snapshot confirms zones, not legality, costs or the opponent's next action.
 export function boardEffects(frame,lookup){
  const interactions=[],towers=[],protection=[],notes=[],conditions=[],used=new Set()
@@ -233,7 +248,7 @@ export function boardEffects(frame,lookup){
    else note('Potrzeba potwora Toon i czaru Toon na polu lub w GY.')
    continue
   }
-  const {blocks,segments}=parsePsct(text,c.type)
+  const {blocks,segments}=effectParsed(text,c.type)
   const hard=blocks.some(b=>b.cats.includes('hopt'))
   for(const block of blocks){
    const parts=segments.filter(s=>s.effect===block.id),s=parts.map(p=>p.text).join('').trim()
