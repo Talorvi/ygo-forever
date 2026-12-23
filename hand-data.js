@@ -54,6 +54,29 @@ export function usesDraw(draws,board){
  for(const c of board.hand)if(counts.has(c))counts.set(c,counts.get(c)-1)
  return [...counts.values()].some(n=>n>0)
 }
+// Porządek linii jak w solverze: najpierw bez zużytego dobrania, potem interakcje i wartość pola (najlepsza pierwsza).
+export const handRank=(a,b)=>Number(a.draw)-Number(b.draw)||b.interactions-a.interactions||b.value-a.value
+// Ocena linii do handRank: rate(linia) → {interactions, value}; null, gdy linia nie ma etapów albo oceny. Każda linia raz.
+export function handJudge(rate){
+ const rated=new Map()
+ return l=>{
+   if(!rated.has(l)){
+     const s=Array.isArray(l?.frames)&&l.frames.length?rate(l):null
+     rated.set(l,s&&Number.isFinite(s.interactions)&&Number.isFinite(s.value)?{draw:usesDraw(l.draws,l.frames.at(-1)),interactions:s.interactions,value:s.value}:null)
+   }
+   return rated.get(l)
+ }
+}
+// Najlepsza ocena linii ręki: null, gdy nie ma linii; undefined, gdy którejś nie da się ocenić (wtedy nic jej nie zastępuje).
+function handPeak(lines,judge){
+ let top=null
+ for(const l of lines){
+   const s=judge(l)
+   if(!s)return undefined
+   if(!top||handRank(s,top)<0)top=s
+ }
+ return top
+}
 // Skrócona linia pary albo ręki 3+ kart (reduced {opening, line} z workera, hand-lines.js: handReduced) przy scalaniu wyników:
 // kolejka (desktop-plan.js: reopen) i analiza na stronie. Porządek linii jak w solverze: najpierw bez zużytego dobrania, potem
 // interakcje i wartość pola; rate(linia) → {interactions, value} (evaluate.js poza stroną). Najlepsza skrócona linia ręki, gdy
@@ -67,15 +90,7 @@ export function mergeReduced(results,rate){
    const o=r?.coverage?.opening
    if(Array.isArray(o)&&!r.coverage.manual&&!at.has(key(o)))at.set(key(o),i)
  })
- const rated=new Map()
- const score=l=>{
-   if(!rated.has(l)){
-     const s=Array.isArray(l?.frames)&&l.frames.length?rate(l):null
-     rated.set(l,s&&Number.isFinite(s.interactions)&&Number.isFinite(s.value)?{draw:usesDraw(l.draws,l.frames.at(-1)),interactions:s.interactions,value:s.value}:null)
-   }
-   return rated.get(l)
- }
- const order=(a,b)=>Number(a.draw)-Number(b.draw)||b.interactions-a.interactions||b.value-a.value
+ const score=handJudge(rate),order=handRank
  const ids=(a,b)=>{
    for(let i=0;i<Math.max(a.length,b.length);i++)if((a[i]??-1)!==(b[i]??-1))return (a[i]??-1)-(b[i]??-1)
    return 0
@@ -97,13 +112,8 @@ export function mergeReduced(results,rate){
      continue
    }
    const lines=out[i].lines||[]
-   let top=null,known=true
-   for(const l of lines){
-     const s=score(l)
-     if(!s){known=false;break}
-     if(!top||order(s,top)<0)top=s
-   }
-   if(known&&(!top||order(c.s,top)<0))out[i]={...out[i],lines:[moved,...lines]}
+   const top=handPeak(lines,score)
+   if(top!==undefined&&(!top||order(c.s,top)<0))out[i]={...out[i],lines:[moved,...lines]}
  }
  return out
 }
@@ -112,3 +122,56 @@ export function mergeReducedRates(results){
  const rated=new Map(results.flatMap(r=>Object.entries(r?.rates||{})))
  return mergeReduced(results,l=>rated.get(l.key))
 }
+// Drugi etap skanu otwarć (SOLVER-NOTES.md, 3b): linia startera T złożona z kartą S, która go wyszukuje (Terraforming →
+// Dark City). Karty, które mogą być szukaczem, z samego tekstu (text: id → tekst karty), w kolejności otwarć solo: karta
+// dodaje coś do ręki albo coś z talii rusza, a inna karta talii dodaje do ręki (A Hero Lives → Stratos). To tylko wstępny
+// wybór: co karta naprawdę wyszuka, sprawdza silnik (hand-lines.js: seekerTargets). Talia bez kart dodających nie ma szukaczy.
+export function seekerCards(main,text){
+ const ids=[...new Set(main)],adds=new Set(ids.filter(id=>/\bto your hand\b/i.test(text(id)||'')))
+ return adds.size?ids.filter(id=>/\bDeck\b/.test(text(id)||'')&&(adds.has(id)||/\bfrom your\b[^.]*(?<!Extra )\bDeck\b/i.test(text(id)))):[]
+}
+// Ile razy linia zagrywa Normal Summon (etykiety kroków): karta wyszukana normalnie przywołanym szukaczem już go nie ma.
+export const normalSummons=labels=>labels.filter(x=>/^Normal Summon · /.test(x)).length
+// Skan z drugim etapem: 0.8, 1.3 i 1.3 „do końca tury”. Bez 0.8 + 0.7, FTK, OTK i tury rywala. Zakres „pary” pokazuje tylko
+// linie par (otwarcia solo to w nim punkt odniesienia bez linii), więc nie ma czego składać.
+export const seekerScan=p=>(p.scope==='all'||p.scope==='solo')&&!p.dual&&!p.burn&&!p.battle&&!p.rival
+// Zadania drugiego etapu po komplecie wyników skanu: dla każdego szukacza {card, own, lines}. own: ocena najlepszej linii
+// szukacza po scaleniu skróconych linii (null: nie ma żadnej), lines: linie solo innych kart ściśle lepsze od own, od
+// najlepszej, jako zapis {opening, picks, end?, normal, rate}; próby ogranicza dopiero seekerLine (hand-lines.js). Linii
+// równych i słabszych od own nie sprawdzamy, choć szukacz zostający na polu mógłby taką linię minimalnie poprawić. Pusta
+// lista: nic nie da się poprawić.
+export function seekerPlan(results,seekers,rate){
+ const judge=handJudge(rate),solo=new Map()
+ for(const r of mergeReduced(results,rate)){
+   const o=r?.coverage?.opening
+   if(Array.isArray(o)&&o.length===1&&!r.coverage.manual&&!solo.has(o[0]))solo.set(o[0],r.lines||[])
+ }
+ const starters=[]
+ for(const [card,lines] of solo){
+   starters.push(...lines.filter(l=>Array.isArray(l.picks)&&l.picks.length&&!l.battle&&!l.rival&&judge(l)).map(l=>({card,l,s:judge(l)})))
+ }
+ starters.sort((a,b)=>handRank(a.s,b.s)||a.card-b.card||String(a.l.key).localeCompare(String(b.l.key)))
+ return seekers.map(card=>{
+   const own=solo.has(card)?handPeak(solo.get(card),judge):undefined
+   const lines=own===undefined?[]:starters.filter(x=>x.card!==card&&(!own||handRank(x.s,own)<0))
+   return {card,own:own??null,lines:lines.map(({l,s})=>({opening:l.opening,picks:l.picks,...(Number.isInteger(l.end)?{end:l.end}:{}),normal:normalSummons(l.frames.flatMap(f=>f.moves||[])),rate:s}))}
+ })
+}
+// Złożone linie (wyniki drugiego etapu {lines: [linia], cards}) na początek linii swoich szukaczy: tylko gdy są ściśle lepsze
+// od najlepszej linii szukacza albo nie ma on żadnej. Linie starterów i reszta wyników bez zmian.
+export function mergeSeekers(results,found,rate){
+ const judge=handJudge(rate),out=results.slice()
+ for(const f of found){
+   const line=f?.lines?.[0],s=line&&judge(line)
+   if(!s||line.opening?.length!==1)continue
+   const i=results.findIndex(r=>r?.coverage?.opening?.length===1&&!r.coverage.manual&&r.coverage.opening[0]===line.opening[0])
+   if(i<0)continue
+   const lines=out[i].lines||[],top=handPeak(lines,judge)
+   if(top!==undefined&&(!top||handRank(s,top)<0))out[i]={...out[i],lines:[line,...lines],cards:{...out[i].cards,...f.cards}}
+ }
+ return out
+}
+// Strona: oba scalenia i zadania drugiego etapu z ocenami z workera (pole rates).
+const seekerRates=(results,found=[])=>{const rated=new Map([...results,...found].flatMap(r=>Object.entries(r?.rates||{})));return l=>rated.get(l.key)}
+export const seekerPlanRates=(results,seekers)=>seekerPlan(results,seekers,seekerRates(results))
+export const mergeSeekersRates=(results,found)=>mergeSeekers(mergeReducedRates(results),found,seekerRates(results,found))

@@ -1,11 +1,11 @@
 import {parse,openings,name,format,card} from './cards.js'
 import {pickOk} from './declare.js'
 import {battleScenario,rivalScenario} from './manual-data.js'
-import {comparePair} from './studio-analysis.js'
+import {comparePair,composedSolos} from './studio-analysis.js'
 import {tallyHands,pairedHands} from './studio-lab-data.js'
 import {insightReport,insightReason} from './insight-data.js'
-import {etaOpenings} from './studio-eta.js'
-import {handOrder,handTriples,mergeReduced,HAND_PICK_MAX,HAND_TOP,HAND_TOP_MAX} from './hand-data.js'
+import {etaOpenings,etaSeekers} from './studio-eta.js'
+import {handOrder,handTriples,mergeReduced,mergeSeekers,seekerPlan,seekerCards,seekerScan,HAND_PICK_MAX,HAND_TOP,HAND_TOP_MAX} from './hand-data.js'
 import {fieldValue,interactions} from './evaluate.js'
 import {availableParallelism,freemem,totalmem} from 'node:os'
 import {readFileSync} from 'node:fs'
@@ -53,9 +53,11 @@ export function unitGroups(p){
    {kind:'check',from:p.train,to:p.total,weight:2*p.checkBudget/p.budget}]
  // Ręce 3–6 kart: jeden rodzaj jednostki (jedna ręka).
  if(p.hands)return [{kind:'hand',from:0,to:p.total,weight:1}]
- const solo=Math.min(p.total,new Set(p.deck.main).size)
- const [a,b]=etaOpenings(solo,p.total,p.kind==='insight'?2.2:1.3)
- return [{...a,from:0,to:solo},{...b,from:solo,to:p.total}]
+ // seekers: drugi etap skanu, jedna jednostka na szukacza za otwarciami (openings). Starsze zadania go nie mają.
+ const found=p.seekers?p.openings:p.total
+ const solo=Math.min(found,new Set(p.deck.main).size)
+ const [a,b]=etaOpenings(solo,found,p.kind==='insight'?2.2:1.3)
+ return [{...a,from:0,to:solo},{...b,from:solo,to:found},...(p.seekers?[{...etaSeekers(p.seekers.length,p.budget,p.deep),from:found,to:p.total}]:[])]
 }
 export function plan(input){
  const {kind,budget,seed,threads,scope,goal}=input
@@ -80,7 +82,10 @@ export function plan(input){
    if(input.battle!=null&&!battleScenario(input.battle))throw Error('Nieznany scenariusz pola rywala')
    // rival: wariant „1.3 • przez turę rywala” ze scenariuszem tury rywala (tylko przy deep; wyklucza battle, burn i end).
    if(input.rival!=null&&!rivalScenario(input.rival))throw Error('Nieznany scenariusz tury rywala')
-   return {...p,scope,total,dual:!!input.dual&&!input.deep,deep:!!input.deep,...(input.deep&&input.battle?{battle:input.battle}:input.deep&&input.rival?{rival:input.rival}:input.deep&&input.burn?{burn:true}:input.deep&&input.end?{end:true}:{}),simulate:!!input.simulate,...(target?{target}:{})}
+   const method={dual:!!input.dual&&!input.deep,deep:!!input.deep,...(input.deep&&input.battle?{battle:input.battle}:input.deep&&input.rival?{rival:input.rival}:input.deep&&input.burn?{burn:true}:input.deep&&input.end?{end:true}:{})}
+   // Drugi etap: szukacze (karty Main Decku, które mogą wyszukać starter) po wszystkich otwarciach. Bez nich konfiguracja jak dotąd.
+   const seekers=seekerScan({scope,...method})?seekerCards(deck.main,id=>card(id)?.text):[]
+   return {...p,scope,total:total+seekers.length,...(seekers.length?{openings:total,seekers}:{}),...method,simulate:!!input.simulate,...(target?{target}:{})}
  }
  if(kind==='insight'){
    if(!['all','solo'].includes(scope))throw Error('Nieprawidłowy zakres')
@@ -192,18 +197,24 @@ function markOf(input){
 }
 // Ocena linii jak handScore (hand-lines.js) w workerze: interakcje i wartość pola końcowego.
 const lineRate=l=>{const b=l.frames.at(-1);return {value:fieldValue(b),interactions:interactions(b).length}}
-export function reopen(id,p,records){
+// Zadania drugiego etapu skanu z zapisanych wyników otwarć, w kolejności p.seekers.
+export const seekerJobs=(p,records)=>seekerPlan(records,p.seekers,lineRate)
+export function reopen(id,p,rows){
+ // Zapisy drugiego etapu (seeker) to nie otwarcia: ich linie dochodzą przy scalaniu.
+ const records=rows.filter(r=>!r.seeker)
  const cards={}
  for(const code of new Set(Object.values(p.deck).flat())){
    const {name,attack,defense,type,level,attribute,text,race,link_marker}=card(code)
    cards[code]={name,attack,defense,type,level,attribute,text,race:Number(race??0),...(link_marker?{link_marker}:{})}
  }
  const references=records.filter(r=>r.coverage.opening.length===1&&!r.coverage.manual).map(r=>r.coverage)
- const solos=new Map(references.map(r=>[r.opening[0],r]))
  const result={id:'desktop-'+id,title:p.title,deck:p.deck,format,cards,lines:[],coverage:[],references,...(p.rules?{rules:p.rules}:{}),...(p.illegal?{illegal:p.illegal}:{}),...(p.hands?{hands:p.scope,...(p.origin?{origin:p.origin}:{})}:{}),
    budget:p.budget,scope:p.scope,dual:p.dual,deep:p.deep,...(p.end?{end:true}:{}),...(p.burn?{burn:true}:{}),...(p.battle?{battle:p.battle}:{}),...(p.rival?{rival:p.rival}:{}),threads:p.threads,simulate:p.simulate,...(p.target?{target:p.target}:{})}
  // Skrócona linia pary albo ręki trafia do krótszej ręki (hand-data.js: mergeReduced).
- for(const r of mergeReduced(records,lineRate)){
+ // Linie złożone z szukaczem (drugi etap) dochodzą do otwarć szukaczy (hand-data.js: mergeSeekers).
+ const merged=mergeSeekers(mergeReduced(records,lineRate),rows.filter(r=>r.seeker),lineRate)
+ const solos=composedSolos(new Map(references.map(r=>[r.opening[0],r])),merged.flatMap(r=>r.lines||[]))
+ for(const r of merged){
    if(p.scope==='pairs'&&r.coverage.opening.length===1)continue
    // Linia ręczna nie jest przeszukanym otwarciem: dochodzi do linii, nie do listy otwarć.
    if(!r.coverage.manual)result.coverage.push(r.coverage)

@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {seekerPlanRates} from './hand-data.js'
 const read=f=>readFileSync(f,'utf8')
 const results=[]
 globalThis.self={postMessage:m=>{if(m.type==='error')throw Error(m.message);results.push(m)}}
@@ -79,6 +80,17 @@ assert.deepEqual(told.rows[0].alts,seed.lines[1].frames.map(f=>f.quizzes.map(q=>
 assert.ok(told.rows[1].issue)
 assert.ok(told.strings[87209160].length>=2)
 console.log('Opisy decyzji OK')
+// Drugi etap skanu w pakiecie strony: Fire Formation - Tenki bez własnej linii dostaje linię Tri-Brigade Fraktall.
+{
+ const TENKI=57103969,FRAKTALL=87209160,ids=[...new Set((await send({type:'parse',ydk:read('toon.ydk')}),results.at(-1).deck.main))]
+ await send({type:'job',index:ids.indexOf(FRAKTALL),scope:'solo',budget:2})
+ const starter=results.at(-1),[job]=seekerPlanRates([{coverage:{opening:[TENKI],issues:[]},lines:[],rates:{}},starter],[TENKI])
+ await send({type:'seeker',index:0,...job,simulate:true})
+ const made=results.at(-1)
+ assert.deepEqual([made.type,made.lines.length,made.lines[0].composed,made.lines[0].opening],['seekerLines',1,{seeker:TENKI,target:FRAKTALL},[TENKI]])
+ assert.ok(made.lines[0].next&&made.rates[made.lines[0].key])
+ console.log('Szukacz → starter OK')
+}
 // Własne combo w tym samym bundlu co strona: stan po wyborze, zapis, import pliku, warianty i linia ręczna w rankingu.
 await send({type:'parse',ydk:read('toon.ydk')})
 await send({type:'manual',hand:[45536531],picks:[]})

@@ -44,6 +44,11 @@ export function fromNote(line,names){
  if(!rest?.length)return ''
  return 'Znaleziona przy '+(from.length===2?'parze':'ręce')+' z '+names(rest)
 }
+// Linia startera złożona z kartą, która go wyszukuje (hand-lines.js: composeSeeker): „Złożona: Terraforming → Dark City”.
+export function composedNote(line,names){
+ const c=line?.composed
+ return Number.isInteger(c?.seeker)&&Number.isInteger(c?.target)?'Złożona: '+names([c.seeker])+' → '+names([c.target]):''
+}
 // Klucz ręki: karty otwarcia rosnąco (ta sama ręka niezależnie od kolejności zapisu).
 export function lineHand(l){return l.opening.slice().sort((a,b)=>a-b).join('-')}
 // Ta sama pozycja: to samo pole z tych samych kart startowych (solver i własne combo dają wtedy jedną pozycję).

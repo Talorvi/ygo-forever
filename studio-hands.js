@@ -22,6 +22,23 @@ function handSeedLines(d,hand,max=8){
  }
  return out
 }
+// Linie, którym w ręce brakuje dokładnie jednej karty, gdy inna karta ręki może ją wyszukać (hand-data.js: seekerCards):
+// worker sprawdza to silnikiem i składa linię z szukaczem. Od najlepszej, po jednej na otwarcie.
+function handNearLines(d,hand,max=24){
+ const able=new Set(seekerCards(d.deck.main,id=>d.cards[id]?.text)),out=[],seen=new Set()
+ if(!hand.some(id=>able.has(id)))return out
+ const near=l=>[...new Set(l.opening)].some(t=>handRest(hand,handRest(l.opening,[t]))?.some(id=>id!==t&&able.has(id)))
+ const fit=d.lines.filter(l=>handSeedable(l)&&l.opening.length<=hand.length&&!handContains(hand,l.opening)&&near(l))
+   .map(l=>({l,s:handLineScore(d,l)})).sort((a,b)=>Number(usesDraw(a.l.draws,end(a.l)))-Number(usesDraw(b.l.draws,end(b.l)))||b.s-a.s)
+ for(const {l} of fit){
+   const k=l.opening.join()
+   if(seen.has(k))continue
+   seen.add(k)
+   out.push(handBrief(l))
+   if(out.length>=max)break
+ }
+ return out
+}
 // „Najlepsze trójki”: najlepsza linia każdej pary (od najlepszej), potem najlepsza linia każdej karty solo; limit rozmiaru żądania.
 function handPairLines(d,top){
  const best=new Map()
@@ -101,8 +118,9 @@ function handSearch(hand){
  const col=(label,values,initial)=>{const x=el(grid,'div');el(x,'label',label);const s=select(x,values,label);s.value=String(initial);return s}
  const method=col('Metoda',[[1,'1.3 • pogłębianie'],[0,'0.8']],1)
  const budget=col('Przebiegi',[[6,'6'],[12,'12'],[24,'24']],12)
- const seeds=handSeedLines(owner,hand)
+ const seeds=handSeedLines(owner,hand),near=handNearLines(owner,hand)
  el(c,'p',seeds.length?'Ziarna z biblioteki • '+seeds.length+' najlepszych linii solo i par zawartych w tej ręce (metoda 1.3 zaczyna od nich i rozszerza je o pozostałe karty).':'Biblioteka tej talii nie ma linii solo ani par z kart tej ręki: solver zacznie od zera, a zysku nie będzie z czym porównać.','muted')
+ if(near.length)el(c,'p','Szukacz w ręce • linie innych kart, które może wyszukać, spróbujemy z nim złożyć (sprawdzimy najwyżej '+near.length+').','muted')
  el(c,'p','Cała ręka jest otwarciem: wszystkie karty są prawdziwe, rywal pasuje. Jedna ręka liczy się zwykle od kilku do kilkudziesięciu sekund.','muted')
  const state=el(c,'p','','muted')
  const out=el(c,'div')
@@ -110,7 +128,7 @@ function handSearch(hand){
    start.disabled=true
    const t0=Date.now()
    state.textContent='Liczę… (metoda '+(+method.value?'1.3':'0.8')+', '+budget.value+' przebiegów)'
-   session(owner,w=>w.postMessage({type:'hand',hand,budget:+budget.value,deep:!!+method.value,library:seeds}),(w,m,group)=>{
+   session(owner,w=>w.postMessage({type:'hand',hand,budget:+budget.value,deep:!!+method.value,library:[...seeds,...near]}),(w,m,group)=>{
      if(m.type!=='handLines')return
      group.terminate()
      state.textContent='Gotowe w '+String(Math.round((Date.now()-t0)/100)/10).replace('.',',')+' s'
@@ -131,6 +149,8 @@ function handResults(out,owner,m){
    el(card,'strong',names([...end(l).monsters,...end(l).spells]))
    const note=drawNote(l,ids=>ids.map(name).join(' + '))
    if(note)el(card,'p',note,'err')
+   const made=composedNote(l,ids=>ids.map(name).join(' + '))
+   if(made)el(card,'p',made,'ok')
    const fx=lineFacts(l,id=>d.cards[id])
    el(card,'p','Interakcje '+fx.interactions+' na polu + '+fx.handInteractions+' w ręce · '+(l.frames.length-1)+' et. · porównanie solvera (z ręką): '+handGainText(l.hand.gain,l.hand.base,name),l.hand.gain?.interactions>0?'ok':'')
    button(card,'Odtwórz',()=>{close();if(deck!==d)chooseDeck(d);filter='Ręce 3–5';openLine(d.lines.find(x=>x.key===l.key))},'plain')

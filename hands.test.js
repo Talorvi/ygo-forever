@@ -4,17 +4,18 @@ import {readFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {createHash} from 'node:crypto'
-import {parse,openings,name} from './cards.js'
+import {parse,openings,name,card} from './cards.js'
 import {discover,deepen} from './discovery.js'
-import {handSeeds,handReduced,seekerPrefix,composeSeeker} from './hand-lines.js'
+import {handSeeds,handScore,handReduced,seekerPrefix,composeSeeker,seekerTargets,seekerLine,handComposed,SEEKER_TRIES} from './hand-lines.js'
 import {manualHand,manualSteps,manualState,manualLine,manualImportList} from './manual.js'
 import {listFile} from './manual-data.js'
 import {analyze} from './opening-analysis.js'
-import {handOrder,handRest,handTriples,handGainText,isHandLine,usesDraw,mergeReduced,mergeReducedRates} from './hand-data.js'
+import {handOrder,handRest,handTriples,handGainText,isHandLine,usesDraw,handRank,mergeReduced,mergeReducedRates,seekerCards,seekerPlan,seekerPlanRates,mergeSeekers,mergeSeekersRates} from './hand-data.js'
 import {plan,unitGroups,tripleRanking,reopen} from './desktop-plan.js'
 import {interactions} from './evaluate.js'
 import {selectLine} from './simulator.js'
-import {drawNote,fromNote} from './line-facts.js'
+import {drawNote,fromNote,composedNote} from './line-facts.js'
+import {comparePair,composedSolos} from './studio-analysis.js'
 
 const toonText=readFileSync('toon.ydk','utf8'),toon=parse(toonText)
 const big=(k,v)=>typeof v==='bigint'?'n'+v:v
@@ -376,4 +377,208 @@ test('Szukacz → starter: prefiks do karty z talii i linia startera złożona z
  assert.equal(seekerPrefix(destiny,ECALL,DC),null)
  assert.equal(seekerPrefix(destiny,DC,DC),null)
  assert.equal(composeSeeker(destiny,TERRA,{opening:[DC],picks:[]}),null)
+})
+
+test('Drugi etap skanu: szukacze z tekstu, zadania dla lepszych linii i scalanie złożonych (seekerPlan, mergeSeekers)',()=>{
+ const text=id=>card(id)?.text,demo=parse(readFileSync('demo.ydk','utf8'))
+ const TENKI=57103969,FRAKTALL=87209160,TERRA=73628505,ASH=14558127
+ const able=seekerCards(toon.main,text)
+ assert.ok([TENKI,TERRA,FRAKTALL].every(id=>able.includes(id))&&!able.includes(ASH))
+ assert.deepEqual(able,[...new Set(toon.main)].filter(id=>able.includes(id)))
+ assert.deepEqual(seekerCards(demo.main,text),[])
+ // Konfiguracja: drugi etap tylko w 0.8, 1.3 i 1.3 do końca tury, w zakresie z otwarciami solo; bez szukaczy jak dotąd.
+ const base={title:'Próba',ydk:toonText,kind:'scan',scope:'solo',threads:2,budget:6},solo=new Set(toon.main).size
+ for(const x of [{},{deep:true},{deep:true,end:true},{scope:'all'}]){
+   const p=plan({...base,...x})
+   assert.deepEqual([p.seekers,p.total],[able,p.openings+able.length])
+   const g=unitGroups(p)
+   assert.deepEqual(g.map(u=>[u.kind,u.from,u.to]),[['solo',0,solo],['pair',solo,p.openings],['seeker',p.openings,p.total]])
+   assert.ok(g[2].weight>0)
+ }
+ for(const x of [{scope:'pairs'},{dual:true},{deep:true,burn:true},{deep:true,battle:'one'},{deep:true,rival:'special'},{kind:'insight'},{ydk:readFileSync('demo.ydk','utf8')}]){
+   const p=plan({...base,...x})
+   assert.ok(!('seekers' in p)&&!('openings' in p))
+   assert.equal(unitGroups(p).at(-1).to,p.total)
+ }
+ // Scalanie bez silnika: A i E to szukacze, B i C startery, D karta bez linii.
+ const [A,B,C,D,E]=[1,2,3,4,5],rates={}
+ const line=(key,opening,interactions,value,extra={})=>{rates[key]={interactions,value};return {key,opening,picks:[interactions,1],frames:[{hand:[],moves:['Normal Summon · X']},{hand:[],moves:[]}],tags:[],...extra}}
+ const rate=l=>rates[l.key],result=(opening,lines,reduced)=>({coverage:{opening,runs:1,issues:[]},lines,cards:{},...(reduced?{reduced}:{})})
+ const results=[result([A],[line('a0',[A],1,2)]),result([B],[line('b0',[B],2,5),line('b1',[B],2,4),line('b2',[B],1,3)]),result([C],[line('c0',[C],1,2),line('c1',[C],3,9,{draws:[7]})]),
+   result([D],[]),result([E],[line('e0',[E],9,9,{draws:[8]})]),result([A,B],[line('ab',[A,B],3,3)],{opening:[C],line:line('ab~r',[C],2,4.5,{end:1})})]
+ const jobs=seekerPlan(results,[A,E,D,B],rate),brief=j=>[j.card,j.lines.map(l=>[l.opening[0],l.rate.interactions,l.rate.value])]
+ // Wszystkie linie starterów ściśle lepsze od najlepszej własnej (E: własna zużywa dobranie, więc na końcu); skrócona linia pary liczy się jak własna linia C.
+ assert.deepEqual(jobs.map(brief),[[A,[[B,2,5],[C,2,4.5],[B,2,4],[B,1,3]]],[E,[[B,2,5],[C,2,4.5],[B,2,4],[B,1,3],[A,1,2],[C,1,2]]],
+   [D,[[B,2,5],[C,2,4.5],[B,2,4],[B,1,3],[A,1,2],[C,1,2],[E,9,9],[C,3,9]]],[B,[]]])
+ assert.deepEqual(jobs[0].own,{draw:false,interactions:1,value:2})
+ assert.equal(jobs[2].own,null)
+ assert.deepEqual(jobs[0].lines[1],{opening:[C],picks:[2,1],end:1,normal:1,rate:{draw:false,interactions:2,value:4.5}})
+ // Kolejność wyników nie ma znaczenia; linia bez oceny u szukacza: nic nie próbujemy.
+ for(const order of [[5,4,3,2,1,0],[2,0,5,1,4,3]])assert.deepEqual(seekerPlan(order.map(i=>results[i]),[A,E,D,B],rate),jobs)
+ assert.deepEqual(seekerPlan(results,[A],l=>l.key==='a0'?null:rate(l))[0].lines,[])
+ const made=(key,o,n,v)=>({seeker:{card:o,target:B},lines:[line(key,[o],n,v,{composed:{seeker:o,target:B}})],cards:{99:{name:'Obca'}}})
+ const better=made('a_c',A,2,5),only=made('d_c',D,0,1),tie=made('a_t',A,1,2),none={seeker:{card:E},lines:[],cards:{}}
+ const merged=mergeSeekers(results,[better,only,none],rate)
+ assert.deepEqual(merged.map(r=>r.lines.map(l=>l.key)),[['a_c','a0'],['b0','b1','b2'],['c0','c1'],['d_c'],['e0'],['ab']])
+ assert.equal(merged[1],results[1])
+ assert.ok(merged[0].cards[99]&&!results[0].cards[99])
+ // Remis i słabsza linia: zostaje linia szukacza.
+ assert.deepEqual(mergeSeekers(results,[tie],rate),results)
+ // Strona: to samo z ocenami workera (rates), razem ze skróconą linią pary.
+ const rated=results.map(r=>({...r,rates:Object.fromEntries([...r.lines,...(r.reduced?[r.reduced.line]:[])].map(l=>[l.key,rate(l)]))}))
+ assert.deepEqual(seekerPlanRates(rated,[A,E,D,B]),jobs)
+ assert.deepEqual(mergeSeekersRates(rated,[{...better,rates:{a_c:rates.a_c}}]).map(r=>r.lines.map(l=>l.key)),[['a_c','a0'],['b0','b1','b2'],['ab~r','c0','c1'],[],['e0'],['ab']])
+ assert.deepEqual(mergeSeekersRates(rated,[]),mergeReducedRates(rated))
+ // Porównanie par liczy pole złożonej linii do prób solo szukacza, bez zmiany zapisu prób.
+ const board=(...monsters)=>({monsters,spells:[],facedown:[],hand:[]}),solos=new Map([[A,{fields:[],issues:[]}],[B,{fields:[],issues:[]}]])
+ const pair={opening:[A,B],frames:[board(7)]},known=composedSolos(solos,[{opening:[A],composed:{seeker:A,target:B},frames:[board(7)]},{opening:[B],frames:[board(7)]}])
+ assert.deepEqual([comparePair(pair,solos),comparePair(pair,known)],[{kind:'candidate'},{kind:'solo',solo:[A]}])
+ assert.deepEqual([...solos.values()].map(r=>r.fields),[[],[]])
+ const names=ids=>ids.map(name).join(' + ')
+ assert.equal(composedNote({composed:{seeker:TENKI,target:FRAKTALL}},names),'Złożona: Fire Formation - Tenki → Tri-Brigade Fraktall')
+ assert.equal(composedNote({},names),'')
+})
+
+test('Drugi etap skanu w workerze: linia startera złożona z szukaczem, filtr karty, tura 3, Genesys, do końca tury, reopen',async()=>{
+ const TENKI=57103969,FRAKTALL=87209160,TERRA=73628505,WORLD=7293697,PROSPERITY=84211599
+ // Jedno wyliczenie celów szukacza daje te same prefiksy co seekerPrefix; podgląd wierzchu talii to nie wyszukanie.
+ for(const [seeker,target] of [[TENKI,FRAKTALL],[TERRA,WORLD]]){
+   const r=seekerTargets(toon,seeker)
+   assert.deepEqual(r.found.get(target),seekerPrefix(toon,seeker,target))
+   assert.ok(!r.cut&&!r.issues.length&&!r.normal.size)
+ }
+ assert.equal(seekerTargets(toon,PROSPERITY).found.size,0)
+ assert.equal(seekerTargets(toon,TENKI,{wanted:[TENKI]}).runs,0)
+ let out
+ globalThis.self??={}
+ const before=globalThis.self.postMessage
+ globalThis.self.postMessage=m=>{out=m}
+ try{
+   await import('./studio-worker.js')
+   const call=async data=>{out=null;await self.onmessage({data});if(out?.type==='error')throw Error(out.message);return out}
+   const all=openings(toon.main),index=id=>all.findIndex(o=>o.length===1&&o[0]===id)
+   const zones=f=>[...f.monsters,...f.spells]
+   for(const x of [{},{ruleset:'genesys'},{deep:true,end:true}]){
+     await call({type:'parse',ydk:toonText,...(x.ruleset?{ruleset:x.ruleset}:{})})
+     const mode={budget:2,scope:'solo',target:0,deep:x.deep===true,end:x.end===true}
+     const own=await call({type:'job',index:index(TENKI),...mode}),starter=await call({type:'job',index:index(FRAKTALL),...mode})
+     const weak={...own,lines:own.lines.slice(-1)}
+     const [job]=seekerPlanRates([weak,starter],[TENKI])
+     assert.ok(job.lines.length)
+     const r=await call({type:'seeker',index:3,...job})
+     assert.deepEqual([r.type,r.index,r.seeker.card,r.seeker.target,r.lines.length],['seekerLines',3,TENKI,FRAKTALL,1])
+     const [line]=r.lines,last=line.frames.at(-1),rate=r.rates[line.key]
+     assert.deepEqual(line.composed,{seeker:TENKI,target:FRAKTALL})
+     assert.deepEqual([line.opening,line.tags,'source' in line,'next' in line,Number.isInteger(line.end)],[[TENKI],[],false,false,x.end===true])
+     if(x.ruleset)assert.equal(last.m.length,5)
+     assert.ok(rate.interactions>job.own.interactions||rate.interactions===job.own.interactions&&rate.value>job.own.value)
+     // Każda karta linii jest w danych wyniku; linie startera bez zmian, klucz bez powtórzeń.
+     for(const f of line.frames)for(const id of [...zones(f),...f.hand,...f.grave,...f.banished])assert.ok(toon.main.includes(id)||toon.extra.includes(id)||r.cards[id])
+     const merged=mergeSeekersRates([weak,starter],[r])
+     assert.deepEqual([merged[0].lines[0],merged[1]],[line,starter])
+     assert.equal(new Set(merged.flatMap(m=>m.lines.map(l=>l.key))).size,merged.flatMap(m=>m.lines).length)
+     // Druga próba daje to samo; słabsza niż własna linia, brak linii i brak celu: bez wyniku.
+     assert.deepEqual(await call({type:'seeker',index:3,...job}),r)
+     assert.deepEqual((await call({type:'seeker',...job,own:{draw:false,interactions:99,value:99}})).lines,[])
+     assert.deepEqual((await call({type:'seeker',card:TENKI,own:null,lines:[]})).lines,[])
+     assert.deepEqual((await call({type:'seeker',...job,card:TERRA})).lines,[])
+     // Wymagana karta na polu: jest na polu tej linii albo linii nie ma.
+     assert.equal((await call({type:'seeker',...job,target:zones(last)[0]})).lines.length,1)
+     assert.deepEqual((await call({type:'seeker',...job,target:14558127})).lines,[])
+     // Tura 3 jak przy innych liniach.
+     const next=(await call({type:'seeker',...job,simulate:true})).lines[0].next
+     assert.deepEqual(next,(await call({type:'followup',line})).next)
+     // Kolejka: zapis i odczyt, scalanie w reopen.
+     const p=plan({title:'Próba',ydk:toonText,kind:'scan',threads:1,...mode,...(x.ruleset?{lenient:true,rules:{format:'genesys',date:'2026-12-21'}}:{})})
+     const records=[weak,starter].map(({coverage,lines,cards})=>({coverage,lines,cards})),stage={seeker:r.seeker,lines:r.lines,cards:r.cards}
+     const data=reopen('x',p,JSON.parse(JSON.stringify([...records,stage]))),old=reopen('x',p,JSON.parse(JSON.stringify(records)))
+     const {comparison,...first}=data.lines[0]
+     assert.equal(comparison,undefined)
+     assert.deepEqual(first,JSON.parse(JSON.stringify(line)))
+     assert.deepEqual(data.lines.slice(1),old.lines)
+     assert.deepEqual(data.coverage,old.coverage)
+     // Para, która kończy na polu złożonej linii, to nie „możliwa synergia”: szukacz sam tam dochodzi. Zapis próby bez zmian.
+     const pair={coverage:{opening:[TENKI,FRAKTALL],runs:1,issues:[]},lines:[{...line,key:'para',opening:[TENKI,FRAKTALL],composed:undefined,frames:[{...last,hand:[]}]}],cards:{}}
+     const kind=rows=>reopen('x',p,JSON.parse(JSON.stringify(rows))).lines.find(l=>l.key==='para').comparison
+     const lone=records.map(r=>({...r,coverage:{...r.coverage,fields:[]}}))
+     assert.deepEqual([kind([...lone,pair]),kind([...lone,pair,stage])],[{kind:'candidate'},{kind:'solo',solo:[TENKI]}])
+     assert.deepEqual(reopen('x',p,JSON.parse(JSON.stringify([...lone,pair,stage]))).references.map(r=>r.fields),[[],[]])
+   }
+   await assert.rejects(call({type:'seeker',card:1,lines:[]}),/zadanie szukacza/)
+ }finally{globalThis.self.postMessage=before}
+})
+
+test('Drugi etap skanu: cele z SELECT_UNSELECT_CARD, koszt oszczędzający karty linii i dalsze linie startera',()=>{
+ const load=f=>parse(readFileSync(f+'.ydk','utf8')),id=(deck,title)=>deck.main.find(i=>name(i)===title)
+ const plain=(deck,target,deep)=>{
+   const lines=analyze(deck,[target],2,0,false,false,false,deep===true).lines.map(l=>({l,rate:{draw:usesDraw(l.draws,l.frames.at(-1)),...handScore(l.frames.at(-1))}}))
+   return lines.sort((a,b)=>handRank(a.rate,b.rate)).map(({l,rate})=>({opening:l.opening,picks:l.picks,normal:0,rate}))
+ }
+ // Ragged Records of Rites wybiera przez SELECT_UNSELECT_CARD: cele jak w seekerPrefix, kompletne, a linia Black Chaos się składa.
+ const ars=load('ars-magna'),RAGGED=id(ars,'Ragged Records of Rites'),CHAOS=id(ars,'Black Chaos')
+ const all=seekerTargets(ars,RAGGED)
+ assert.deepEqual([...all.found.keys()].map(name).sort(),['Black Chaos','Griffoh','Magician of Dark Chaos - Black Chaos','Skull Archfiend of Chaos'])
+ for(const target of all.found.keys())assert.ok(seekerPrefix(ars,RAGGED,target))
+ assert.equal(all.cut,false)
+ assert.deepEqual(seekerLine(ars,RAGGED,plain(ars,CHAOS)).line.composed,{seeker:RAGGED,target:CHAOS})
+ // Wyszukanie skutkiem ubocznym (Foolish Burial wysyła kartę, która dodaje Moissa Wight do ręki).
+ const skull=load('skull-servant')
+ assert.ok(seekerTargets(skull,id(skull,'Foolish Burial')).found.has(id(skull,'Moissa Wight')))
+ // Nadir Servant: pierwszy koszt to jedyna kopia Fusion, której potrzebuje najlepsza linia startera; druga próba bierze inny.
+ const branded=load('branded'),NADIR=id(branded,'Nadir Servant'),FALLEN=id(branded,'Fallen of the White Dragon'),[best]=plain(branded,FALLEN,true)
+ const found=seekerTargets(branded,NADIR,{wanted:[FALLEN]}).found
+ assert.equal(composeSeeker(branded,NADIR,best,{prefixes:found}),null)
+ const saved=seekerLine(branded,NADIR,[best])
+ assert.deepEqual([saved.tried,saved.line.composed],[1,{seeker:NADIR,target:FALLEN}])
+ assert.deepEqual(handScore(saved.line.frames.at(-1)),{value:best.rate.value,interactions:best.rate.interactions})
+ // Cyber Emergency: dwie najlepsze linie Cyber Dragon Core się z nim nie składają, trzecia tak (zostały na nią próby).
+ const cyber=load('cyber-dragon'),EMERGENCY=id(cyber,'Cyber Emergency'),CORE=id(cyber,'Cyber Dragon Core'),lines=plain(cyber,CORE)
+ assert.equal(seekerLine(cyber,EMERGENCY,lines.slice(0,2)).line,null)
+ const third=seekerLine(cyber,EMERGENCY,lines)
+ assert.deepEqual([third.line.composed,third.tried>2&&third.tried<=SEEKER_TRIES],[{seeker:EMERGENCY,target:CORE},true])
+})
+
+test('Ręka z szukaczem: linia startera z biblioteki, którego brakuje w ręce, wraca złożona; punkt odniesienia bez zmian',async()=>{
+ const TENKI=57103969,FRAKTALL=87209160,OGRE=59438930
+ let out
+ globalThis.self??={}
+ const before=globalThis.self.postMessage
+ globalThis.self.postMessage=m=>{out=m}
+ try{
+   await import('./studio-worker.js')
+   const call=async data=>{out=null;await self.onmessage({data});if(out?.type==='error')throw Error(out.message);return out}
+   await call({type:'parse',ydk:toonText})
+   const all=openings(toon.main),index=id=>all.findIndex(o=>o.length===1&&o[0]===id)
+   const job=id=>call({type:'job',index:index(id),budget:2,scope:'solo',target:0})
+   const brief=l=>({key:l.key,opening:l.opening,picks:l.picks})
+   const starter=(await job(FRAKTALL)).lines,own=(await job(TENKI)).lines
+   const hand=[TENKI,OGRE]
+   for(const deep of [false,true]){
+     const plain=await call({type:'hand',hand,budget:2,deep,library:own.map(brief)})
+     const r=await call({type:'hand',hand,budget:2,deep,library:[...own,...starter].map(brief)})
+     // base: najlepsza znana linia zawarta w ręce, czyli ta sama co bez linii startera; zysk liczony od niej.
+     assert.deepEqual(r.coverage.hand.base,plain.coverage.hand.base)
+     assert.deepEqual([r.coverage.hand.known,r.coverage.hand.composed>0,'composed' in plain.coverage.hand],[plain.coverage.hand.known,true,false])
+     const made=r.lines.filter(l=>l.composed)
+     assert.ok(made.length)
+     assert.deepEqual(made[0].composed,{seeker:TENKI,target:FRAKTALL})
+     assert.deepEqual(r.lines.map(l=>l.key),r.lines.map((_,i)=>r.coverage.opening.join('-')+'_h'+i))
+     const best=r.coverage.hand.best
+     // Złożona linia nie ginie: najlepszy wynik nie jest od niej gorszy (Tenki sama: 0 interakcji, z Fraktallem: 1).
+     const [c]=handComposed(toon,handOrder(toon.main,hand),starter.map(brief),null)
+     assert.ok(best.interactions>c.rate.interactions||best.interactions===c.rate.interactions&&best.value>=c.rate.value)
+     assert.ok(best.interactions>=1)
+     for(const l of made)assert.deepEqual([l.opening,l.hand.gain.interactions,'source' in l],[r.coverage.opening,l.hand.interactions-r.coverage.hand.base.interactions,false])
+     if(!deep){
+       assert.equal(r.lines[0],made[0])
+       assert.deepEqual(r.lines.slice(1).map(({key,...l})=>l),plain.lines.map(({key,...l})=>l))
+     }
+   }
+   // Bez szukacza w ręce i bez lepszej linii w bibliotece: nic do złożenia.
+   const top=handSeeds(toon,handOrder(toon.main,hand),starter.map(brief))
+   assert.equal(top.base,null)
+   assert.deepEqual(handComposed(toon,[OGRE],starter.map(brief),null),[])
+   assert.deepEqual(handComposed(toon,handOrder(toon.main,hand),starter.map(brief),{draw:false,interactions:99,value:99}),[])
+   assert.deepEqual(handComposed(toon,handOrder(toon.main,[TENKI,FRAKTALL]),starter.map(brief),null),[])
+ }finally{globalThis.self.postMessage=before}
 })

@@ -3986,6 +3986,10 @@ function cleanRemarks(list2, limit = Infinity) {
   }
   return out.sort((a, b2) => a[0] - b2[0]);
 }
+function composedField(l3) {
+  const { seeker, target } = l3?.composed ?? {}, id = (x2) => Number.isSafeInteger(x2) && x2 > 0;
+  return id(seeker) && id(target) && seeker !== target && Array.isArray(l3.opening) && l3.opening.includes(seeker) ? { composed: { seeker, target } } : {};
+}
 
 // rival.js
 var ANCIENT_RULES = 10667321;
@@ -4582,6 +4586,22 @@ function usesDraw(draws, board) {
   for (const c of board.hand) if (counts.has(c)) counts.set(c, counts.get(c) - 1);
   return [...counts.values()].some((n2) => n2 > 0);
 }
+var handRank = (a, b2) => Number(a.draw) - Number(b2.draw) || b2.interactions - a.interactions || b2.value - a.value;
+function handJudge(rate) {
+  const rated = /* @__PURE__ */ new Map();
+  return (l3) => {
+    if (!rated.has(l3)) {
+      const s = Array.isArray(l3?.frames) && l3.frames.length ? rate(l3) : null;
+      rated.set(l3, s && Number.isFinite(s.interactions) && Number.isFinite(s.value) ? { draw: usesDraw(l3.draws, l3.frames.at(-1)), interactions: s.interactions, value: s.value } : null);
+    }
+    return rated.get(l3);
+  };
+}
+function seekerCards(main, text) {
+  const ids2 = [...new Set(main)], adds = new Set(ids2.filter((id) => /\bto your hand\b/i.test(text(id) || "")));
+  return adds.size ? ids2.filter((id) => /\bDeck\b/.test(text(id) || "") && (adds.has(id) || /\bfrom your\b[^.]*(?<!Extra )\bDeck\b/i.test(text(id)))) : [];
+}
+var normalSummons = (labels) => labels.filter((x2) => /^Normal Summon · /.test(x2)).length;
 
 // discovery.js
 var sum = (list2, fn) => list2.reduce((n2, x2) => n2 + fn(x2), 0);
@@ -7628,6 +7648,7 @@ function remark(from, to, marks) {
     return [b2[k < 0 ? b2.length - 1 : k] ?? 0, t];
   });
 }
+var composedFrom = (deck, line, data) => deck.main.includes(data.composed?.target) ? composedField({ opening: line.opening, composed: data.composed }) : {};
 function manualImport(deck, text, mode) {
   ownDeck(deck, mode);
   let data;
@@ -7649,6 +7670,7 @@ function manualImport(deck, text, mode) {
     if (i >= 0 || data.labels.length !== raw.steps.length) throw Error("Decyzja " + ((i < 0 ? raw.steps.length : i) + 1) + " znaczy w tej talii co\u015B innego ni\u017C w pliku (" + (raw.steps[i]?.label ?? "koniec") + " zamiast " + (data.labels[i] ?? "koniec") + ").");
   }
   const out = record(deck, opening, raw, "m", { kind: "import", ...typeof data.key === "string" ? { from: data.key.slice(0, 120) } : {} }, { title: data.name ?? data.title, remarks: data.remarks });
+  Object.assign(out.line, composedFrom(deck, out.line, data));
   if (Array.isArray(data.frames) && !data.labels) {
     const same2 = data.frames.length === out.line.frames.length && out.line.frames.every((f, i) => equal(f.moves, data.frames[i].moves));
     if (!same2) throw Error("Zapis linii r\xF3\u017Cni si\u0119 od odtworzenia w silniku dla tej talii.");
@@ -7891,7 +7913,9 @@ function importEntry(deck, e2, fileDeck, mode) {
   if (f && !(equal(sorted(raw.board.monsters), sorted(f.monsters || [])) && equal(sorted(raw.board.spells), sorted(f.spells || [])))) throw refuse("illegal", "po odtworzeniu w tej talii powstaje inne pole ko\u0144cowe ni\u017C w pliku");
   const was = ["manual", "import", "text", "variant"].includes(e2.origin) ? e2.origin : void 0;
   const cut = mode?.trim === true || mode?.trim === "file" && !["manual", "solver", "variant", "goal"].includes(e2.origin) ? trimmed(deck, opening, raw) : null;
-  return { ...record(deck, cut?.opening ?? opening, cut?.raw ?? raw, "m", { kind: "import", ...typeof e2.key === "string" ? { from: e2.key.slice(0, 120) } : {}, ...was ? { was } : {}, ...cut?.meta }, { title: e2.name ?? e2.title, remarks: e2.remarks }), how };
+  const out = record(deck, cut?.opening ?? opening, cut?.raw ?? raw, "m", { kind: "import", ...typeof e2.key === "string" ? { from: e2.key.slice(0, 120) } : {}, ...was ? { was } : {}, ...cut?.meta }, { title: e2.name ?? e2.title, remarks: e2.remarks });
+  Object.assign(out.line, composedFrom(deck, out.line, e2));
+  return { ...out, how };
 }
 function manualImportList(deck, text, mode) {
   ownDeck(deck, mode);
@@ -11275,7 +11299,7 @@ function handSeeds(deck, hand, library, max = HAND_SEEDS) {
     seeds.push(k);
   }
   const top = known[0];
-  return { seeds, base: top ? { key: top.line.key ?? null, opening: top.line.opening, value: top.value, interactions: top.interactions, ...top.complete ? {} : { partial: true } } : null, known: known.length, complete: known.filter((k) => k.complete).length };
+  return { seeds, rate: top ? { draw: top.usesDraw, interactions: top.interactions, value: top.value } : null, base: top ? { key: top.line.key ?? null, opening: top.line.opening, value: top.value, interactions: top.interactions, ...top.complete ? {} : { partial: true } } : null, known: known.length, complete: known.filter((k) => k.complete).length };
 }
 function handGain(found, base) {
   if (!base) return null;
@@ -11297,10 +11321,276 @@ function handReduced(deck, opening, lines) {
     if (!t.cut.length) return null;
     const { draws, ...line } = lesson(deck, t.opening, { ...t.raw, score: score(t.raw.board) });
     if (usesDraw(draws, line.frames.at(-1))) return null;
-    return { opening: t.opening, line: { ...line, ...draws.length ? { draws } : {}, key: best.key + "~r", tags: [] } };
+    return { opening: t.opening, line: { ...line, ...draws.length ? { draws } : {}, key: best.key + "~r", tags: [], ...best.composed && t.opening.includes(best.composed.seeker) ? { composed: best.composed } : {} } };
   } catch {
     return null;
   }
+}
+var SEEK_DECISIONS = 8;
+var SEEK_RUNS = 100;
+function seekerPrefix(deck, seeker, target, { maxDecisions = SEEK_DECISIONS, maxRuns = SEEK_RUNS } = {}) {
+  if (seeker === target || !deck.main.includes(target)) return null;
+  let hand;
+  try {
+    hand = manualHand(deck, [seeker]);
+  } catch {
+    return null;
+  }
+  const mine = (c) => c && c.controller === 0;
+  const probe3 = (picks) => {
+    let out = null, n2 = 0, made = 0, drew = false;
+    run(deck, hand, (m2, snapshot) => {
+      if (drew || !m2) return;
+      const options = choices(m2, deck);
+      if (n2 < picks.length) {
+        if (options.length > 1) made++;
+        return options[picks[n2++]]?.response;
+      }
+      if (m2.type === z.SELECT_IDLECMD && picks.length && snapshot().hand.includes(target)) {
+        out = { done: true };
+        return;
+      }
+      if (options.length > 1 && made >= maxDecisions || picks.length >= 4 * maxDecisions) return;
+      let next = options.map((_, i) => i);
+      if (m2.type === z.SELECT_IDLECMD) {
+        const of = (r) => ({ 5: m2.activates, 0: m2.summons, 1: m2.special_summons })[r.action]?.[r.index];
+        next = next.filter((i) => {
+          const c = of(options[i].response);
+          return mine(c) && c.code === seeker;
+        });
+      } else if (m2.type === z.SELECT_CARD && !m2.player && m2.selects.some((c) => mine(c) && c.code === target && c.location === 1)) {
+        const i = options.findIndex((o3) => o3.response.indicies?.length && o3.response.indicies.every((j2) => mine(m2.selects[j2]) && m2.selects[j2].code === target && m2.selects[j2].location === 1));
+        next = i < 0 ? [] : [i];
+      }
+      out = { next };
+    }, { onDraw: () => {
+      drew = true;
+    } });
+    return drew ? null : out;
+  };
+  const stack = [[]];
+  for (let runs = 0; stack.length && runs < maxRuns; runs++) {
+    const picks = stack.pop(), r = probe3(picks);
+    if (r?.done) return picks;
+    if (r) for (const i of r.next.slice().reverse()) stack.push([...picks, i]);
+  }
+  return null;
+}
+function composeSeeker(deck, seeker, line, { maxDecisions, maxRuns, prefixes } = {}) {
+  if (!Array.isArray(line?.opening) || !Array.isArray(line.picks) || !line.picks.length || line.battle || line.rival) return null;
+  const end = Number.isInteger(line.end) ? line.end : null;
+  let own;
+  try {
+    own = manualSteps(deck, manualHand(deck, line.opening), line.picks, end).steps;
+  } catch {
+    return null;
+  }
+  for (const target of new Set(line.opening)) {
+    let hand;
+    try {
+      hand = manualHand(deck, [...handRest(line.opening, [target]), seeker]);
+    } catch {
+      continue;
+    }
+    const picks = prefixes ? prefixes.get(target) : seekerPrefix(deck, seeker, target, { maxDecisions, maxRuns });
+    if (!picks) continue;
+    try {
+      const pre = manualSteps(deck, manualHand(deck, [seeker]), picks).steps, at2 = end == null ? null : pre.length + end;
+      const moved = carry(deck, hand, [...pre, ...own], at2, true);
+      if (!moved.complete) continue;
+      const made = manualLine(deck, hand, moved.picks, void 0, void 0, at2, { lenient: true });
+      const { source, tags, draws, ...rest } = made.line;
+      return { line: { ...rest, key: rest.key.replace(/_m(?=\d)/, "_c"), tags: [], ...draws?.length ? { draws } : {}, composed: { seeker, target } }, cards: made.cards };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+var SEEK_BRANCHES = 40;
+var SEEK_LUCK = 4;
+var SEEK_DRY = 25;
+function seekerTargets(deck, seeker, { wanted, avoid, maxDecisions = SEEK_DECISIONS, maxRuns = SEEK_BRANCHES, maxDry = SEEK_DRY } = {}) {
+  const found = /* @__PURE__ */ new Map(), normal = /* @__PURE__ */ new Set(), need = new Set(wanted), issues = /* @__PURE__ */ new Set(), mine = (c) => c && c.controller === 0;
+  need.delete(seeker);
+  let runs = 0, luck = 0, dry = 0;
+  const stack = wanted && !need.size ? [] : [[]];
+  const enough = () => wanted && [...need].every((id) => found.has(id)) || luck >= SEEK_LUCK && !found.size;
+  for (; stack.length && runs < maxRuns && dry < maxDry && !enough(); runs++) {
+    const at2 = stack.pop(), picks = at2.slice(), was = found.size;
+    let n2 = 0, made = 0, lucky = false, summoned = false;
+    const take = (m2, o3) => {
+      if (m2.type === z.SELECT_IDLECMD && o3?.response.action === 0) summoned = true;
+      return o3?.response;
+    };
+    try {
+      run(deck, [seeker], (m2, snapshot) => {
+        if (lucky || !m2) return;
+        const options = choices(m2, deck);
+        if (n2 < at2.length) {
+          if (options.length > 1) made++;
+          return take(m2, options[at2[n2++]]);
+        }
+        if (m2.type === z.SELECT_IDLECMD && picks.length) {
+          const got = [...new Set(snapshot().hand)].filter((id) => id !== seeker && deck.main.includes(id));
+          for (const id of got) {
+            const old = found.get(id);
+            if (!old || (Number(summoned) - Number(normal.has(id)) || picks.length - old.length) < 0) {
+              found.set(id, picks);
+              normal[summoned ? "add" : "delete"](id);
+            }
+          }
+          if (got.length) return;
+        }
+        if (options.length > 1 && made >= maxDecisions || picks.length >= 4 * maxDecisions) return;
+        let next = options.map((_, i) => i);
+        if (m2.type === z.SELECT_IDLECMD) {
+          const of = (r) => ({ 5: m2.activates, 0: m2.summons, 1: m2.special_summons })[r.action]?.[r.index];
+          next = next.filter((i) => {
+            const c = of(options[i].response);
+            return mine(c) && c.code === seeker;
+          });
+        } else if ([z.SELECT_CARD, z.SELECT_UNSELECT_CARD].includes(m2.type) && !m2.player) {
+          const cards = (i) => {
+            const r = options[i].response;
+            return m2.type === z.SELECT_CARD ? r.indicies.map((j2) => m2.selects[j2]) : r.index == null ? [] : [m2.select_cards[r.index]];
+          };
+          const seen = /* @__PURE__ */ new Set(), rank = (i) => {
+            const x2 = cards(i);
+            return x2.some((c) => need.has(c.code) && mine(c) && c.location === 1) ? 0 : x2.some((c) => avoid?.has(c.code)) ? 2 : 1;
+          };
+          next = next.filter((i) => {
+            const k = cards(i).map((c) => [c.code, c.controller, c.location].join("/")).sort().join("+");
+            return !seen.has(k) && seen.add(k);
+          }).map((i) => [i, rank(i)]).sort((a, b2) => a[1] - b2[1]).map(([i]) => i);
+        }
+        if (!next.length) return;
+        for (const i of next.slice(1).reverse()) stack.push([...picks, i]);
+        if (options.length > 1) made++;
+        picks.push(next[0]);
+        return take(m2, options[next[0]]);
+      }, { onDraw: () => {
+        lucky = true;
+      }, onMessages: (ms) => {
+        if (ms.some((m2) => m2.type === z.CONFIRM_DECKTOP)) lucky = true;
+      } });
+    } catch (e2) {
+      issues.add(e2.message);
+    }
+    if (lucky) luck++;
+    dry = found.size > was ? 0 : dry + 1;
+  }
+  return { found, normal, runs, cut: (runs >= maxRuns || dry >= maxDry) && stack.length > 0 && !enough(), issues: [...issues] };
+}
+var SEEK_SPARE = 15;
+function composeFound(deck, seeker, target, line, found, spare) {
+  const make = (picks) => composeSeeker(deck, seeker, line, { prefixes: /* @__PURE__ */ new Map([[target, picks]]) });
+  const first = found.get(target), made = make(first);
+  if (made) return made;
+  const key3 = [seeker, target, line.opening.join(), line.picks.join()].join(":");
+  if (!spare.has(key3)) {
+    let picks = null;
+    try {
+      const b2 = manualSteps(deck, manualHand(deck, line.opening), line.picks, line.end ?? null).board, avoid = /* @__PURE__ */ new Set([...b2.monsters, ...b2.spells, ...b2.hand, ...b2.grave, ...b2.banished]);
+      picks = seekerTargets(deck, seeker, { wanted: [target], avoid, maxRuns: SEEK_SPARE }).found.get(target);
+    } catch {
+    }
+    spare.set(key3, picks && !equal(picks, first) ? picks : null);
+  }
+  const other = spare.get(key3);
+  return other ? make(other) : null;
+}
+var SEEKER_TRIES = 4;
+var SEEKER_LINES = 2;
+function seekerLine(deck, seeker, lines, own = null, target = 0) {
+  const out = { line: null, cards: {}, targets: 0, tried: 0, cut: false, issues: [] };
+  if (!lines.length) return out;
+  const to = seekerTargets(deck, seeker, { wanted: lines.map((l3) => l3.opening[0]) }), judge = handJudge((l3) => handScore(l3.frames.at(-1)));
+  Object.assign(out, { targets: to.found.size, cut: to.cut, issues: to.issues });
+  let best = own;
+  const count = /* @__PURE__ */ new Map(), first = [], rest = [], spare = /* @__PURE__ */ new Map();
+  for (const l3 of lines) {
+    const t = l3.opening[0];
+    if (!to.found.has(t) || l3.normal === 1 && to.normal.has(t)) continue;
+    count.set(t, (count.get(t) || 0) + 1);
+    (count.get(t) > SEEKER_LINES ? rest : first).push(l3);
+  }
+  for (const l3 of [...first, ...rest]) {
+    if (out.line && handRank(best, l3.rate) <= 0) continue;
+    if (out.tried >= SEEKER_TRIES) {
+      out.cut = true;
+      break;
+    }
+    out.tried++;
+    const made = composeFound(deck, seeker, l3.opening[0], l3, to.found, spare), b2 = made?.line.frames.at(-1);
+    if (!made || target && ![...b2.monsters, ...b2.spells].includes(target)) continue;
+    const s = judge(made.line);
+    if (!best || handRank(s, best) < 0) {
+      best = s;
+      out.line = made.line;
+      out.cards = made.cards;
+    }
+  }
+  return out;
+}
+var HAND_NEAR = 8;
+var HAND_COMPOSED = 2;
+function handComposed(deck, hand, library, rate, cache2 = /* @__PURE__ */ new Map()) {
+  const keep = (k, make) => {
+    if (!cache2.has(k)) cache2.set(k, make());
+    return cache2.get(k);
+  };
+  const able = keep("able", () => new Set(seekerCards(deck.main, (id) => card(id)?.text))), near = [];
+  if (!hand.some((id) => able.has(id))) return [];
+  const wanted = [...new Set(library.flatMap((l3) => Array.isArray(l3?.opening) ? l3.opening : []))].sort((a, b2) => a - b2);
+  const reach = (seeker) => keep("to" + seeker + ":" + wanted.join(), () => seekerTargets(deck, seeker, { wanted })), spare = keep("spare", () => /* @__PURE__ */ new Map());
+  for (const l3 of library) {
+    if (near.length >= HAND_NEAR) break;
+    if (!Array.isArray(l3?.opening) || !Array.isArray(l3.picks) || !l3.picks.length || l3.battle || l3.rival || handContains(hand, l3.opening)) continue;
+    const pairs = [];
+    for (const target of new Set(l3.opening)) {
+      const left = handRest(hand, handRest(l3.opening, [target]));
+      if (left) {
+        for (const seeker of new Set(left)) if (able.has(seeker) && seeker !== target && reach(seeker).found.has(target)) pairs.push({ seeker, target, left: handRest(left, [seeker]) });
+      }
+    }
+    if (!pairs.length) continue;
+    const id = l3.opening.join() + ":" + l3.picks.join();
+    const raw = keep("raw" + id, () => {
+      try {
+        const r = manualSteps(deck, manualHand(deck, l3.opening), l3.picks, l3.end ?? null);
+        return { board: r.board, normal: normalSummons(r.steps.map((s) => s.label)) };
+      } catch {
+        return null;
+      }
+    });
+    if (!raw) continue;
+    for (const p2 of pairs) {
+      if (raw.normal === 1 && reach(p2.seeker).normal.has(p2.target)) continue;
+      const b2 = handBoard(raw.board, p2.left), s = { draw: usesDraw(l3.draws, b2), ...handScore(b2) };
+      if (!rate || handRank(s, rate) < 0) near.push({ l: l3, id, ...p2, s });
+    }
+  }
+  near.sort((a, b2) => handRank(a.s, b2.s));
+  const out = [];
+  for (const { l: l3, id, seeker, target } of near.slice(0, HAND_NEAR)) {
+    if (out.length >= HAND_COMPOSED) break;
+    const found = reach(seeker).found;
+    const made = keep("made" + seeker + ":" + target + ":" + found.get(target) + ":" + id, () => {
+      const c = composeFound(deck, seeker, target, l3, found, spare)?.line;
+      return c ? { opening: c.opening, steps: manualSteps(deck, c.opening, c.picks, c.end ?? null).steps, composed: c.composed } : null;
+    });
+    if (!made) continue;
+    try {
+      const moved = carry(deck, hand, made.steps, null, true);
+      if (!moved.complete || !moved.board) continue;
+      const line = { ...lesson(deck, hand, { steps: moved.steps, board: moved.board, score: score(moved.board) }), tags: [], composed: made.composed };
+      if (!out.some((o3) => equal(o3.line.picks, line.picks))) out.push({ steps: moved.steps, line, rate: { draw: usesDraw(line.draws, moved.board), ...handScore(moved.board) } });
+    } catch {
+      continue;
+    }
+  }
+  return out.sort((a, b2) => handRank(a.rate, b2.rate));
 }
 
 // opening-analysis.js
@@ -11573,8 +11863,20 @@ self.onmessage = async ({ data }) => {
     if (data.type === "hand") {
       if (![2, 6, 12, 24, 48, 96].includes(data.budget)) throw Error("Nieznany bud\u017Cet");
       const hand = handCards(deck, data.hand), deep = data.deep === true;
-      const known = handSeeds(deck, hand, Array.isArray(data.library) ? data.library : []);
-      const found = analyze(deck, hand, data.budget, 0, false, false, data.simulate === true, deep, false, false, null, null, deep ? known.seeds.map((s) => s.steps) : null);
+      const library = Array.isArray(data.library) ? data.library : [];
+      const known = handSeeds(deck, hand, library);
+      const composed = handComposed(deck, hand, library, known.rate, session.seek ??= /* @__PURE__ */ new Map());
+      const found = analyze(deck, hand, data.budget, 0, false, false, data.simulate === true, deep, false, false, null, null, deep ? [...known.seeds, ...composed].map((s) => s.steps) : null);
+      if (composed.length) {
+        const judge = handJudge((l3) => handScore(l3.frames.at(-1))), same2 = (l3) => found.lines.find((x2) => x2.picks.join() === l3.picks.join());
+        for (const { line: line2 } of composed) if (same2(line2)) same2(line2).composed = line2.composed;
+        const { line, rate } = composed[0];
+        if (!same2(line) && found.lines.every((l3) => handRank(rate, judge(l3)) < 0)) {
+          if (data.simulate === true) line.next = followup(deck, line);
+          found.lines.unshift(line);
+          Object.assign(found.cards, lookup(line.frames.flatMap((f) => [...f.monsters, ...f.spells, ...f.hand, ...f.grave, ...f.banished]).filter((id2) => !deck.main.includes(id2) && !deck.extra.includes(id2))));
+        }
+      }
       const id = hand.join("-"), method = deep ? "1.3" : "0.8";
       found.lines.forEach((l3, i) => {
         l3.key = id + "_h" + i;
@@ -11582,9 +11884,16 @@ self.onmessage = async ({ data }) => {
         l3.hand = { ...got, base: known.base, gain: handGain(got, known.base), budget: data.budget, method };
       });
       const best = found.lines.map((l3) => l3.hand).sort((a, b2) => b2.interactions - a.interactions || b2.value - a.value)[0] ?? null;
-      found.coverage.hand = { base: known.base, known: known.known, complete: known.complete, seeds: deep ? known.seeds.length : 0, budget: data.budget, method, best: best && { value: best.value, interactions: best.interactions, gain: best.gain } };
+      found.coverage.hand = { base: known.base, known: known.known, complete: known.complete, seeds: deep ? known.seeds.length : 0, ...composed.length ? { composed: composed.length } : {}, budget: data.budget, method, best: best && { value: best.value, interactions: best.interactions, gain: best.gain } };
       const reduced = hand.length >= 3 ? handReduced(deck, hand, found.lines) : null;
       return send({ type: "handLines", ...found, ...reduced ? { reduced } : {} });
+    }
+    if (data.type === "seeker") {
+      if (!deck.main.includes(data.card) || !Array.isArray(data.lines)) throw Error("Nieprawid\u0142owe zadanie szukacza");
+      const { line, cards, ...info2 } = seekerLine(deck, data.card, data.lines, data.own ?? null, data.target || 0);
+      if (line && data.simulate === true) line.next = followup(deck, line);
+      const lines = line ? [line] : [];
+      return send({ type: "seekerLines", index: data.index, seeker: { card: data.card, ...line ? { target: line.composed.target } : {}, ...info2 }, lines, cards, rates: lineRates(lines) });
     }
     if (data.type === "followup") return send({ type: "next", next: followup(deck, full, progress) });
     if (data.type === "rank") {

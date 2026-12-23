@@ -1,7 +1,7 @@
 import {name} from './cards.js'
 import {Worker} from 'node:worker_threads'
 import {DatabaseSync} from 'node:sqlite'
-import {plan,rank,reopen,reopenInsight,insightSummary,optimizeReport,machine,unitGroups,tripleRanking} from './desktop-plan.js'
+import {plan,rank,reopen,seekerJobs,reopenInsight,insightSummary,optimizeReport,machine,unitGroups,tripleRanking} from './desktop-plan.js'
 import {etaCreate,etaStep,etaView,etaSave} from './studio-eta.js'
 import {randomUUID} from 'node:crypto'
 
@@ -131,6 +131,13 @@ export class Queue{
    const rows=this.db.prepare('SELECT idx,result FROM steps WHERE job=? AND idx<? ORDER BY idx').all(id,p.train)
    return rank(p,rows.map(r=>({idx:r.idx,result:JSON.parse(r.result)})))
  }
+ // Drugi etap skanu z zapisanych otwarć. Linie par nie są potrzebne, więc z par czytamy tylko rękę i skróconą linię.
+ seekers(id,p){
+   const solo=unitGroups(p)[0].to
+   const rows=this.db.prepare(`SELECT CASE WHEN idx<? THEN result ELSE json_object('coverage',json_object('opening',json_extract(result,'$.coverage.opening')),
+     'reduced',json_extract(result,'$.reduced')) END AS result FROM steps WHERE job=? AND idx<? ORDER BY idx`).all(solo,id,p.openings)
+   return seekerJobs(p,rows.map(r=>JSON.parse(r.result)))
+ }
  result(id){
    const row=this.db.prepare('SELECT state,config FROM jobs WHERE id=?').get(id)
    if(row?.state!=='done')throw Error('Wyniki będą dostępne po zakończeniu')
@@ -149,7 +156,8 @@ export class Queue{
    const saved=new Set(this.db.prepare('SELECT idx FROM steps WHERE job=?').all(id).map(r=>r.idx))
    const work=this.live={id,pool:[]}
    const groups=unitGroups(p),kind=idx=>groups.find(g=>idx<g.to).kind
-   let cursor=0,busy=0,limit=p.train||p.total,winner
+   // Zadania dwuetapowe: optymalizacja (train, potem test zwycięzcy) i skan z szukaczami (otwarcia, potem seekers).
+   let cursor=0,busy=0,limit=p.train||p.openings||p.total,winner,seekers
    const end=(status,err)=>{
      if(this.live!==work)return
      this.stop()
@@ -162,14 +170,15 @@ export class Queue{
      if(cursor===limit){
        if(busy)return
        if(limit===p.total)return end('done')
-       winner=this.scores(id,p).find(s=>s.id!==0).id
+       if(p.kind==='scan')seekers=this.seekers(id,p)
+       else winner=this.scores(id,p).find(s=>s.id!==0).id
        limit=p.total
        for(const item of work.pool)if(item.ready)next(item)
        return
      }
      w.task=cursor++;busy++
      work.eta=etaStep(work.eta,{type:'assign',now:this.clock(),key:w.task,kind:kind(w.task)})
-     w.postMessage({idx:w.task,winner})
+     w.postMessage({idx:w.task,winner,...(seekers?{seek:seekers[w.task-p.openings]}:{})})
    }
    const handle=(w,m)=>{
      if(this.live!==work)return
@@ -179,7 +188,7 @@ export class Queue{
        else{
          if(m.idx!==w.task||!m.result)throw Error('Niezgodny numer próby')
          const r=m.result
-         const warning=p.kind!=='opt'?r.coverage.issues.length>0||!!r.study?.some(s=>s.issue||s.warnings.length):Array.isArray(r)?r.some(x=>x.issues.length):r.warn
+         const warning=r.seeker?false:p.kind!=='opt'?r.coverage.issues.length>0||!!r.study?.some(s=>s.issue||s.warnings.length):Array.isArray(r)?r.some(x=>x.issues.length):r.warn
          const eta=etaStep(work.eta,{type:'done',now:this.clock(),key:m.idx})
          const {active,stats}=etaSave(eta)
          this.db.exec('BEGIN IMMEDIATE')

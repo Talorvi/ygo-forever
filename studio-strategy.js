@@ -4,7 +4,7 @@ function playRoute(route,next){
  if(!alt){
    const key=route.opening.join('-')+'_alt_'+route.picks.join('.')
    const refs=deck.references?.map(r=>[r.opening[0],r])
-   alt={...route,key,tags:[],comparison:refs?comparePair(route,new Map(refs)):undefined}
+   alt={...route,key,tags:[],comparison:refs?comparePair(route,composedSolos(new Map(refs),deck.lines)):undefined}
    deck.lines.push(alt)
  }
  if(next)alt.next=next

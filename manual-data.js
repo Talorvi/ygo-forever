@@ -90,12 +90,18 @@ export function listFile(deck,title,lines){
  return {app:'TCG Explorer',kind:'lines',version:2,deck:{title:cleanText(title,120),main:deck.main,extra:deck.extra},
    lines:lines.filter(l=>l.picks).map(l=>{
      const end=l.frames.at(-1),name=cleanText(l.title,120)
-     return {key:l.key,...(name?{name}:{}),origin:l.source?.kind||'solver',opening:l.opening,picks:l.picks,...(Array.isArray(l.draws)&&l.draws.length?{draws:l.draws.slice()}:{}),
+     return {key:l.key,...(name?{name}:{}),origin:l.source?.kind||'solver',opening:l.opening,picks:l.picks,...(Array.isArray(l.draws)&&l.draws.length?{draws:l.draws.slice()}:{}),...composedField(l),
        ...(isEndLine(l)?{end:l.end,endMove:l.frames.slice(0,-2).reduce((n,f)=>n+f.moves.length,0)}:{}),...burnFields(l),moves:l.frames.flatMap(f=>f.moves),
        cards:flat(l.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]).filter(Boolean)),
        field:{monsters:end.monsters.filter(Boolean).sort((a,b)=>a-b),spells:end.spells.filter(Boolean).sort((a,b)=>a-b)},
        ...(cleanRemarks(l.remarks).length?{remarks:cleanRemarks(l.remarks)}:{})}
    })}
+}
+// Linia złożona z szukaczem (hand-lines.js: composeSeeker): composed {seeker, target}. Opis pochodzenia, nie decyzja, więc zły
+// zapis (szukacz spoza ręki, dziwne id) jest pomijany i nie odrzuca linii.
+export function composedField(l){
+ const {seeker,target}=l?.composed??{},id=x=>Number.isSafeInteger(x)&&x>0
+ return id(seeker)&&id(target)&&seeker!==target&&Array.isArray(l.opening)&&l.opening.includes(seeker)?{composed:{seeker,target}}:{}
 }
 // Pola wariantu FTK w plikach linii: win (zwycięstwo w turze 1) i damage (obrażenia rywala); import sprawdza je odtworzeniem.
 function burnFields(l){return {...(isWinLine(l)?{win:true}:{}),...(Number.isInteger(l?.damage)&&l.damage>0?{damage:l.damage}:{})}}
@@ -103,7 +109,7 @@ export function isManual(l){return !!l?.tags?.includes('manual')}
 // Plik linii do eksportu i importu: ręka, wybory i etykiety etapów do kontroli. Resztę odtwarza silnik.
 export function lineFile(deck,l){
  // Linia do końca tury zachowuje pole end; etapy z pliku obejmują wtedy etap End Phase i pole po niej.
- return {app:'TCG Explorer',kind:'line',version:1,key:l.key,origin:lineOrigin(l)||'znaleziona przez solver',opening:l.opening,picks:l.picks,...(Array.isArray(l.draws)&&l.draws.length?{draws:l.draws.slice()}:{}),
+ return {app:'TCG Explorer',kind:'line',version:1,key:l.key,origin:lineOrigin(l)||'znaleziona przez solver',opening:l.opening,picks:l.picks,...(Array.isArray(l.draws)&&l.draws.length?{draws:l.draws.slice()}:{}),...composedField(l),
    ...(isEndLine(l)?{end:l.end}:{}),...burnFields(l),
    ...(l.title?{name:l.title}:{}),...(l.remarks?{remarks:cleanRemarks(l.remarks)}:{}),
    frames:l.frames.map(f=>({moves:f.moves})),deck:{main:deck.main,extra:deck.extra}}

@@ -22,7 +22,8 @@ import {STRATEGIES,LEVELS,deckProfile,pickStrategy} from './sim-ai.js'
 import {boardEffects} from './board-effects.js'
 import {card} from './cards.js'
 import {declareNames} from './declare.js'
-import {handCards,handSeeds,handScore,handGain,handReduced} from './hand-lines.js'
+import {handCards,handSeeds,handScore,handGain,handReduced,handComposed,seekerLine} from './hand-lines.js'
+import {handRank,handJudge} from './hand-data.js'
 import {analyze} from './opening-analysis.js'
 import {setRuleset,DUEL_FLAGS} from './engine.js'
 
@@ -236,8 +237,23 @@ self.onmessage=async({data})=>{
   if(data.type==='hand'){
     if(![2,6,12,24,48,96].includes(data.budget))throw Error('Nieznany budżet')
     const hand=handCards(deck,data.hand),deep=data.deep===true
-    const known=handSeeds(deck,hand,Array.isArray(data.library)?data.library:[])
-    const found=analyze(deck,hand,data.budget,0,false,false,data.simulate===true,deep,false,false,null,null,deep?known.seeds.map(s=>s.steps):null)
+    const library=Array.isArray(data.library)?data.library:[]
+    const known=handSeeds(deck,hand,library)
+    // Linie startera, którego brakuje w ręce, złożone z szukaczem z ręki: dodatkowe ziarna 1.3 i kandydatki wyniku. Punkt
+    // odniesienia zostaje z samych znanych linii zawartych w ręce.
+    const composed=handComposed(deck,hand,library,known.rate,session.seek??=new Map())
+    const found=analyze(deck,hand,data.budget,0,false,false,data.simulate===true,deep,false,false,null,null,deep?[...known.seeds,...composed].map(s=>s.steps):null)
+    if(composed.length){
+      const judge=handJudge(l=>handScore(l.frames.at(-1))),same=l=>found.lines.find(x=>x.picks.join()===l.picks.join())
+      // Ta sama linia z przeszukiwania dostaje oznaczenie; najlepsza złożona, lepsza od wszystkich znalezionych, dochodzi na początek.
+      for(const {line} of composed)if(same(line))same(line).composed=line.composed
+      const {line,rate}=composed[0]
+      if(!same(line)&&found.lines.every(l=>handRank(rate,judge(l))<0)){
+        if(data.simulate===true)line.next=followup(deck,line)
+        found.lines.unshift(line)
+        Object.assign(found.cards,lookup(line.frames.flatMap(f=>[...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished]).filter(id=>!deck.main.includes(id)&&!deck.extra.includes(id))))
+      }
+    }
     const id=hand.join('-'),method=deep?'1.3':'0.8'
     found.lines.forEach((l,i)=>{
       l.key=id+'_h'+i
@@ -245,10 +261,18 @@ self.onmessage=async({data})=>{
       l.hand={...got,base:known.base,gain:handGain(got,known.base),budget:data.budget,method}
     })
     const best=found.lines.map(l=>l.hand).sort((a,b)=>b.interactions-a.interactions||b.value-a.value)[0]??null
-    found.coverage.hand={base:known.base,known:known.known,complete:known.complete,seeds:deep?known.seeds.length:0,budget:data.budget,method,best:best&&{value:best.value,interactions:best.interactions,gain:best.gain}}
+    found.coverage.hand={base:known.base,known:known.known,complete:known.complete,seeds:deep?known.seeds.length:0,...(composed.length?{composed:composed.length}:{}),budget:data.budget,method,best:best&&{value:best.value,interactions:best.interactions,gain:best.gain}}
     // reduced: najlepsza linia ręki z ręką skróconą do użytych kart (hand-lines.js: handReduced).
     const reduced=hand.length>=3?handReduced(deck,hand,found.lines):null
     return send({type:'handLines',...found,...(reduced?{reduced}:{})})
+  }
+  // Drugi etap skanu otwarć (hand-data.js: seekerPlan): linie startera złożone z jedną kartą, która go wyszukuje.
+  if(data.type==='seeker'){
+    if(!deck.main.includes(data.card)||!Array.isArray(data.lines))throw Error('Nieprawidłowe zadanie szukacza')
+    const {line,cards,...info}=seekerLine(deck,data.card,data.lines,data.own??null,data.target||0)
+    if(line&&data.simulate===true)line.next=followup(deck,line)
+    const lines=line?[line]:[]
+    return send({type:'seekerLines',index:data.index,seeker:{card:data.card,...(line?{target:line.composed.target}:{}),...info},lines,cards,rates:lineRates(lines)})
   }
   if(data.type==='followup')return send({type:'next',next:followup(deck,full,progress)})
   if(data.type==='rank'){

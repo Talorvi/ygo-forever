@@ -254,7 +254,7 @@ function jobForm(kind,machine){
      if(scope.value==='hand'){
        if(!picker.ok())throw Error('Wybierz od 1 do 6 kart ręki.')
        const hand=picker.hand()
-       return {hand,library:handSeedLines(deck,hand)}
+       return {hand,library:[...handSeedLines(deck,hand),...handNearLines(deck,hand)]}
      }
      const {lines,pairs}=handPairLines(deck,+top.value)
      if(!pairs)throw Error('Biblioteka tej talii nie ma linii par: najpierw przeszukaj pary.')

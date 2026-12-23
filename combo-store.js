@@ -78,6 +78,9 @@ export function comboCheckLine(line){
    if(!comboInts(line.draws)||line.draws.length>512||line.draws.some(x=>x<=0))throw Error('nieprawidłowe dobrane karty (draws)')
    if(line.draws.length)out.draws=line.draws.slice()
  }
+ // Linia złożona z szukaczem (manual-data.js: composedField): sam opis pochodzenia, zły zapis jest pomijany.
+ const by=line.composed
+ if(Number.isSafeInteger(by?.seeker)&&by.seeker>0&&Number.isSafeInteger(by.target)&&by.target>0&&by.seeker!==by.target&&line.opening.includes(by.seeker))out.composed={seeker:by.seeker,target:by.target}
  if(line.end!=null){
    if(!Number.isInteger(line.end)||line.end<0||line.end>=line.picks.length)throw Error('nieprawidłowy krok End Phase (end)')
    out.end=line.end

@@ -242,6 +242,8 @@ function showStudy(study){
                if(note)el(row,'span',note,'err')
                const from=fromNote(l,list)
                if(from)el(row,'span',from,'muted')
+               const made=composedNote(l,list)
+               if(made)el(row,'span',made,'muted')
                if(fx.own)el(row,'span','Własne · '+fx.origin,'chip ownchip')
                button(row,'Otwórz',()=>{tab='Odtwarzacz';openLine(l)},'plain')
              }

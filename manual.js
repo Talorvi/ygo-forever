@@ -12,7 +12,7 @@ import {value as boardValue} from './evaluate.js'
 import {boardEffects} from './board-effects.js'
 import {card,name,tcgIssue,tcgProblems,format} from './cards.js'
 import {fieldKeys} from './studio-analysis.js'
-import {undoPicks,cleanRemarks} from './manual-data.js'
+import {undoPicks,cleanRemarks,composedField} from './manual-data.js'
 import {parseComboText,cardMatcher,comboSteps,stepChoice,stepMatches} from './combo-text.js'
 import {COMBO_TRIM} from './combo-store.js'
 
@@ -390,6 +390,8 @@ function remark(from,to,marks){
  const a=index(from),b=index(to)
  return cleanRemarks(marks,from.steps.length).map(([i,t])=>{const k=a.findIndex(x=>x>=i);return [b[k<0?b.length-1:k]??0,t]})
 }
+// Oznaczenie linii złożonej z pliku (composed): tylko gdy szukacz jest w ręce linii, a wyszukiwana karta w tej talii.
+const composedFrom=(deck,line,data)=>deck.main.includes(data.composed?.target)?composedField({opening:line.opening,composed:data.composed}):{}
 // Import pliku linii (lineFile z manual-data.js albo pełny zapis linii): wszystko sprawdza silnik na bieżącej talii.
 export function manualImport(deck,text,mode){
  ownDeck(deck,mode)
@@ -409,6 +411,7 @@ export function manualImport(deck,text,mode){
    if(i>=0||data.labels.length!==raw.steps.length)throw Error('Decyzja '+((i<0?raw.steps.length:i)+1)+' znaczy w tej talii coś innego niż w pliku ('+(raw.steps[i]?.label??'koniec')+' zamiast '+(data.labels[i]??'koniec')+').')
  }
  const out=record(deck,opening,raw,'m',{kind:'import',...(typeof data.key==='string'?{from:data.key.slice(0,120)}:{})},{title:data.name??data.title,remarks:data.remarks})
+ Object.assign(out.line,composedFrom(deck,out.line,data))
  if(Array.isArray(data.frames)&&!data.labels){
    const same=data.frames.length===out.line.frames.length&&out.line.frames.every((f,i)=>equal(f.moves,data.frames[i].moves))
    if(!same)throw Error('Zapis linii różni się od odtworzenia w silniku dla tej talii.')
@@ -627,7 +630,9 @@ function importEntry(deck,e,fileDeck,mode){
  // mode.trim: true = ręka zawsze skracana do użytych kart (linia z magazynu combo, źródło inne niż app), 'file' = plik
  // wczytany we „Własnym combo”: bez linii, które gracz prowadził sam (origin manual) i linii solvera, wariantów i dróg do celu.
  const cut=mode?.trim===true||mode?.trim==='file'&&!['manual','solver','variant','goal'].includes(e.origin)?trimmed(deck,opening,raw):null
- return {...record(deck,cut?.opening??opening,cut?.raw??raw,'m',{kind:'import',...(typeof e.key==='string'?{from:e.key.slice(0,120)}:{}),...(was?{was}:{}),...cut?.meta},{title:e.name??e.title,remarks:e.remarks}),how}
+ const out=record(deck,cut?.opening??opening,cut?.raw??raw,'m',{kind:'import',...(typeof e.key==='string'?{from:e.key.slice(0,120)}:{}),...(was?{was}:{}),...cut?.meta},{title:e.name??e.title,remarks:e.remarks})
+ Object.assign(out.line,composedFrom(deck,out.line,e))
+ return {...out,how}
 }
 export function manualImportList(deck,text,mode){
  ownDeck(deck,mode)

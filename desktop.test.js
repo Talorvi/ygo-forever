@@ -95,6 +95,65 @@ test('Kolejka: ręka 3 kart zapisuje reduced, a wynik ma skróconą linię z ozn
    assert.deepEqual(q.result(id).data,data)
  }finally{q.close()}
 })
+test('Kolejka: drugi etap skanu składa linie starterów z szukaczami; pauza i restart w tym etapie, stare zadania bez niego',async()=>{
+ const TENKI=57103969,FRAKTALL=87209160,path=file()
+ const input={title:'Toon',ydk:readFileSync('toon.ydk','utf8'),kind:'scan',scope:'solo',threads:2,budget:2},p=plan(input)
+ assert.ok(p.seekers.length>1&&p.total===p.openings+p.seekers.length)
+ let q=new Queue(path)
+ try{
+   const a=q.add(input),steps=id=>q.db.prepare('SELECT idx,result FROM steps WHERE job=? ORDER BY idx').all(id)
+   const find=id=>q.list().find(j=>j.id===id)
+   // Pauza w drugim etapie: zapisane jednostki zostają, wznowienie dokłada tylko brakujące.
+   await until(q,a,j=>j.count>p.openings)
+   q.action(a,'pause')
+   const paused=steps(a),job=find(a)
+   assert.deepEqual([job.count,job.total],[paused.length,p.total])
+   assert.ok(paused.length>p.openings&&paused.length<p.total&&job.progress.percent<100&&job.progress.eta>0)
+   assert.ok(paused.slice(0,p.openings).every((s,i)=>s.idx===i))
+   q.close();q=new Queue(path)
+   assert.deepEqual(find(a).progress,job.progress)
+   q.action(a,'resume')
+   await until(q,a,j=>j.count>paused.length)
+   // Zamknięcie procesu w drugim etapie: zadanie wraca do kolejki i kończy się samo.
+   q.close();q=new Queue(path)
+   const done=await until(q,a,j=>j.state==='done')
+   assert.deepEqual([done.count,done.progress.percent,done.progress.done,done.progress.total],[p.total,100,p.total,p.total])
+   const rows=steps(a)
+   assert.deepEqual(rows.map(r=>r.idx),Array.from({length:p.total},(_,i)=>i))
+   for(const s of paused)assert.equal(rows[s.idx].result,s.result)
+   assert.deepEqual(rows.slice(p.openings).map(r=>JSON.parse(r.result).seeker.card),p.seekers)
+   const {data}=q.result(a)
+   assert.equal(data.coverage.length,p.openings)
+   assert.equal(data.lines.length,done.lines)
+   assert.equal(new Set(data.lines.map(l=>l.key)).size,data.lines.length)
+   const made=data.lines.filter(l=>l.composed)
+   const tenki=made.find(l=>l.composed.seeker===TENKI)
+   assert.deepEqual([tenki.composed,tenki.opening,tenki.source],[{seeker:TENKI,target:FRAKTALL},[TENKI],undefined])
+   assert.equal(data.lines.find(l=>l.opening[0]===TENKI),tenki)
+   for(const l of made)for(const f of l.frames)for(const id of [...f.monsters,...f.spells,...f.hand,...f.grave,...f.banished])assert.ok(data.cards[id])
+   // Bez przerw i z inną liczbą wątków wynik jest ten sam.
+   const b=q.add({...input,threads:3})
+   await until(q,b,j=>j.state==='done')
+   assert.deepEqual(q.result(b).data.lines,data.lines)
+   assert.ok(JSON.parse(q.db.prepare('SELECT eta FROM jobs WHERE id=?').get(b).eta).kinds.seeker.n===p.seekers.length)
+   // Zadania sprzed drugiego etapu (konfiguracja bez openings i seekers): gotowe, wstrzymane w połowie i czekające.
+   const {openings,seekers,...rest}=p,old=JSON.stringify({...rest,total:openings})
+   const add=q.db.prepare('INSERT INTO jobs(id,created,state,config,count,lines) VALUES(?,?,?,?,?,?)'),keep=q.db.prepare('INSERT INTO steps VALUES(?,?,?)')
+   for(const [id,state,n] of [['stare-gotowe','done',openings],['stare-pauza','paused',10],['stare-nowe','paused',0]]){
+     add.run(id,1700000000000,state,old,n,0)
+     for(const r of rows.slice(0,n))keep.run(id,r.idx,r.result)
+   }
+   q.close();q=new Queue(path)
+   const before=JSON.stringify(data.lines.filter(l=>!l.composed))
+   assert.equal(JSON.stringify(q.result('stare-gotowe').data.lines),before)
+   for(const id of ['stare-pauza','stare-nowe']){
+     q.action(id,'resume')
+     const end=await until(q,id,j=>j.state==='done')
+     assert.deepEqual([end.count,end.total,end.progress.percent],[openings,openings,100])
+     assert.equal(JSON.stringify(q.result(id).data.lines),before)
+   }
+ }finally{q.close()}
+})
 test('Kolejka: zadanie „Przeszukaj otwarcia” z filtrem wymaganej karty zapisuje tylko pola z tą kartą',async()=>{
  const UTOPIA=84013237
  assert.equal(plan({...scan,target:UTOPIA}).target,UTOPIA)

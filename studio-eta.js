@@ -170,6 +170,11 @@ export function etaView(s){
 export function etaOpenings(solo,total,weight=1.3){
  return [{kind:'solo',count:solo,weight:1},{kind:'pair',count:total-solo,weight}]
 }
+// Drugi etap skanu (hand-data.js: seekerPlan): jeden szukacz to 0,1–0,5 s niezależnie od budżetu, a otwarcie solo w metodzie
+// 0.8 ok. 70 ms na przebieg (1.3: 8 rozgrywek na przebieg po ok. 30 ms). Waga działa tylko do pierwszych pomiarów tego etapu.
+export function etaSeekers(count,budget,deep){
+ return {kind:'seeker',count,weight:4/(budget*(deep?8:1))}
+}
 export function etaSave(s){
  return {active:Math.round(s.active),stats:{all:{...s.all},kinds:Object.fromEntries(Object.entries(s.kinds).map(([k,x])=>[k,{...x}]))}}
 }

@@ -32,6 +32,16 @@ export function comparePair(line,solos){
   if(a.some(x=>second.some(y=>covers([...x,...y],goal))))return {kind:'combined'}
   return {kind:'candidate'}
 }
+// Otwarcia solo do comparePair: szukacz z linią złożoną (hand-data.js: mergeSeekers) sam dochodzi też do jej pola, choć nie ma
+// go w zapisie próby (coverage). Zwraca kopię z dopisanymi polami, zapisane wyniki bez zmian.
+export function composedSolos(solos,lines){
+  const out=new Map(solos)
+  for(const l of lines){
+    const r=l.composed&&l.opening.length===1&&out.get(l.opening[0])
+    if(r)out.set(l.opening[0],{...r,fields:[...r.fields,fieldKeys(l.frames.at(-1))]})
+  }
+  return out
+}
 export function hints(c){
   if(!c)return []
   const s=c.text||'',out=[]

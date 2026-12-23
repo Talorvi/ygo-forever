@@ -13,7 +13,8 @@ import {discover,fingerprint} from './discovery.js'
 import {lesson} from './studio-engine.js'
 import {parse,card} from './cards.js'
 import {manualLine,manualImportList,manualCarry,manualSteps,manualHand,trimHand} from './manual.js'
-import {handMatches} from './line-facts.js'
+import {handMatches,composedNote} from './line-facts.js'
+import {composeSeeker} from './hand-lines.js'
 
 // Zegar wstrzyknięty: każdy odczyt o sekundę później, bez zegara ściennego.
 const clock=(start=Date.UTC(2026,11,20,12))=>{let t=start;return {now:()=>(t+=1000)}}
@@ -597,4 +598,31 @@ test('Solver → eksport → magazyn → replay i biblioteka zachowuje rzeczywis
  const library=[]
  assert.equal(comboApply(library,plan,results).added,1)
  assert.deepEqual(library[0].draws,raw.draws)
+})
+
+test('Linia złożona z szukaczem zachowuje composed w eksporcie, magazynie i bibliotece; zły zapis nie odrzuca linii',async()=>{
+ const deck=parse(readFileSync('toon.ydk','utf8')),TENKI=57103969,FRAKTALL=87209160,composed={seeker:TENKI,target:FRAKTALL}
+ const starter=discover(deck,[FRAKTALL],{budget:2}).lines.map(raw=>lesson(deck,[FRAKTALL],raw))[0]
+ const {line}=composeSeeker(deck,TENKI,starter),plain={...line};delete plain.composed
+ assert.deepEqual(line.composed,composed)
+ const exported=listFile(deck,'Toon',[line]).lines[0],old=listFile(deck,'Toon',[plain]).lines[0]
+ assert.deepEqual([exported.composed,lineFile(deck,line).composed],[composed,composed])
+ // Zapis bez oznaczenia jest jak dotąd, a oznaczenie nie zmienia id linii.
+ assert.equal(JSON.stringify(comboCheckLine({...exported,composed:undefined})),JSON.stringify(comboCheckLine(old)))
+ assert.equal('composed' in comboCheckLine(old),false)
+ assert.equal(comboLineId(exported),comboLineId(old))
+ for(const wrong of [{seeker:FRAKTALL,target:TENKI},{seeker:TENKI},{seeker:TENKI,target:TENKI},{seeker:'1',target:-2},'x',null])
+   assert.equal('composed' in comboCheckLine({...exported,composed:wrong}),false)
+ const dir=home(),s=store(dir),key=comboDeckKey(deck)
+ await s.save({deck:{deck},line:exported})
+ const listed=store(dir).list(key),plan=comboPlan({lines:[],...listed})
+ assert.deepEqual(listed.entries[0].line.composed,composed)
+ const results=manualImportList(deck,{kind:'lines',version:2,deck,lines:comboJobs(plan).map(j=>j.entry.line)}).results,library=[]
+ assert.equal(comboApply(library,plan,results).added,1)
+ assert.deepEqual(library[0].composed,composed)
+ assert.equal(composedNote(library[0],ids=>ids.map(id=>card(id).name).join(' + ')),'Złożona: Fire Formation - Tenki → Tri-Brigade Fraktall')
+ // Pojedynczy plik linii i karta spoza talii.
+ assert.deepEqual(manualImportList(deck,JSON.parse(JSON.stringify(lineFile(deck,line)))).results[0].line.composed,composed)
+ const foreign=manualImportList(deck,{...lineFile(deck,line),composed:{seeker:TENKI,target:89631139}}).results[0]
+ assert.deepEqual([foreign.ok,'composed' in foreign.line],[true,false])
 })
