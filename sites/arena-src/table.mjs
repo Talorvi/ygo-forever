@@ -19,7 +19,8 @@ replace(" el(context,'p','Ty • '+g.rival"," else if(s.status==='reaction'){",`
 replace(" }else el(ask,'h2',trainAuto?", " el(ask,'p','','muted trainstatus')",`
  }else el(ask,'h2','Decyzja gracza · '+g.other)
  if(!g.over){
-  const bar=el(ask,'div',null,'flex')
+  const bar=el(context,'div',null,'flex')
+  context.firstChild.after(bar)
   if(trainYield){
    button(bar,'Potwierdź poddanie',()=>trainSend({op:'surrender'},true),'trainyield')
    button(bar,'Graj dalej',()=>{trainYield=false;content()},'plain')
@@ -38,7 +39,7 @@ replace(" if(!g.log.length)el(trail"," trail.scrollTop=trail.scrollHeight",`
   if(e.c)button(cell,nm(e.c),()=>cardInfo(e.c),'plain')
  }`)
 const start=html.indexOf('function trainCombos('),end=html.indexOf('function trainSummary(')
-html=html.slice(0,start)+html.slice(start,end).replace(/\bAI\b/g,'rywal').replaceAll('RĘKA rywal','RĘKA RYWALA').replaceAll('LP • rywal','LP • Rywal').replaceAll('Tura rywal','Tura rywala').replaceAll('karty rywal ','karty rywala ').replaceAll('w ręce rywal','w ręce rywala').replaceAll('odpowiedzi rywal','odpowiedzi rywala')+html.slice(end)
+html=html.slice(0,start)+html.slice(start,end).replace(/\bAI\b/g,'rywal').replaceAll('RĘKA rywal','RĘKA RYWALA').replaceAll('DLA rywal','DLA RYWALA').replaceAll('LP • rywal','LP • Rywal').replaceAll('Tura rywal','Tura rywala').replaceAll('karty rywal ','karty rywala ').replaceAll('w ręce rywal','w ręce rywala').replaceAll('odpowiedzi rywal','odpowiedzi rywala')+html.slice(end)
 html=html.replace("if(location.hash==='#trening')tab=TRAIN_TAB\ndecks();draw()",()=>read('bridge.js'))
  .replace("step.at.p?'Ty  /  ':'AI  /  '","step.at.p?'Ty  /  ':'Rywal  /  '")
  .replace('</style>','.brand small{display:none}header #import,header #presetsBtn,header #tabs{display:none!important}body:not(.playing) #layout{visibility:hidden}</style>')

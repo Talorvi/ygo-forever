@@ -1,6 +1,6 @@
 # Duel Atelier • druga analiza wygody
 
-Stan na 23 grudnia 2026, wersja 1.7.0. Opisy problemów dotyczą stanu sprzed zmian. **Etapy 1 i 2 są już w kodzie**, wynik opisuje [Stan wdrożenia](#stan-wdrożenia).
+Stan na 23 grudnia 2026, wersja 1.7.0. Opisy problemów dotyczą stanu sprzed zmian. **Etapy 1–3 są już w kodzie**, wynik opisuje [Stan wdrożenia](#stan-wdrożenia).
 
 [Klikalna makieta stołu](makieta-symulator.html) • [Zrzuty](analiza-2/) • [Poprzedni plan](PLAN.md)
 
@@ -233,7 +233,7 @@ Każdy etap daje działający fragment i osobny przegląd. Etapy 1–4 dotyczą 
 | **6. Reszta Studia** (średni) | A2–A4, A7–A9 | `studio-app.js`, `studio-insight.js`, `desktop-ui.js` | „Wstecz” wraca do poprzedniego widoku. Nauka nie zmienia talii. | Średnie: pliki są teraz edytowane przez innych. |
 | **7. Chmura** (średni) | C1–C6 | `sites/app/page.jsx`, `sites/app/layout.tsx`, `sites/sync/sync.mjs` | Druga osoba dołącza z linku bez przepisywania. Siatka 19 kart z pamięci w mniej niż 2 s. | Średnie: wymaga osobnego wdrożenia. |
 
-**Rekomendacja:** pokazać etapy 1 i 2 trzem–pięciu graczom i dopiero wtedy zamknąć układ etapu 3.
+**Rekomendacja:** przed etapem 4 pokazać nowy stół trzem–pięciu graczom.
 
 ### Stan wdrożenia
 
@@ -263,7 +263,25 @@ Siedmiu agentów rozegrało w przeglądarce 22 pełne partie. Powstałe po nich 
 - **Tryby.** „Ignoruj” nadal pyta o wyzwolone efekty Twoich kart. „Gdy ważne” pyta po własnym ogniwie, jeśli AI właśnie dobrało kartę, a przy własnym ataku tylko wtedy, gdy AI odpowiedziało albo Twoja karta działa wyłącznie przy deklaracji.
 - **Ukryte karty.** Zakryty potwór AI nie ma nazwy w pytaniu o ofiarę ani o pozycję.
 
-Do etapu 3 odłożono przycisk „Zatwierdź” poza ekranem telefonu, a do etapu 4 cele i obrażenia AI w dzienniku, niejasny opis negacji oraz wpisy, które zdradzają ukryte interakcje AI.
+Do etapu 4 odłożono cele i obrażenia AI w dzienniku, niejasny opis negacji oraz wpisy, które zdradzają ukryte interakcje AI.
+
+#### Etap 3: stół i telefon
+
+| Kryterium | Wynik |
+|---|---|
+| 1366 × 768 i 390 × 844 bez przewijania | Widać całe pole, rękę i pytanie. Długa lista pokazuje pierwsze opcje i znak „Jeszcze N ↓”. Długi opis jednej reakcji bywa na telefonie ucięty i trzeba go przewinąć. |
+| Tura samą klawiaturą | Działa: strzałki, cyfry, B, M, E, P i Esc. |
+| Stół online | Partia dwóch miejsc, komputera i telefonu, przeszła lokalnie bez błędów. Na serwerze nie sprawdzano. |
+
+- **Panel zamiast okna (S4, S9).** Okno zostało tylko dla karty upuszczonej na strefę i dla wyboru z więcej niż ośmiu różnych kart spoza stołu. We własnej fazie lista ma jedną pozycję na kartę.
+- **Pasek faz (S17).** Tura, fazy i tryb pytań są w nagłówku strony. Karty na polu mają przez to więcej miejsca.
+- **Atak.** Przy każdym celu widać wynik z samych ATK i DEF, bez efektów kart.
+- **Ochrona przed pomyłką.** Klik ani klawisz nie odpowiada na pytanie, zanim skończy się animacja, ani przez pierwsze 0,25 s po jego pojawieniu się.
+- **Karta (S16).** Mały obrazek stoi obok nazwy, a pod nim od razu jest tekst.
+- **Telefon (S18).** Decyzja, przebieg, karta i opcje gry są w zakładkach pod stołem. „Tak” i „Nie” stoją zawsze na dole panelu.
+- **Start (S19).** Twoja talia jest pierwsza, „Start” zawsze widoczny, a „Zagraj jak ostatnio” wczytuje poprzednie zestawienie i od razu rozdaje karty.
+
+Do etapu 4 przechodzą też teksty wykryte w partiach testowych: powtarzające się pytanie Perfect Toon World bez wskazania ogniwa, „Odpowiedź dla silnika” i angielskie nazwy opcji. Na telefonie karta na polu pokazuje tylko ATK albo DEF. Poziom i znacznik negacji są w zakładce „Karta”. Osobnej decyzji wymaga rezygnacja z wyboru materiałów po omyłkowym przywołaniu, bo zależy od silnika.
 
 Większe zmiany nawigacji (A5) i ekranów analizy (A6) najlepiej odłożyć do rozmów z graczami.
 

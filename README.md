@@ -32,7 +32,7 @@ W zakładce „Edytor talii” zbudujesz talię od zera albo poprawisz talię z 
 
 ## Nowości w wersji 1.3.0
 
-W „Treningu z AI” możesz przeciągać karty z ręki na stół, a podczas walki wskazywać potwora lub LP rywala strzałką. Okna decyzji pokazują tekst efektów. Przełącznik łańcucha pozwala wybrać „Wszystkie”, „Auto” lub „Ignoruj”. Spacja pasuje przy opcjonalnej odpowiedzi, a Esc anuluje przeciąganie.
+W „Treningu z AI” możesz przeciągać karty z ręki na stół, a podczas walki wskazywać potwora lub LP rywala strzałką. Decyzje podejmujesz w panelu obok stołu, a na telefonie pod nim. Przełącznik „Pytaj o reakcje” ma tryby „Zawsze”, „Gdy ważne” i „Ignoruj”. Spacja pasuje przy opcjonalnej odpowiedzi, a Esc anuluje przeciąganie.
 
 [Podgląd walki](docs/ui-ux/atak.png)
 
@@ -91,7 +91,7 @@ Interfejs jest ułożony wokół trzech rzeczy: planszy z kartami, panelu wybran
 
 W „Treningu z AI” przywołanie kluczowego potwora lub aktywacja kluczowego czaru albo pułapki uruchamia krótki pokaz nad stołem. Kliknięcie pokazu lub Escape natychmiast go kończy. W panelu karty przycisk „Podgląd na arenie” pozwala zobaczyć efekt, a pole „Kluczowa karta” zmienia wybór dla obu graczy. Ustawienie jest zapamiętywane na tym urządzeniu.
 
-W „Animacje i szczegóły rozdania” wybierz prezentacje kluczowych kart, wszystkich kart lub wyłącz je. Przy wyłączonych animacjach albo systemowym ograniczeniu ruchu pokazy nie startują samoczynnie. Pokaz odczytuje drukowane parametry karty. Bieżące wartości po modyfikacjach sprawdzisz na planszy.
+W „Opcje gry, animacje i szczegóły rozdania” (na telefonie: zakładka „Gra”) wybierz prezentacje kluczowych kart, wszystkich kart lub wyłącz je. Przy wyłączonych animacjach albo systemowym ograniczeniu ruchu pokazy nie startują samoczynnie. Pokaz odczytuje drukowane parametry karty. Bieżące wartości po modyfikacjach sprawdzisz na planszy.
 
 W „Obrazki kart” zaznacz pobieranie ilustracji bez ramek. Aplikacja zapisuje je w `images/cropped` i korzysta z lokalnej kopii także offline. Możesz też wczytać własną ilustrację pod nazwą `87209160.art.png`, zastępując numer identyfikatorem karty. Gdy brakuje ilustracji, prezentacja pokazuje fragment lokalnego obrazka całej karty lub inicjały.
 
@@ -298,29 +298,39 @@ Rozmiar: osiem plików linii zajmuje około 3,2 MB w repozytorium i około 280 K
 
 [Otwórz stół treningowy](studio.html#trening). W Desktop uruchom Start.cmd lub Start.sh i otwórz „Trening z AI”. Przycisk „Pobierz grafiki obu talii” korzysta z kart obu wybranych talii, z usunięciem duplikatów. W wersji plikowej można wczytać grafiki z dysku.
 
-**Zagranie z ręki.** Przeciągnij kartę na podświetloną strefę myszą albo palcem. Wybierz zagranie w oknie pośrodku stołu. Upuszczenie poza podświetleniem nie wykonuje ruchu. Program wykorzysta wybrane miejsce, gdy silnik bezpośrednio po zagraniu zapyta o strefę i udostępni wskazaną pozycję. Przy dodatkowych pytaniach, np. o materiały, wybierz strefę osobno. Aktywacja efektu potwora z ręki nie musi oznaczać przywołania. Nadal można klikać karty i używać listy akcji.
+**Zagranie z ręki.** Przeciągnij kartę na podświetloną strefę myszą albo palcem. Jeśli karta ma kilka zagrań, wybierz jedno w oknie przy stole. Upuszczenie poza podświetleniem nie wykonuje ruchu. Program wykorzysta wybrane miejsce, gdy silnik bezpośrednio po zagraniu zapyta o strefę i udostępni wskazaną pozycję. Przy dodatkowych pytaniach, np. o materiały, wybierz strefę osobno. Aktywacja efektu potwora z ręki nie musi oznaczać przywołania. Nadal można klikać karty i używać listy akcji.
 
 **Atak w Battle Phase.** Przeciągnij swojego potwora na podświetloną kartę AI (również zakrytą) lub na licznik LP przeciwnika, jeśli atak bezpośredni jest dozwolony. Gdy strzałka zmieni kolor na czerwony, puść przycisk myszy albo oderwij palec, żeby zadeklarować atak. Esc lub puszczenie poza celem anuluje gest. Nadal możesz kliknąć kartę i wybrać atak z menu. Zobacz [atak na potwora](docs/ui-ux/atak.png) i [atak bezpośredni](docs/ui-ux/atak-lp.png).
 
-**Okna decyzji.** Opisy efektów pochodzą z bazy kart i podpowiedzi silnika. „Pokaż stół” zamyka okno bez udzielenia odpowiedzi. „Pokaż wybór” otwiera je ponownie. Wybór strefy i deklaracja nazwy pozostają bezpośrednio przy stole.
+**Wynik ataku.** Przy każdym celu widać spodziewany skutek walki, np. „Zniszczysz, AI −400 LP”. Liczy się on tylko z ATK i DEF na stole, bez efektów kart. Zakryty potwór ma dopisek „DEF nieznany”.
+
+**Panel decyzji.** W swojej fazie widzisz jedną pozycję na kartę, a obok niej dostępne akcje. Pytania o reakcję, cel, koszt i strefę pojawiają się w tym samym panelu, więc stół pozostaje widoczny. Osobne okno otwiera się tylko przy wyborze z więcej niż ośmiu różnych kart spoza stołu, np. z talii. „Pokaż stół” zamyka je bez odpowiedzi, a „Otwórz okno wyboru” otwiera ponownie.
+
+**Pasek faz.** Nagłówek pokazuje turę i fazę. Podświetlone fazy można kliknąć, żeby do nich przejść. Gdy możesz jeszcze atakować albo przywołać normalnie, pierwsze zakończenie tury ostrzega, a drugie ją kończy.
+
+**Telefon.** Pod stołem są zakładki „Decyzja”, „Przebieg”, „Karta” i „Gra”.
 
 | Sterowanie | Działanie |
 | --- | --- |
-| 1–9 | Wybór aktywnej karty na odpowiednim miejscu w ręce |
-| ↑ / ↓ i Enter | Wybór i zatwierdzenie akcji w menu karty |
-| Spacja | Pas w aktualnym oknie łańcucha, jeśli silnik na to pozwala |
-| Esc | Anulowanie przeciągania lub zamknięcie menu bądź okna |
+| 1–9 | W swojej fazie karta z ręki, przy pytaniu opcja o tym numerze, a przy wyborze strefy jej numer (6 i 7 to EX 1 i EX 2) |
+| Strzałki | Przejście po kartach na stole i po opcjach w panelu. W lewo lub w prawo z pytania przechodzi do ręki, a w górę z początku listy do „Zatwierdź”, pasa albo końca tury |
+| Enter albo Spacja | Wykonanie zaznaczonej opcji |
+| P | Pas, jeśli silnik na to pozwala. Spacja robi to samo, gdy nic nie jest zaznaczone |
+| B, M, E | Battle Phase, Main Phase 2, koniec tury |
+| Esc | Anulowanie przeciągania, zamknięcie menu albo okna, powrót z jednej karty do listy i ze stołu do pytania |
 | Prawy przycisk myszy | Zamknięcie menu karty |
 
-**Łańcuch.** Przełącznik jest dostępny przed rozdaniem i podczas gry. „Wszystkie” to ustawienie początkowe. Pokazuje każdą reakcję, którą udostępnia silnik. „Auto” pasuje przy opcjonalnej odpowiedzi na Twoje ostatnie ogniwo. „Ignoruj” automatycznie pasuje we wszystkich opcjonalnych pytaniach o dołączenie do łańcucha. Zmiana trybu dotyczy również bieżącego okna. Obowiązkowe efekty, wybór celu, kosztu i osobne pytania tak/nie nadal wymagają decyzji.
+Podczas animacji klawisze tylko ją kończą, więc nie odpowiesz na pytanie, którego jeszcze nie widać.
 
-Szybkość animacji i ich wyłączenie są dostępne w „Animacje i szczegóły rozdania”. Dodatkowe efekty świetlne są wyłączone przy systemowym ograniczeniu ruchu.
+**Pytania o reakcje.** „Gdy ważne” to ustawienie początkowe. Pyta po aktywacji rywala, o wyzwolone efekty, na początku tury rywala, w Damage Step i w chwili, którą wskazuje Twoja karta. „Zawsze” pyta przy każdej reakcji, którą udostępnia silnik. Wybór między tymi trybami jest zapamiętywany. „Ignoruj” pasuje w opcjonalnych pytaniach, nadal pyta o wyzwolone efekty Twoich kart i wygasa z końcem gry. „Nie pytaj do końca tury” wycisza pytania tylko w bieżącej turze. Obowiązkowe efekty, wybór celu, kosztu i strefy zawsze wymagają decyzji.
+
+Szybkość animacji i ich wyłączenie są dostępne w „Opcje gry, animacje i szczegóły rozdania” (na telefonie: zakładka „Gra”). Dodatkowe efekty świetlne są wyłączone przy systemowym ograniczeniu ruchu.
 
 Zakładka „Trening z AI” (grupa TALIA) to narzędzie treningowe: grasz swoją talią pełny pojedynek przeciw AI, które pilotuje wybraną talię. Wybierz talię AI, swoją talię (wbudowaną, z biblioteki lub z pliku YDK), kto zaczyna, strategię AI, poziom przeszukiwania i ziarno rozdania, potem kliknij „Start”. Obie strony dobierają po 5 kart. Talie są tasowane z ziarna (mieszanie ziarna i tasowanie Fishera–Yatesa), więc to samo ziarno daje to samo rozdanie na każdym komputerze, a sąsiednie ziarna dają niezależne ręce; od tej wersji to samo ziarno daje inne rozdanie niż w wersjach wcześniejszych, w których pierwsza karta ręki AI powtarzała się dla większości małych ziaren. Gra toczy się tura po turze do LP 0, braku kart do dobrania, poddania przyciskiem „Poddaj się” (z potwierdzeniem) albo limitu 40 tur, po którym kończy się bez rozstrzygnięcia.
 
 **Kto zaczyna.** „Losuj z ziarna” (domyślnie), „Zaczynam ja” albo „Zaczyna AI”. Losowanie wynika wyłącznie z ziarna, więc to samo ziarno daje ten sam wynik; ekran „Rozdanie gotowe” pokazuje go przed pierwszą decyzją. Zaczynający gra turę 1 bez dobierania i bez Battle Phase. Gdy zaczynasz Ty, AI ma w Twojej turze 1 okna reakcji (handtrapy z ręki), a potem gra turę 2 z dobraniem i walką przeciw Twojemu polu. Silnik zawsze daje turę 1 pierwszej stronie, więc w tym układzie AI siedzi w silniku na drugim miejscu, a trening odbija strony w komunikatach.
 
-**Twoje tury.** Wybierasz z listy legalnych opcji silnika albo klikasz kartę na planszy (żółta ramka), co zawęża listę do tej karty: Normal Summon i Set potwora, przywołania specjalne, zakrywanie i aktywacja Spell/Trap, efekty, zmiana pozycji, Battle Phase, atak z wyborem celu albo bezpośredni, Main Phase 2, koniec tury i odrzucanie do limitu ręki. Gdy silnik pyta o strefę, wybierasz ją z listy albo klikasz wolną strefę (także Extra Monster Zone). Pasek nad planszą pokazuje numer tury, czyja to tura, fazę i LP obu stron.
+**Twoje tury.** Wybierasz z listy legalnych opcji silnika albo klikasz kartę na planszy (żółta ramka), co zawęża listę do tej karty: Normal Summon i Set potwora, przywołania specjalne, zakrywanie i aktywacja Spell/Trap, efekty, zmiana pozycji, Battle Phase, atak z wyborem celu albo bezpośredni, Main Phase 2, koniec tury i odrzucanie do limitu ręki. Gdy silnik pyta o strefę, wybierasz ją z listy albo klikasz wolną strefę (także Extra Monster Zone). Pasek nad planszą pokazuje numer tury, czyja to tura i fazę, a LP obu stron są przy ich rękach.
 
 **FTK w treningu.** AI sprawdza pasujące zapisane linie zwycięstwa w kopii bieżącego rozdania. Wygrana potwierdzona przez silnik ma pierwszeństwo przed oceną pola, również gdy AI znajdzie ją podczas przeszukiwania. AI sprawdza też starsze własne combo bez znacznika wygranej. Kiedy po odpowiedzi rywala wróci do swobodnej decyzji, najpierw sprawdzi pozostałe kroki wygrywającej linii. Gracz nadal dostaje okna reakcji. Aby zobaczyć pełne 8000 obrażeń, wybierz dla AI talię Toon FTK, włącz własne combo, ustaw „Zaczyna AI” i ziarno 22, a następnie pasuj. Z talią Toon Tri-Brigade po stronie gracza można w tym samym rozdaniu użyć Ash Blossom i sprawdzić, jak AI zmieni plan.
 

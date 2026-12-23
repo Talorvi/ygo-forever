@@ -408,7 +408,7 @@ function pickBox(parent,key,spec,options,{confirm,free,freeText,change}={}){
  for(const c of spec.cards){const k=label(c)+'|'+c.sides[0].place;twins.set(k,(twins.get(k)||0)+1)}
  sideList(list,spec.cards,(row,c)=>{
    const b=button(row,'',()=>toggle(c.i),'manualopt pickopt')
-   if(c.code)thumbs(b,[c.code])
+   if(c.code){thumbs(b,[c.code]);b.dataset.card=c.code}
    else el(el(b,'span',null,'thumbs'),'span',null,'thumb hiddenCard').title='Zakryta karta'
    const place=c.sides[0].place,twin=twins.get(label(c)+'|'+place)>1&&!(c.at[1]&12)
    const value=c.value?(spec.kind==='sum'?' · wartość '+c.value.join(' albo '):c.value[0]>1?' · liczy się za '+c.value[0]:''):''
@@ -419,7 +419,7 @@ function pickBox(parent,key,spec,options,{confirm,free,freeText,change}={}){
  const why=el(box,'p',null,'muted pickwhy')
  const bar=el(box,'div',null,'flex pickbar')
  const ok=button(bar,'Zatwierdź',()=>{const r=check();if(r.ok)confirm(r.option,r.set)},'primary')
- const clear=button(bar,'Wyczyść',()=>{chosen.clear();syncAll()},'plain')
+ const clear=button(bar,'Wyczyść',()=>{chosen.clear();list.querySelector('.pickopt')?.focus({preventScroll:true});syncAll()},'plain')
  const check=()=>pickCheck(spec,options,[...chosen],free)
  const sync=()=>{
    const r=check()

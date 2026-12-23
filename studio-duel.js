@@ -62,13 +62,95 @@ const duelWillSkip=g=>duelSkip(g.state,duelMode,duelQuiet===g.info.turn,duelFirs
 // Po błędzie silnika pytanie wraca w całości, żeby dało się odpowiedzieć ponownie.
 function duelHeld(g){return !trainIssue&&!g.over&&!g.asking&&g.state.status==='reaction'&&duelWillSkip(g)}
 // Co gracz może jeszcze zrobić, zanim zakończy turę: ostrzeżenie przed pochopnym końcem.
-export function duelLeft(s,monsters=[]){
+// summon: czy w ostatniej Main Phase tej tury dało się jeszcze przywołać normalnie (w Battle Phase silnik tego nie podaje).
+export function duelLeft(s,monsters=[],summon=false){
  const has=re=>s.options.some(o=>re.test(o.label)),left=[]
  if(s.prompt==='SELECT_IDLECMD'){
    if(has(/^Normal Summon · /))left.push('przywołać normalnie')
    if(has(/^Przejdź do Battle Phase/)&&monsters.some(c=>c&&c[1]&1))left.push('zaatakować')
- }else if(s.prompt==='SELECT_BATTLECMD'&&has(/^Atak · /))left.push('zaatakować')
+ }else if(s.prompt==='SELECT_BATTLECMD'){
+   if(has(/^Atak · /))left.push('zaatakować')
+   if(summon&&has(/^Przejdź do Main Phase 2/))left.push('przywołać normalnie w Main Phase 2')
+ }
  return left
+}
+// Pasek faz: skrót, nazwa i kody silnika.
+const DUEL_PHASES=[['DP','Draw Phase',[1]],['SP','Standby Phase',[2]],['M1','Main Phase 1',[4]],['BP','Battle Phase',[8,16,32,64,128]],['M2','Main Phase 2',[256]],['EP','End Phase',[512]]]
+// Przejście do fazy z opcji silnika: skrót fazy docelowej, klawisz i krótki podpis.
+export function duelPhaseMove(o){
+ return !o||o.at||o.pass?null:/^Przejdź do Battle Phase/.test(o.label)?{to:'BP',key:'B',text:'Battle Phase'}
+   :/^Przejdź do Main Phase 2/.test(o.label)?{to:'M2',key:'M',text:'Main Phase 2'}
+   :/^Zakończ turę/.test(o.label)?{to:'EP',key:'E',text:'Zakończ turę'}:null
+}
+// Faza, do której można teraz przejść, jest przyciskiem. Naciska przycisk w panelu, więc ostrzeżenie przed końcem tury działa tak samo.
+function duelPhaseBar(parent,g){
+ const row=el(parent,'span',null,'phasebar'),moves=g.state.status==='reaction'&&duelCommand(g.state)?g.state.options.map(duelPhaseMove).filter(Boolean):[]
+ row.setAttribute('role','group');row.setAttribute('aria-label','Fazy tury')
+ for(const [id,name,codes] of DUEL_PHASES){
+   const go=moves.find(m=>m.to===id),now=codes.includes(g.info.phase)
+   const n=go?button(row,id,e=>e.isTrusted&&trainEarly()||v.querySelector('.phaseactions [data-phase="'+id+'"]')?.click(),'phasechip go'):el(row,'span',id,'phasechip')
+   n.title=go?(id==='EP'?'Zakończ turę':'Przejdź do '+name)+' · klawisz '+go.key:name
+   if(go)n.setAttribute('aria-label',n.title)
+   if(now){n.classList.add('now');n.setAttribute('aria-current','step')}
+ }
+ return row
+}
+// Wynik walki z samych ATK i DEF, bez efektów kart. target: {pos,atk,def}, null przy ataku bezpośrednim.
+export function duelForecast(atk,target,foe='AI'){
+ if(atk==null)return ''
+ if(!target)return foe+' −'+atk+' LP'
+ if(target.pos&10)return 'Zakryta karta, DEF nieznany'
+ const up=!!(target.pos&1),wall=up?target.atk:target.def
+ if(wall==null)return ''
+ const d=atk-wall
+ if(!d)return up&&atk?'Oba potwory zniszczone':'Bez skutku'
+ if(d>0)return up?'Zniszczysz, '+foe+' −'+d+' LP':'Zniszczysz, bez obrażeń'
+ return (up?'Stracisz potwora':'Nie zniszczysz')+', Ty −'+-d+' LP'
+}
+// Karta na stole według miejsca silnika: kod, pozycja, ATK i DEF (null, gdy nieznane).
+function duelAt(g,at){
+ const side=at[0]===1?g.view?.you:g.view?.ai,card=at[1]===4?side?.m?.[at[2]]:null,st=side?.st?.m?.[at[2]]
+ return card?{code:card[0],pos:card[1],atk:st?.atk?.[0]??null,def:st?.def?.[0]??null}:null
+}
+const duelPower=x=>!x||!x.code||x.pos&10?'':x.pos&1?x.atk==null?'':'ATK '+x.atk:x.def==null?'':'DEF '+x.def
+// Cele ataku znane przed kliknięciem (o.targets z silnika), każdy z wynikiem bez efektów kart.
+function duelAims(g,o){
+ if(!o.targets?.length||!o.at||!g.view)return []
+ // Potwór, który atakuje z pozycji obrony, liczy walkę z DEF.
+ const mine=duelAt(g,o.at),foe=g.other||'AI',power=mine&&(mine.pos&12?mine.def:mine.atk)
+ return o.targets.map(target=>{
+   if(target==='lp')return {target,code:0,title:'Atak bezpośredni',info:duelForecast(power,null,foe)}
+   const x=duelAt(g,[0,4,target]),stat=duelPower(x),same=o.targets.filter(t=>t!=='lp'&&g.view.ai.m[t]?.[0]===x?.code).length>1
+   return {target,code:x?.code||0,title:(x?.code?nm(x.code):'Zakryta karta')+(stat?' · '+stat:'')+(same?' · strefa '+(target>4?'EX':'M'+(target+1)):''),info:x?duelForecast(power,x,foe):''}
+ })
+}
+// Gdzie leży karta z listy: strefa na polu (dwie kopie tej samej karty trzeba odróżnić) z ATK albo DEF potwora.
+function duelPlaceText(g,o){
+ if(!o.at)return ''
+ const [p,loc,i]=o.at,stat=loc===4?duelPower(duelAt(g,o.at)):''
+ const zone=loc===4?(i>4?'EX '+(i-4):'M'+(i+1)):loc===8?(i===5?'Field':i>5?'Pendulum':'S/T '+(i+1)):TRAIN_ZONE[loc]||''
+ return zone+(p===0&&(loc===4||loc===8)?' rywala':'')+(stat?' · '+stat:'')
+}
+// Własna faza: jedna pozycja na kartę ze wszystkimi jej akcjami. Takie same karty z ręki i Extra Decku tworzą jedną pozycję z liczbą kopii.
+export function duelRows(options,type=()=>0){
+ const spots=new Map(),rows=new Map()
+ for(const o of options){
+   const key=o.at?o.at.join(':'):'opcja '+o.id
+   if(!spots.has(key))spots.set(key,[])
+   spots.get(key).push(o)
+ }
+ for(const [key,list] of spots){
+   const o=list[0],loc=o.at?.[1],same=o.code&&o.at?.[0]===1&&(loc===2||loc===64&&!(type(o.code)&0x1000000))
+   const id=same?JSON.stringify([loc,list.map(x=>[x.label,x.effect,x.note])]):key
+   if(rows.has(id))rows.get(id).count++
+   else rows.set(id,{key,code:o.code,loc,list,count:1})
+ }
+ return [...rows.values()]
+}
+// Duży wybór kart spoza stołu (talia, Extra Deck, cmentarz, wygnane) dostaje okno, bo nie zmieści się w panelu i nie zasłania niczego, co trzeba widzieć.
+export function duelWide(s){
+ const cards=(s?.multi?.cards||s?.options||[]).filter(x=>x.at&&[1,16,32,64].includes(x.at[1]))
+ return !!s&&!duelCommand(s)&&!s.declare&&s.prompt!=='SELECT_CHAIN'&&new Set(cards.map(x=>x.code||String(x.at))).size>8
 }
 // Pytanie o strefę: dla karty (SELECT_PLACE) albo dla efektu (SELECT_DISFIELD). Zawsze wybiera gracz.
 export function duelZones(s){return s?.prompt==='SELECT_PLACE'||s?.prompt==='SELECT_DISFIELD'}
@@ -156,6 +238,7 @@ function duelAsk(g){
  if(list.length&&list.every(o=>o.note?.k==='y')){
    // Pytanie raz u góry, pod nim same odpowiedzi.
    out.title=first.short||out.title;out.about=first.about||duelEffect(list[0]);out.card=first.card;out.block=first.block;out.sub=note.c?'':first.why
+   if(s.battle&&!s.chain.length)out.sub=(s.battle.from[0]===1?'Twój atak: ':(g.other||'AI')+' atakuje: ')+duelFight(s.battle,nm,x=>duelAt(g,x)?.code||0)
    out.caption=o=>o.note.a?(o.note.c?'Tak, użyj efektu':'Tak'):o.note.c?'Nie używaj':'Nie'
    return out
  }
@@ -164,6 +247,7 @@ function duelAsk(g){
    out.caption=o=>o.label.endsWith('tak')?'Tak, atakuj bezpośrednio':'Nie, wybierz cel'
    return out
  }
+ if(list.length&&list.every(o=>o.note?.k==='o')&&note.e){out.title=nm(note.e[0])+': wybierz efekt';out.sub=note.e[3]>1?'CL'+note.e[3]:'';return out}
  const cards=list.filter(o=>'sr'.includes(o.note?.k||'-')&&o.note.ids?.length)
  if(!cards.length)return out
  const lead=o=>{const p=steps.get(o).parts[0];return typeof p==='string'&&p.endsWith(' · ')?p.slice(0,-3):''}
@@ -198,16 +282,16 @@ export function duelHasOpening(hand,opening){
  }
  return opening.length>0
 }
-function duelModes(parent,update,explain=false){
+function duelModes(parent,update,explain=false,label='Pytaj o reakcje'){
  const group=el(parent,'div',null,'duelmodes')
  group.setAttribute('role','group');group.setAttribute('aria-label','Reakcje na łańcuch')
- el(group,'span','Pytaj o reakcje')
+ el(group,'span',label)
  let about=null
  for(const [id,title,hint] of DUEL_MODES){
    const b=button(group,title,()=>{
      duelMode=id;duelQuiet=null
      if(id!=='off'){duelSaved=id;try{localStorage.setItem(DUEL_KEY,id)}catch{}}
-     for(const x of v.querySelectorAll('[data-chain-mode]'))x.setAttribute('aria-pressed',String(x.dataset.chainMode===id))
+     for(const x of document.querySelectorAll('[data-chain-mode]'))x.setAttribute('aria-pressed',String(x.dataset.chainMode===id))
      if(about)about.textContent=hint
      else toast(title+' · '+hint)
      update?.()
@@ -244,66 +328,40 @@ const DUEL_ACTIONS={
  'Ustaw':['Ustaw zakrytą','Połóż kartę na polu bez aktywowania jej efektu.'],
  'Aktywuj':['Aktywuj','']
 }
-// Okno ma własny cykl życia. Zamknięcie nigdy nie wysyła decyzji.
-function duelDialog(work,g,options,answer,drop=null){
- if(!work.isConnected||trainBusy||trainGame!==g||$('modal').open||document.querySelector('dialog[open]'))return
- work.querySelector('.duelmenu')?.dismiss()
- const s=g.state,pass=duelPass(s)
- const dialog=el(work,'dialog',null,'dueldecision')
- dialog.setAttribute('aria-labelledby','duelquestion')
- const closeDialog=()=>{dialog.close();dialog.remove()}
- const choose=o=>{closeDialog();answer(o,drop?.zone)}
- dialog.oncancel=e=>{e.preventDefault();closeDialog()}
- const top=el(dialog,'div',null,'row')
- el(top,'span',drop?'Z ręki · '+drop.label:'Tura '+g.info.turn+'  /  '+(TRAIN_PHASE[g.info.phase]||'Pojedynek'),'tag')
- button(top,drop?'Anuluj  ×':'Pokaż stół  ×',closeDialog,'plain').title='Esc'
- const ask=duelAsk(g),title=el(dialog,'h2',drop?nm(drop.id):ask.title,'asktitle')
- title.id='duelquestion';title.tabIndex=-1
- if(!drop&&ask.sub)el(dialog,'p',ask.sub,'muted asksub')
- if(!drop&&ask.about)trDescription(el(dialog,'p',ask.about,'decisioncommon'),ask.card,ask.block)
- if(s.chain.length){
-   const chain=el(dialog,'div',null,'decisionchain')
-   for(const [i,x] of s.chain.entries())el(chain,'div','CL'+(i+1)+' · '+(x.player?'Ty':g.other||'AI')+' · '+(x.code?nm(x.code):'Zakryta karta'))
-   const last=s.chain.at(-1),text=last.code&&cardOf(last.code)?.text
-   if(text){
-     const d=el(chain,'details');el(d,'summary','Tekst ostatniej karty');trDescription(el(d,'p',text),last.code)
-   }
- }
- const choices=options.filter(o=>!o.pass)
- // Wybór kilku kart: zaznaczanie z licznikiem zamiast listy gotowych zestawów; „Zatwierdź” wysyła jedną z tych samych opcji.
- if(s.multi&&!drop&&options===s.options){
-   pickBox(dialog,s,s.multi,options,{confirm:(o,set)=>choose(o||{set}),free:pickFree(s.multi),freeText:TRAIN_FREE})
-   const foot=el(dialog,'div',null,'decisionfoot')
-   el(foot,'small','Esc · wróć do planszy bez wybierania')
-   dialog.showModal()
-   title.focus({preventScroll:true})
-   return
- }
- const effects=choices.map(o=>{const t=ask.about||o.note?.k==='y'?'':duelEffect(o);return !drop&&t===ask.steps.get(o)?.why?'':t})
+// Lista odpowiedzi, wspólna dla panelu i okna: karta, krótki tytuł i skutek. Tekst wspólny dla wszystkich opcji stoi raz nad listą.
+function duelChoices(parent,g,options,choose,{drop=null}={}){
+ const s=g.state,ask=duelAsk(g),acts=drop||duelCommand(s),choices=options.filter(o=>!o.pass&&o.note?.k!=='f')
+ const effects=choices.map(o=>{const t=ask.about||o.note?.k==='y'?'':duelEffect(o);return !acts&&t===ask.steps.get(o)?.why?'':t})
+ // Strefa z opisem strzałek Link: krótka nazwa, a pod nią reszta.
+ const zone=o=>duelZones(s)?o.label.replace(/^Strefa · /,'').split(' · '):null
  // Zakryta karta wśród opcji nie ma opisu, ale nie rozbija wspólnego tekstu pozostałych.
- const told=effects.filter(Boolean),common=!drop&&told.length>1&&told.every(t=>t===told[0])
+ const told=effects.filter(Boolean),common=!acts&&told.length>1&&told.every(t=>t===told[0])
  if(common){
    const o=choices[effects.indexOf(told[0])],x=explainStep(o.label,o.note,trainCard)
-   trDescription(el(dialog,'p',told[0],'decisioncommon'),x.card||o.code,x.block)
+   trDescription(el(parent,'p',told[0],'decisioncommon'),x.card||o.code,x.block)
  }
- const list=el(dialog,'div',null,'decisionlist')
+ const list=el(parent,'div',null,'decisionlist'+(duelZones(s)?' zonelist'+(choices.some(o=>zone(o)[1])?' told':''):choices.length>3?' many':'')+(!duelZones(s)&&choices.length>1&&(common||!effects.some(Boolean))?' brief':''))
  const copies=new Map(duelCopies(s,choices,id=>cardOf(id)?.type||0).map(([o,...x])=>[o,x]))
  // Opcja efektu i pytanie: krótki tytuł (co wybierasz), pełny tekst pod spodem albo raz nad listą.
  const caption=o=>{
-   const action=drop&&DUEL_ACTIONS[o.label.split(' · ')[0]]
-   return action?action[0]:o.note?.k==='o'?explainStep(o.label,o.note,trainCard,200).short||o.label:s.prompt==='SELECT_CHAIN'||drop?duelVerb(o.label,s):ask.caption(o)
+   const action=acts&&DUEL_ACTIONS[o.label.split(' · ')[0]]
+   return action?action[0]:o.note?.k==='o'?explainStep(o.label,o.note,trainCard,200).short||o.label:s.prompt==='SELECT_CHAIN'||acts?duelVerb(o.label,s):duelZones(s)?zone(o)[0]:ask.caption(o)
  }
  sideList(list,[...copies.keys()],(box,o)=>{
    const i=choices.indexOf(o)
    const b=button(box,'',()=>choose(o),'decisionoption')
    if(o.codes.length)thumbs(b,o.codes.slice(0,4))
+   if(o.codes.length===1&&o.codes[0])b.dataset.card=o.codes[0]
+   if(o.at)b.dataset.at=o.at.join(':')
    const body=el(b,'span')
    const x=o.note?explainStep(o.label,o.note,trainCard,200):null
-   const action=drop&&DUEL_ACTIONS[o.label.split(' · ')[0]],title=caption(o)
-   el(body,'strong',title+duelCount(copies.get(o))+(copies.get(o)[0]>1?'':duelTwin(o,choices,caption)))
+   const action=acts&&DUEL_ACTIONS[o.label.split(' · ')[0]],title=caption(o)
+   // Materiał pod potworem Xyz ma miejsce tego potwora, więc ATK podajemy tylko dla karty, która naprawdę tam leży.
+   const spot=!acts&&o.at&&o.note?.k!=='y'?duelAt(g,o.at):null,power=spot?.code===o.code?duelPower(spot):''
+   el(body,'strong',title+duelCount(copies.get(o))+(copies.get(o)[0]>1?'':duelTwin(o,choices,caption))+(power?' · '+power:''))
    if(o.note?.k==='o'&&x.about)trDescription(el(body,'span',x.about,'decisioneffect'),x.card||o.note.q?.[0],x.block)
    else{
-     const note=effects[i]||action?.[1]||((x?.text&&!x.text.endsWith(title)&&!'ysrf'.includes(o.note?.k))?x.text:'')
+     const note=zone(o)?.slice(1).join(' · ')||effects[i]||action?.[1]||((x?.text&&!x.text.endsWith(title)&&!'ysrf'.includes(o.note?.k))?x.text:'')
      if(!common&&note){
        const desc=el(body,'span',note,'decisioneffect')
        if(effects[i]&&['a','y','j','o'].includes(o.note?.k))trDescription(desc,x?.card||o.code,x?.block)
@@ -312,17 +370,62 @@ function duelDialog(work,g,options,answer,drop=null){
    if(x?.detail.length)b.title=x.detail.join('\n')
    return b
  })
- const foot=el(dialog,'div',null,'decisionfoot')
- if(pass){
-   const b=button(foot,'Pas   ·   Spacja',()=>choose(pass),'pass')
-   b.setAttribute('aria-keyshortcuts','Space')
-   duelHush(foot,g,choose)
-   duelModes(foot,()=>{if(duelWillSkip(g))choose(pass)})
- }else if(!drop)el(foot,'small','Esc · wróć do planszy bez wybierania')
+ return list
+}
+// „Zakończ wybór” w stopce, a nie na końcu przewijanej listy.
+function duelFinish(foot,s,choose){
+ for(const o of s.options.filter(o=>o.note?.k==='f'))button(foot,duelAskLabel(o),()=>choose(o),'primary finish')
+}
+const duelAskLabel=o=>(o.note?explainStep(o.label,o.note,trainCard,150).text:'')||o.label
+// Cyfry 1–9 dla pierwszych opcji. We własnej fazie cyfry wskazują karty w ręce, więc lista ich nie dostaje.
+// Strefa dostaje cyfrę równą swojemu numerowi (EX 1 i EX 2: 6 i 7), chyba że numery by się powtórzyły.
+function duelNumbers(root){
+ const list=[...root.querySelectorAll('.decisionoption,.pickopt')].slice(0,9)
+ const zones=list.map(b=>b.closest('.zonelist')&&b.dataset.at?+b.dataset.at.split(':')[2]+1:0),own=zones.every(Boolean)&&new Set(zones).size===zones.length
+ list.forEach((b,i)=>{
+   const n=own?zones[i]:i+1
+   el(b,'kbd',n).setAttribute('aria-hidden','true')
+   b.setAttribute('aria-keyshortcuts',String(n))
+ })
+}
+// Okno zostaje dla dużych wyborów kart spoza stołu i dla karty upuszczonej na strefę. Zamknięcie nigdy nie wysyła decyzji.
+function duelDialog(work,g,options,answer,drop=null){
+ if(!work.isConnected||trainBusy||trainGame!==g||$('modal').open||document.querySelector('dialog[open]'))return
+ work.querySelector('.duelmenu')?.dismiss()
+ const s=g.state
+ const dialog=el(work,'dialog',null,'dueldecision'+(drop?'':' wide'))
+ dialog.setAttribute('aria-labelledby','duelquestion')
+ const closeDialog=()=>{dialog.close();dialog.remove()}
+ const choose=o=>{closeDialog();answer(o,drop?.zone)}
+ dialog.oncancel=e=>{e.preventDefault();closeDialog()}
+ const top=el(dialog,'div',null,'row')
+ // Potwór aktywowany z ręki nie ląduje w strefie, na którą go upuszczono.
+ const inHand=drop&&cardOf(drop.id)?.type&1&&drop.options.every(o=>o.label.startsWith('Aktywuj · '))
+ el(top,'span',drop?'Z ręki'+(inHand?'':' · '+drop.label):'Tura '+g.info.turn+'  /  '+(TRAIN_PHASE[g.info.phase]||'Pojedynek'),'tag')
+ button(top,drop?'Anuluj  ×':'Pokaż stół  ×',closeDialog,'plain').title='Esc'
+ const ask=duelAsk(g),title=el(dialog,'h2',drop?nm(drop.id):ask.title,'asktitle')
+ title.id='duelquestion';title.tabIndex=-1
+ if(!drop&&ask.sub)el(dialog,'p',ask.sub,'muted asksub')
+ if(!drop&&ask.about)trDescription(el(dialog,'p',ask.about,'decisioncommon'),ask.card,ask.block)
+ const foot=()=>el(dialog,'div',null,'decisionfoot')
+ // Wybór kilku kart: zaznaczanie z licznikiem zamiast listy gotowych zestawów; „Zatwierdź” wysyła jedną z tych samych opcji.
+ if(s.multi&&!drop){
+   pickBox(dialog,s,s.multi,options,{confirm:(o,set)=>choose(o||{set}),free:pickFree(s.multi),freeText:TRAIN_FREE})
+   el(foot(),'small','Esc · wróć do planszy bez wybierania')
+ }else{
+   duelChoices(dialog,g,options,choose,{drop})
+   if(!drop){
+     const row=foot()
+     duelFinish(row,s,choose)
+     el(row,'small','Esc · wróć do planszy bez wybierania')
+   }
+ }
+ duelNumbers(dialog)
  dialog.showModal()
  // Fokus na pytaniu: Enter nie zatwierdzi zagrania z góry, a Spacja pasuje, dopóki gracz nie zaznaczy opcji.
  title.focus({preventScroll:true})
 }
+// Stan pytania: tryby reakcji na pasku, pas bez pytania i chwila, od której gracz widzi decyzję w panelu.
 function duelReactions(work,g,answer){
  const s=g.state,ask=work.querySelector('.manualask')
  const reaction=s.status==='reaction'&&!s.declare&&!duelCommand(s)&&!duelZones(s)&&s.options.length
@@ -337,21 +440,32 @@ function duelReactions(work,g,answer){
  const held=duelHeld(g),show=()=>{if(current()&&held){g.asking=true;content()}}
  if(g.over)duelFresh()
  else{
-   const bar=work.querySelector('.trainbar')
-   duelModes(bar,()=>{if(!skip())show()})
+   const bar=document.querySelector('header .trainbar'),update=()=>{if(!skip())show()}
    if(duelQuiet!=null)button(bar,'Bez pytań do końca tury · Wznów',e=>{duelQuiet=null;e.currentTarget.remove();toast('Gra znowu pyta o reakcje.');show()},'plain hush')
+   duelModes(bar,update,false,'Pytaj')
+   // Na telefonie tryby są pod jednym przyciskiem.
+   const name=()=>'Pytaj: '+DUEL_MODES.find(x=>x[0]===duelMode)[1].toLowerCase()
+   const one=button(bar,name(),()=>{
+     modal('Kiedy gra ma pytać o reakcje')
+     // Pytanie mogło się zmienić, gdy okno było otwarte: wtedy stół rysuje się od nowa z nowym trybem.
+     duelModes(c,()=>{close();if(work.isConnected){one.textContent=name();update()}else content()},true)
+   },'modeone')
  }
- if(!reaction)return
  if(held){
-   motionIdle().then(()=>{if(!skip())show()})
+   if(reaction)motionIdle().then(()=>{if(!skip())show()})
    return
  }
- const open=()=>{g.decisionSeen=true;duelMeet(s,duelKey(g),duelMet);duelDialog(work,g,s.options,answer)}
- const toggle=button(ask,'Pokaż wybór',open,'plain decisiontoggle')
- ask.querySelector('.phaseactions').append(toggle)
+ if(s.status!=='reaction'||g.over)return
+ const open=()=>duelDialog(work,g,s.options,answer),wide=reaction&&duelWide(s)
+ if(wide)button(ask.querySelector('.phaseactions'),'Otwórz okno wyboru',open,'plain decisiontoggle')
  motionIdle().then(()=>{
-   if(!current()||work.querySelector('.duelmenu')||g.decisionSeen)return
-   open()
+   if(!current()||g.decisionSeen)return
+   g.decisionSeen=true
+   g.seenAt=performance.now()
+   if(!reaction)return
+   duelMeet(s,duelKey(g),duelMet)
+   ask.classList.add('fresh')
+   if(wide&&!work.querySelector('.duelmenu'))open()
  })
 }
 // Strefa, na którą gracz upuścił kartę, jest używana tylko w bezpośrednio następującym pytaniu SELECT_PLACE.
@@ -419,6 +533,9 @@ function duelAttackTargets(field,attack){
      :field.querySelector('.boardgrid .foe[data-zone="0:4:'+target+'"]')
    if(node)targets.set(node,{attack,target})
  }
+ // Gdy da się zaatakować tylko bezpośrednio, celem jest cała strona rywala, a nie sam napis LP.
+ if(attack.targets.length===1&&attack.targets[0]==='lp')
+   for(const node of field.querySelectorAll('.foecards,.boardgrid [data-zone^="0:4:"]'))targets.set(node,{attack,target:'lp'})
  return targets
 }
 function duelDrag(field,work,g,spots,answer){

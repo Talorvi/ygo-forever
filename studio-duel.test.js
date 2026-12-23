@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {duelHasOpening,duelDropActions,duelPass,duelPlace,duelSkip,duelLeft,duelZones,duelChainTitle,duelEvent,duelChance,duelFirst,duelMeet,duelFight,duelShared,duelVerb,duelCopies} from './studio-duel.js'
+import {duelHasOpening,duelDropActions,duelPass,duelPlace,duelSkip,duelLeft,duelZones,duelChainTitle,duelEvent,duelChance,duelFirst,duelMeet,duelFight,duelShared,duelVerb,duelCopies,duelPhaseMove,duelForecast,duelRows,duelWide} from './studio-duel.js'
 
 test('Podpowiedź combo sprawdza każdą kopię startera i nie zmienia ręki',()=>{
  const hand=[11,12,11,14,15]
@@ -110,6 +110,10 @@ test('Koniec tury ostrzega o ataku i Normal Summon, a bez nich nie',()=>{
  assert.deepEqual(duelLeft(idle(['Przejdź do Battle Phase','Zakończ turę (End Phase)']),[[5,4]]),[])
  assert.deepEqual(duelLeft(idle(['Set potwora · A','Zakończ turę (End Phase)'])),[])
  assert.deepEqual(duelLeft({prompt:'SELECT_BATTLECMD',options:[{label:'Atak · A'}]}),['zaatakować'])
+ // W Battle Phase silnik nie podaje Normal Summon, więc liczy się stan z Main Phase i to, czy można do niej wrócić.
+ const battle=labels=>({prompt:'SELECT_BATTLECMD',options:labels.map(label=>({label}))})
+ assert.deepEqual(duelLeft(battle(['Przejdź do Main Phase 2','Zakończ turę (End Phase)']),[],true),['przywołać normalnie w Main Phase 2'])
+ assert.deepEqual(duelLeft(battle(['Zakończ turę (End Phase)']),[],true),[])
  assert.deepEqual(duelLeft({prompt:'SELECT_CHAIN',options:[{label:'Atak · A'}]}),[])
 })
 test('Kopie z ręki, talii i Extra Decku są jedną pozycją, a na polu, w cmentarzu i u rywala osobno',()=>{
@@ -157,4 +161,51 @@ test('Rozróżnienie stref potworów, S/T i Field oraz brak zagrań spoza listy'
  assert.deepEqual(duelDropActions(0x80002,8,5,[activate,spellSet]),[activate,spellSet])
  assert.deepEqual(duelDropActions(0x80002,8,1,[activate]),[])
  assert.deepEqual(duelDropActions(2,8,2,[]),[])
+})
+
+test('Pasek faz zna przejścia z opcji silnika, a karty i pas nimi nie są',()=>{
+ const to=label=>duelPhaseMove({label})
+ assert.deepEqual([to('Przejdź do Battle Phase'),to('Przejdź do Main Phase 2'),to('Zakończ turę (End Phase)')].map(x=>x.to+x.key),['BPB','M2M','EPE'])
+ for(const o of [{label:'Aktywuj · X',at:[1,2,0]},{label:'Pas',pass:true},{label:'Atak · X',at:[1,4,0]},undefined])assert.equal(duelPhaseMove(o),null)
+})
+
+test('Wynik ataku liczy się z ATK i DEF widocznych na stole',()=>{
+ const up=atk=>({pos:1,atk,def:0}),def=d=>({pos:4,atk:9999,def:d})
+ assert.equal(duelForecast(2400,up(2000)),'Zniszczysz, AI −400 LP')
+ assert.equal(duelForecast(1500,up(2000)),'Stracisz potwora, Ty −500 LP')
+ assert.equal(duelForecast(1500,up(1500)),'Oba potwory zniszczone')
+ assert.equal(duelForecast(0,up(0)),'Bez skutku')
+ assert.equal(duelForecast(2400,def(2000)),'Zniszczysz, bez obrażeń')
+ assert.equal(duelForecast(1500,def(2000)),'Nie zniszczysz, Ty −500 LP')
+ assert.equal(duelForecast(2000,def(2000)),'Bez skutku')
+ assert.equal(duelForecast(1800,null,'Gość'),'Gość −1800 LP')
+ // Zakrytej karty rywala nie zdradzamy, nawet gdyby dane przyszły.
+ for(const pos of [2,8])assert.equal(duelForecast(3000,{pos,atk:100,def:200}),'Zakryta karta, DEF nieznany')
+ assert.equal(duelForecast(null,up(100)),'')
+ assert.equal(duelForecast(1000,{pos:1,atk:null,def:null}),'')
+})
+
+test('Własna faza: jedna pozycja na kartę, kopie z ręki razem, a karty na polu osobno',()=>{
+ const o=(id,label,code,at)=>({id,label,code,at,codes:[code]})
+ const rows=duelRows([o(1,'Aktywuj · A',5,[1,2,0]),o(2,'Aktywuj · A',5,[1,2,3]),o(3,'Ustaw · A',5,[1,2,0]),o(4,'Ustaw · A',5,[1,2,3]),
+   o(5,'Aktywuj · B',6,[1,4,0]),o(6,'Aktywuj · B',6,[1,4,1]),o(7,'Aktywuj · A',5,[1,16,0])])
+ assert.deepEqual(rows.map(r=>[r.key,r.count,r.list.map(x=>x.id)]),[['1:2:0',2,[1,3]],['1:4:0',1,[5]],['1:4:1',1,[6]],['1:16:0',1,[7]]])
+ // Ta sama karta z innymi akcjami (np. druga kopia nie może już aktywować) zostaje osobno.
+ assert.equal(duelRows([o(1,'Aktywuj · A',5,[1,2,0]),o(2,'Ustaw · A',5,[1,2,0]),o(3,'Ustaw · A',5,[1,2,1])]).length,2)
+ // Pendulum w Extra Decku: odkryte i zakryte to różne karty.
+ const extra=[o(1,'Special Summon · P',8,[1,64,0]),o(2,'Special Summon · P',8,[1,64,1])]
+ assert.equal(duelRows(extra).length,1)
+ assert.equal(duelRows(extra,()=>0x1000000).length,2)
+})
+
+test('Okno zostaje tylko dla dużego wyboru kart spoza stołu',()=>{
+ const list=(n,loc)=>Array.from({length:n},(_,i)=>({id:i,label:'Wybierz',code:100+i,at:[1,loc,i]}))
+ const s=(options,prompt='SELECT_CARD',more={})=>({status:'reaction',prompt,options,...more})
+ assert.equal(duelWide(s(list(9,1))),true)
+ assert.equal(duelWide(s(list(8,1))),false)
+ assert.equal(duelWide(s(list(12,4))),false)
+ assert.equal(duelWide(s(list(12,1).map(x=>({...x,code:7})))),false)
+ assert.equal(duelWide(s([],'SELECT_CARD',{multi:{cards:list(12,16)}})),true)
+ for(const prompt of ['SELECT_IDLECMD','SELECT_CHAIN'])assert.equal(duelWide(s(list(20,64),prompt)),false)
+ assert.equal(duelWide(s(list(20,1),'ANNOUNCE_CARD',{declare:{}})),false)
 })
